@@ -207,5 +207,11 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ### R6 — interleaved connection isolation tests
 
 - Added interleaved-session regressions where two connections share source IP, username and sshd PID but differ by client source port, and where they share source IP, username and source port but differ by sshd PID. Each connection independently crosses the success-after-failure threshold and must emit exactly one finding.
-- Test commit: `d90e2e1`. Production detector logic is unchanged. Pending operator validation on FreeBSD 15.1 (`make clean`, `make`, `make test`, `sudo make test`).
+- Test commit: `d90e2e1` (included in the validated branch history through `6a37872`). Production detector logic is unchanged. Operator validated on FreeBSD 15.1: warning-free clean build, `make test` and `sudo make test` passed, including root-only IPC.
 - Correlation key is the best identity currently present in parsed sshd records (source IP, client source port, sshd PID and username), not a cryptographic or kernel-issued connection identifier. PID/port reuse within the 300-second window remains a theoretical ambiguity; findings remain observe-only and should not be treated as proof of a unique transport session.
+
+
+### R6 — incomplete failure connection evidence
+
+- Added test-only cases proving that failed-password observations without a parsed client source port or sshd PID cannot contribute to success-after-failure correlation. The cases also verify that later complete observations can still reach threshold; production detector logic is unchanged.
+- Test commit: `06767f0`. Pending operator validation on FreeBSD 15.1 (`make clean`, `make`, `make test`, `sudo make test`).
