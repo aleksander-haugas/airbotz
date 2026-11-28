@@ -466,6 +466,88 @@ main(void)
     ssh_detection_get_stats_at(&stats, 734 * SECOND);
     assert(stats.success_after_failure_findings == 0);
 
+    /*
+     * A mismatch in source address or account must not consume evidence for
+     * the real connection; the exact tuple can still correlate afterwards.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.94", "alice", "4104", 53006);
+        ssh_detection_process_at(&event, (uint64_t)(740 + i) * SECOND);
+    }
+    event = accepted("192.0.2.95", "alice", "4104", 53006,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 744 * SECOND);
+    event = accepted("192.0.2.94", "bob", "4104", 53006,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 745 * SECOND);
+    ssh_detection_get_stats_at(&stats, 745 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+    event = accepted("192.0.2.94", "alice", "4104", 53006,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 746 * SECOND);
+    ssh_detection_get_stats_at(&stats, 746 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
+    /* A repetition summary adds its stated copies to an earlier record. */
+    ssh_detection_reset();
+    event = identified_failure("192.0.2.96", "carol", "4105", 53007);
+    ssh_detection_process_at(&event, 750 * SECOND);
+    event = identified_failure("192.0.2.96", "carol", "4105", 53007);
+    event.is_repetition_summary = 1;
+    event.repetition_count = 2;
+    ssh_detection_process_at(&event, 751 * SECOND);
+    event = accepted("192.0.2.96", "carol", "4105", 53007,
+                     SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE);
+    ssh_detection_process_at(&event, 752 * SECOND);
+    ssh_detection_get_stats_at(&stats, 752 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
+    /* The success-correlation window includes 300 seconds, not 300s + 1ns. */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.97", "dave", "4106", 53008);
+        ssh_detection_process_at(&event, 800 * SECOND);
+    }
+    event = accepted("192.0.2.97", "dave", "4106", 53008,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1100 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1100 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.98", "erin", "4107", 53009);
+        ssh_detection_process_at(&event, 800 * SECOND);
+    }
+    event = accepted("192.0.2.98", "erin", "4107", 53009,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1100 * SECOND + 1U);
+    ssh_detection_get_stats_at(&stats, 1100 * SECOND + 1U);
+    assert(stats.success_after_failure_findings == 0);
+
+    /* PID and username are mandatory correlation evidence on both sides. */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.99", "frank", "4108", 53010);
+        ssh_detection_process_at(&event, (uint64_t)(1110 + i) * SECOND);
+    }
+    event = accepted("192.0.2.99", "frank", "4108", 53010,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    event.has_pid = 0;
+    ssh_detection_process_at(&event, 1114 * SECOND);
+    event = accepted("192.0.2.99", "frank", "4108", 53010,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    event.has_username = 0;
+    ssh_detection_process_at(&event, 1115 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1115 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+    event = accepted("192.0.2.99", "frank", "4108", 53010,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1116 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1116 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
     /* Other event families and missing source addresses are not attempts. */
     ssh_detection_reset();
     event = failure("192.0.2.50", "root");
