@@ -86,6 +86,20 @@ int main(void) {
         assert(event.has_pid && strcmp(event.pid, "314") == 0);
         assert(event.has_port && event.port == 22);
 
+        /* Authentication source ports must be complete, bounded tokens. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Failed password for root from 192.0.2.13 port 22junk ssh2",
+            &event) == 0);
+        assert(!event.has_port);
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Failed password for root from 192.0.2.13 port 123456 ssh2",
+            &event) == 0);
+        assert(!event.has_port);
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Failed password for root from 192.0.2.13 port 65535 ssh2",
+            &event) == 0);
+        assert(event.has_port && event.port == 65535);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Failed none for invalid user test from 198.51.100.2 port 22 ssh2",
             &event) == 0);
