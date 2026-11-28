@@ -503,6 +503,46 @@ main(void)
     ssh_detection_get_stats_at(&stats, 752 * SECOND);
     assert(stats.success_after_failure_findings == 1);
 
+    /*
+     * Two interleaved connections from one source and account, sharing the
+     * sshd PID but using different client ports, must remain independent.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.100", "grace", "4200", 53100);
+        ssh_detection_process_at(&event, (uint64_t)(760 + i) * SECOND);
+        event = identified_failure("192.0.2.100", "grace", "4200", 53101);
+        ssh_detection_process_at(&event, (uint64_t)(760 + i) * SECOND);
+    }
+    event = accepted("192.0.2.100", "grace", "4200", 53100,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 763 * SECOND);
+    event = accepted("192.0.2.100", "grace", "4200", 53101,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 764 * SECOND);
+    ssh_detection_get_stats_at(&stats, 764 * SECOND);
+    assert(stats.success_after_failure_findings == 2);
+
+    /*
+     * Likewise, separate sshd child PIDs must not share observations when
+     * source address, client port and account happen to be equal.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.101", "heidi", "4201", 53102);
+        ssh_detection_process_at(&event, (uint64_t)(770 + i) * SECOND);
+        event = identified_failure("192.0.2.101", "heidi", "4202", 53102);
+        ssh_detection_process_at(&event, (uint64_t)(770 + i) * SECOND);
+    }
+    event = accepted("192.0.2.101", "heidi", "4201", 53102,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 773 * SECOND);
+    event = accepted("192.0.2.101", "heidi", "4202", 53102,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 774 * SECOND);
+    ssh_detection_get_stats_at(&stats, 774 * SECOND);
+    assert(stats.success_after_failure_findings == 2);
+
     /* The success-correlation window includes 300 seconds, not 300s + 1ns. */
     ssh_detection_reset();
     for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
