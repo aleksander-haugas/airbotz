@@ -191,6 +191,33 @@ main(void)
     ssh_detection_process_at(&event, 401 * SECOND);
     assert(count_findings(path) == 1);
 
+    /*
+     * The 300-second window is inclusive at its exact boundary, but an
+     * observation older by one nanosecond must already have expired.
+     */
+    ssh_detection_reset();
+    invalid_enum_findings_before = count_findings(path);
+    for (i = 0; i < 7; ++i) {
+        event = failure("192.0.2.41", "boundary-account");
+        ssh_detection_process_at(&event, 100 * SECOND);
+    }
+    event = failure("192.0.2.41", "boundary-account");
+    ssh_detection_process_at(&event, 400 * SECOND);
+    assert(count_findings(path) == invalid_enum_findings_before + 1U);
+
+    ssh_detection_reset();
+    invalid_enum_findings_before = count_findings(path);
+    for (i = 0; i < 7; ++i) {
+        event = failure("192.0.2.42", "expired-account");
+        ssh_detection_process_at(&event, 100 * SECOND);
+    }
+    event = failure("192.0.2.42", "expired-account");
+    ssh_detection_process_at(&event, 400 * SECOND + 1U);
+    assert(count_findings(path) == invalid_enum_findings_before);
+    ssh_detection_get_stats_at(&stats, 400 * SECOND + 1U);
+    assert(stats.active_observations == 1);
+    assert(stats.brute_force_findings == 0);
+
     /* Repetition summary contributes N additional copies, not N+1. */
     ssh_detection_reset();
     for (i = 0; i < 7; ++i) {
