@@ -203,3 +203,9 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - Added test-only coverage for exact tuple isolation (source address and username mismatches do not consume evidence), missing PID/username fail-closed behavior, repetition-summary weighting (one original failure plus two additional copies), and the inclusive 300-second correlation boundary versus expiry at 300 seconds + 1 ns.
 - Test commit: `4cc8a0e`. Production detector logic is unchanged. Validated by the operator on FreeBSD 15.1: clean warning-free build, `make test` and `sudo make test` passed, including root-only IPC integration.
+
+### R6 — interleaved connection isolation tests
+
+- Added interleaved-session regressions where two connections share source IP, username and sshd PID but differ by client source port, and where they share source IP, username and source port but differ by sshd PID. Each connection independently crosses the success-after-failure threshold and must emit exactly one finding.
+- Test commit: `d90e2e1`. Production detector logic is unchanged. Pending operator validation on FreeBSD 15.1 (`make clean`, `make`, `make test`, `sudo make test`).
+- Correlation key is the best identity currently present in parsed sshd records (source IP, client source port, sshd PID and username), not a cryptographic or kernel-issued connection identifier. PID/port reuse within the 300-second window remains a theoretical ambiguity; findings remain observe-only and should not be treated as proof of a unique transport session.
