@@ -192,6 +192,8 @@ Both rules are deliberately bounded and observe-only. They use only normalized `
 
 ### 11.8 Synthetic saturation benchmark (initial harness)
 
+- Follow-up correction: invalid-account scratch buckets now retain their username key directly rather than resolving it through an observation-ring index; this is pending a fresh FreeBSD clean build and full detection test validation.
+
 - `make bench-ssh-detection` builds and runs an opt-in benchmark; it is deliberately excluded from `make test` and the production binary.
 - The harness warms the detector with 4096 synthetic failed-password observations, filling the bounded ring, then measures 10000 additional observations with unique TEST-NET 198.18.0.0/15 source addresses and synthetic usernames.
 - The logger writes to `/dev/null` to avoid terminal or disk logging dominating the measurement. The harness reports elapsed time, average nanoseconds per event and events per second.
