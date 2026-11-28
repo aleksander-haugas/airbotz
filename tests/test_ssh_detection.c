@@ -486,12 +486,12 @@ main(void)
     assert(stats.capacity_evictions == 1);
     assert(stats.partial_visibility == 1);
     ssh_detection_get_stats_at(&stats, 1000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U +
+                               SSH_DETECTION_CAPACITY +
                                300 * SECOND);
     assert(stats.partial_visibility == 0);
     assert(stats.active_observations == 1);
     ssh_detection_get_stats_at(&stats, 1000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 2U +
+                               SSH_DETECTION_CAPACITY + 1U +
                                300 * SECOND);
     assert(stats.active_observations == 0);
 
