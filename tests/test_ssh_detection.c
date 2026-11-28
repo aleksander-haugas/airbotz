@@ -321,6 +321,36 @@ main(void)
     ssh_detection_get_stats_at(&stats, 587 * SECOND);
     assert(stats.invalid_account_enumeration_findings == 1);
 
+    /*
+     * Valid failures for an account must not inflate that account's invalid
+     * username weight or the invalid-enumeration attempt total.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < 4; ++i) {
+        char username[SSH_EVENT_USER_MAX];
+        (void)snprintf(username, sizeof(username), "invalid%u", i);
+        event = failure("192.0.2.80", username);
+        event.invalid_user = 1;
+        ssh_detection_process_at(&event, (uint64_t)(588 + i) * SECOND);
+    }
+    for (i = 0; i < 4; ++i) {
+        char username[SSH_EVENT_USER_MAX];
+        (void)snprintf(username, sizeof(username), "valid%u", i);
+        event = failure("192.0.2.80", username);
+        ssh_detection_process_at(&event, (uint64_t)(592 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 595 * SECOND);
+    assert(stats.invalid_account_enumeration_findings == 0);
+    for (i = 0; i < 4; ++i) {
+        char username[SSH_EVENT_USER_MAX];
+        (void)snprintf(username, sizeof(username), "invalid-extra%u", i);
+        event = failure("192.0.2.80", username);
+        event.invalid_user = 1;
+        ssh_detection_process_at(&event, (uint64_t)(596 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 599 * SECOND);
+    assert(stats.invalid_account_enumeration_findings == 1);
+
     /* Repeated guesses against one invalid name are not enumeration. */
     ssh_detection_reset();
     for (i = 0; i < 8; ++i) {
