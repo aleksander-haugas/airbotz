@@ -172,14 +172,24 @@ extract_user_and_address(struct ssh_event *event, const char *text,
 
     if (strncmp(end, " port ", 6) == 0) {
         const char *port_start = end + 6;
-        char portbuf[8];
+        char portbuf[6];
         const char *port_end = port_start;
+        size_t port_length;
         while (*port_end && isdigit((unsigned char)*port_end))
             port_end++;
-        copy_span(portbuf, sizeof(portbuf), port_start,
-                  (size_t)(port_end - port_start));
-        if (parse_port(portbuf, &event->port))
-            event->has_port = 1;
+        port_length = (size_t)(port_end - port_start);
+
+        /*
+         * OpenSSH emits a decimal TCP/UDP port token. Do not let copy_span()
+         * truncate an oversized token into a different, apparently valid
+         * port, and require a token boundary before accepting the value.
+         */
+        if (port_length > 0 && port_length < sizeof(portbuf) &&
+            (*port_end == '\0' || isspace((unsigned char)*port_end))) {
+            copy_span(portbuf, sizeof(portbuf), port_start, port_length);
+            if (parse_port(portbuf, &event->port))
+                event->has_port = 1;
+        }
     }
 }
 
