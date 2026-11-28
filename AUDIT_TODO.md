@@ -202,4 +202,4 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ### R6 — success-after-failure correlation edge coverage
 
 - Added test-only coverage for exact tuple isolation (source address and username mismatches do not consume evidence), missing PID/username fail-closed behavior, repetition-summary weighting (one original failure plus two additional copies), and the inclusive 300-second correlation boundary versus expiry at 300 seconds + 1 ns.
-- Test commit: `4cc8a0e`. Production detector logic is unchanged. Pending operator validation on FreeBSD 15.1 with `make clean`, `make`, `make test` and `sudo make test`; do not close this slice until results are supplied.
+- Test commit: `4cc8a0e`. Production detector logic is unchanged. Validated by the operator on FreeBSD 15.1: clean warning-free build, `make test` and `sudo make test` passed, including root-only IPC integration.
