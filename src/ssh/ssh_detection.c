@@ -83,11 +83,31 @@ canonicalize_address(const char *input, char *output, size_t output_size)
     return 0;
 }
 
+static unsigned long long
+count_source_user_failures(const char *address, const char *username)
+{
+    unsigned long long total = 0;
+    unsigned int i;
+
+    for (i = 0; i < count; ++i) {
+        const struct auth_observation *item =
+            &observations[(head + i) % SSH_DETECTION_CAPACITY];
+
+        if (strcmp(item->address, address) == 0 &&
+            strcmp(item->username, username) == 0) {
+            if (ULLONG_MAX - total < item->weight)
+                return ULLONG_MAX;
+            total += item->weight;
+        }
+    }
+    return total;
+}
+
 #define SPRAY_HASH_CAPACITY 8192U
 
 struct spray_bucket {
     uint16_t observation_index;
-    unsigned long long weight;
+    uint8_t weight;
     uint32_t generation;
 };
 
@@ -119,50 +139,10 @@ get_spray_scratch_bucket(unsigned int slot, uint32_t generation)
     return bucket;
 }
 
-/*
- * Invalid-account enumeration owns its keys directly. This avoids coupling
- * invalid-account identity to the observation-ring indices used by the other
- * scratch aggregations.
- */
-struct invalid_bucket {
-    char username[SSH_EVENT_USER_MAX];
-    unsigned int weight;
-    uint32_t generation;
-};
-
-static struct invalid_bucket invalid_scratch[SPRAY_HASH_CAPACITY];
-static uint32_t invalid_scratch_generation;
-
-static uint32_t
-begin_invalid_scratch(void)
-{
-    if (invalid_scratch_generation == UINT32_MAX) {
-        memset(invalid_scratch, 0, sizeof(invalid_scratch));
-        invalid_scratch_generation = 1;
-    } else {
-        ++invalid_scratch_generation;
-    }
-    return invalid_scratch_generation;
-}
-
-static struct invalid_bucket *
-get_invalid_scratch_bucket(unsigned int slot, uint32_t generation)
-{
-    struct invalid_bucket *bucket = &invalid_scratch[slot];
-
-    if (bucket->generation != generation) {
-        bucket->generation = generation;
-        bucket->username[0] = '\0';
-        bucket->weight = 0;
-    }
-    return bucket;
-}
-
 struct spray_metrics {
     unsigned long long total_attempts;
     unsigned int distinct_accounts;
     unsigned long long maximum_account_attempts;
-    unsigned long long target_account_attempts;
 };
 
 static unsigned int
@@ -175,6 +155,63 @@ username_hash(const char *username)
         hash *= 16777619U;
     }
     return hash;
+}
+
+static struct spray_metrics
+get_spray_metrics(const char *address)
+{
+    uint32_t generation = begin_spray_scratch();
+    struct spray_metrics metrics = {0, 0, 0};
+    unsigned int i;
+
+    for (i = 0; i < count; ++i) {
+        const struct auth_observation *item =
+            &observations[(head + i) % SSH_DETECTION_CAPACITY];
+        unsigned int slot;
+        unsigned int probes;
+
+        if (strcmp(item->address, address) != 0 ||
+            item->username[0] == '\0')
+            continue;
+        if (ULLONG_MAX - metrics.total_attempts < item->weight)
+            metrics.total_attempts = ULLONG_MAX;
+        else
+            metrics.total_attempts += item->weight;
+
+        slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+            struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
+
+            if (bucket->observation_index == 0) {
+                bucket->observation_index = (uint16_t)(i + 1U);
+                bucket->weight = item->weight >
+                    SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX ?
+                    SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX + 1U : item->weight;
+                ++metrics.distinct_accounts;
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
+                break;
+            }
+            if (strcmp(observations[(head +
+                    bucket->observation_index - 1U) %
+                    SSH_DETECTION_CAPACITY].username, item->username) == 0) {
+                if (bucket->weight <= SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX) {
+                    if (item->weight >
+                        SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX - bucket->weight)
+                        bucket->weight =
+                            SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX + 1U;
+                    else
+                        bucket->weight += item->weight;
+                }
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
+                break;
+            }
+            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+        }
+    }
+
+    return metrics;
 }
 
 #define DISTRIBUTED_HASH_CAPACITY 8192U
@@ -231,6 +268,128 @@ address_hash(const char *address)
     return hash;
 }
 
+
+static struct spray_metrics
+get_invalid_user_metrics(const char *address)
+{
+    uint32_t generation = begin_spray_scratch();
+    struct spray_metrics metrics = {0, 0, 0};
+    unsigned int i;
+
+    for (i = 0; i < count; ++i) {
+        const struct auth_observation *item =
+            &observations[(head + i) % SSH_DETECTION_CAPACITY];
+        unsigned int slot, probes;
+
+        if (!item->invalid_user || strcmp(item->address, address) != 0 ||
+            item->username[0] == '\0')
+            continue;
+        if (ULLONG_MAX - metrics.total_attempts < item->weight)
+            metrics.total_attempts = ULLONG_MAX;
+        else
+            metrics.total_attempts += item->weight;
+
+        slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+            struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
+            if (bucket->observation_index == 0) {
+                bucket->observation_index = (uint16_t)(i + 1U);
+                bucket->weight = item->weight > SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX ?
+                    SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX + 1U : item->weight;
+                ++metrics.distinct_accounts;
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
+                break;
+            }
+            if (strcmp(observations[(head + bucket->observation_index - 1U) %
+                    SSH_DETECTION_CAPACITY].username, item->username) == 0) {
+                if (bucket->weight <= SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX) {
+                    if (item->weight > SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX - bucket->weight)
+                        bucket->weight = SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX + 1U;
+                    else
+                        bucket->weight += item->weight;
+                }
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
+                break;
+            }
+            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+        }
+    }
+    return metrics;
+}
+
+static int
+is_invalid_account_enumeration(const struct spray_metrics *metrics)
+{
+    return metrics->total_attempts >= SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD &&
+        metrics->distinct_accounts >= SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD &&
+        metrics->maximum_account_attempts <= SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
+}
+
+static struct distributed_metrics
+get_distributed_metrics(const char *username)
+{
+    uint32_t generation = begin_distributed_scratch();
+    struct distributed_metrics metrics = {0, 0, 0};
+    unsigned int i;
+
+    for (i = 0; i < count; ++i) {
+        const struct auth_observation *item =
+            &observations[(head + i) % SSH_DETECTION_CAPACITY];
+        unsigned int slot;
+        unsigned int probes;
+
+        if (item->username[0] == '\0' ||
+            strcmp(item->username, username) != 0)
+            continue;
+
+        if (ULLONG_MAX - metrics.total_attempts < item->weight)
+            metrics.total_attempts = ULLONG_MAX;
+        else
+            metrics.total_attempts += item->weight;
+
+        slot = address_hash(item->address) &
+            (DISTRIBUTED_HASH_CAPACITY - 1U);
+        for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
+            struct distributed_bucket *bucket = get_distributed_scratch_bucket(slot, generation);
+
+            if (bucket->observation_index == 0) {
+                bucket->observation_index = (uint16_t)(i + 1U);
+                bucket->weight = item->weight >
+                    SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX ?
+                    SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX + 1U :
+                    item->weight;
+                ++metrics.distinct_sources;
+                if (bucket->weight > metrics.maximum_source_attempts)
+                    metrics.maximum_source_attempts = bucket->weight;
+                break;
+            }
+            if (strcmp(observations[(head +
+                    bucket->observation_index - 1U) %
+                    SSH_DETECTION_CAPACITY].address, item->address) == 0) {
+                if (bucket->weight <=
+                    SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX) {
+                    if (item->weight >
+                        SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX -
+                        bucket->weight)
+                        bucket->weight =
+                            SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX + 1U;
+                    else
+                        bucket->weight += item->weight;
+                }
+                if (bucket->weight > metrics.maximum_source_attempts)
+                    metrics.maximum_source_attempts = bucket->weight;
+                break;
+            }
+            slot = (slot + 1U) & (DISTRIBUTED_HASH_CAPACITY - 1U);
+        }
+    }
+
+    return metrics;
+}
+
+
 struct distributed_spray_metrics {
     unsigned long long total_attempts;
     unsigned int distinct_accounts;
@@ -279,43 +438,22 @@ get_distributed_spray_bucket(struct distributed_spray_bucket *buckets,
     return bucket;
 }
 
-struct ssh_detection_metrics {
-    struct spray_metrics source;
-    struct spray_metrics invalid_enum;
-    struct distributed_metrics distributed;
-    struct distributed_spray_metrics distributed_spray;
-};
-
-static void
-add_saturated(unsigned long long *value, unsigned int amount)
+static struct distributed_spray_metrics
+get_distributed_spray_metrics(void)
 {
-    if (ULLONG_MAX - *value < amount)
-        *value = ULLONG_MAX;
-    else
-        *value += amount;
-}
-
-/*
- * Calculate every username-dependent detection view in one pass over the
- * observation ring. Each rule retains its own bounded hash aggregation:
- * source/account, invalid accounts at that source, distributed brute force,
- * and distributed spray's account/source dimensions.
- */
-static struct ssh_detection_metrics
-get_detection_metrics(const char *address, const char *username)
-{
-    uint32_t source_generation = begin_spray_scratch();
-    uint32_t invalid_generation = begin_invalid_scratch();
-    uint32_t distributed_generation = begin_distributed_scratch();
-    uint32_t spray_account_generation = begin_distributed_spray_scratch(
+    uint32_t account_generation = begin_distributed_spray_scratch(
         distributed_spray_account_scratch,
         &distributed_spray_account_generation);
-    uint32_t spray_source_generation = begin_distributed_spray_scratch(
+    uint32_t source_generation = begin_distributed_spray_scratch(
         distributed_spray_source_scratch,
         &distributed_spray_source_generation);
-    struct ssh_detection_metrics metrics = {0};
+    struct distributed_spray_metrics metrics = {0, 0, 0, 0, 0};
     unsigned int i;
 
+    /*
+     * Aggregate both dimensions in one ring traversal. The account and
+     * source hash tables remain independent, bounded scratch structures.
+     */
     for (i = 0; i < count; ++i) {
         const struct auth_observation *item =
             &observations[(head + i) % SSH_DETECTION_CAPACITY];
@@ -323,209 +461,82 @@ get_detection_metrics(const char *address, const char *username)
 
         if (item->username[0] == '\0')
             continue;
-
-        /* Source/account brute force, source spraying and invalid enumeration. */
-        if (strcmp(item->address, address) == 0) {
-            struct spray_bucket *bucket = NULL;
-
-            add_saturated(&metrics.source.total_attempts, item->weight);
-            slot = username_hash(item->username) &
-                (SPRAY_HASH_CAPACITY - 1U);
-            for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-                bucket = get_spray_scratch_bucket(slot, source_generation);
-                if (bucket->observation_index == 0) {
-                    bucket->observation_index = (uint16_t)(i + 1U);
-                    bucket->weight = item->weight;
-                    ++metrics.source.distinct_accounts;
-                    break;
-                }
-                if (strcmp(observations[(head +
-                        bucket->observation_index - 1U) %
-                        SSH_DETECTION_CAPACITY].username,
-                        item->username) == 0) {
-                    if (ULLONG_MAX - bucket->weight < item->weight)
-                        bucket->weight = ULLONG_MAX;
-                    else
-                        bucket->weight += item->weight;
-                    break;
-                }
-                slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
-            }
-
-            if (bucket && bucket->observation_index != 0) {
-                if (bucket->weight > metrics.source.maximum_account_attempts)
-                    metrics.source.maximum_account_attempts = bucket->weight;
-                if (strcmp(item->username, username) == 0)
-                    metrics.source.target_account_attempts = bucket->weight;
-            }
-
-            if (item->invalid_user) {
-                struct invalid_bucket *invalid_bucket = NULL;
-                unsigned int invalid_cap =
-                    SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX + 1U;
-
-                add_saturated(&metrics.invalid_enum.total_attempts,
-                              item->weight);
-                slot = username_hash(item->username) &
-                    (SPRAY_HASH_CAPACITY - 1U);
-                for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-                    invalid_bucket = get_invalid_scratch_bucket(
-                        slot, invalid_generation);
-                    if (invalid_bucket->username[0] == '\0') {
-                        (void)snprintf(invalid_bucket->username,
-                                       sizeof(invalid_bucket->username),
-                                       "%s", item->username);
-                        invalid_bucket->weight = item->weight > invalid_cap ?
-                            invalid_cap : item->weight;
-                        ++metrics.invalid_enum.distinct_accounts;
-                        break;
-                    }
-                    if (strcmp(invalid_bucket->username, item->username) == 0) {
-                        if (invalid_bucket->weight < invalid_cap) {
-                            if (item->weight > invalid_cap -
-                                    invalid_bucket->weight)
-                                invalid_bucket->weight = invalid_cap;
-                            else
-                                invalid_bucket->weight += item->weight;
-                        }
-                        break;
-                    }
-                    slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
-                }
-                if (invalid_bucket && invalid_bucket->weight >
-                        metrics.invalid_enum.maximum_account_attempts)
-                    metrics.invalid_enum.maximum_account_attempts =
-                        invalid_bucket->weight;
-            }
-        }
-
-        /* Distributed brute force: one username across multiple sources. */
-        if (strcmp(item->username, username) == 0) {
-            struct distributed_bucket *bucket;
-            unsigned int cap =
-                SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX + 1U;
-
-            add_saturated(&metrics.distributed.total_attempts, item->weight);
-            slot = address_hash(item->address) &
-                (DISTRIBUTED_HASH_CAPACITY - 1U);
-            for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
-                bucket = get_distributed_scratch_bucket(
-                    slot, distributed_generation);
-                if (bucket->observation_index == 0) {
-                    bucket->observation_index = (uint16_t)(i + 1U);
-                    bucket->weight = item->weight > cap ?
-                        (uint8_t)cap : (uint8_t)item->weight;
-                    ++metrics.distributed.distinct_sources;
-                    break;
-                }
-                if (strcmp(observations[(head +
-                        bucket->observation_index - 1U) %
-                        SSH_DETECTION_CAPACITY].address,
-                        item->address) == 0) {
-                    if (bucket->weight < cap) {
-                        if (item->weight > cap - bucket->weight)
-                            bucket->weight = (uint8_t)cap;
-                        else
-                            bucket->weight += (uint8_t)item->weight;
-                    }
-                    break;
-                }
-                slot = (slot + 1U) & (DISTRIBUTED_HASH_CAPACITY - 1U);
-            }
-            if (bucket && bucket->weight >
-                    metrics.distributed.maximum_source_attempts)
-                metrics.distributed.maximum_source_attempts = bucket->weight;
-        }
-
-        /* Distributed password spray: all usernames and all source addresses. */
-        add_saturated(&metrics.distributed_spray.total_attempts, item->weight);
+        if (ULLONG_MAX - metrics.total_attempts < item->weight)
+            metrics.total_attempts = ULLONG_MAX;
+        else
+            metrics.total_attempts += item->weight;
 
         slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
-        {
-            struct distributed_spray_bucket *bucket = NULL;
-            unsigned int cap =
-                SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX + 1U;
-
-            for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-                bucket = get_distributed_spray_bucket(
-                    distributed_spray_account_scratch, slot,
-                    spray_account_generation);
-
+        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+            struct distributed_spray_bucket *bucket =
+                get_distributed_spray_bucket(distributed_spray_account_scratch,
+                                             slot, account_generation);
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
-                bucket->weight = item->weight > cap ?
-                    (uint8_t)cap : (uint8_t)item->weight;
-                ++metrics.distributed_spray.distinct_accounts;
+                bucket->weight = item->weight >
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX ?
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX + 1U :
+                    item->weight;
+                ++metrics.distinct_accounts;
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
                 break;
             }
-            if (strcmp(observations[(head +
-                    bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY].username,
-                    item->username) == 0) {
-                if (bucket->weight < cap) {
-                    if (item->weight > cap - bucket->weight)
-                        bucket->weight = (uint8_t)cap;
+            if (strcmp(observations[(head + bucket->observation_index - 1U) %
+                    SSH_DETECTION_CAPACITY].username, item->username) == 0) {
+                if (bucket->weight <=
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX) {
+                    if (item->weight >
+                        SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX -
+                        bucket->weight)
+                        bucket->weight =
+                            SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX + 1U;
                     else
-                        bucket->weight += (uint8_t)item->weight;
+                        bucket->weight += item->weight;
                 }
+                if (bucket->weight > metrics.maximum_account_attempts)
+                    metrics.maximum_account_attempts = bucket->weight;
                 break;
             }
-                slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
-            }
-            if (bucket && bucket->weight >
-                    metrics.distributed_spray.maximum_account_attempts)
-                metrics.distributed_spray.maximum_account_attempts =
-                    bucket->weight;
+            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
         }
 
         slot = address_hash(item->address) & (SPRAY_HASH_CAPACITY - 1U);
-        {
-            struct distributed_spray_bucket *bucket = NULL;
-            unsigned int cap =
-                SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX + 1U;
-
-            for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-                bucket = get_distributed_spray_bucket(
-                    distributed_spray_source_scratch, slot,
-                    spray_source_generation);
-
+        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+            struct distributed_spray_bucket *bucket =
+                get_distributed_spray_bucket(distributed_spray_source_scratch,
+                                             slot, source_generation);
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
-                bucket->weight = item->weight > cap ?
-                    (uint8_t)cap : (uint8_t)item->weight;
-                ++metrics.distributed_spray.distinct_sources;
+                bucket->weight = item->weight >
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX ?
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX + 1U :
+                    item->weight;
+                ++metrics.distinct_sources;
+                if (bucket->weight > metrics.maximum_source_attempts)
+                    metrics.maximum_source_attempts = bucket->weight;
                 break;
             }
-            if (strcmp(observations[(head +
-                    bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY].address,
-                    item->address) == 0) {
-                if (bucket->weight < cap) {
-                    if (item->weight > cap - bucket->weight)
-                        bucket->weight = (uint8_t)cap;
+            if (strcmp(observations[(head + bucket->observation_index - 1U) %
+                    SSH_DETECTION_CAPACITY].address, item->address) == 0) {
+                if (bucket->weight <=
+                    SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX) {
+                    if (item->weight >
+                        SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX -
+                        bucket->weight)
+                        bucket->weight =
+                            SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX + 1U;
                     else
-                        bucket->weight += (uint8_t)item->weight;
+                        bucket->weight += item->weight;
                 }
+                if (bucket->weight > metrics.maximum_source_attempts)
+                    metrics.maximum_source_attempts = bucket->weight;
                 break;
             }
-                slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
-            }
-            if (bucket && bucket->weight >
-                    metrics.distributed_spray.maximum_source_attempts)
-                metrics.distributed_spray.maximum_source_attempts =
-                    bucket->weight;
+            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
         }
     }
-
     return metrics;
-}
-
-static int
-is_invalid_account_enumeration(const struct spray_metrics *metrics)
-{
-    return metrics->total_attempts >= SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD &&
-        metrics->distinct_accounts >= SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD &&
-        metrics->maximum_account_attempts <= SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
 }
 
 static int
@@ -639,8 +650,12 @@ process_success_after_failures(const struct ssh_event *event,
 void
 ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 {
-    struct ssh_detection_metrics metrics_before, metrics_after;
     unsigned long long previous, current;
+    struct spray_metrics spray_before, spray_after;
+    struct distributed_metrics distributed_before, distributed_after;
+    struct distributed_spray_metrics distributed_spray_before, distributed_spray_after;
+    struct spray_metrics invalid_enum_before = {0, 0, 0};
+    struct spray_metrics invalid_enum_after = {0, 0, 0};
     unsigned int weight;
     unsigned int tail;
     char normalized_address[SSH_EVENT_IP_MAX];
@@ -701,10 +716,15 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
      * but avoid scanning the ring for metrics they cannot affect.
      */
     if (normalized_username[0] != '\0') {
-        /* One pass computes all rule views for the pre-event state. */
-        metrics_before = get_detection_metrics(normalized_address,
-                                                normalized_username);
-        previous = metrics_before.source.target_account_attempts;
+        /* Evaluate the pre-event state after any capacity eviction. */
+        previous = count_source_user_failures(normalized_address,
+                                               normalized_username);
+        spray_before = get_spray_metrics(normalized_address);
+        distributed_before = get_distributed_metrics(normalized_username);
+        /* Invalid-account enumeration cannot change on a valid-user event. */
+        if (event->invalid_user)
+            invalid_enum_before = get_invalid_user_metrics(normalized_address);
+        distributed_spray_before = get_distributed_spray_metrics();
     } else {
         previous = 0;
     }
@@ -732,82 +752,85 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     if (normalized_username[0] == '\0')
         return;
 
-    /* One pass computes all rule views for the post-event state. */
-    metrics_after = get_detection_metrics(normalized_address,
-                                          normalized_username);
-    current = metrics_after.source.target_account_attempts;
-
-    if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
-        current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
-        increment_saturated(&detection_stats.brute_force_findings);
-        safe_username_label(normalized_username, safe_account,
-                            sizeof(safe_account));
-        logger_log("SSH_DETECTION",
-            "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u confidence=%s evidence=failed_password_records",
-            normalized_address, safe_account, current,
-            SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
-            detection_stats.partial_visibility ? "reduced" : "moderate");
+    if (normalized_username[0] != '\0') {
+        current = ULLONG_MAX - previous < weight ?
+            ULLONG_MAX : previous + weight;
+        if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
+            current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
+            increment_saturated(&detection_stats.brute_force_findings);
+            safe_username_label(normalized_username, safe_account,
+                                sizeof(safe_account));
+            logger_log("SSH_DETECTION",
+                "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u confidence=%s evidence=failed_password_records",
+                normalized_address, safe_account, current,
+                SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
+                detection_stats.partial_visibility ? "reduced" : "moderate");
+        }
     }
 
-    if (event->invalid_user &&
-        !is_invalid_account_enumeration(&metrics_before.invalid_enum) &&
-        is_invalid_account_enumeration(&metrics_after.invalid_enum)) {
-        increment_saturated(&detection_stats.invalid_account_enumeration_findings);
-        logger_log("SSH_DETECTION",
-            "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_invalid_user_records",
-            normalized_address, metrics_after.invalid_enum.total_attempts,
-            metrics_after.invalid_enum.distinct_accounts,
-            metrics_after.invalid_enum.maximum_account_attempts,
-            SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD,
-            SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD,
-            SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX,
-            detection_stats.partial_visibility ? "reduced" : "moderate");
+    if (event->invalid_user) {
+        invalid_enum_after = get_invalid_user_metrics(normalized_address);
+        if (!is_invalid_account_enumeration(&invalid_enum_before) &&
+            is_invalid_account_enumeration(&invalid_enum_after)) {
+            increment_saturated(&detection_stats.invalid_account_enumeration_findings);
+            logger_log("SSH_DETECTION",
+                "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%u window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_invalid_user_records",
+                normalized_address, invalid_enum_after.total_attempts,
+                invalid_enum_after.distinct_accounts, invalid_enum_after.maximum_account_attempts,
+                SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD,
+                SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD,
+                SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX,
+                detection_stats.partial_visibility ? "reduced" : "moderate");
+        }
     }
 
-    if (!is_distributed_password_spray(&metrics_before.distributed_spray) &&
-        is_distributed_password_spray(&metrics_after.distributed_spray)) {
+    distributed_spray_after = normalized_username[0] != '\0' ?
+        get_distributed_spray_metrics() :
+        (struct distributed_spray_metrics){0, 0, 0, 0, 0};
+    if (normalized_username[0] != '\0' &&
+        !is_distributed_password_spray(&distributed_spray_before) &&
+        is_distributed_password_spray(&distributed_spray_after)) {
         increment_saturated(&detection_stats.distributed_password_spray_findings);
         logger_log("SSH_DETECTION",
             "rule=ssh.password_spray.distributed failures=%llu distinct_accounts=%u distinct_sources=%u max_per_account=%u max_per_source=%u window_seconds=%u confidence=%s evidence=failed_password_records",
-            metrics_after.distributed_spray.total_attempts,
-            metrics_after.distributed_spray.distinct_accounts,
-            metrics_after.distributed_spray.distinct_sources,
-            metrics_after.distributed_spray.maximum_account_attempts,
-            metrics_after.distributed_spray.maximum_source_attempts,
-            SSH_DETECTION_WINDOW_SECONDS,
+            distributed_spray_after.total_attempts, distributed_spray_after.distinct_accounts,
+            distributed_spray_after.distinct_sources, distributed_spray_after.maximum_account_attempts,
+            distributed_spray_after.maximum_source_attempts, SSH_DETECTION_WINDOW_SECONDS,
             detection_stats.partial_visibility ? "reduced" : "moderate");
     }
 
-    if (!is_password_spray(&metrics_before.source) &&
-        is_password_spray(&metrics_after.source)) {
+    spray_after = get_spray_metrics(normalized_address);
+    if (!is_password_spray(&spray_before) && is_password_spray(&spray_after)) {
         increment_saturated(&detection_stats.password_spray_findings);
         logger_log("SSH_DETECTION",
             "rule=ssh.password_spray.source address=%s failures=%llu distinct_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_records",
-            normalized_address, metrics_after.source.total_attempts,
-            metrics_after.source.distinct_accounts,
-            metrics_after.source.maximum_account_attempts,
+            normalized_address, spray_after.total_attempts,
+            spray_after.distinct_accounts, spray_after.maximum_account_attempts,
             SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD,
             SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD,
             SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX,
             detection_stats.partial_visibility ? "reduced" : "moderate");
     }
 
-    if (!is_distributed_brute_force(&metrics_before.distributed) &&
-        is_distributed_brute_force(&metrics_after.distributed)) {
-        increment_saturated(
-            &detection_stats.distributed_brute_force_findings);
-        safe_username_label(normalized_username, safe_account,
-                            sizeof(safe_account));
-        logger_log("SSH_DETECTION",
-            "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u confidence=%s evidence=failed_password_records",
-            safe_account, metrics_after.distributed.total_attempts,
-            metrics_after.distributed.distinct_sources,
-            metrics_after.distributed.maximum_source_attempts,
-            SSH_DETECTION_WINDOW_SECONDS,
-            SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
-            SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
-            SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
-            detection_stats.partial_visibility ? "reduced" : "moderate");
+    if (normalized_username[0] != '\0') {
+        distributed_after = get_distributed_metrics(normalized_username);
+        if (!is_distributed_brute_force(&distributed_before) &&
+            is_distributed_brute_force(&distributed_after)) {
+            increment_saturated(
+                &detection_stats.distributed_brute_force_findings);
+            safe_username_label(normalized_username, safe_account,
+                                sizeof(safe_account));
+            logger_log("SSH_DETECTION",
+                "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u confidence=%s evidence=failed_password_records",
+                safe_account, distributed_after.total_attempts,
+                distributed_after.distinct_sources,
+                distributed_after.maximum_source_attempts,
+                SSH_DETECTION_WINDOW_SECONDS,
+                SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
+                SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
+                SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
+                detection_stats.partial_visibility ? "reduced" : "moderate");
+        }
     }
 }
 
