@@ -154,6 +154,7 @@ main(void)
     struct ssh_event event;
     struct ssh_detection_stats stats;
     unsigned int i;
+    unsigned int invalid_enum_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -353,12 +354,13 @@ main(void)
 
     /* Repeated guesses against one invalid name are not enumeration. */
     ssh_detection_reset();
+    invalid_enum_findings_before = count_invalid_enum_findings(path);
     for (i = 0; i < 8; ++i) {
         event = failure("192.0.2.78", "ghost");
         event.invalid_user = 1;
         ssh_detection_process_at(&event, (uint64_t)(590 + i) * SECOND);
     }
-    assert(count_invalid_enum_findings(path) == 1);
+    assert(count_invalid_enum_findings(path) == invalid_enum_findings_before);
     ssh_detection_get_stats_at(&stats, 597 * SECOND);
     assert(stats.invalid_account_enumeration_findings == 0);
 
