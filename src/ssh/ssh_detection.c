@@ -152,7 +152,7 @@ get_invalid_scratch_bucket(unsigned int slot, uint32_t generation)
 
     if (bucket->generation != generation) {
         bucket->generation = generation;
-        bucket->username[0] = '\\0';
+        bucket->username[0] = '\0';
         bucket->weight = 0;
     }
     return bucket;
@@ -371,7 +371,7 @@ get_detection_metrics(const char *address, const char *username)
                 for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
                     invalid_bucket = get_invalid_scratch_bucket(
                         slot, invalid_generation);
-                    if (invalid_bucket->username[0] == '\\0') {
+                    if (invalid_bucket->username[0] == '\0') {
                         (void)snprintf(invalid_bucket->username,
                                        sizeof(invalid_bucket->username),
                                        "%s", item->username);
