@@ -193,6 +193,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 ### R6 correctness/coverage audit — monotonic window and capacity recovery
 
+- First operator validation after commit `4159f7a` exposed a stale cumulative-log assertion in the existing repetition-summary test: the new exact-window boundary test had already added one source/account finding, while later repetition-summary and IPv6 assertions still expected absolute totals. Inspection confirms the failure is test accounting, not detector behavior. Test-only correction in `c285276d` snapshots the finding count before each scenario and asserts per-scenario deltas. This correction is pending fresh FreeBSD validation; do not close this audit slice yet.
+
 - Reviewed the current detector implementation and regression suite without changing production detection logic. The active window is inclusive at exactly 300 seconds: observations with `observed_ns == now_ns - WINDOW_NS` remain active; older observations expire. The fixed ring remains bounded at 4096 entries; each eviction increments a saturating counter and marks visibility partial for up to one detection window.
 - Added deterministic regression cases in `tests/test_ssh_detection.c` for the exact 300-second threshold boundary and expiry one nanosecond beyond it, plus recovery of partial-visibility telemetry after the eviction window. Code/test commits: `3f5cc59`, `0891d9a`, `9eed937`.
 - These new tests have **not yet been run by the operator**. Require a FreeBSD 15.1 clean build, `make test`, and `sudo make test` before treating this audit slice as validated. Production detector logic, daemon, PF state, configuration and logs were not changed.
