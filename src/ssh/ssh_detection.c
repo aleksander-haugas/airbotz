@@ -631,11 +631,28 @@ process_success_after_failures(const struct ssh_event *event,
             failures = ULLONG_MAX;
         else
             failures += observation->weight;
-        observation->success_reported = 1;
     }
 
+    /*
+     * Do not consume matching failures until this Accepted event actually
+     * crosses the finding threshold. An earlier below-threshold success must
+     * not erase evidence that a later success can complete.
+     */
     if (failures < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD)
         return;
+
+    for (i = 0; i < count; ++i) {
+        unsigned int index = (head + i) % SSH_DETECTION_CAPACITY;
+        struct auth_observation *observation = &observations[index];
+
+        if (observation->success_reported || !observation->has_port ||
+            observation->port != event->port ||
+            strcmp(observation->address, address) != 0 ||
+            strcmp(observation->username, event->username) != 0 ||
+            strcmp(observation->pid, event->pid) != 0)
+            continue;
+        observation->success_reported = 1;
+    }
 
     increment_saturated(&detection_stats.success_after_failure_findings);
     safe_username_label(event->username, safe_account, sizeof(safe_account));
