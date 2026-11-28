@@ -588,6 +588,52 @@ main(void)
     ssh_detection_get_stats_at(&stats, 1116 * SECOND);
     assert(stats.success_after_failure_findings == 1);
 
+    /*
+     * Failed records without a source port or sshd PID cannot contribute to
+     * success correlation; later complete evidence can still reach threshold.
+     */
+    ssh_detection_reset();
+    event = identified_failure("192.0.2.102", "ivan", "4203", 53103);
+    event.has_port = 0;
+    ssh_detection_process_at(&event, 1120 * SECOND);
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD - 1U; ++i) {
+        event = identified_failure("192.0.2.102", "ivan", "4203", 53103);
+        ssh_detection_process_at(&event, (uint64_t)(1121 + i) * SECOND);
+    }
+    event = accepted("192.0.2.102", "ivan", "4203", 53103,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1123 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1123 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+    event = identified_failure("192.0.2.102", "ivan", "4203", 53103);
+    ssh_detection_process_at(&event, 1124 * SECOND);
+    event = accepted("192.0.2.102", "ivan", "4203", 53103,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1125 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1125 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
+    ssh_detection_reset();
+    event = identified_failure("192.0.2.103", "judy", "4204", 53104);
+    event.has_pid = 0;
+    ssh_detection_process_at(&event, 1130 * SECOND);
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD - 1U; ++i) {
+        event = identified_failure("192.0.2.103", "judy", "4204", 53104);
+        ssh_detection_process_at(&event, (uint64_t)(1131 + i) * SECOND);
+    }
+    event = accepted("192.0.2.103", "judy", "4204", 53104,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1133 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1133 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+    event = identified_failure("192.0.2.103", "judy", "4204", 53104);
+    ssh_detection_process_at(&event, 1134 * SECOND);
+    event = accepted("192.0.2.103", "judy", "4204", 53104,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    ssh_detection_process_at(&event, 1135 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1135 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
     /* Other event families and missing source addresses are not attempts. */
     ssh_detection_reset();
     event = failure("192.0.2.50", "root");
