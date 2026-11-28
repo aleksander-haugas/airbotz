@@ -156,6 +156,8 @@ main(void)
     unsigned int i;
     unsigned int invalid_enum_findings_before;
     unsigned int source_findings_before;
+    unsigned int summary_findings_before;
+    unsigned int ipv6_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -221,6 +223,7 @@ main(void)
 
     /* Repetition summary contributes N additional copies, not N+1. */
     ssh_detection_reset();
+    summary_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure("192.0.2.40", "root");
         ssh_detection_process_at(&event, (uint64_t)(500 + i) * SECOND);
@@ -229,19 +232,20 @@ main(void)
     event.is_repetition_summary = 1;
     event.repetition_count = 1;
     ssh_detection_process_at(&event, 507 * SECOND);
-    assert(count_findings(path) == 2);
+    assert(count_findings(path) == summary_findings_before + 1U);
 
     /* Equivalent IPv6 spellings share one canonical source key. */
     ssh_detection_reset();
+    ipv6_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure(i % 2 ? "2001:db8::1" :
                         "2001:0db8:0:0:0:0:0:1", "root");
         ssh_detection_process_at(&event, (uint64_t)(800 + i) * SECOND);
     }
-    assert(count_findings(path) == 2);
+    assert(count_findings(path) == ipv6_findings_before);
     event = failure("2001:0db8:0:0:0:0:0:1", "root");
     ssh_detection_process_at(&event, 807 * SECOND);
-    assert(count_findings(path) == 3);
+    assert(count_findings(path) == ipv6_findings_before + 1U);
 
     /* Broad low-rate account targeting is a spray, not brute force. */
     ssh_detection_reset();
