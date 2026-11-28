@@ -214,4 +214,5 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ### R6 — incomplete failure connection evidence
 
 - Added test-only cases proving that failed-password observations without a parsed client source port or sshd PID cannot contribute to success-after-failure correlation. The cases also verify that later complete observations can still reach threshold; production detector logic is unchanged.
-- Test commit: `06767f0`. Pending operator validation on FreeBSD 15.1 (`make clean`, `make`, `make test`, `sudo make test`).
+- Test commit: `06767f0`. Initial FreeBSD validation exposed a production defect: a below-threshold Accepted event marked matching failures consumed before checking the threshold, preventing a later Accepted event from completing the sequence.
+- Fixed in `178c3a6`: matching observations are now marked consumed only after the Accepted event reaches the finding threshold. The two-pass logic preserves evidence after a below-threshold success while still preventing duplicate findings after a threshold-crossing success. Pending operator validation on FreeBSD 15.1 (`make clean`, `make`, `make test`, `sudo make test`).
