@@ -88,7 +88,6 @@ canonicalize_address(const char *input, char *output, size_t output_size)
 struct spray_bucket {
     uint16_t observation_index;
     unsigned long long weight;
-    uint8_t invalid_weight;
     uint32_t generation;
 };
 
@@ -116,7 +115,35 @@ get_spray_scratch_bucket(unsigned int slot, uint32_t generation)
         bucket->generation = generation;
         bucket->observation_index = 0;
         bucket->weight = 0;
-        bucket->invalid_weight = 0;
+    }
+    return bucket;
+}
+
+/* Invalid-account enumeration has an independent per-source username table. */
+static struct spray_bucket invalid_scratch[SPRAY_HASH_CAPACITY];
+static uint32_t invalid_scratch_generation;
+
+static uint32_t
+begin_invalid_scratch(void)
+{
+    if (invalid_scratch_generation == UINT32_MAX) {
+        memset(invalid_scratch, 0, sizeof(invalid_scratch));
+        invalid_scratch_generation = 1;
+    } else {
+        ++invalid_scratch_generation;
+    }
+    return invalid_scratch_generation;
+}
+
+static struct spray_bucket *
+get_invalid_scratch_bucket(unsigned int slot, uint32_t generation)
+{
+    struct spray_bucket *bucket = &invalid_scratch[slot];
+
+    if (bucket->generation != generation) {
+        bucket->generation = generation;
+        bucket->observation_index = 0;
+        bucket->weight = 0;
     }
     return bucket;
 }
@@ -268,6 +295,7 @@ static struct ssh_detection_metrics
 get_detection_metrics(const char *address, const char *username)
 {
     uint32_t source_generation = begin_spray_scratch();
+    uint32_t invalid_generation = begin_invalid_scratch();
     uint32_t distributed_generation = begin_distributed_scratch();
     uint32_t spray_account_generation = begin_distributed_spray_scratch(
         distributed_spray_account_scratch,
@@ -322,28 +350,43 @@ get_detection_metrics(const char *address, const char *username)
             }
 
             if (item->invalid_user) {
-                struct spray_bucket *invalid_bucket = bucket;
+                struct spray_bucket *invalid_bucket;
                 unsigned int invalid_cap =
                     SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX + 1U;
 
                 add_saturated(&metrics.invalid_enum.total_attempts,
                               item->weight);
-                if (invalid_bucket && invalid_bucket->invalid_weight == 0)
-                    ++metrics.invalid_enum.distinct_accounts;
-                if (invalid_bucket) {
-                    if (invalid_bucket->invalid_weight <
-                        SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX + 1U) {
-                        if (item->weight > invalid_cap -
-                                invalid_bucket->invalid_weight)
-                            invalid_bucket->invalid_weight = (uint8_t)invalid_cap;
-                        else
-                            invalid_bucket->invalid_weight += (uint8_t)item->weight;
+                slot = username_hash(item->username) &
+                    (SPRAY_HASH_CAPACITY - 1U);
+                for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+                    invalid_bucket = get_invalid_scratch_bucket(
+                        slot, invalid_generation);
+                    if (invalid_bucket->observation_index == 0) {
+                        invalid_bucket->observation_index = (uint16_t)(i + 1U);
+                        invalid_bucket->weight = item->weight > invalid_cap ?
+                            (uint8_t)invalid_cap : (uint8_t)item->weight;
+                        ++metrics.invalid_enum.distinct_accounts;
+                        break;
                     }
-                    if (invalid_bucket->invalid_weight >
-                        metrics.invalid_enum.maximum_account_attempts)
-                        metrics.invalid_enum.maximum_account_attempts =
-                            invalid_bucket->invalid_weight;
+                    if (strcmp(observations[(head +
+                            invalid_bucket->observation_index - 1U) %
+                            SSH_DETECTION_CAPACITY].username,
+                            item->username) == 0) {
+                        if (invalid_bucket->weight < invalid_cap) {
+                            if (item->weight > invalid_cap -
+                                    invalid_bucket->weight)
+                                invalid_bucket->weight = (uint8_t)invalid_cap;
+                            else
+                                invalid_bucket->weight += (uint8_t)item->weight;
+                        }
+                        break;
+                    }
+                    slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
                 }
+                if (invalid_bucket && invalid_bucket->weight >
+                        metrics.invalid_enum.maximum_account_attempts)
+                    metrics.invalid_enum.maximum_account_attempts =
+                        invalid_bucket->weight;
             }
         }
 
