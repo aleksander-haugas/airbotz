@@ -155,6 +155,7 @@ main(void)
     struct ssh_detection_stats stats;
     unsigned int i;
     unsigned int invalid_enum_findings_before;
+    unsigned int source_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -196,24 +197,24 @@ main(void)
      * observation older by one nanosecond must already have expired.
      */
     ssh_detection_reset();
-    invalid_enum_findings_before = count_findings(path);
+    source_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure("192.0.2.41", "boundary-account");
         ssh_detection_process_at(&event, 100 * SECOND);
     }
     event = failure("192.0.2.41", "boundary-account");
     ssh_detection_process_at(&event, 400 * SECOND);
-    assert(count_findings(path) == invalid_enum_findings_before + 1U);
+    assert(count_findings(path) == source_findings_before + 1U);
 
     ssh_detection_reset();
-    invalid_enum_findings_before = count_findings(path);
+    source_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure("192.0.2.42", "expired-account");
         ssh_detection_process_at(&event, 100 * SECOND);
     }
     event = failure("192.0.2.42", "expired-account");
     ssh_detection_process_at(&event, 400 * SECOND + 1U);
-    assert(count_findings(path) == invalid_enum_findings_before);
+    assert(count_findings(path) == source_findings_before);
     ssh_detection_get_stats_at(&stats, 400 * SECOND + 1U);
     assert(stats.active_observations == 1);
     assert(stats.brute_force_findings == 0);
@@ -484,6 +485,15 @@ main(void)
     assert(stats.active_observations == SSH_DETECTION_CAPACITY);
     assert(stats.capacity_evictions == 1);
     assert(stats.partial_visibility == 1);
+    ssh_detection_get_stats_at(&stats, 1000 * SECOND +
+                               SSH_DETECTION_CAPACITY + 1U +
+                               300 * SECOND);
+    assert(stats.partial_visibility == 0);
+    assert(stats.active_observations == 1);
+    ssh_detection_get_stats_at(&stats, 1000 * SECOND +
+                               SSH_DETECTION_CAPACITY + 2U +
+                               300 * SECOND);
+    assert(stats.active_observations == 0);
 
     /*
      * Username-less failures remain in the bounded ring and count toward
