@@ -389,12 +389,15 @@ get_detection_metrics(const char *address, const char *username)
         add_saturated(&metrics.distributed_spray.total_attempts, item->weight);
 
         slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
-        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-            struct distributed_spray_bucket *bucket =
-                get_distributed_spray_bucket(distributed_spray_account_scratch,
-                    slot, spray_account_generation);
+        {
+            struct distributed_spray_bucket *bucket = NULL;
             unsigned int cap =
                 SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX + 1U;
+
+            for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+                bucket = get_distributed_spray_bucket(
+                    distributed_spray_account_scratch, slot,
+                    spray_account_generation);
 
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
@@ -415,20 +418,24 @@ get_detection_metrics(const char *address, const char *username)
                 }
                 break;
             }
-            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+                slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+            }
+            if (bucket && bucket->weight >
+                    metrics.distributed_spray.maximum_account_attempts)
+                metrics.distributed_spray.maximum_account_attempts =
+                    bucket->weight;
         }
-        if (bucket->weight >
-                metrics.distributed_spray.maximum_account_attempts)
-            metrics.distributed_spray.maximum_account_attempts =
-                bucket->weight;
 
         slot = address_hash(item->address) & (SPRAY_HASH_CAPACITY - 1U);
-        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-            struct distributed_spray_bucket *bucket =
-                get_distributed_spray_bucket(distributed_spray_source_scratch,
-                    slot, spray_source_generation);
+        {
+            struct distributed_spray_bucket *bucket = NULL;
             unsigned int cap =
                 SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX + 1U;
+
+            for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
+                bucket = get_distributed_spray_bucket(
+                    distributed_spray_source_scratch, slot,
+                    spray_source_generation);
 
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
@@ -449,12 +456,13 @@ get_detection_metrics(const char *address, const char *username)
                 }
                 break;
             }
-            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+                slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
+            }
+            if (bucket && bucket->weight >
+                    metrics.distributed_spray.maximum_source_attempts)
+                metrics.distributed_spray.maximum_source_attempts =
+                    bucket->weight;
         }
-        if (bucket->weight >
-                metrics.distributed_spray.maximum_source_attempts)
-            metrics.distributed_spray.maximum_source_attempts =
-                bucket->weight;
     }
 
     return metrics;
