@@ -836,3 +836,8 @@ passed; IPC skipped without root), and `sudo make test` (all tests passed,
 including root-only IPC permissions and client/server round trip). The
 4096/4097-byte framing regression passed. No production reader behavior was
 changed.
+
+
+### 15.28 Configuration parser bounds and stream-close handling — FreeBSD tranche validation
+
+The configuration parser now reads physical lines byte-by-byte, rejects embedded NUL bytes and lines exceeding its 1023-byte payload limit, rejects duplicate and unknown keys, and validates strict decimal poll intervals and PF table identifiers. The operator validated this tranche on FreeBSD 15.1: clean production build without warnings, full `make test`, and `sudo make test` all passed, including root-only IPC. The configuration-path contract was reviewed: SSH log and application log paths are bounded, nonempty strings and remain relative-path capable for compatibility; storage and control-socket paths must be absolute. Ownership, permissions, symlink handling, directory traversal and replacement races are separate filesystem-safety work under SSH-10. A follow-up change makes a failed `fclose()` invalidate an otherwise successful parse; that specific close-error change is awaiting operator validation. No production configuration or service was changed.
