@@ -583,19 +583,34 @@ classify_message(struct ssh_event *event, const char *message)
                     event->has_disconnect_reason_code = 1;
                     reason_start = code_end + 2;
                     reason_end = strstr(reason_start, " [preauth]");
-                    if (!reason_end)
+                    /*
+                     * OpenSSH places [preauth] only at the end of this
+                     * diagnostic. Do not silently discard arbitrary text
+                     * after the marker and expose a truncated reason.
+                     */
+                    if (reason_end &&
+                        strcmp(reason_end, " [preauth]") != 0) {
+                        reason_end = NULL;
+                    } else if (!reason_end) {
                         reason_end = reason_start + strlen(reason_start);
-                    while (reason_end > reason_start &&
-                           isspace((unsigned char)reason_end[-1]))
-                        reason_end--;
-                    if (reason_end > reason_start &&
-                        (size_t)(reason_end - reason_start) <
-                            sizeof(event->disconnect_reason)) {
-                        copy_span(event->disconnect_reason,
-                                  sizeof(event->disconnect_reason),
-                                  reason_start,
-                                  (size_t)(reason_end - reason_start));
-                        event->has_disconnect_reason_text = 1;
+                    }
+                    if (reason_end) {
+                        while (reason_end > reason_start &&
+                               isspace((unsigned char)reason_end[-1]))
+                            reason_end--;
+                        if (reason_end > reason_start &&
+                            (size_t)(reason_end - reason_start) <
+                                sizeof(event->disconnect_reason)) {
+                            copy_span(event->disconnect_reason,
+                                      sizeof(event->disconnect_reason),
+                                      reason_start,
+                                      (size_t)(reason_end - reason_start));
+                            event->has_disconnect_reason_text = 1;
+                        }
+                    } else {
+                        /* The reason suffix is malformed; retain endpoint
+                         * classification but expose no reason code/text. */
+                        event->has_disconnect_reason_code = 0;
                     }
                 }
             }
