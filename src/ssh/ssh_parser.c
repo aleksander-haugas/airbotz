@@ -603,11 +603,27 @@ classify_message(struct ssh_event *event, const char *message)
         if (strncmp(address_end, " maps to ", 9) == 0) {
             const char *mapping = address_end + 9;
             const char *suffix_pos = strstr(mapping, ", ");
-            if (suffix_pos && strcmp(suffix_pos + 2, suffix) == 0) {
+            const char *mapping_scan;
+            int valid_mapping = suffix_pos != NULL && suffix_pos > mapping;
+
+            /*
+             * The mapped hostname is one non-empty token before the exact
+             * warning suffix. Reject malformed empty/whitespace/comma forms
+             * rather than classifying them as a genuine reverse-DNS warning.
+             */
+            for (mapping_scan = mapping;
+                 valid_mapping && mapping_scan < suffix_pos;
+                 mapping_scan++) {
+                if (isspace((unsigned char)*mapping_scan) ||
+                    *mapping_scan == ',')
+                    valid_mapping = 0;
+            }
+
+            if (valid_mapping && strcmp(suffix_pos + 2, suffix) == 0 &&
+                is_ip_address(address, (size_t)(address_end - address),
+                              event->address, sizeof(event->address))) {
                 event->type = SSH_EVENT_REVERSE_DNS_WARNING;
-                if (is_ip_address(address, (size_t)(address_end - address),
-                                  event->address, sizeof(event->address)))
-                    event->has_address = 1;
+                event->has_address = 1;
             }
         }
     } else if (strncmp(body, "Did not receive identification string from ", 43) == 0) {
