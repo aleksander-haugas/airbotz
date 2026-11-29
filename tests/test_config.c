@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 static int
 load_text(const void *data, size_t length, struct ab_config *cfg)
@@ -61,6 +62,35 @@ main(void)
     struct ab_config cfg;
     char oversized[1100];
     size_t i;
+
+    /*
+     * The final configuration path component must be a regular file and
+     * must not be a symlink. These tests use disposable paths only.
+     */
+    {
+        char target[] = "/tmp/airbotz-config-target.XXXXXX";
+        char linkpath[] = "/tmp/airbotz-config-link.XXXXXX";
+        char directory[] = "/tmp/airbotz-config-dir.XXXXXX";
+        int fd = mkstemp(target);
+        int linkfd;
+        assert(fd >= 0);
+        assert(write(fd, valid, sizeof(valid) - 1) ==
+               (ssize_t)(sizeof(valid) - 1));
+        assert(close(fd) == 0);
+
+        linkfd = mkstemp(linkpath);
+        assert(linkfd >= 0);
+        assert(close(linkfd) == 0);
+        assert(unlink(linkpath) == 0);
+        assert(symlink(target, linkpath) == 0);
+        assert(config_load(linkpath, &cfg) == -1);
+        assert(unlink(linkpath) == 0);
+        assert(unlink(target) == 0);
+
+        assert(mkdtemp(directory) != NULL);
+        assert(config_load(directory, &cfg) == -1);
+        assert(rmdir(directory) == 0);
+    }
 
     /* Empty configuration preserves documented defaults. */
     assert(load_text("", 0, &cfg) == 0);
