@@ -1,8 +1,8 @@
 # SSHD Detection Design — FreeBSD-first
 
-Status: all six initial observe-only detection rules are validated on FreeBSD 15.1. Threshold suitability, broader corpus evaluation and performance audit remain open.
+Status: six observe-only detection rules and the production SSH reader have operator-reported validation on FreeBSD 15.1. Threshold suitability, labelled-corpus evaluation, broader parser coverage, daemon/release review and performance characterization remain open.
 
-This document defines the safety and data semantics required before AirBotz turns parsed SSHD records into detections. It does not enable PF actions, change the production configuration, or claim that the current parser is a complete OpenSSH grammar.
+Release target: SSH 1.0 monitor-only. The mandatory deployment gates are maintained in [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md). This document describes implemented semantics and remaining design constraints; it does not authorize PF actions, change production configuration or claim complete OpenSSH grammar coverage.
 
 ## 1. Current implementation boundary
 
@@ -14,7 +14,7 @@ The current branch has:
 
 The core includes bounded SSH detections for source/account brute force, source and distributed password spraying, distributed brute force, invalid-account enumeration, and success after failures on an exact connection tuple. Unknown events are still ignored by the SSH callback. Risk scoring and richer alert reporting are not implemented. No SSH-triggered PF response exists.
 
-The reader opens the configured log at EOF on daemon startup. It intentionally does not replay historical records. A deleted/missing path after startup is currently retried by the reader, but SSH source health and event-loss telemetry are not exposed as a complete status contract.
+The reader opens the configured log at EOF on daemon startup and intentionally does not replay historical records. It handles partial records, oversized-line discard, rename rotation, copytruncate/regrowth, missing-path recovery and read errors. STATUS exposes bounded reader counters (seen, parsed, classified, unknown, malformed, oversized, read errors, rotations and source availability/recovery) plus last-read/last-record timestamps. These counters provide operational visibility but do not prove that every sshd event was emitted by the source or successfully observed; unexplained gaps and counter semantics still require local-corpus evaluation.
 
 ## 2. Event semantics and evidence quality
 
@@ -37,13 +37,15 @@ Every normalized field must carry availability/quality semantics. Missing IP, us
 
 The existing RFC3164-style timestamp has month/day/time but no year or timezone. It cannot safely be used as a globally ordered timestamp across year boundaries, clock corrections or hosts.
 
-Before implementing windows, add two separate times:
-1. event_time: parsed source timestamp with explicit quality (yearless_local, absolute, or unknown). Do not silently attach a year or timezone.
-2. observed_time: collector wall-clock time when AirBotz reads the complete record, plus a monotonic clock value for in-process window expiry.
+Current implementation uses a monotonic observation-time watermark for bounded detector windows and expiry. This avoids using the yearless RFC3164 source timestamp as a reliable clock for live correlation. The parser retains the source timestamp as log evidence, but it does not safely establish a globally ordered absolute time because the record lacks year and timezone.
 
-Use monotonic time for live correlation-window expiry. Use observed wall time for operator-facing reports and event_time only as source evidence. Mark delayed records and rotation/replay explicitly if later supported.
+Operational implications:
+1. Use monotonic time for live window expiry and threshold correlation.
+2. Treat the source timestamp as yearless/local evidence; do not silently attach a year or timezone.
+3. Any future operator-facing absolute timeline must add an explicit timestamp-quality model and clock/source metadata.
+4. Startup begins at EOF, so historical replay is not part of current detector semantics. Rotation/recovery is handled by the reader, but replayed or delayed-event correlation is not claimed.
 
-A repetition summary contributes a bounded represented-count observation at its observed time, with reduced temporal precision. It must not be expanded into fabricated events.
+A syslog repetition summary contributes its represented additional-copy weight at the summary's observation time. It remains one bounded observation and must not be expanded into fabricated per-copy timestamps or double-counted with the ordinary record that may precede it.
 
 ## 4. Correlation dimensions
 
@@ -120,9 +122,9 @@ A later response stage must require explicit policy, dry-run preview, allowlists
 1. Finish corpus inventory with provenance, platform/version, year/timezone and permission documented where available. Raw user logs remain local; only synthetic/sanitized samples may enter Git.
 2. Measure unknown/unclassified and malformed records by message family, without publishing raw sensitive log lines.
 3. Add positive and negative parser cases from supported FreeBSD/OpenSSH versions.
-4. Add collector health: source missing/reappeared, rotation, truncation, read errors, discarded oversized records, last-read time and event counters.
-5. Implement the time model and bounded correlation state.
-6. Build labelled benign/malicious test scenarios and assert exact deduplicated counts and finding explanations.
+4. Continue validating collector health counters (source missing/reappeared, rotation, truncation/regrowth, read errors, discarded oversized records, last-read/last-record timestamps and event counts) against local reference logs; the bounded reader telemetry and STATUS fields are implemented.
+5. Preserve the implemented monotonic-window and bounded-ring semantics. Add absolute source-time quality only if a future reporting/correlation feature needs it; do not infer year/timezone from RFC3164 records.
+6. Build labelled benign/malicious test scenarios and assert exact deduplicated counts, threshold crossings and finding explanations.
 7. Tune thresholds against the target environment; measure precision, recall, false-positive rate, latency, CPU, memory, I/O and event loss.
 8. Test restart, log rotation, clock jumps, year boundary, delayed records, syslog repeat summaries, high-cardinality attacks and state exhaustion.
 9. Validate on the supported FreeBSD/OpenSSH release matrix and document exact telemetry coverage.
