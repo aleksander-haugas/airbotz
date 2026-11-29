@@ -171,6 +171,7 @@ main(void)
     unsigned int source_findings_before;
     unsigned int summary_findings_before;
     unsigned int ipv6_findings_before;
+    unsigned int spray_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -410,6 +411,7 @@ main(void)
 
     /* Broad low-rate account targeting is a spray, not brute force. */
     ssh_detection_reset();
+    spray_findings_before = count_spray_findings(path);
     for (i = 0; i < 7; ++i) {
         char username[SSH_EVENT_USER_MAX];
         unsigned int account = i < 6 ? i / 2U : 3U;
@@ -417,12 +419,12 @@ main(void)
         event = failure("192.0.2.70", username);
         ssh_detection_process_at(&event, (uint64_t)(900 + i) * SECOND);
     }
-    assert(count_spray_findings(path) == 0);
+    assert(count_spray_findings(path) == spray_findings_before);
     ssh_detection_get_stats_at(&stats, 906 * SECOND);
     assert(stats.brute_force_findings == 0);
     event = failure("192.0.2.70", "account4");
     ssh_detection_process_at(&event, 907 * SECOND);
-    assert(count_spray_findings(path) == 1);
+    assert(count_spray_findings(path) == spray_findings_before + 1U);
     ssh_detection_get_stats_at(&stats, 907 * SECOND);
     assert(stats.password_spray_findings == 1);
     assert(stats.brute_force_findings == 0);
