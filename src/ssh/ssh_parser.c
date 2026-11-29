@@ -161,6 +161,17 @@ extract_user_and_address(struct ssh_event *event, const char *text,
         user += 13;
         user_len -= 13;
     }
+    /*
+     * OpenSSH usernames are single tokens. Do not turn malformed multi-token
+     * text into an identity that could be used by detection correlation.
+     */
+    {
+        size_t i;
+        for (i = 0; i < user_len; i++) {
+            if (isspace((unsigned char)user[i]))
+                return;
+        }
+    }
     if (user_len && user_len < sizeof(event->username)) {
         copy_span(event->username, sizeof(event->username), user, user_len);
         event->has_username = 1;
