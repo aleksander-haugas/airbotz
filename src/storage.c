@@ -14,7 +14,7 @@
 #include <time.h>
 #include <stdint.h>
 
-static char db_dir[512];
+static int db_dir_fd = -1;
 
 #ifdef AIRBOTZ_STORAGE_TESTING
 static int test_fail_stage;
@@ -95,24 +95,131 @@ struct temporary_data { const struct storage_temporary *entries; size_t count; }
 static const char *permanent_name = "permanent.list";
 static const char *temporary_name = "temporary.list";
 
-static int make_path(char *out, size_t size, const char *name)
+/*
+ * Resolve an absolute storage path one component at a time. Every lookup is
+ * relative to an already-open directory descriptor, and O_NOFOLLOW prevents
+ * symlink traversal at every component. Writable ancestors are accepted only
+ * when they are root-owned sticky directories (for example, /tmp).
+ */
+static int open_storage_directory(const char *path)
 {
-    int n = snprintf(out, size, "%s/%s", db_dir, name);
-    return n > 0 && (size_t)n < size ? 0 : -1;
+    const char *p;
+    int current, next;
+    int saw_component = 0;
+    struct stat st;
+
+    current = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (current < 0)
+        return -1;
+
+    p = path + 1;
+    while (*p) {
+        char component[NAME_MAX + 1];
+        const char *start;
+        size_t length;
+        int final_component;
+
+        while (*p == '/')
+            p++;
+        if (*p == '\0')
+            break;
+        start = p;
+        while (*p && *p != '/')
+            p++;
+        length = (size_t)(p - start);
+        if (length == 1 && start[0] == '.')
+            continue;
+        if (length == 2 && start[0] == '.' && start[1] == '.') {
+            close(current);
+            errno = EINVAL;
+            return -1;
+        }
+        if (length == 0 || length > NAME_MAX) {
+            close(current);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        memcpy(component, start, length);
+        component[length] = '\0';
+
+        {
+            const char *q = p;
+            while (*q == '/')
+                q++;
+            final_component = (*q == '\0');
+        }
+
+        next = openat(current, component,
+                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0 && errno == ENOENT && final_component) {
+            if (mkdirat(current, component, 0700) != 0 && errno != EEXIST) {
+                int saved = errno;
+                close(current);
+                errno = saved;
+                return -1;
+            }
+            next = openat(current, component,
+                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        }
+        if (next < 0) {
+            int saved = errno;
+            close(current);
+            errno = saved;
+            return -1;
+        }
+        if (fstat(next, &st) != 0 || !S_ISDIR(st.st_mode)) {
+            int saved = errno ? errno : ENOTDIR;
+            close(next);
+            close(current);
+            errno = saved;
+            return -1;
+        }
+
+        if (final_component) {
+            if (st.st_uid != geteuid() || fchmod(next, 0700) != 0) {
+                int saved = errno ? errno : EPERM;
+                close(next);
+                close(current);
+                errno = saved;
+                return -1;
+            }
+        } else if ((st.st_uid != 0 && st.st_uid != geteuid()) ||
+                   ((st.st_mode & 0022) != 0 &&
+                    !(st.st_uid == 0 && (st.st_mode & S_ISVTX) != 0))) {
+            close(next);
+            close(current);
+            errno = EPERM;
+            return -1;
+        }
+
+        close(current);
+        current = next;
+        saw_component = 1;
+    }
+
+    if (!saw_component) {
+        close(current);
+        errno = EINVAL; /* Never use the filesystem root as the database. */
+        return -1;
+    }
+    return current;
 }
 
-static int secure_file(const char *path, int create)
+static int secure_file(const char *name, int create)
 {
-    int flags = O_RDWR;
+    int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC;
     struct stat st;
     int fd;
 
-#ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
-#endif
-    if (create) flags |= O_CREAT;
-    fd = open(path, flags, 0600);
-    if (fd < 0) return -1;
+    if (db_dir_fd < 0) {
+        errno = EBADF;
+        return -1;
+    }
+    if (create)
+        flags |= O_CREAT;
+    fd = openat(db_dir_fd, name, flags, 0600);
+    if (fd < 0)
+        return -1;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_uid != geteuid() || fchmod(fd, 0600) != 0) {
         storage_cleanup_fd(fd);
@@ -124,31 +231,31 @@ static int secure_file(const char *path, int create)
 
 int storage_init(const char *directory)
 {
-    struct stat st;
-    size_t n;
-    char path[1024];
-    int fd;
+    int new_dir_fd, old_dir_fd, fd;
 
-    if (!directory || directory[0] != '/' ||
-        (n = strlen(directory)) == 0 || n >= sizeof(db_dir))
+    if (!directory || directory[0] != '/' || strlen(directory) >= 512)
         return -1;
-    if (mkdir(directory, 0700) != 0 && errno != EEXIST)
-        return -1;
-    if (lstat(directory, &st) != 0 || !S_ISDIR(st.st_mode) ||
-        S_ISLNK(st.st_mode) || st.st_uid != geteuid())
-        return -1;
-    if (chmod(directory, 0700) != 0)
-        return -1;
-    memcpy(db_dir, directory, n + 1);
 
-    if (make_path(path, sizeof(path), permanent_name) != 0) return -1;
-    fd = secure_file(path, 1);
-    if (fd < 0) return -1;
-    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0) return -1;
-    if (make_path(path, sizeof(path), temporary_name) != 0) return -1;
-    fd = secure_file(path, 1);
-    if (fd < 0) return -1;
-    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0) return -1;
+    new_dir_fd = open_storage_directory(directory);
+    if (new_dir_fd < 0)
+        return -1;
+
+    old_dir_fd = db_dir_fd;
+    db_dir_fd = new_dir_fd;
+    if (old_dir_fd >= 0)
+        close(old_dir_fd);
+
+    fd = secure_file(permanent_name, 1);
+    if (fd < 0)
+        return -1;
+    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
+        return -1;
+
+    fd = secure_file(temporary_name, 1);
+    if (fd < 0)
+        return -1;
+    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
+        return -1;
     return 0;
 }
 
@@ -224,14 +331,14 @@ static int parse_expiry(const char *s, time_t *value)
 
 int storage_load_permanent(char ips[][STORAGE_IP_LEN], size_t capacity, size_t *count)
 {
-    char path[1024], line[STORAGE_IP_LEN];
+    char line[STORAGE_IP_LEN];
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
 
-    if (!count || (!ips && capacity) || make_path(path, sizeof(path), permanent_name) != 0)
+    if (!count || (!ips && capacity))
         return -1;
-    fd = secure_file(path, 0);
+    fd = secure_file(permanent_name, 0);
     if (fd < 0) return -1;
     f = fdopen(fd, "r");
     if (!f) { storage_cleanup_fd(fd); return -1; }
@@ -254,14 +361,14 @@ int storage_load_permanent(char ips[][STORAGE_IP_LEN], size_t capacity, size_t *
 }
 int storage_load_temporary(struct storage_temporary *entries, size_t capacity, size_t *count)
 {
-    char path[1024], line[STORAGE_IP_LEN + 1 + 32], ip[STORAGE_IP_LEN], expiry[32], extra;
+    char line[STORAGE_IP_LEN + 1 + 32], ip[STORAGE_IP_LEN], expiry[32], extra;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
 
-    if (!count || (!entries && capacity) || make_path(path, sizeof(path), temporary_name) != 0)
+    if (!count || (!entries && capacity))
         return -1;
-    fd = secure_file(path, 0);
+    fd = secure_file(temporary_name, 0);
     if (fd < 0) return -1;
     f = fdopen(fd, "r");
     if (!f) { storage_cleanup_fd(fd); return -1; }
@@ -293,35 +400,52 @@ int storage_load_temporary(struct storage_temporary *entries, size_t capacity, s
 static int atomic_writer(const char *name,
                          int (*write_data)(FILE *, const void *), const void *data)
 {
-    char path[1024], temp[1100];
-    int fd = -1, dirfd = -1, rc = -1, saved = 0;
+    char temp[NAME_MAX + 1];
+    int fd = -1, dirfd = -1, saved = 0, attempt;
     FILE *f = NULL;
 
-    if (make_path(path, sizeof(path), name) != 0 ||
-        snprintf(temp, sizeof(temp), "%s/.%s.XXXXXX", db_dir, name) >= (int)sizeof(temp)) {
-        errno = ENAMETOOLONG;
+    if (db_dir_fd < 0) {
+        errno = EBADF;
         return -1;
     }
-
-#ifdef O_DIRECTORY
-    dirfd = open(db_dir, O_RDONLY | O_DIRECTORY);
-#else
-    dirfd = open(db_dir, O_RDONLY);
-#endif
+    dirfd = dup(db_dir_fd);
     if (dirfd < 0)
         return -1;
 
-    fd = mkstemp(temp);
+    /*
+     * Create the temporary entry relative to the pinned directory. O_EXCL
+     * prevents collisions and O_NOFOLLOW keeps the final component explicit.
+     */
+    for (attempt = 0; attempt < 16; attempt++) {
+        unsigned int a = arc4random();
+        unsigned int b = arc4random();
+        if (snprintf(temp, sizeof(temp), ".%s.%08x%08x", name, a, b) >=
+            (int)sizeof(temp)) {
+            close(dirfd);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        fd = openat(dirfd, temp,
+                    O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                    0600);
+        if (fd >= 0)
+            break;
+        if (errno != EEXIST) {
+            saved = errno;
+            close(dirfd);
+            errno = saved;
+            return -1;
+        }
+    }
     if (fd < 0) {
-        saved = errno;
         close(dirfd);
-        errno = saved;
+        errno = EEXIST;
         return -1;
     }
     if (fchmod(fd, 0600) != 0) {
         saved = errno;
         close(fd);
-        unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         close(dirfd);
         errno = saved;
         return -1;
@@ -330,7 +454,7 @@ static int atomic_writer(const char *name,
     if (!f) {
         saved = errno;
         close(fd);
-        unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         close(dirfd);
         errno = saved;
         return -1;
@@ -340,7 +464,7 @@ static int atomic_writer(const char *name,
         errno = EIO;
         saved = errno;
         (void)fclose(f);
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
@@ -348,7 +472,7 @@ static int atomic_writer(const char *name,
     if (write_data(f, data) != 0) {
         saved = errno ? errno : EIO;
         (void)fclose(f);
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
@@ -357,7 +481,7 @@ static int atomic_writer(const char *name,
         if (storage_test_should_fail(STORAGE_TEST_FAIL_FLUSH)) errno = EIO;
         saved = errno ? errno : EIO;
         (void)fclose(f);
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
@@ -366,7 +490,7 @@ static int atomic_writer(const char *name,
         if (storage_test_should_fail(STORAGE_TEST_FAIL_FILE_FSYNC)) errno = EIO;
         saved = errno ? errno : EIO;
         (void)fclose(f);
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
@@ -375,35 +499,34 @@ static int atomic_writer(const char *name,
         errno = EIO;
         saved = errno;
         (void)fclose(f);
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
     }
     if (fclose(f) != 0) {
         saved = errno ? errno : EIO;
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
     }
     f = NULL;
 
-    /* Test-only hard stop simulates process death after the temporary file
-     * is complete and closed, but before the destination is replaced. */
+    /* Test-only hard stop simulates process death before replacement. */
     storage_test_maybe_crash(STORAGE_TEST_CRASH_BEFORE_RENAME);
 
-    if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME) || rename(temp, path) != 0) {
+    if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME) ||
+        renameat(dirfd, temp, dirfd, name) != 0) {
         if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME)) errno = EIO;
         saved = errno ? errno : EIO;
-        (void)unlink(temp);
+        (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
         errno = saved;
         return -1;
     }
 
-    /* From this point onward the new file is visible: never report a
-     * pre-commit failure, and callers must not roll back PF as if it were not. */
+    /* Replacement is now visible; durability uncertainty is reported as -2. */
     storage_test_maybe_crash(STORAGE_TEST_CRASH_AFTER_RENAME);
 #ifdef AIRBOTZ_STORAGE_TESTING
     if (storage_test_should_fail(STORAGE_TEST_FAIL_DIRECTORY_FSYNC) ||
@@ -421,8 +544,6 @@ static int atomic_writer(const char *name,
     if (storage_test_should_fail(STORAGE_TEST_FAIL_DIRECTORY_CLOSE)) {
         (void)close(dirfd);
         errno = EIO;
-        saved = errno;
-        errno = saved;
         return -2;
     }
 #endif
@@ -431,8 +552,7 @@ static int atomic_writer(const char *name,
         errno = saved;
         return -2;
     }
-    rc = 0;
-    return rc;
+    return 0;
 }
 
 static int write_permanent(FILE *f, const void *data)
