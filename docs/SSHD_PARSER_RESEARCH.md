@@ -812,3 +812,18 @@ an oversized token, port zero and port 65536, while valid IPv4/IPv6 disconnect
 forms remain covered. Parser commit: 34a0084; test commit: ad9d0d3.
 FreeBSD operator validation is pending. No detector thresholds, PF behavior,
 production configuration, daemon, or logs changed.
+
+
+
+### 15.27 SSH reader exact record-size boundary
+
+The SSH reader already discarded records larger than its 4096-byte framing
+buffer through the next newline and preserved the following record. Existing
+coverage used a 5000-byte record, but did not exercise the exact boundary.
+A new reader regression sends a 4096-byte record and confirms it reaches the
+parser (where its oversized message field is rejected), then sends a
+4097-byte record and confirms the reader counts it as oversized and discards
+it through the newline. A valid record immediately after the oversized line
+must still be dispatched, proving framing resynchronization. Test commit:
+8ed2ae8. FreeBSD operator validation is pending. No production reader behavior
+was changed.
