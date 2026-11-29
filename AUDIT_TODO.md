@@ -239,3 +239,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ### Fail-closed validation of SSH process roles
 
 - [x] Hardened success-after-failure correlation to accept only `SSH_PROCESS_SSHD`, `SSH_PROCESS_SSHD_SESSION`, or `SSH_PROCESS_SSHD_AUTH`; `UNKNOWN` and out-of-range enum values are rejected. Added synthetic regression coverage proving invalid roles cannot correlate and do not consume valid evidence (`83ce83e`, `8c01d88`). Documented in `docs/SSHD_DETECTION_DESIGN.md` (`5999595`). Operator validated on FreeBSD 15.1: `git pull --ff-only` (already up to date), `make clean`, warning-free production `make`, `make test` and `sudo make test` all passed. Root IPC socket permissions and client/server round trip passed. The stray pasted terminal character produced one unrelated `/bin/sh: not found` before the root run; it did not affect the successful test runs.
+
+### SSH parser — operational endpoint port-token validation
+
+- [~] Review found that listener startup, bad-protocol-identification, and received-disconnect parsing accepted a numeric port prefix without validating the complete token. Values such as 22junk could be exposed as port 22.
+- [x] Parser now requires a complete 1–5 digit token and a context-specific terminator: whitespace/end for protocol-identification endpoints, optional terminal period for listener startup, and colon/whitespace/end for received-disconnect endpoints. Numeric range remains 1–65535. Synthetic regressions cover junk suffixes in all three paths and preserve valid listener-period and disconnect-reason forms. Commits: 0221c38 (parser), 43c60cb (tests), 88e50ee (research note). FreeBSD operator validation pending.
