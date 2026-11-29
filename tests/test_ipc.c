@@ -498,6 +498,36 @@ test_abrupt_disconnect(const char *path)
 }
 
 static int
+test_response_peer_reset(const char *path)
+{
+    int fd;
+    struct linger reset = {1, 0};
+    struct sockaddr_un address;
+    struct timespec delay = {0, 100000000L};
+
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    if (setsockopt(fd, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset)) != 0) {
+        close(fd);
+        return -1;
+    }
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+            (int)sizeof(address.sun_path) ||
+        connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        write(fd, "PING\\n", 5) != 5 ||
+        shutdown(fd, SHUT_WR) != 0) {
+        close(fd);
+        return -1;
+    }
+    (void)nanosleep(&delay, NULL);
+    close(fd); /* Reset the peer while the server is delivering its reply. */
+    return 0;
+}
+
+static int
 test_simultaneous_clients(const char *path)
 {
     enum { CLIENTS = 4 };
@@ -804,6 +834,13 @@ main(void)
 
     if (test_abrupt_disconnect(path) != 0) {
         fprintf(stderr, "FAIL: abrupt client disconnect setup\n");
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        ipc_shutdown();
+        return 1;
+    }
+    if (test_response_peer_reset(path) != 0) {
+        fprintf(stderr, "FAIL: response peer reset setup\n");
         (void)kill(child, SIGTERM);
         (void)waitpid(child, NULL, 0);
         ipc_shutdown();
