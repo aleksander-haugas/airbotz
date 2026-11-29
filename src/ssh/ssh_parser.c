@@ -681,7 +681,8 @@ month_max_day(const char *month)
 
 static int
 valid_process_field(const char *field, size_t length,
-                    char *pid_out, size_t pid_cap)
+                    char *pid_out, size_t pid_cap,
+                    enum ssh_process_kind *process_kind)
 {
     size_t prefix_len;
     size_t pid_len;
@@ -689,12 +690,15 @@ valid_process_field(const char *field, size_t length,
 
     if (length > 5 && memcmp(field, "sshd[", 5) == 0) {
         prefix_len = 5;
+        *process_kind = SSH_PROCESS_SSHD;
     } else if (length > 13 &&
                memcmp(field, "sshd-session[", 13) == 0) {
         prefix_len = 13;
+        *process_kind = SSH_PROCESS_SSHD_SESSION;
     } else if (length > 10 &&
                memcmp(field, "sshd-auth[", 10) == 0) {
         prefix_len = 10;
+        *process_kind = SSH_PROCESS_SSHD_AUTH;
     } else {
         return 0;
     }
@@ -787,7 +791,8 @@ ssh_parse_record_cstr(const char *line, struct ssh_event *event)
 
     if (!next_field(&cursor, &process_start, &process_len) ||
         !valid_process_field(process_start, process_len,
-                             event->pid, sizeof(event->pid)))
+                             event->pid, sizeof(event->pid),
+                             &event->process_kind))
         return -1;
     event->has_pid = 1;
 
