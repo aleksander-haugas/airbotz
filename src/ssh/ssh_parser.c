@@ -25,7 +25,7 @@ static int is_ip_address(const char *start, size_t length,
 }
 
 int ssh_extract_address(const char *line, char *out, size_t cap) {
-    const char *p;
+    const char *search;
     const char *markers[] = { " from ", " by " };
     size_t i;
 
@@ -33,17 +33,24 @@ int ssh_extract_address(const char *line, char *out, size_t cap) {
         return 0;
 
     for (i = 0; i < sizeof(markers) / sizeof(markers[0]); i++) {
-        p = line;
-        while ((p = strstr(p, markers[i])) != NULL) {
+        search = line;
+        while ((search = strstr(search, markers[i])) != NULL) {
             const char *token;
-            p += strlen(markers[i]);
+            const char *marker = search;
+
+            /*
+             * Advance from the marker's start, not from its end. In
+             * particular, a marker at the end of the string must not move
+             * the next strstr() search pointer beyond the terminating NUL.
+             */
+            search = marker + 1;
+            token = marker + strlen(markers[i]);
 
             /*
              * OpenSSH messages vary: "from ::1", "by invalid user
              * name ::1", or "by authenticating user name ::1".
              * Scan the remaining fields and accept only a valid IP token.
              */
-            token = p;
             while (*token) {
                 const char *end;
 
@@ -63,7 +70,6 @@ int ssh_extract_address(const char *line, char *out, size_t cap) {
                 if (*token == ',')
                     token++;
             }
-            p++;
         }
     }
 
