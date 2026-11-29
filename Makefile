@@ -96,4 +96,5 @@ install: airbotz
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(PREFIX)/etc/rc.d
 	install -m 0555 airbotz $(DESTDIR)$(PREFIX)/sbin/airbotz
 	install -m 0640 config/airbotz.conf $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
-	install -m 0555 rc.d/airbotz $(DESTDIR)$(PREFIX)/etc/rc.d/airbotz
+	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(PREFIX)/etc/rc.d/airbotz
+	chmod 0555 $(DESTDIR)$(PREFIX)/etc/rc.d/airbotz
