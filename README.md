@@ -12,7 +12,8 @@ This repository distinguishes implemented behavior from planned capabilities. A 
 - [Project architecture and roadmap](docs/AIRBOTZ_PROJECT_PLAN.md): long-term product architecture and platform policy.
 - [SSH detection design](docs/SSHD_DETECTION_DESIGN.md): current detection semantics, thresholds, limits and response boundary.
 - [SSH parser research log](docs/SSHD_PARSER_RESEARCH.md): parser grammar research, observed message families and regression history.
-- [Security audit TODO](AUDIT_TODO.md): detailed implementation and validation evidence; authoritative task checklist.
+- [Active security audit checklist](AUDIT_TODO.md): one current status per task and the remaining SSH 1.0 work.
+- [Audit history](docs/AUDIT_HISTORY.md): archived implementation notes, intermediate findings, validation outputs and commit references; historical statuses are not current task status.
 
 ## Current implemented core
 
