@@ -894,3 +894,23 @@ IPC parent directory. A path that cannot be securely opened is treated as
 temporarily unavailable; the existing descriptor is retained until a valid
 replacement path is observed. No production configuration, permissions,
 service, PF state, or log files were changed.
+
+
+
+### 15.31 Initial application-log open hardening (SSH-10)
+
+The application logger previously used `fopen(path, "a")`, which followed a
+symlink at the final path component and did not verify the type of the object
+opened. It now opens with `O_APPEND | O_CREAT | O_NOFOLLOW`, validates the
+opened descriptor with `fstat()`, and rejects objects that are not regular
+files before converting the descriptor to a stdio stream. Newly created log
+files request mode 0600; this does not change the mode of an existing file.
+Ownership and existing-file permission policy remain open and must be defined
+before this work is considered complete.
+
+Isolated tests cover successful append to a regular temporary file, rejection
+of a final-component symlink without modifying its target, and rejection of a
+directory. The test is included in `make test`. Implementation: `c1ffb25`;
+test: `be382ca`; Makefile integration: `4a208c3`. FreeBSD operator
+validation is pending. No production log path, permissions, service, PF state,
+or raw log data was changed.
