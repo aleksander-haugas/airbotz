@@ -312,10 +312,11 @@ unwrap_repetition_summary(const char *message, char *original,
 }
 
 static int
-extract_endpoint(struct ssh_event *event, const char *text)
+extract_endpoint(struct ssh_event *event, const char *text,
+                 int allow_terminal_period)
 {
     const char *p = text, *end;
-    char portbuf[8];
+    char portbuf[6];
     while (*p && isspace((unsigned char)*p)) p++;
     end = p;
     while (*end && !isspace((unsigned char)*end)) end++;
@@ -325,9 +326,14 @@ extract_endpoint(struct ssh_event *event, const char *text)
     while (*end && isspace((unsigned char)*end)) end++;
     if (strncmp(end, "port ", 5) == 0) {
         const char *start = end + 5, *finish = start;
+        size_t length;
         while (isdigit((unsigned char)*finish)) finish++;
-        if (finish > start && (size_t)(finish - start) < sizeof(portbuf)) {
-            copy_span(portbuf, sizeof(portbuf), start, (size_t)(finish - start));
+        length = (size_t)(finish - start);
+        if (length > 0 && length < sizeof(portbuf) &&
+            (*finish == '\0' || isspace((unsigned char)*finish) ||
+             (allow_terminal_period && *finish == '.' &&
+              (finish[1] == '\0' || isspace((unsigned char)finish[1]))))) {
+            copy_span(portbuf, sizeof(portbuf), start, length);
             if (parse_port(portbuf, &event->port)) event->has_port = 1;
         }
     }
@@ -397,7 +403,7 @@ classify_message(struct ssh_event *event, const char *message)
             }
         }
         if (strncmp(close + 1, " from ", 6) == 0)
-            (void)extract_endpoint(event, close + 7);
+            (void)extract_endpoint(event, close + 7, 0);
         return;
     }
     if (strncmp(body, "Bad packet length ", 18) == 0) {
@@ -415,7 +421,7 @@ classify_message(struct ssh_event *event, const char *message)
     if (strncmp(body, "Server listening on ",
                 sizeof("Server listening on ") - 1) == 0) {
         event->type = SSH_EVENT_SERVER_LISTENING;
-        (void)extract_endpoint(event, body + sizeof("Server listening on ") - 1);
+        (void)extract_endpoint(event, body + sizeof("Server listening on ") - 1, 1);
         return;
     }
     if (strcmp(body, "syslogin_perform_logout: logout() returned an error") == 0) {
@@ -488,7 +494,9 @@ classify_message(struct ssh_event *event, const char *message)
             while (*port_end && isdigit((unsigned char)*port_end))
                 port_end++;
             if (port_end > port_start &&
-                (size_t)(port_end - port_start) < sizeof(port_buffer)) {
+                (size_t)(port_end - port_start) < sizeof(port_buffer) &&
+                (*port_end == '\0' || isspace((unsigned char)*port_end) ||
+                 (port_end[0] == ':' && port_end[1] == ' '))) {
                 copy_span(port_buffer, sizeof(port_buffer), port_start,
                           (size_t)(port_end - port_start));
                 if (parse_port(port_buffer, &event->port))
