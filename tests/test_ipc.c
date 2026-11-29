@@ -18,7 +18,15 @@ static int
 test_handler(const char *request, char *response, size_t size, void *context)
 {
     (void)context;
-    if (strncmp(request, "PING", 4) != 0)
+    if (strcmp(request, "FILL") == 0) {
+        if (size < 2)
+            return -1;
+        memset(response, 'X', size - 1);
+        response[size - 2] = '\n';
+        response[size - 1] = '\0';
+        return 0;
+    }
+    if (strcmp(request, "PING") != 0)
         return -1;
     if (snprintf(response, size, "OK pong\n") >= (int)size)
         return -1;
@@ -351,6 +359,59 @@ test_client_response_timeout(void)
 }
 
 static int
+test_stalled_response_write(const char *path)
+{
+    int fd, received = 0;
+    struct sockaddr_un address;
+    struct timeval timeout = {2, 0};
+    struct timespec delay = {4, 0};
+    char buffer[4096];
+    ssize_t n;
+
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    {
+        int small_receive_buffer = 1024;
+        if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small_receive_buffer,
+                       sizeof(small_receive_buffer)) != 0 ||
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout,
+                       sizeof(timeout)) != 0) {
+            close(fd);
+            return -1;
+        }
+    }
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+            (int)sizeof(address.sun_path) ||
+        connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        write(fd, "FILL\n", 5) != 5 ||
+        shutdown(fd, SHUT_WR) != 0) {
+        close(fd);
+        return -1;
+    }
+
+    /* Do not drain the deliberately small receive buffer while the daemon writes. */
+    (void)nanosleep(&delay, NULL);
+    for (;;) {
+        n = read(fd, buffer, sizeof(buffer));
+        if (n > 0) {
+            received += (int)n;
+            continue;
+        }
+        if (n < 0 && errno == EINTR)
+            continue;
+        break;
+    }
+    close(fd);
+
+    /* A bounded server write must close with a partial response, not finish it. */
+    return n == 0 && received > 0 &&
+           received < IPC_RESPONSE_SIZE - 1 ? 0 : -1;
+}
+
+static int
 test_nonroot_peer_rejected(const char *path)
 {
     pid_t child;
@@ -662,7 +723,7 @@ main(void)
         return 1;
     }
     if (child == 0) {
-        for (i = 0; i < 900; i++) {
+        for (i = 0; i < 1800; i++) {
             (void)ipc_process();
             (void)nanosleep(&pause, NULL);
         }
@@ -739,6 +800,14 @@ main(void)
     }
     if (test_simultaneous_clients(path) != 0) {
         fprintf(stderr, "FAIL: queued simultaneous IPC clients\n");
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        ipc_shutdown();
+        return 1;
+    }
+
+    if (test_stalled_response_write(path) != 0) {
+        fprintf(stderr, "FAIL: IPC server response write was not bounded\n");
         (void)kill(child, SIGTERM);
         (void)waitpid(child, NULL, 0);
         ipc_shutdown();
