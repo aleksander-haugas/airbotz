@@ -257,6 +257,17 @@ static int secure_file(const char *name, int create)
     return fd;
 }
 
+int storage_shutdown(void)
+{
+    int fd;
+
+    if (db_dir_fd < 0)
+        return 0;
+    fd = db_dir_fd;
+    db_dir_fd = -1;
+    return close(fd);
+}
+
 int storage_init(const char *directory)
 {
     int new_dir_fd, old_dir_fd, fd;
