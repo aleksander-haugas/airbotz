@@ -765,7 +765,7 @@ main(void)
                        (i / 250U) % 256U, (i % 250U) + 1U);
         event = failure(address, "not-used");
         event.has_username = 0;
-        event.username[0] = '\\0';
+        event.username[0] = '\0';
         ssh_detection_process_at(&event, 2000 * SECOND + (uint64_t)i);
     }
     ssh_detection_get_stats_at(&stats, 2000 * SECOND +
