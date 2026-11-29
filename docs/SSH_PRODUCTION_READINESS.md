@@ -72,7 +72,7 @@ The six detection rules are implemented and tested, but their provisional thresh
 - [ ] Freeze the exact commit and record FreeBSD release, architecture and compiler.
 - [ ] Run `make clean && make && make test && sudo make test` on that commit.
 - [ ] Run and record fuzz/load tests required by the release policy.
-- [ ] Review the final diff, configuration sample, rc.d script, install/uninstall behavior and permissions.
+- [ ] Review the final diff, configuration sample, rc.d script, install/uninstall behavior and permissions. The Makefile now separates `RCDIR` (default `/usr/local/etc/rc.d`, FreeBSD service discovery) from `PREFIX` (binary/config paths); validate alternate-PREFIX staging on the target host.
 - [ ] Publish installation, upgrade, disable, rollback and troubleshooting instructions.
 - [ ] Obtain explicit operator approval before installing or activating on a production host.
 
