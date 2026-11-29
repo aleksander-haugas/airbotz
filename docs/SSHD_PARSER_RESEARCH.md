@@ -727,7 +727,7 @@ A parser review found that three non-authentication message paths extracted a de
 
 The parser now requires a complete 1–5 digit token and a context-appropriate terminator. Listener startup permits the terminal period used by OpenSSH's Server listening on ... port 22. form; protocol-identification endpoints require end-of-message or whitespace; disconnect endpoints permit the colon that introduces the SSH disconnect reason code. All paths still apply the numeric range check 1–65535. Invalid suffixes leave the port unavailable rather than accepting a numeric prefix.
 
-Synthetic regressions cover 22junk in all three message families and retain positive coverage for the normal terminal-period listener format and disconnect reason parsing. Parser commit: 0221c38; test commit: 43c60cb. FreeBSD operator validation is pending. No detector thresholds, PF behavior, daemon configuration, or production logs were changed.
+Synthetic regressions cover 22junk in all three message families and retain positive coverage for the normal terminal-period listener format and disconnect reason parsing. Parser commit: 0221c38; test commit: 43c60cb. Operator validated on FreeBSD 15.1 after pulling through 957ab97: warning-free clean production build, `make test`, `sudo make test` (including root-only IPC), and seeded fuzz campaign (6,608,801 executions in 61 seconds; no crash or sanitizer report in the supplied output). No detector thresholds, PF behavior, daemon configuration, or production logs were changed.
 
 ### 15.20 Strict packet-length token boundary
 
