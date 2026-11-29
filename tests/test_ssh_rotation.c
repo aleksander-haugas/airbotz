@@ -233,6 +233,14 @@ int main(void)
         "Dec 10 06:55:56 testhost sshd[1011]: Synthetic unclassified diagnostic\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
+    if (stats.events_unknown != 1) {
+        fprintf(stderr,
+            "SSH reader diagnostic: seen=%llu parsed=%llu classified=%llu "
+            "unknown=%llu malformed=%llu oversized=%llu read_errors=%llu\\n",
+            stats.records_seen, stats.records_parsed, stats.events_classified,
+            stats.events_unknown, stats.records_malformed,
+            stats.records_oversized, stats.read_errors);
+    }
     assert(stats.events_unknown == 1);
 
     write_file(log_path, "not-a-syslog-record\n", 1);
