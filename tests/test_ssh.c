@@ -154,6 +154,21 @@ int main(void) {
         assert(strcmp(event.disconnect_reason, "Bye Bye") == 0);
         assert(!event.has_port);
 
+        /* [preauth] is a terminal marker, not a delimiter for ignored junk. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Received disconnect from 203.0.113.8: 11: Bye Bye [preauth] extra",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_RECEIVED_DISCONNECT);
+        assert(event.has_address && !event.has_disconnect_reason_code);
+        assert(!event.has_disconnect_reason_text);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Received disconnect from 203.0.113.8: 11: Bye [preauth] trailing",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_RECEIVED_DISCONNECT);
+        assert(!event.has_disconnect_reason_code);
+        assert(!event.has_disconnect_reason_text);
+
         /* Peer-supplied reason text must not override disconnect direction. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Received disconnect from 203.0.113.12: 2: Connection reset [preauth]",
