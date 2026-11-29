@@ -272,3 +272,10 @@ The first FreeBSD run of the incomplete-port/PID regression tests exposed a cons
 - Synthetic regression coverage includes same numeric PID with different process roles: the cross-role Accepted event must not correlate, while the same-role Accepted event can complete the threshold. FreeBSD operator validation is pending.
 
 - Defensive validation: the success-correlation path accepts only the three declared process roles (`SSHD`, `SSHD_SESSION`, `SSHD_AUTH`). `UNKNOWN` and out-of-range enum values fail closed. Synthetic regression tests verify both invalid cases leave evidence available for a later valid same-role Accepted event. FreeBSD operator validation pending.
+
+
+### Monotonic watermark and statistics reads
+
+The detector applies one monotonic-time watermark to both event processing and statistics queries. A statistics read may advance that watermark and expire observations; a subsequently processed event with an older supplied timestamp is clamped to the watermark rather than moving time backwards. This prevents already-expired evidence from becoming active again and avoids extending a correlation window through clock regression.
+
+A regression test now records seven source/account failures, advances time through `ssh_detection_get_stats_at()` until those observations expire, and then submits an eighth failure carrying an older timestamp. The expected result is one active observation and no brute-force finding. Test commit: `98e74d8`. FreeBSD operator validation is pending. No production detector logic was changed.
