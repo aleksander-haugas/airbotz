@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
@@ -27,6 +28,7 @@ int getpeereid(int, uid_t *, gid_t *);
 #define IPC_REQUEST_TIMEOUT_MS 3000
 
 static int listen_fd = -1;
+static int instance_lock_fd = -1;
 static char socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
 static ipc_request_handler request_handler;
 static void *handler_context;
@@ -170,6 +172,53 @@ write_all(int fd, const char *data, size_t length)
     return 0;
 }
 
+static void
+ipc_release_instance_lock(void)
+{
+    if (instance_lock_fd >= 0) {
+        (void)close(instance_lock_fd);
+        instance_lock_fd = -1;
+    }
+}
+
+/*
+ * Serialize daemon startup before inspecting or removing a stale socket.
+ * The lock file is deliberately retained after shutdown: flock ownership,
+ * not pathname existence, represents the live instance.
+ */
+static int
+ipc_acquire_instance_lock(const char *path)
+{
+    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
+    struct stat st;
+    int fd, n;
+
+    n = snprintf(lock_path, sizeof(lock_path), "%s.lock", path);
+    if (n < 0 || (size_t)n >= sizeof(lock_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    fd = open(lock_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC |
+              O_NONBLOCK, 0600);
+    if (fd < 0)
+        return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || st.st_nlink != 1 || fchmod(fd, 0600) != 0) {
+        int saved = errno ? errno : EPERM;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        int saved = errno;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    instance_lock_fd = fd;
+    return 0;
+}
+
 int
 ipc_init(const char *path, ipc_request_handler handler, void *context)
 {
@@ -178,39 +227,54 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
     mode_t old_mask;
 
     if (!path || !*path || strlen(path) >= sizeof(address.sun_path) ||
-        !handler || geteuid() != 0)
+        !handler || geteuid() != 0 || listen_fd >= 0 ||
+        instance_lock_fd >= 0)
         return -1;
     if (ipc_validate_socket_parent(path) != 0)
+        return -1;
+    if (ipc_acquire_instance_lock(path) != 0)
         return -1;
 
     if (lstat(path, &st) == 0) {
         int probe;
-        if (!S_ISSOCK(st.st_mode) || st.st_uid != 0)
+        if (!S_ISSOCK(st.st_mode) || st.st_uid != 0) {
+            ipc_release_instance_lock();
             return -1;
+        }
         probe = socket(AF_UNIX, SOCK_STREAM, 0);
-        if (probe < 0)
+        if (probe < 0) {
+            ipc_release_instance_lock();
             return -1;
+        }
         memset(&address, 0, sizeof(address));
         address.sun_family = AF_UNIX;
         snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
         if (connect(probe, (struct sockaddr *)&address, sizeof(address)) == 0) {
             close(probe);
+            ipc_release_instance_lock();
             return -1; /* Another daemon already owns this socket. */
         }
         if (errno != ECONNREFUSED && errno != ENOENT) {
             close(probe);
+            ipc_release_instance_lock();
             return -1;
         }
         close(probe);
-        if (unlink(path) != 0)
+        if (unlink(path) != 0) {
+            ipc_release_instance_lock();
             return -1;
+        }
     } else if (errno != ENOENT) {
+        ipc_release_instance_lock();
         return -1;
     }
 
     (void)signal(SIGPIPE, SIG_IGN);
     listen_fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (listen_fd < 0) return -1;
+    if (listen_fd < 0) {
+        ipc_release_instance_lock();
+        return -1;
+    }
 
     memset(&address, 0, sizeof(address));
     address.sun_family = AF_UNIX;
@@ -221,6 +285,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
         umask(old_mask);
         close(listen_fd);
         listen_fd = -1;
+        ipc_release_instance_lock();
         return -1;
     }
     umask(old_mask);
@@ -229,6 +294,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
         unlink(path);
         close(listen_fd);
         listen_fd = -1;
+        ipc_release_instance_lock();
         return -1;
     }
 
@@ -238,6 +304,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
             unlink(path);
             close(listen_fd);
             listen_fd = -1;
+            ipc_release_instance_lock();
             return -1;
         }
     }
@@ -385,6 +452,7 @@ ipc_shutdown(void)
         S_ISSOCK(st.st_mode) && st.st_uid == 0)
         (void)unlink(socket_path);
     socket_path[0] = '\0';
+    ipc_release_instance_lock();
     request_handler = NULL;
     handler_context = NULL;
 }
