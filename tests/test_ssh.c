@@ -165,6 +165,14 @@ int main(void) {
         assert(event.has_disconnect_reason_text);
         assert(strcmp(event.disconnect_reason, "Auth fail") == 0);
 
+        /* A numeric prefix followed by junk is not a valid source-port token. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Received disconnect from 203.0.113.9 port 22junk: 3: Auth fail [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_RECEIVED_DISCONNECT);
+        assert(!event.has_port);
+        assert(!event.has_disconnect_reason_code);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: error: Received disconnect from 2001:db8::9 port 2222: 14: No more user authentication methods available [preauth]",
             &event) == 0);
@@ -402,6 +410,18 @@ int main(void) {
         assert(event.type == SSH_EVENT_SERVER_LISTENING);
         assert(event.has_address && strcmp(event.address, "0.0.0.0") == 0);
         assert(event.has_port && event.port == 22);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Server listening on 0.0.0.0 port 22junk.",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SERVER_LISTENING);
+        assert(event.has_address && !event.has_port);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification 'GET /' from 203.0.113.8 port 22junk",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_BAD_PROTOCOL_VERSION);
+        assert(event.has_address && !event.has_port);
 
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification 'GET / HTTP/1.1' from 203.0.113.8 port 49152",
