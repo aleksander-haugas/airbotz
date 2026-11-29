@@ -254,3 +254,9 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [~] Review found that the shared endpoint extractor removed a trailing period from an address token before IP validation, potentially accepting malformed values such as `203.0.113.8.`.
 - [x] The extractor now validates the complete bare IP token without trimming punctuation. Added synthetic regressions for protocol-identification source addresses and listener startup addresses with a trailing period. Parser commit: ec4be29; test commits: 94c058b and 53e4bcc (the latter also corrected the adjacent-port assertion to test independent port parsing). Operator validated on FreeBSD 15.1: warning-free clean production build; `make test` and `sudo make test` passed, including root-only IPC socket permissions and client/server round trip; seeded SSH fuzz campaign completed 7,557,278 executions in 61 seconds with no crash or sanitizer report in the supplied output.
+
+
+### SSH parser — standalone invalid-user flag consistency
+
+- [~] Review found that the standalone OpenSSH `Invalid user <name> from <address>` message was classified as `SSH_EVENT_INVALID_USER` but did not set the normalized `invalid_user` flag. The `input_userauth_request: invalid user ...` form already set it.
+- [x] Set `event.invalid_user = 1` for the standalone diagnostic and added a synthetic regression checking username, IPv4 address, port and flag. Parser commit: eb00290; test commit: f0a4731. FreeBSD operator validation pending. This diagnostic remains distinct from an explicit failed-password record; the detector must continue counting only `SSH_EVENT_FAILED_PASSWORD` as an authentication attempt.
