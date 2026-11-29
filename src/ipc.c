@@ -537,7 +537,14 @@ ipc_client_request(const char *path, const char *request,
             close(fd);
             return -1;
         }
-        if (n == 0) break;
+        if (n == 0) {
+            if (total == 0) {
+                errno = ECONNRESET;
+                close(fd);
+                return -1;
+            }
+            break;
+        }
         total += (size_t)n;
     }
     used = total;
