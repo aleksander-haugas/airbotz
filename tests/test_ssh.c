@@ -416,6 +416,22 @@ int main(void) {
         assert(event.invalid_user && !event.has_username);
         assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
 
+        /* A malformed multi-token identity must not be truncated to its first token. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user bad account [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_INVALID_USER);
+        assert(event.invalid_user && !event.has_username);
+        assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
+
+        /* The normal one-token identity remains available with the marker. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user admin [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_INVALID_USER);
+        assert(event.invalid_user && event.has_username);
+        assert(strcmp(event.username, "admin") == 0);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Did not receive identification string from 203.0.113.45",
             &event) == 0);
