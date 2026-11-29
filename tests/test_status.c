@@ -63,14 +63,15 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
 {
     char lock_path[256];
 
-    (void)unlink(config);
-    (void)unlink(ssh_log);
-    (void)unlink(log_file);
-    (void)rmdir(storage);
-    if (snprintf(lock_path, sizeof(lock_path), "%s.lock", socket_path) <
-        (int)sizeof(lock_path))
+    if (config[0]) (void)unlink(config);
+    if (ssh_log[0]) (void)unlink(ssh_log);
+    if (log_file[0]) (void)unlink(log_file);
+    if (storage[0]) (void)rmdir(storage);
+    if (socket_path[0] &&
+        snprintf(lock_path, sizeof(lock_path), "%s.lock", socket_path) > 0 &&
+        strlen(socket_path) + sizeof(".lock") <= sizeof(lock_path))
         (void)unlink(lock_path);
-    (void)unlink(socket_path);
+    if (socket_path[0]) (void)unlink(socket_path);
     (void)rmdir(base);
 }
 
@@ -78,7 +79,8 @@ int
 main(void)
 {
     char base[] = "/tmp/airbotz-status.XXXXXX";
-    char config[256], ssh_log[256], log_file[256], storage[256], socket_path[104];
+    char config[256] = {0}, ssh_log[256] = {0}, log_file[256] = {0};
+    char storage[256] = {0}, socket_path[104] = {0};
     char config_text[1200], response[IPC_RESPONSE_SIZE];
     pid_t child = -1;
     struct timespec pause = {0, 20000000L};
