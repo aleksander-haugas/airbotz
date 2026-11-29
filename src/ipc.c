@@ -35,6 +35,36 @@ static ipc_request_handler request_handler;
 static void *handler_context;
 
 static int
+ipc_wait_ready(int fd, short events, const struct timespec *deadline)
+{
+    struct pollfd pfd;
+
+    pfd.fd = fd;
+    pfd.events = events;
+    for (;;) {
+        int timeout = ipc_remaining_timeout_ms(deadline);
+        int ready;
+
+        if (timeout < 0)
+            return -1;
+        if (timeout == 0) {
+            errno = ETIMEDOUT;
+            return 0;
+        }
+        ready = poll(&pfd, 1, timeout);
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready < 0)
+            return -1;
+        if (ready == 0) {
+            errno = ETIMEDOUT;
+            return 0;
+        }
+        return 1;
+    }
+}
+
+static int
 ipc_remaining_timeout_ms(const struct timespec *deadline)
 {
     struct timespec now;
@@ -472,68 +502,112 @@ int
 ipc_client_request(const char *path, const char *request,
                    char *response, size_t response_size)
 {
-    int fd;
+    int fd, flags, rc, socket_error;
+    socklen_t socket_error_size;
     struct sockaddr_un address;
     char message[IPC_REQUEST_SIZE];
-    size_t total = 0;
+    size_t total = 0, message_length, sent = 0;
     ssize_t n;
     struct timespec deadline;
-    struct pollfd pfd;
 
     if (!path || !request || !response || response_size < 2 ||
         strlen(path) >= sizeof(address.sun_path) ||
-        snprintf(message, sizeof(message), "%s\n", request) >= (int)sizeof(message))
+        snprintf(message, sizeof(message), "%s\\n", request) >= (int)sizeof(message))
         return -1;
+    message_length = strlen(message);
 
-    fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return -1;
-    memset(&address, 0, sizeof(address));
-    address.sun_family = AF_UNIX;
-    snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
-    if (connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-        write_all(fd, message, strlen(message)) != 0) {
-        close(fd);
+    /* One absolute deadline covers socket connection, request write and reply. */
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0)
         return -1;
-    }
-    (void)shutdown(fd, SHUT_WR);
-
-    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
-        close(fd);
-        return -1;
-    }
     deadline.tv_sec += IPC_CLIENT_RESPONSE_TIMEOUT_MS / 1000;
     deadline.tv_nsec += (IPC_CLIENT_RESPONSE_TIMEOUT_MS % 1000) * 1000000L;
     if (deadline.tv_nsec >= 1000000000L) {
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000L;
     }
-    pfd.fd = fd;
-    pfd.events = POLLIN;
+
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
+    rc = connect(fd, (struct sockaddr *)&address, sizeof(address));
+    if (rc != 0) {
+        int ready;
+        if (errno != EINPROGRESS && errno != EWOULDBLOCK) {
+            int saved = errno;
+            close(fd);
+            errno = saved;
+            return -1;
+        }
+        ready = ipc_wait_ready(fd, POLLOUT, &deadline);
+        if (ready <= 0) {
+            int saved = errno;
+            close(fd);
+            errno = saved;
+            return -1;
+        }
+        socket_error = 0;
+        socket_error_size = sizeof(socket_error);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &socket_error,
+                       &socket_error_size) != 0 || socket_error != 0) {
+            int saved = socket_error != 0 ? socket_error : errno;
+            close(fd);
+            errno = saved;
+            return -1;
+        }
+    }
+
+    while (sent < message_length) {
+        n = write(fd, message + sent, message_length - sent);
+        if (n > 0) {
+            sent += (size_t)n;
+            continue;
+        }
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            rc = ipc_wait_ready(fd, POLLOUT, &deadline);
+            if (rc > 0)
+                continue;
+            {
+                int saved = errno;
+                close(fd);
+                errno = saved;
+                return -1;
+            }
+        }
+        {
+            int saved = n == 0 ? EIO : errno;
+            close(fd);
+            errno = saved;
+            return -1;
+        }
+    }
+    (void)shutdown(fd, SHUT_WR);
+
     for (;;) {
-        int timeout = ipc_remaining_timeout_ms(&deadline);
         int ready;
         char overflow_byte;
         void *destination;
         size_t capacity;
 
-        if (timeout <= 0) {
-            errno = ETIMEDOUT;
+        ready = ipc_wait_ready(fd, POLLIN, &deadline);
+        if (ready <= 0) {
+            int saved = errno;
             close(fd);
+            errno = saved;
             return -1;
         }
-        ready = poll(&pfd, 1, timeout);
-        if (ready < 0 && errno == EINTR)
-            continue;
-        if (ready == 0) {
-            errno = ETIMEDOUT;
-            close(fd);
-            return -1;
-        }
-        if (ready < 0) {
-            close(fd);
-            return -1;
-        }
-
         if (total == response_size - 1) {
             destination = &overflow_byte;
             capacity = 1;
@@ -543,15 +617,20 @@ ipc_client_request(const char *path, const char *request,
         }
         n = read(fd, destination, capacity);
         if (n < 0) {
-            if (errno == EINTR) continue;
-            close(fd);
-            return -1;
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+                continue;
+            {
+                int saved = errno;
+                close(fd);
+                errno = saved;
+                return -1;
+            }
         }
         if (n == 0)
             break;
         if (total == response_size - 1) {
-            errno = EMSGSIZE;
             close(fd);
+            errno = EMSGSIZE;
             return -1;
         }
         total += (size_t)n;
@@ -562,10 +641,10 @@ ipc_client_request(const char *path, const char *request,
         errno = ECONNRESET;
         return -1;
     }
-    if (response[total - 1] != '\n') {
+    if (response[total - 1] != '\\n') {
         errno = EPROTO;
         return -1;
     }
-    response[total] = '\0';
+    response[total] = '\\0';
     return 0;
 }
