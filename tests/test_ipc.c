@@ -877,6 +877,27 @@ main(void)
         return 1;
     }
     ipc_shutdown();
-    puts("PASS: IPC root-only socket permissions and client/server round trip");
+    ipc_shutdown(); /* Shutdown must be safe to repeat after full cleanup. */
+    if (lstat(path, &st) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: IPC shutdown did not remove its socket path\\n");
+        return 1;
+    }
+    /* The same process must be able to reacquire the persistent lock and bind. */
+    if (ipc_init(path, test_handler, NULL) != 0) {
+        perror("ipc_init after shutdown");
+        return 1;
+    }
+    if (lstat(path, &st) != 0 || !S_ISSOCK(st.st_mode) ||
+        (st.st_mode & 0777) != 0600 || st.st_uid != 0) {
+        fprintf(stderr, "FAIL: IPC restart socket ownership or permissions\\n");
+        ipc_shutdown();
+        return 1;
+    }
+    ipc_shutdown();
+    if (lstat(path, &st) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: IPC restart shutdown left its socket path\\n");
+        return 1;
+    }
+    puts("PASS: IPC root-only socket permissions, client/server round trip and restart cleanup");
     return 0;
 }
