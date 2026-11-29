@@ -295,3 +295,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [x] Code commit `1180ca7` adds C11 static assertions that the ring's one-based observation indices fit in `uint16_t`, and that spray/distributed hash capacities are powers of two and strictly larger than the maximum ring occupancy. These conditions protect the zero-index empty sentinel, bit-mask wraparound and guaranteed empty hash slot assumptions from future capacity edits.
 - [x] Operator validated on FreeBSD 15.1 after pulling through `397b733`: `make clean`, warning-free production `make`, `make test`, and `sudo make test` all passed. The unprivileged suite skipped only the root-required IPC integration; the root run passed IPC socket permissions and client/server round trip. Static assertions compiled successfully. No runtime behavior, detector thresholds, production configuration, PF state, daemon or logs were changed.
+
+
+### SSH parser — reverse-DNS warning grammar hardening
+
+- [!] Review found that the alternate `Address <IP> maps to <hostname>, but this does not map back...` classifier accepted an empty or whitespace-containing mapped-host field, and could classify an invalid IP literal as a reverse-DNS warning. The parser now requires a valid IP literal, a non-empty single hostname token, and the exact warning suffix. Synthetic regressions cover empty hostname, whitespace in hostname, and invalid IPv4; the existing valid warning case remains. Parser commit: `9e1a446`; test commit: `2bdb29d`. Awaiting FreeBSD operator validation; no automatic blocking, PF state, production config, daemon, or logs changed.
