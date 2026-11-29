@@ -16,13 +16,18 @@ main(void)
     char directory[] = "/tmp/airbotz-logger-dir.XXXXXX";
     char buffer[256];
     int fd;
+    struct stat st;
     ssize_t n;
 
     /* A regular file remains appendable and receives the log record. */
     fd = mkstemp(regular);
     assert(fd >= 0);
+    assert(fchmod(fd, 0644) == 0);
     assert(close(fd) == 0);
     assert(logger_init(regular) == 0);
+    assert(stat(regular, &st) == 0);
+    assert((st.st_mode & 0777) == 0600);
+    assert(st.st_uid == geteuid());
     logger_log("TEST", "logger hardening regression");
     logger_close();
 
