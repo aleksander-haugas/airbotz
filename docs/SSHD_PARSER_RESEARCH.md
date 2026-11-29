@@ -914,3 +914,19 @@ directory. The test is included in `make test`. Implementation: `c1ffb25`;
 test: `be382ca`; Makefile integration: `4a208c3`. FreeBSD operator
 validation is pending. No production log path, permissions, service, PF state,
 or raw log data was changed.
+
+
+### 15.32 SSH reader polling after EOF
+
+A FreeBSD 15.1 operator run exposed that a record appended after the reader
+had reached EOF was not consumed by a subsequent `ssh_process()` call. The
+file size had increased, but the record and its unknown-event counter remained
+invisible even after a second poll. The reader now clears stream indicators
+and performs `fseeko(stream, 0, SEEK_CUR)` before each polling read. This
+synchronizes the stdio stream at its current logical offset and resets EOF
+state before checking for newly appended bytes. A focused regression asserts
+that an appended synthetic unclassified record is consumed in the very next
+poll and increments both the parsed and unknown counters. FreeBSD operator
+validation is pending; this is a targeted reader fix, not evidence that the
+full SSH-10 tranche is validated. No production log, service, PF state or
+configuration was changed.
