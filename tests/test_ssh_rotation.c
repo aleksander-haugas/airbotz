@@ -50,6 +50,7 @@ int main(void)
 {
     char dir[] = "/tmp/airbotz-ssh-test.XXXXXX";
     char log_path[512], rotated_path[512], missing_path[512], output_path[512];
+    char symlink_path[512], directory_path[512];
     const char *event1 =
         "Dec 10 06:55:46 testhost sshd[1001]: Failed password for root from 192.0.2.1 port 22 ssh2\n";
     const char *event2 =
@@ -81,6 +82,16 @@ int main(void)
     assert(snprintf(rotated_path, sizeof(rotated_path), "%s/auth.log.0", dir) > 0);
     assert(snprintf(missing_path, sizeof(missing_path), "%s/auth.log.gone", dir) > 0);
     assert(snprintf(output_path, sizeof(output_path), "%s/airbotz.log", dir) > 0);
+    assert(snprintf(symlink_path, sizeof(symlink_path), "%s/auth-link.log", dir) > 0);
+    assert(snprintf(directory_path, sizeof(directory_path), "%s/auth-dir", dir) > 0);
+
+    /* Initial SSH source open rejects symlinks and non-regular objects. */
+    assert(symlink(log_path, symlink_path) == 0);
+    assert(ssh_init(symlink_path, capture_event, &observed) == -1);
+    assert(unlink(symlink_path) == 0);
+    assert(mkdir(directory_path, 0700) == 0);
+    assert(ssh_init(directory_path, capture_event, &observed) == -1);
+    assert(rmdir(directory_path) == 0);
 
     fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     assert(fd >= 0);
