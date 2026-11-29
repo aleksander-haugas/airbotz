@@ -95,6 +95,18 @@ canonicalize_address(const char *input, char *output, size_t output_size)
 
 #define SPRAY_HASH_CAPACITY 8192U
 
+/*
+ * Scratch buckets use a zero observation index as the empty marker and
+ * bit-masking for open-addressing wraparound. Keep those assumptions
+ * enforced at compile time if the ring or hash capacities are changed.
+ */
+_Static_assert(SSH_DETECTION_CAPACITY <= UINT16_MAX,
+    "observation indices must fit in uint16_t");
+_Static_assert((SPRAY_HASH_CAPACITY & (SPRAY_HASH_CAPACITY - 1U)) == 0,
+    "spray hash capacity must be a power of two");
+_Static_assert(SPRAY_HASH_CAPACITY > SSH_DETECTION_CAPACITY,
+    "spray hash must have an empty slot at maximum ring occupancy");
+
 struct spray_bucket {
     uint16_t observation_index;
     uint8_t weight;
@@ -214,6 +226,12 @@ get_spray_metrics(const char *address, const char *target_username)
 }
 
 #define DISTRIBUTED_HASH_CAPACITY 8192U
+
+_Static_assert((DISTRIBUTED_HASH_CAPACITY &
+    (DISTRIBUTED_HASH_CAPACITY - 1U)) == 0,
+    "distributed hash capacity must be a power of two");
+_Static_assert(DISTRIBUTED_HASH_CAPACITY > SSH_DETECTION_CAPACITY,
+    "distributed hash must have an empty slot at maximum ring occupancy");
 
 struct distributed_bucket {
     uint16_t observation_index;
