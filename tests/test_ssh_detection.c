@@ -24,6 +24,17 @@ failure(const char *address, const char *username)
 }
 
 static struct ssh_event
+summary_failure(const char *address, const char *username,
+                unsigned int represented_attempts)
+{
+    struct ssh_event event = failure(address, username);
+
+    event.is_repetition_summary = 1;
+    event.repetition_count = represented_attempts;
+    return event;
+}
+
+static struct ssh_event
 identified_failure(const char *address, const char *username,
                    const char *pid, unsigned int port)
 {
@@ -273,6 +284,116 @@ main(void)
     assert(stats.auth_failures_observed == 1);
     assert(stats.auth_failures_represented == 6);
     assert(stats.active_observations == 1);
+
+    /*
+     * Repetition weights must be honored by each aggregate rule, while
+     * per-account/per-source caps must still reject over-concentrated traffic.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char account[32];
+        (void)snprintf(account, sizeof(account), "spray%u", i);
+        event = summary_failure("192.0.2.60", account, 2);
+        ssh_detection_process_at(&event, (uint64_t)(520 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 524 * SECOND);
+    assert(stats.password_spray_findings == 1);
+    assert(stats.auth_failures_observed == 5);
+    assert(stats.auth_failures_represented == 10);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char address[64];
+        (void)snprintf(address, sizeof(address), "198.51.100.%u", 60U + i);
+        event = summary_failure(address, "distributed-root", 2);
+        ssh_detection_process_at(&event, (uint64_t)(530 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 534 * SECOND);
+    assert(stats.distributed_brute_force_findings == 1);
+    assert(stats.auth_failures_observed == 5);
+    assert(stats.auth_failures_represented == 10);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char address[64], account[32];
+        (void)snprintf(address, sizeof(address), "198.51.100.%u", 70U + i);
+        (void)snprintf(account, sizeof(account), "dist-spray%u", i);
+        event = summary_failure(address, account, 2);
+        ssh_detection_process_at(&event, (uint64_t)(540 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 544 * SECOND);
+    assert(stats.distributed_password_spray_findings == 1);
+    assert(stats.auth_failures_observed == 5);
+    assert(stats.auth_failures_represented == 10);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char account[32];
+        (void)snprintf(account, sizeof(account), "invalid%u", i);
+        event = summary_failure("192.0.2.61", account, 2);
+        event.invalid_user = 1;
+        ssh_detection_process_at(&event, (uint64_t)(550 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 554 * SECOND);
+    assert(stats.invalid_account_enumeration_findings == 1);
+    assert(stats.auth_failures_observed == 5);
+    assert(stats.auth_failures_represented == 10);
+
+    /* A summary weight of three violates every relevant per-identity cap. */
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char account[32];
+        (void)snprintf(account, sizeof(account), "cap-spray%u", i);
+        event = summary_failure("192.0.2.62", account, i == 0 ? 3U : 2U);
+        ssh_detection_process_at(&event, (uint64_t)(560 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 564 * SECOND);
+    assert(stats.password_spray_findings == 0);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char address[64];
+        (void)snprintf(address, sizeof(address), "198.51.100.%u", 80U + i);
+        event = summary_failure(address, "cap-distributed-root",
+                                i == 0 ? 3U : 2U);
+        ssh_detection_process_at(&event, (uint64_t)(570 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 574 * SECOND);
+    assert(stats.distributed_brute_force_findings == 0);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char address[64], account[32];
+        (void)snprintf(address, sizeof(address), "198.51.100.%u", 90U + i);
+        (void)snprintf(account, sizeof(account), "cap-dist-spray%u", i);
+        event = summary_failure(address, account, i == 0 ? 3U : 2U);
+        ssh_detection_process_at(&event, (uint64_t)(580 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 584 * SECOND);
+    assert(stats.distributed_password_spray_findings == 0);
+
+    ssh_detection_reset();
+    for (i = 0; i < 5; ++i) {
+        char account[32];
+        (void)snprintf(account, sizeof(account), "cap-invalid%u", i);
+        event = summary_failure("192.0.2.63", account, i == 0 ? 3U : 2U);
+        event.invalid_user = 1;
+        ssh_detection_process_at(&event, (uint64_t)(590 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 594 * SECOND);
+    assert(stats.invalid_account_enumeration_findings == 0);
+
+    /* Exact brute-force threshold and one-below threshold use represented weight. */
+    ssh_detection_reset();
+    event = summary_failure("192.0.2.64", "weighted-brute", 7);
+    ssh_detection_process_at(&event, 600 * SECOND);
+    ssh_detection_get_stats_at(&stats, 600 * SECOND);
+    assert(stats.brute_force_findings == 0);
+    event = summary_failure("192.0.2.64", "weighted-brute", 1);
+    ssh_detection_process_at(&event, 601 * SECOND);
+    ssh_detection_get_stats_at(&stats, 601 * SECOND);
+    assert(stats.brute_force_findings == 1);
+    assert(stats.auth_failures_represented == 8);
 
     /* Equivalent IPv6 spellings share one canonical source key. */
     ssh_detection_reset();
