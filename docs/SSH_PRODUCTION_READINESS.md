@@ -54,7 +54,7 @@ The six detection rules are implemented and tested, but their provisional thresh
 - [ ] Audit config parsing: unknown/duplicate keys, ranges, path validation and invalid combinations.
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
 - [ ] Verify signal handling, clean shutdown and resource cleanup.
-- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior.
+- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; isolated start/status/stop and stale-PID recovery tests remain pending.
 - [ ] Verify IPC peer credential checks, framing limits, absolute deadlines and error paths.
 - [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
 - [ ] Verify the service remains disabled by default and does not change sshd settings.
