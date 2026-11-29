@@ -53,10 +53,11 @@ tests/fuzz_ssh_parser: tests/fuzz_ssh_parser.c src/ssh/ssh_parser.c include/ssh_
 # Copy immutable checked-in seeds to a disposable directory so libFuzzer
 # cannot add generated corpus entries to the source tree.
 fuzz-ssh: tests/fuzz_ssh_parser
-	@set -eu; corpus=$$(mktemp -d /tmp/airbotz-fuzz.XXXXXX); \
-	trap 'rm -rf "$$corpus"' EXIT; \
-	cp tests/fuzz_ssh_corpus/* "$$corpus"/; \
-	./tests/fuzz_ssh_parser -max_len=4096 -max_total_time=60 "$$corpus"
+	@set -eu; corpus=$(mktemp -d /tmp/airbotz-fuzz.XXXXXX); \
+	trap 'rm -rf "$corpus"' EXIT; \
+	cp tests/fuzz_ssh_corpus/* "$corpus"/; \
+	./tests/fuzz_ssh_parser -max_len=4096 -max_total_time=60 \
+	    -artifact_prefix="$corpus/" "$corpus"
 
 clean:
 	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/fuzz_ssh_parser
