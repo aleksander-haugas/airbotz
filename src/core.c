@@ -300,16 +300,36 @@ core_init(const char *path)
     ipc_ready = 0;
     ssh_detection_reset();
 
-    if (config_load(path, &cfg) != 0)
+    /*
+     * Install termination handlers before touching configuration or runtime
+     * resources. A signal only sets this flag; cleanup remains in normal
+     * process context through core_shutdown().
+     */
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = on_signal;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGINT, &action, NULL) != 0 ||
+        sigaction(SIGTERM, &action, NULL) != 0)
+        return -1;
+
+    if (config_load(path, &cfg) != 0 || stopping)
         return -1;
 
     if (logger_init(cfg.log_file) != 0)
         return -1;
     logger_ready = 1;
+    if (stopping) {
+        core_shutdown();
+        return -1;
+    }
 
     if (storage_init(cfg.storage_dir) != 0) {
         logger_log("ERROR", "Cannot initialize persistence directory %s",
                    cfg.storage_dir);
+        core_shutdown();
+        return -1;
+    }
+    if (stopping) {
         core_shutdown();
         return -1;
     }
@@ -321,6 +341,10 @@ core_init(const char *path)
             return -1;
         }
         pf_ready = 1;
+    }
+    if (stopping) {
+        core_shutdown();
+        return -1;
     }
 
     {
@@ -335,6 +359,10 @@ core_init(const char *path)
             return -1;
         }
     }
+    if (stopping) {
+        core_shutdown();
+        return -1;
+    }
 
     if (ssh_init(cfg.ssh_log, handle_ssh_event, NULL) != 0) {
         logger_log("ERROR", "Cannot open SSH log %s", cfg.ssh_log);
@@ -342,13 +370,7 @@ core_init(const char *path)
         return -1;
     }
     ssh_ready = 1;
-
-    memset(&action, 0, sizeof(action));
-    action.sa_handler = on_signal;
-    sigemptyset(&action.sa_mask);
-    if (sigaction(SIGINT, &action, NULL) != 0 ||
-        sigaction(SIGTERM, &action, NULL) != 0) {
-        logger_log("ERROR", "Cannot install signal handlers");
+    if (stopping) {
         core_shutdown();
         return -1;
     }
