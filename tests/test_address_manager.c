@@ -87,14 +87,12 @@ int main(void)
     fail_perm_add = 0;
     assert(manager.permanent_count == 1);
 
-    {
-        char moved[512];
-        snprintf(moved, sizeof(moved), "%s.moved", dir);
-        assert(rename(dir, moved) == 0);
-        assert(address_manager_add_permanent(&manager, "198.51.100.3") == -1);
-        assert(manager.permanent_count == 1 && fake_perm_count == 1);
-        assert(rename(moved, dir) == 0);
-    }
+    /* The storage directory descriptor remains pinned across pathname
+     * renames. Inject a pre-commit write failure to exercise PF rollback. */
+    storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
+    assert(address_manager_add_permanent(&manager, "198.51.100.3") == -1);
+    storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
+    assert(manager.permanent_count == 1 && fake_perm_count == 1);
 
     fail_temp_delete = 1;
     assert(address_manager_delete_temporary(&manager, "2001:db8::10") == -1);
@@ -104,66 +102,60 @@ int main(void)
     /* Storage failure after each PF mutation must roll PF back while memory
      * remains unchanged. The directory is moved only for the operation. */
     {
-        char moved[512];
-        snprintf(moved, sizeof(moved), "%s.rollback", dir);
-
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_add_permanent(&manager, "198.51.100.20") == -1);
-        assert(rename(moved, dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         assert(manager.permanent_count == 1 && fake_perm_count == 1);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_delete_permanent(&manager, "192.0.2.10") == -1);
-        assert(rename(moved, dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         assert(manager.permanent_count == 1 && fake_perm_count == 1);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_add_temporary(&manager, "2001:db8::20", now + 300) == -1);
-        assert(rename(moved, dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         assert(manager.temporary_count == 1 && fake_temp_count == 1);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_delete_temporary(&manager, "2001:db8::10") == -1);
-        assert(rename(moved, dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         assert(manager.temporary_count == 1 && fake_temp_count == 1);
     }
 
     /* If the compensating PF operation also fails, return -2 and leave the
      * discrepancy visible to the caller instead of claiming a clean rollback. */
     {
-        char moved[512];
-        snprintf(moved, sizeof(moved), "%s.rollback-fail", dir);
-
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         fail_perm_delete = 1;
         assert(address_manager_add_permanent(&manager, "198.51.100.21") == -2);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         fail_perm_delete = 0;
-        assert(rename(moved, dir) == 0);
         assert(manager.permanent_count == 1 && fake_perm_count == 2);
         assert(p_del("198.51.100.21") == 0);
         assert(fake_perm_count == 1);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         fail_perm_add = 1;
         assert(address_manager_delete_permanent(&manager, "192.0.2.10") == -2);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         fail_perm_add = 0;
-        assert(rename(moved, dir) == 0);
         assert(manager.permanent_count == 1 && fake_perm_count == 0);
         assert(p_add("192.0.2.10") == 0);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         fail_temp_delete = 1;
         assert(address_manager_add_temporary(&manager, "2001:db8::21", now + 300) == -2);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         fail_temp_delete = 0;
-        assert(rename(moved, dir) == 0);
         assert(manager.temporary_count == 1 && fake_temp_count == 2);
         assert(t_del("2001:db8::21") == 0);
 
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         fail_temp_add = 1;
         assert(address_manager_delete_temporary(&manager, "2001:db8::10") == -2);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         fail_temp_add = 0;
-        assert(rename(moved, dir) == 0);
         assert(manager.temporary_count == 1 && fake_temp_count == 0);
         assert(t_add("2001:db8::10") == 0);
     }
@@ -251,7 +243,6 @@ int main(void)
      * and must restore all deleted entries if persistence cannot commit. */
     {
         struct storage_temporary entries[2];
-        char moved[512];
 
         snprintf(entries[0].ip, sizeof(entries[0].ip), "192.0.2.70");
         entries[0].expires_at = now + 10;
@@ -290,10 +281,9 @@ int main(void)
         assert(t_add(entries[0].ip) == 0);
         assert(t_add(entries[1].ip) == 0);
 
-        snprintf(moved, sizeof(moved), "%s.expire-rollback", dir);
-        assert(rename(dir, moved) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_expire(&reloaded, now + 30, &expired) == -1);
-        assert(rename(moved, dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
         assert(reloaded.temporary_count == 2);
         assert(fake_temp_count == 2);
         assert(contains((const char (*)[STORAGE_IP_LEN])fake_temp,
