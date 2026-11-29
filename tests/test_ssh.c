@@ -323,6 +323,25 @@ int main(void) {
             &event) == 0);
         assert(event.type == SSH_EVENT_UNKNOWN);
 
+        /* A reverse-DNS warning needs a valid address and one mapped hostname token. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Address 173.82.194.233 maps to , but this does not map back to the address - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Address 173.82.194.233 maps to host name, but this does not map back to the address - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Address 173.0.2.999 maps to scanner.example, but this does not map back to the address - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address);
+
         /* input_userauth_request is a distinct record for the same invalid account. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user admin [preauth]",
