@@ -592,6 +592,34 @@ is_password_spray(const struct spray_metrics *metrics)
             SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX;
 }
 
+/*
+ * The current failed-password event is already included in metrics. Since
+ * observations are only added between expiry/eviction and this calculation,
+ * the pre-event state can be derived exactly: subtract its weight and remove
+ * its account from the distinct count only when it had no earlier attempts.
+ * The maximum-per-account condition is monotonic, so if the post-event
+ * maximum is within the cap, the pre-event maximum was also within the cap.
+ */
+static int
+crossed_password_spray_threshold(const struct spray_metrics *metrics,
+                                 unsigned int weight)
+{
+    unsigned int previous_accounts;
+
+    if (!is_password_spray(metrics) || metrics->total_attempts < weight ||
+        metrics->target_account_attempts < weight)
+        return 0;
+
+    previous_accounts = metrics->distinct_accounts;
+    if (metrics->target_account_attempts == weight &&
+        previous_accounts != 0)
+        --previous_accounts;
+
+    return metrics->total_attempts - weight <
+            SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD ||
+        previous_accounts < SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD;
+}
+
 static int
 is_valid_process_kind(enum ssh_process_kind kind)
 {
@@ -678,7 +706,7 @@ void
 ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 {
     unsigned long long previous, current;
-    struct spray_metrics spray_before, spray_after;
+    struct spray_metrics spray_after;
     struct distributed_metrics distributed_before, distributed_after;
     struct distributed_spray_metrics distributed_spray_before, distributed_spray_after;
     struct spray_metrics invalid_enum_before = {0, 0, 0, 0};
@@ -745,9 +773,6 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
      */
     if (normalized_username[0] != '\0') {
         /* Evaluate the pre-event state after any capacity eviction. */
-        spray_before = get_spray_metrics(normalized_address,
-                                          normalized_username);
-        previous = spray_before.target_account_attempts;
         distributed_before = get_distributed_metrics(normalized_username);
         /* Invalid-account enumeration cannot change on a valid-user event. */
         if (event->invalid_user)
@@ -782,8 +807,9 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         return;
 
     if (normalized_username[0] != '\0') {
-        current = ULLONG_MAX - previous < weight ?
-            ULLONG_MAX : previous + weight;
+        spray_after = get_spray_metrics(normalized_address, normalized_username);
+        current = spray_after.target_account_attempts;
+        previous = current - weight;
         if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
             current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
             increment_saturated(&detection_stats.brute_force_findings);
@@ -828,8 +854,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             detection_stats.partial_visibility ? "reduced" : "moderate");
     }
 
-    spray_after = get_spray_metrics(normalized_address, normalized_username);
-    if (!is_password_spray(&spray_before) && is_password_spray(&spray_after)) {
+    if (crossed_password_spray_threshold(&spray_after, weight)) {
         increment_saturated(&detection_stats.password_spray_findings);
         logger_log("SSH_DETECTION",
             "rule=ssh.password_spray.source address=%s failures=%llu distinct_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_records",
