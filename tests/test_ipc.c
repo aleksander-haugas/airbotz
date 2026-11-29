@@ -26,8 +26,19 @@ test_handler(const char *request, char *response, size_t size, void *context)
         response[size - 1] = '\0';
         return 0;
     }
-    if (strcmp(request, "PING") != 0)
-        return -1;
+    if (strcmp(request, "PING") != 0) {
+        size_t request_length = strlen(request);
+        size_t i;
+
+        /* The request-limit regression pads a valid command to the
+         * largest accepted payload with synthetic X bytes. */
+        if (request_length != 254 || memcmp(request, "PING", 4) != 0)
+            return -1;
+        for (i = 4; i < request_length; i++) {
+            if (request[i] != 'X')
+                return -1;
+        }
+    }
     if (snprintf(response, size, "OK pong\n") >= (int)size)
         return -1;
     return 0;
