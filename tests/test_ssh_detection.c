@@ -510,6 +510,7 @@ main(void)
 
     /* Invalid-account enumeration requires several distinct invalid names. */
     ssh_detection_reset();
+    invalid_enum_findings_before = count_invalid_enum_findings(path);
     for (i = 0; i < 8; ++i) {
         char username[SSH_EVENT_USER_MAX];
         (void)snprintf(username, sizeof(username), "ghost%u", i < 6 ? i / 2U : i - 3U);
@@ -517,7 +518,7 @@ main(void)
         event.invalid_user = 1;
         ssh_detection_process_at(&event, (uint64_t)(580 + i) * SECOND);
     }
-    assert(count_invalid_enum_findings(path) == 1);
+    assert(count_invalid_enum_findings(path) == invalid_enum_findings_before + 1U);
     ssh_detection_get_stats_at(&stats, 587 * SECOND);
     assert(stats.invalid_account_enumeration_findings == 1);
 
