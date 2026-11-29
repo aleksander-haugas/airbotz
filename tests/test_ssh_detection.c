@@ -539,6 +539,10 @@ main(void)
         event.invalid_user = 1;
         ssh_detection_process_at(&event, (uint64_t)(580 + i) * SECOND);
     }
+    /* A later distinct invalid account must not emit the same crossing again. */
+    event = failure("192.0.2.77", "ghost-later");
+    event.invalid_user = 1;
+    ssh_detection_process_at(&event, 588 * SECOND);
     assert(count_invalid_enum_findings(path) == invalid_enum_findings_before + 1U);
     ssh_detection_get_stats_at(&stats, 587 * SECOND);
     assert(stats.invalid_account_enumeration_findings == 1);
