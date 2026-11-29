@@ -234,3 +234,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [x] The parser previously discarded whether a valid envelope came from `sshd`, `sshd-session` or `sshd-auth`; success-after-failure correlation retained only the numeric PID. Added `enum ssh_process_kind` to normalized events and preserved the exact process role during envelope parsing (`4efef61`, `45ad5b1`). Operator validated on FreeBSD 15.1: clean build completed without warnings; `make test` and `sudo make test` passed, including root-only IPC.
 - [x] Detection observations now retain process role; success-after-failure requires a known, exact process-role match as well as source IP, client port, PID and username. Synthetic tests cover equal numeric PID with cross-role mismatch and same-role completion (`6c49095`, `bad9962`, `ed99ab6`). Design note: `docs/SSHD_DETECTION_DESIGN.md`. Same FreeBSD validation passed: `make clean`, `make`, `make test`, `sudo make test`.
+
+
+### Fail-closed validation of SSH process roles
+
+- [~] Hardened success-after-failure correlation to accept only `SSH_PROCESS_SSHD`, `SSH_PROCESS_SSHD_SESSION`, or `SSH_PROCESS_SSHD_AUTH`; `UNKNOWN` and out-of-range enum values are rejected. Added synthetic regression coverage proving invalid roles cannot correlate and do not consume valid evidence (`83ce83e`, `8c01d88`). Documented in `docs/SSHD_DETECTION_DESIGN.md` (`5999595`). Awaiting FreeBSD 15.1 validation: `make clean`, `make`, `make test`, `sudo make test`.
