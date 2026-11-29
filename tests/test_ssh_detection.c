@@ -442,6 +442,16 @@ main(void)
     assert(stats.password_spray_findings == 1);
     assert(stats.brute_force_findings == 0);
 
+    /*
+     * Once the source-spray condition is already true, another new account
+     * must not emit a duplicate threshold-crossing finding.
+     */
+    event = failure("192.0.2.70", "account5");
+    ssh_detection_process_at(&event, 908 * SECOND);
+    assert(count_spray_findings(path) == spray_findings_before + 1U);
+    ssh_detection_get_stats_at(&stats, 908 * SECOND);
+    assert(stats.password_spray_findings == 1);
+
     /* Repeated targeting of one account is brute force, not password spray. */
     ssh_detection_reset();
     for (i = 0; i < 8; ++i) {
