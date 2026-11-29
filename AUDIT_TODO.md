@@ -266,3 +266,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [x] Added and validated a detector regression for a clock-ordering edge: seven failures are recorded, a statistics read advances monotonic time far enough to expire them, and a later event arrives with an older timestamp. The test asserts that the detector clamps the event to the latest observed time, keeps only the new observation, and does not resurrect expired evidence to cross the brute-force threshold.
 - Test commit: 98e74d8. This is test-only; production detector logic is unchanged. Operator validation on FreeBSD 15.1: `git pull --ff-only`, `make clean`, warning-free production `make`, `make test` (IPC skipped without root), and `sudo make test` (including root-only IPC) all passed.
+
+
+## Phase 6 — SSH detection telemetry semantics
+
+- [~] Distinguish failed-password records from attempts represented by syslog repetition summaries. Preserve `auth_failures_observed` / STATUS `ssh_auth_failures` as record count, add a saturating weighted counter `auth_failures_represented` / STATUS `ssh_auth_failures_represented`, and cover both with deterministic summary tests. Production change and synthetic regression are pending FreeBSD 15.1 validation. No detection thresholds or PF behavior change.
