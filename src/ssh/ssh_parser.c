@@ -527,6 +527,7 @@ classify_message(struct ssh_event *event, const char *message)
         const char *reason_end;
         char port_buffer[8];
         unsigned int reason_code = 0;
+        int invalid_port = 0;
 
         event->type = SSH_EVENT_RECEIVED_DISCONNECT;
         p = body + 25;
@@ -545,6 +546,7 @@ classify_message(struct ssh_event *event, const char *message)
         if (strncmp(cursor, "port ", 5) == 0) {
             port_start = cursor + 5;
             port_end = port_start;
+            invalid_port = 1;
             while (*port_end && isdigit((unsigned char)*port_end))
                 port_end++;
             if (port_end > port_start &&
@@ -553,15 +555,22 @@ classify_message(struct ssh_event *event, const char *message)
                  (port_end[0] == ':' && port_end[1] == ' '))) {
                 copy_span(port_buffer, sizeof(port_buffer), port_start,
                           (size_t)(port_end - port_start));
-                if (parse_port(port_buffer, &event->port))
+                if (parse_port(port_buffer, &event->port)) {
                     event->has_port = 1;
+                    invalid_port = 0;
+                }
             }
             cursor = port_end;
             while (*cursor && isspace((unsigned char)*cursor))
                 cursor++;
         }
 
-        if (cursor[0] == ':' && cursor[1] == ' ') {
+        /*
+         * The reason-code suffix belongs to the same endpoint grammar.
+         * Do not salvage it when an explicitly supplied source port is
+         * malformed, out of range, or too large to validate completely.
+         */
+        if (!invalid_port && cursor[0] == ':' && cursor[1] == ' ') {
             code_start = cursor + 2;
             code_end = code_start;
             while (*code_end && isdigit((unsigned char)*code_end))
