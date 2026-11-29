@@ -160,6 +160,21 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    /*
+     * Monitor-only mode must not expose address-management mutations through
+     * the control socket. This also keeps persistent policy state read-only
+     * while PF integration is disabled.
+     */
+    if (!manager->pf_enabled && count > 0 &&
+        (strcmp(tokens[0], "ADD_PERM") == 0 ||
+         strcmp(tokens[0], "DEL_PERM") == 0 ||
+         strcmp(tokens[0], "ADD_TEMP") == 0 ||
+         strcmp(tokens[0], "DEL_TEMP") == 0)) {
+        snprintf(response, response_size,
+                 "ERROR address management is disabled while PF is disabled\\n");
+        return -1;
+    }
+
     if (count == 3 && strcmp(tokens[0], "ADD_PERM") == 0 &&
         pf_valid_address(tokens[1]) && strcmp(tokens[2], "permanent") == 0) {
         int rc = address_manager_add_permanent(manager, tokens[1]);
