@@ -692,6 +692,9 @@ valid_process_field(const char *field, size_t length,
     } else if (length > 13 &&
                memcmp(field, "sshd-session[", 13) == 0) {
         prefix_len = 13;
+    } else if (length > 10 &&
+               memcmp(field, "sshd-auth[", 10) == 0) {
+        prefix_len = 10;
     } else {
         return 0;
     }
