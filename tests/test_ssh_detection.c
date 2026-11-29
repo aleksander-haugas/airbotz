@@ -166,6 +166,30 @@ main(void)
     assert(logger_init(path) == 0);
     ssh_detection_reset();
 
+    /*
+     * Standalone invalid-user diagnostics are metadata, not failed-password
+     * attempts. Even a burst of distinct names must not feed auth detection.
+     */
+    for (i = 0; i < 8; ++i) {
+        memset(&event, 0, sizeof(event));
+        event.type = SSH_EVENT_INVALID_USER;
+        event.invalid_user = 1;
+        event.has_address = 1;
+        (void)snprintf(event.address, sizeof(event.address),
+                       "198.51.100.55");
+        event.has_username = 1;
+        (void)snprintf(event.username, sizeof(event.username),
+                       "ghost%u", i);
+        ssh_detection_process_at(&event, (uint64_t)(1 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 8 * SECOND);
+    assert(stats.auth_failures_observed == 0);
+    assert(stats.active_observations == 0);
+    assert(stats.invalid_account_enumeration_findings == 0);
+    assert(count_invalid_enum_findings(path) == 0);
+
+    ssh_detection_reset();
+
     /* Seven failures are below threshold; the eighth crosses it once. */
     for (i = 0; i < 7; ++i) {
         event = failure("192.0.2.10", "root");
