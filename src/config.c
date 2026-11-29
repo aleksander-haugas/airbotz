@@ -152,7 +152,8 @@ int config_load(const char *path, struct ab_config *c) {
     }
 
     if (ferror(f)) { fclose(f); return -1; }
-    fclose(f);
+    /* A successful parse also requires a successful stream close. */
+    if (fclose(f) != 0) return -1;
     return c->ssh_log[0] && c->log_file[0] && c->storage_dir[0] &&
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
            valid_pf_table(c->pf_perm_table) &&
