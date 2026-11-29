@@ -517,7 +517,7 @@ test_response_peer_reset(const char *path)
     if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
             (int)sizeof(address.sun_path) ||
         connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-        write(fd, "PING\\n", 5) != 5 ||
+        write(fd, "PING\n", 5) != 5 ||
         shutdown(fd, SHUT_WR) != 0) {
         close(fd);
         return -1;
