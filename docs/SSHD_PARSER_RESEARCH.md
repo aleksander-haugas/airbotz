@@ -841,3 +841,17 @@ changed.
 ### 15.28 Configuration parser bounds and stream-close handling — FreeBSD tranche validation
 
 The configuration parser now reads physical lines byte-by-byte, rejects embedded NUL bytes and lines exceeding its 1023-byte payload limit, rejects duplicate and unknown keys, and validates strict decimal poll intervals and PF table identifiers. The operator validated this tranche on FreeBSD 15.1: clean production build without warnings, full `make test`, and `sudo make test` all passed, including root-only IPC. The configuration-path contract was reviewed: SSH log and application log paths are bounded, nonempty strings and remain relative-path capable for compatibility; storage and control-socket paths must be absolute. Ownership, permissions, symlink handling, directory traversal and replacement races are separate filesystem-safety work under SSH-10. A follow-up change makes a failed `fclose()` invalidate an otherwise successful parse; that specific close-error change is awaiting operator validation. No production configuration or service was changed.
+
+
+### 15.29 Initial filesystem and path-safety audit (SSH-10)
+
+A source-level review of the current startup and file-access paths identified several areas requiring explicit policy and isolated regression coverage before hardening:
+
+- The configuration loader uses `fopen(path, "r")`; it does not currently reject a symlink, verify that the opened object is a regular file, or validate owner/mode of the configuration file.
+- The application logger uses `fopen(path, "a")`; it follows symlinks and does not verify the opened object's type, owner or permissions.
+- The SSH reader uses `fopen(path, "r")` both initially and after rotation. It follows symlinks and does not verify that the opened descriptor is a regular file. Rotation checks device/inode identity after a path `stat()`, but the path can change between checks and open.
+- Storage checks the configured directory's final component with `lstat()`, requires a directory owned by the effective user, and applies mode 0700. Storage data files use `O_NOFOLLOW` where available, then validate regular-file type and owner and apply mode 0600. Parent path components are not individually verified, so ancestor symlinks and directory replacement races need review.
+- IPC checks an existing final path with `lstat()`, requires a root-owned socket before stale-socket removal, binds under umask 077 and applies mode 0600. Parent directory trust and path-component replacement/races remain assumptions to document or eliminate.
+- No PID-file path or PID-file implementation was found in the reviewed configuration and startup flow; do not invent one as part of this audit.
+
+These are review findings, not claims that an exploit has been demonstrated. The daemon's root-only IPC requirement means ownership and privilege policy must be explicit. Before changing behavior, define compatibility for custom test paths and expected production owners/modes; add temporary-directory tests for symlinks, non-regular files, wrong owners where feasible, permissive modes, ancestor components, and rotation replacement. Do not test against or change the live `/var/log/auth.log`, active socket, production storage, or service. No code, production configuration, PF state, or file permissions were changed in this audit slice.
