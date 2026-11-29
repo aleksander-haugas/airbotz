@@ -217,7 +217,7 @@ test_nonroot_peer_rejected(const char *path)
         if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
                 (int)sizeof(address.sun_path) ||
             connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-            write(fd, "PING\\n", 5) != 5 ||
+            write(fd, "PING\n", 5) != 5 ||
             shutdown(fd, SHUT_WR) != 0) {
             close(fd);
             _exit(4);
@@ -488,7 +488,7 @@ main(void)
     }
 
     if (test_nonroot_peer_rejected(path) != 0) {
-        fprintf(stderr, "FAIL: non-root IPC peer was not rejected by credentials\\n");
+        fprintf(stderr, "FAIL: non-root IPC peer was not rejected by credentials\n");
         (void)kill(child, SIGTERM);
         (void)waitpid(child, NULL, 0);
         ipc_shutdown();
