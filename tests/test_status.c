@@ -180,10 +180,19 @@ main(void)
 
     /* Monitor-only must reject all PF/address-management mutations. */
     if (rc == 0) {
-        if (ipc_client_request(socket_path, "ADD_PERM 192.0.2.77 permanent",
-                               response, sizeof(response)) != 0 ||
-            strncmp(response, "ERROR address management is disabled", 36) != 0)
-            rc = 1;
+        static const char *const mutations[] = {
+            "ADD_PERM 192.0.2.77 permanent",
+            "DEL_PERM 192.0.2.77 permanent",
+            "ADD_TEMP 192.0.2.78 temporary 60",
+            "DEL_TEMP 192.0.2.78 temporary"
+        };
+        size_t i;
+        for (i = 0; i < sizeof(mutations) / sizeof(mutations[0]); i++) {
+            if (ipc_client_request(socket_path, mutations[i], response,
+                                   sizeof(response)) != 0 ||
+                strncmp(response, "ERROR address management is disabled", 36) != 0)
+                rc = 1;
+        }
         if (ipc_client_request(socket_path, "LIST", response,
                                sizeof(response)) != 0 ||
             strcmp(response, "OK\n") != 0)
