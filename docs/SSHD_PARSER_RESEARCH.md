@@ -827,3 +827,11 @@ it through the newline. A valid record immediately after the oversized line
 must still be dispatched, proving framing resynchronization. Test commit:
 8ed2ae8. FreeBSD operator validation is pending. No production reader behavior
 was changed.
+
+
+The first FreeBSD run exposed a test-accounting defect, not a reader defect:
+the 4096-byte case correctly incremented `records_malformed`, but the
+pre-existing final malformed-record assertion still expected the old total
+of one. The assertion now expects two (the boundary record plus the later
+synthetic invalid syslog record). Test correction: 169203a. The full suite
+must be rerun before this audit is closed.
