@@ -41,6 +41,13 @@ int main(void) {
         "sshd: Failed password for root from not-an-ip port 22",
         ip, sizeof(ip)));
 
+    /*
+     * A trailing address marker is malformed but must not advance the
+     * strstr() search pointer beyond the string's terminating NUL.
+     */
+    assert(!ssh_extract_address("sshd-session: Disconnected from ",
+                                ip, sizeof(ip)));
+
     assert(strcmp(ssh_classify("Failed password"), "auth_failure") == 0);
     assert(strcmp(ssh_classify("Accepted publickey"), "auth_success") == 0);
     assert(strcmp(ssh_classify("Connection closed by invalid user test ::1"),
@@ -108,6 +115,13 @@ int main(void) {
         assert(strcmp(event.username, "jmzhu") == 0);
         assert(event.has_pid && strcmp(event.pid, "315") == 0);
         assert(event.has_port && event.port == 49152);
+
+        /* Trailing " from " marker must fail closed without over-read. */
+        assert(ssh_parse_record(
+            "Jan 07 17:22:04 LabSZ sshd-session[316]: Disconnected from ",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_CONNECTION_CLOSED);
+        assert(!event.has_address);
 
         /* Authentication source ports must be complete, bounded tokens. */
         assert(ssh_parse_record(
