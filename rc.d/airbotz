@@ -21,13 +21,12 @@ load_rc_config "$name"
 
 # daemon(8) owns the child PID file; rc.subr uses it to find the AirBotz child.
 command="/usr/sbin/daemon"
-command_args="-f -p /var/run/airbotz.pid ${airbotz_binary} -c ${airbotz_config}"
 pidfile="/var/run/airbotz.pid"
 procname="${airbotz_binary}"
 
 airbotz_prestart()
 {
-    # command_args is evaluated by rc.subr. Restrict both paths to a conservative
+    # Restrict both paths to a conservative
     # absolute-path alphabet so whitespace and shell metacharacters cannot alter
     # the daemon command line. The config itself is opened with O_NOFOLLOW by
     # AirBotz; this check is only an early service-manager diagnostic.
@@ -52,6 +51,15 @@ airbotz_prestart()
     return 0
 }
 
-start_precmd="airbotz_prestart"
+# Keep rc.conf-derived paths out of rc.subr's eval-based argument string.
+# The explicit start method passes both paths as quoted argv elements.
+airbotz_start()
+{
+    airbotz_prestart || return 1
+    check_startmsgs && echo "Starting ${name}."
+    /usr/sbin/daemon -f -p "${pidfile}" "${airbotz_binary}" -c "${airbotz_config}"
+}
+
+start_cmd="airbotz_start"
 
 run_rc_command "$1"
