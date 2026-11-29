@@ -1,4 +1,5 @@
 PREFIX?=/usr/local
+RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
@@ -93,8 +94,8 @@ test-pf-live: tests/test_pf_live
 .PHONY: all clean test test-pf-live fuzz-ssh bench-ssh-detection test_address_manager install
 
 install: airbotz
-	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(PREFIX)/etc/rc.d
+	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
 	install -m 0555 airbotz $(DESTDIR)$(PREFIX)/sbin/airbotz
 	install -m 0640 config/airbotz.conf $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
-	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(PREFIX)/etc/rc.d/airbotz
-	chmod 0555 $(DESTDIR)$(PREFIX)/etc/rc.d/airbotz
+	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(RCDIR)/airbotz
+	chmod 0555 $(DESTDIR)$(RCDIR)/airbotz
