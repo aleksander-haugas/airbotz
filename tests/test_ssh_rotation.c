@@ -232,7 +232,9 @@ int main(void)
     /* Appends after the previous poll reached EOF must be visible immediately. */
     write_file(log_path,
         "Dec 10 06:55:56 testhost sshd[1011]: Synthetic unclassified diagnostic\n", 1);
+    ssh_test_dump_reader_state("before append-after-EOF poll");
     ssh_process();
+    ssh_test_dump_reader_state("after append-after-EOF poll");
     ssh_get_stats(&stats);
     if (stats.records_seen != 16 || stats.records_parsed != 12 ||
         stats.events_unknown != 1) {
