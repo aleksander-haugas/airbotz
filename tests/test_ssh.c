@@ -522,6 +522,25 @@ int main(void) {
         assert(event.type == SSH_EVENT_SESSION_OPENED);
         assert(strcmp(event.username, "jmzhu") == 0);
 
+        /* PAM session identities must be complete single tokens. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:session): session opened for user bad account by (uid=0)",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SESSION_OPENED);
+        assert(!event.has_username);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:session): session closed for user bad account by (uid=1000)",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SESSION_CLOSED);
+        assert(!event.has_username);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:session): session closed for user jmzhu by (uid=1000)",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SESSION_CLOSED);
+        assert(event.has_username && strcmp(event.username, "jmzhu") == 0);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Server listening on 0.0.0.0 port 22.",
             &event) == 0);
