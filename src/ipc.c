@@ -400,6 +400,14 @@ ipc_process(void)
         return -1;
     }
 
+#ifdef AIRBOTZ_IPC_TESTING
+    {
+        int small_send_buffer = 1024;
+        (void)setsockopt(client_fd, SOL_SOCKET, SO_SNDBUF,
+                         &small_send_buffer, sizeof(small_send_buffer));
+    }
+#endif
+
     if (getpeereid(client_fd, &peer_uid, &peer_gid) != 0 || peer_uid != 0) {
         close(client_fd);
         return 0;
