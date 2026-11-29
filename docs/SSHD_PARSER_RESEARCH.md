@@ -774,5 +774,4 @@ port. This is a parser metadata consistency fix, not a change to detection
 semantics: the SSH detector deliberately counts only explicit
 `SSH_EVENT_FAILED_PASSWORD` records as authentication attempts, so an
 `Invalid user` diagnostic alone must not increment brute-force or account
-enumeration evidence. Parser commit: eb00290; test commit: f0a4731.
-FreeBSD operator validation is pending.
+enumeration evidence. Parser commit: eb00290; test commit: f0a4731. The operator validated this on FreeBSD 15.1: after `make clean`, `make test` rebuilt the production binary and test executables without warnings and passed all unprivileged tests (IPC skipped as expected); `sudo make test` passed all tests including root-only IPC socket permissions and client/server round trip. Seeded `make fuzz-ssh` completed 6,887,787 executions in 61 seconds with no crash or sanitizer report in the supplied output. This closes the standalone invalid-user flag consistency regression only; it does not change detector semantics or close the broader parser audit.
