@@ -49,6 +49,9 @@ tests/test_config: tests/test_config.c src/config.c include/config.h
 tests/test_logger: tests/test_logger.c src/logger.c include/logger.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c
 
+tests/test_core_lifecycle: tests/test_core_lifecycle.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
+	$(CC) $(CFLAGS) -o $@ tests/test_core_lifecycle.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
+
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
 FUZZ_CFLAGS?=-O1 -g -Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
@@ -66,7 +69,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/fuzz_ssh_parser
+	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/fuzz_ssh_parser
 
 test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger
 	./tests/test_ssh
