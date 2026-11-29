@@ -184,10 +184,16 @@ process_available(void)
         if (ch == '\n') {
 #ifdef AIRBOTZ_SSH_TESTING
             ++test_newlines;
+            fprintf(stderr, "SSH newline: length=%zu dropping=%d seen_before=%llu\\n",
+                    record_length, dropping_record, reader_stats.records_seen);
 #endif
-            if (!dropping_record && record_length != 0)
+            if (!dropping_record && record_length != 0) {
                 dispatch_record(record_buffer, record_length);
-            else if (dropping_record) {
+#ifdef AIRBOTZ_SSH_TESTING
+                fprintf(stderr, "SSH dispatch complete: seen_after=%llu parsed=%llu\\n",
+                        reader_stats.records_seen, reader_stats.records_parsed);
+#endif
+            } else if (dropping_record) {
                 counter_increment(&reader_stats.records_seen);
                 counter_increment(&reader_stats.records_oversized);
                 reader_stats.last_record_time = time(NULL);
