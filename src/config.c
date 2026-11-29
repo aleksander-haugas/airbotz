@@ -3,6 +3,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static int valid_pf_table(const char *s) {
     size_t i, n;
@@ -28,6 +31,8 @@ static char *trim(char *s) {
 
 int config_load(const char *path, struct ab_config *c) {
     FILE *f;
+    struct stat st;
+    int fd;
     char line[1024];
     unsigned seen = 0;
 
@@ -42,8 +47,23 @@ int config_load(const char *path, struct ab_config *c) {
     c->poll_interval = 1;
     c->enable_pf = 1;
 
-    f = fopen(path, "r");
-    if (!f) return -1;
+    /*
+     * Open the final path component without following a symlink, then
+     * validate the object actually opened (not a prior pathname stat).
+     * Ownership and mode policy are handled separately by SSH-10.
+     */
+    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0)
+        return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+    f = fdopen(fd, "r");
+    if (!f) {
+        close(fd);
+        return -1;
+    }
 
     for (;;) {
         char *p, *eq, *k, *v;
