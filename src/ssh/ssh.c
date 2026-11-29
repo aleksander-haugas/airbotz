@@ -15,8 +15,6 @@
 
 #ifdef AIRBOTZ_SSH_TESTING
 static int inject_read_error;
-static unsigned long long test_bytes_read;
-static unsigned long long test_newlines;
 
 void
 ssh_test_inject_read_error(void)
@@ -43,17 +41,6 @@ static int dropping_record;
 static struct ssh_reader_stats reader_stats;
 
 #ifdef AIRBOTZ_SSH_TESTING
-void
-ssh_test_dump_reader_state(const char *label)
-{
-    off_t stream_position = logf ? ftello(logf) : (off_t)-1;
-    off_t descriptor_position = logf ? lseek(fileno(logf), 0, SEEK_CUR) : (off_t)-1;
-
-    fprintf(stderr, "SSH reader state %s: stream=%lld descriptor=%lld eof=%d error=%d bytes=%llu newlines=%llu record_length=%zu dropping=%d\\n",
-            label, (long long)stream_position, (long long)descriptor_position,
-            logf ? feof(logf) : 0, logf ? ferror(logf) : 0,
-            test_bytes_read, test_newlines, record_length, dropping_record);
-}
 #endif
 
 /*
@@ -166,8 +153,6 @@ process_available(void)
      * logical stream position before polling for newly appended bytes.
      */
 #ifdef AIRBOTZ_SSH_TESTING
-    test_bytes_read = 0;
-    test_newlines = 0;
 #endif
     clearerr(logf);
     if (fseeko(logf, 0, SEEK_CUR) != 0) {
@@ -178,21 +163,13 @@ process_available(void)
     }
     while ((ch = reader_getc(logf)) != EOF && ch != SSH_READ_ERROR) {
 #ifdef AIRBOTZ_SSH_TESTING
-        ++test_bytes_read;
 #endif
         reader_stats.last_read_time = time(NULL);
         if (ch == '\n') {
 #ifdef AIRBOTZ_SSH_TESTING
-            ++test_newlines;
-            fprintf(stderr, "SSH newline: length=%zu dropping=%d seen_before=%llu\\n",
-                    record_length, dropping_record, reader_stats.records_seen);
 #endif
             if (!dropping_record && record_length != 0) {
                 dispatch_record(record_buffer, record_length);
-#ifdef AIRBOTZ_SSH_TESTING
-                fprintf(stderr, "SSH dispatch complete: seen_after=%llu parsed=%llu\\n",
-                        reader_stats.records_seen, reader_stats.records_parsed);
-#endif
             } else if (dropping_record) {
                 counter_increment(&reader_stats.records_seen);
                 counter_increment(&reader_stats.records_oversized);
