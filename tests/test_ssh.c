@@ -389,6 +389,26 @@ int main(void) {
         assert(event.has_address && strcmp(event.address, "203.0.113.8") == 0);
         assert(event.has_port && event.port == 49152);
 
+        /*
+         * Malformed multi-token usernames must not become correlation
+         * identities, but the independent source endpoint remains useful.
+         */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Failed password for root admin from 203.0.113.8 port 49152 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_PASSWORD);
+        assert(!event.has_username);
+        assert(event.has_address && strcmp(event.address, "203.0.113.8") == 0);
+        assert(event.has_port && event.port == 49152);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Invalid user bad account from 203.0.113.8 port 49152",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_INVALID_USER && event.invalid_user);
+        assert(!event.has_username);
+        assert(event.has_address && strcmp(event.address, "203.0.113.8") == 0);
+        assert(event.has_port && event.port == 49152);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user  [preauth]",
             &event) == 0);
