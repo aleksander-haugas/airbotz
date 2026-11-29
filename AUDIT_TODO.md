@@ -244,3 +244,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [~] Review found that listener startup, bad-protocol-identification, and received-disconnect parsing accepted a numeric port prefix without validating the complete token. Values such as 22junk could be exposed as port 22.
 - [x] Parser now requires a complete 1–5 digit token and a context-specific terminator: whitespace/end for protocol-identification endpoints, optional terminal period for listener startup, and colon/whitespace/end for received-disconnect endpoints. Numeric range remains 1–65535. Synthetic regressions cover junk suffixes in all three paths and preserve valid listener-period and disconnect-reason forms. Commits: 0221c38 (parser), 43c60cb (tests), 88e50ee (research note). FreeBSD operator validation pending.
+
+### SSH parser — packet-length token boundary
+
+- [~] Review found that the bad-packet-length parser accepted a decimal prefix followed by a period even when arbitrary junk followed that punctuation. This could expose a malformed value as a valid packet length.
+- [x] Tightened the terminator rule: accept end-of-message, whitespace, or a terminal period followed only by end-of-message/whitespace. Preserved the observed OpenSSH form with `. [preauth]`; added a regression rejecting `.junk`. Parser, test and research-note changes are committed; FreeBSD operator validation is pending.
