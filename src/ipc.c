@@ -56,6 +56,104 @@ ipc_remaining_timeout_ms(const struct timespec *deadline)
     return (int)milliseconds;
 }
 
+/*
+ * The socket pathname is used by bind(), lstat(), chmod() and unlink().
+ * Validate every parent component without following symlinks. Since the
+ * server runs as root, require root ownership throughout; writable shared
+ * ancestors are accepted only when root-owned and sticky (for example /tmp).
+ */
+static int
+ipc_validate_socket_parent(const char *path)
+{
+    char parent[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    const char *slash, *p;
+    size_t parent_length;
+    int current, next;
+
+    if (!path || path[0] != '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    slash = strrchr(path, '/');
+    if (!slash || slash[1] == '\0' ||
+        (strcmp(slash + 1, ".") == 0) ||
+        (strcmp(slash + 1, "..") == 0)) {
+        errno = EINVAL;
+        return -1;
+    }
+    parent_length = slash == path ? 1U : (size_t)(slash - path);
+    if (parent_length >= sizeof(parent)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(parent, path, parent_length);
+    parent[parent_length] = '\0';
+
+    current = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (current < 0)
+        return -1;
+    p = parent + 1;
+    while (*p) {
+        char component[sizeof(parent)];
+        const char *start;
+        size_t length;
+        struct stat st;
+
+        while (*p == '/')
+            p++;
+        if (*p == '\0')
+            break;
+        start = p;
+        while (*p && *p != '/')
+            p++;
+        length = (size_t)(p - start);
+        if (length == 1 && start[0] == '.') {
+            close(current);
+            errno = EINVAL;
+            return -1;
+        }
+        if (length == 2 && start[0] == '.' && start[1] == '.') {
+            close(current);
+            errno = EINVAL;
+            return -1;
+        }
+        if (length == 0 || length >= sizeof(component)) {
+            close(current);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        memcpy(component, start, length);
+        component[length] = '\0';
+        next = openat(current, component,
+                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0) {
+            int saved = errno;
+            close(current);
+            errno = saved;
+            return -1;
+        }
+        if (fstat(next, &st) != 0) {
+            int saved = errno;
+            close(next);
+            close(current);
+            errno = saved;
+            return -1;
+        }
+        if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+            ((st.st_mode & 0022) != 0 &&
+             (st.st_mode & S_ISVTX) == 0)) {
+            close(next);
+            close(current);
+            errno = EPERM;
+            return -1;
+        }
+        close(current);
+        current = next;
+    }
+    close(current);
+    return 0;
+}
+
 static int
 write_all(int fd, const char *data, size_t length)
 {
@@ -81,6 +179,8 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
 
     if (!path || !*path || strlen(path) >= sizeof(address.sun_path) ||
         !handler || geteuid() != 0)
+        return -1;
+    if (ipc_validate_socket_parent(path) != 0)
         return -1;
 
     if (lstat(path, &st) == 0) {
