@@ -728,3 +728,16 @@ A parser review found that three non-authentication message paths extracted a de
 The parser now requires a complete 1–5 digit token and a context-appropriate terminator. Listener startup permits the terminal period used by OpenSSH's Server listening on ... port 22. form; protocol-identification endpoints require end-of-message or whitespace; disconnect endpoints permit the colon that introduces the SSH disconnect reason code. All paths still apply the numeric range check 1–65535. Invalid suffixes leave the port unavailable rather than accepting a numeric prefix.
 
 Synthetic regressions cover 22junk in all three message families and retain positive coverage for the normal terminal-period listener format and disconnect reason parsing. Parser commit: 0221c38; test commit: 43c60cb. FreeBSD operator validation is pending. No detector thresholds, PF behavior, daemon configuration, or production logs were changed.
+
+### 15.20 Strict packet-length token boundary
+
+A follow-up parser review found that `parse_packet_length()` accepted a decimal
+prefix whenever the next character was a period, even if arbitrary non-whitespace
+text followed it. That could turn a malformed token such as
+`Bad packet length 1819045217.junk` into a valid numeric field.
+
+The parser now accepts the number only when the token ends at NUL or whitespace,
+or when a terminal period is followed by NUL/whitespace. This preserves the
+observed OpenSSH form `Bad packet length 1819045217. [preauth]` while rejecting
+the malformed suffix. Regression tests cover both the malformed suffix and a
+valid terminal period. FreeBSD operator validation is pending.
