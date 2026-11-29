@@ -463,6 +463,8 @@ core_shutdown(void)
         pf_shutdown();
         pf_ready = 0;
     }
+    if (storage_shutdown() != 0 && logger_ready)
+        logger_log("ERROR", "Could not close persistence directory descriptor");
     if (logger_ready) {
         logger_log("INFO", "AirBotz stopped");
         logger_close();
