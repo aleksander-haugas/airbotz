@@ -207,7 +207,8 @@ classify_transport(struct ssh_event *event, const char *body)
     if (strncmp(body, "Received disconnect from ", 25) == 0 ||
         strncmp(body, "Disconnecting:", 14) == 0 ||
         strncmp(body, "Connection closed", 17) == 0 ||
-        strncmp(body, "Disconnected from", 18) == 0)
+        strncmp(body, "Disconnected from",
+                   sizeof("Disconnected from") - 1) == 0)
         return 0;
 
     if (strncmp(body, "Read from socket failed:", 24) == 0) {
@@ -620,7 +621,8 @@ classify_message(struct ssh_event *event, const char *message)
                           event->address, sizeof(event->address)))
             event->has_address = 1;
     } else if (strncmp(body, "Connection closed", 17) == 0 ||
-               strncmp(body, "Disconnected from", 18) == 0) {
+               strncmp(body, "Disconnected from",
+                       sizeof("Disconnected from") - 1) == 0) {
         event->type = SSH_EVENT_CONNECTION_CLOSED;
         if (ssh_extract_address(body, event->address,
                                 sizeof(event->address)))
