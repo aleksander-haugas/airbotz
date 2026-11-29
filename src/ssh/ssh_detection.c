@@ -269,7 +269,8 @@ address_hash(const char *address)
 
 
 static struct spray_metrics
-get_invalid_user_metrics(const char *address)
+get_invalid_user_metrics(const char *address,
+                        const char *target_username)
 {
     uint32_t generation = begin_spray_scratch();
     struct spray_metrics metrics = {0, 0, 0, 0};
@@ -287,6 +288,13 @@ get_invalid_user_metrics(const char *address)
             metrics.total_attempts = ULLONG_MAX;
         else
             metrics.total_attempts += item->weight;
+        if (target_username != NULL &&
+            strcmp(item->username, target_username) == 0) {
+            if (ULLONG_MAX - metrics.target_account_attempts < item->weight)
+                metrics.target_account_attempts = ULLONG_MAX;
+            else
+                metrics.target_account_attempts += item->weight;
+        }
 
         slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
@@ -324,6 +332,27 @@ is_invalid_account_enumeration(const struct spray_metrics *metrics)
     return metrics->total_attempts >= SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD &&
         metrics->distinct_accounts >= SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD &&
         metrics->maximum_account_attempts <= SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
+}
+
+/* The current invalid-user failure is already included in the post-event metrics. */
+static int
+crossed_invalid_account_enumeration_threshold(
+    const struct spray_metrics *metrics, unsigned int weight)
+{
+    unsigned int previous_accounts;
+
+    if (!is_invalid_account_enumeration(metrics) ||
+        metrics->total_attempts < weight ||
+        metrics->target_account_attempts < weight)
+        return 0;
+
+    previous_accounts = metrics->distinct_accounts;
+    if (metrics->target_account_attempts == weight && previous_accounts != 0)
+        --previous_accounts;
+
+    return metrics->total_attempts - weight <
+            SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD ||
+        previous_accounts < SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD;
 }
 
 static struct distributed_metrics
@@ -709,7 +738,6 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     struct spray_metrics spray_after;
     struct distributed_metrics distributed_before, distributed_after;
     struct distributed_spray_metrics distributed_spray_before, distributed_spray_after;
-    struct spray_metrics invalid_enum_before = {0, 0, 0, 0};
     struct spray_metrics invalid_enum_after = {0, 0, 0, 0};
     unsigned int weight;
     unsigned int tail;
@@ -774,9 +802,6 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     if (normalized_username[0] != '\0') {
         /* Evaluate the pre-event state after any capacity eviction. */
         distributed_before = get_distributed_metrics(normalized_username);
-        /* Invalid-account enumeration cannot change on a valid-user event. */
-        if (event->invalid_user)
-            invalid_enum_before = get_invalid_user_metrics(normalized_address);
         distributed_spray_before = get_distributed_spray_metrics();
     } else {
         previous = 0;
@@ -824,9 +849,10 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     }
 
     if (event->invalid_user) {
-        invalid_enum_after = get_invalid_user_metrics(normalized_address);
-        if (!is_invalid_account_enumeration(&invalid_enum_before) &&
-            is_invalid_account_enumeration(&invalid_enum_after)) {
+        invalid_enum_after = get_invalid_user_metrics(normalized_address,
+                                                       normalized_username);
+        if (crossed_invalid_account_enumeration_threshold(&invalid_enum_after,
+                                                          weight)) {
             increment_saturated(&detection_stats.invalid_account_enumeration_findings);
             logger_log("SSH_DETECTION",
                 "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%u window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_invalid_user_records",
