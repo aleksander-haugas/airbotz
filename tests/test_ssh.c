@@ -305,7 +305,7 @@ int main(void) {
         assert(event.invalid_user && event.has_username);
         assert(strcmp(event.username, "admin") == 0);
         assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
-        assert(!event.has_address && event.has_port && event.port == 49152);
+        assert(!event.has_address && !event.has_port);
 
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user  [preauth]",
@@ -437,7 +437,7 @@ int main(void) {
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification 'GET /' from 203.0.113.8. port 49152",
             &event) == 0);
         assert(event.type == SSH_EVENT_BAD_PROTOCOL_VERSION);
-        assert(!event.has_address && !event.has_port);
+        assert(!event.has_address && event.has_port && event.port == 49152);
 
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification '' from 2001:db8::8 port 22",
