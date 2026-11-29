@@ -168,8 +168,10 @@ extract_user_and_address(struct ssh_event *event, const char *text,
     {
         size_t i;
         for (i = 0; i < user_len; i++) {
-            if (isspace((unsigned char)user[i]))
-                return;
+            if (isspace((unsigned char)user[i])) {
+                user_len = 0;
+                break;
+            }
         }
     }
     if (user_len && user_len < sizeof(event->username)) {
