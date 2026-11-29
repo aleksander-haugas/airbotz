@@ -171,7 +171,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
          strcmp(tokens[0], "ADD_TEMP") == 0 ||
          strcmp(tokens[0], "DEL_TEMP") == 0)) {
         snprintf(response, response_size,
-                 "ERROR address management is disabled while PF is disabled\\n");
+                 "ERROR address management is disabled while PF is disabled\n");
         return -1;
     }
 
