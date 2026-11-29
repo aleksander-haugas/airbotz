@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <string.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <limits.h>
 #include "ssh_parser.h"
 
 int ssh_extract_address(const char *, char *, size_t);
@@ -8,6 +10,7 @@ const char *ssh_classify(const char *);
 
 int main(void) {
     char ip[64];
+    char summary[256];
 
     assert(ssh_extract_address(
         "sshd: Failed password for root from 192.0.2.1 port 22 ssh2",
@@ -249,6 +252,15 @@ int main(void) {
             &event) == 0);
         assert(event.type == SSH_EVENT_UNKNOWN);
         assert(!event.is_repetition_summary && event.repetition_count == 0);
+
+        /* The largest representable unsigned summary count is accepted. */
+        assert(snprintf(summary, sizeof(summary),
+            "Dec 10 07:13:56 LabSZ sshd[24227]: message repeated %u times: [ Failed password for root from 192.0.2.1 port 22 ssh2]",
+            UINT_MAX) > 0);
+        assert(ssh_parse_record(summary, &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_PASSWORD);
+        assert(event.is_repetition_summary);
+        assert(event.repetition_count == UINT_MAX);
 
         assert(ssh_parse_record(
             "Dec 10 07:13:56 LabSZ sshd[24227]: message repeated 5 times: Failed password for root from 192.0.2.1 port 22 ssh2",
