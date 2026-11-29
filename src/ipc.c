@@ -530,6 +530,18 @@ ipc_client_request(const char *path, const char *request,
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0)
         return -1;
+#ifdef SO_NOSIGPIPE
+    {
+        int no_sigpipe = 1;
+        if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe,
+                       sizeof(no_sigpipe)) != 0) {
+            int saved = errno;
+            close(fd);
+            errno = saved;
+            return -1;
+        }
+    }
+#endif
     flags = fcntl(fd, F_GETFL, 0);
     if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) {
         int saved = errno;
