@@ -35,6 +35,31 @@ static ipc_request_handler request_handler;
 static void *handler_context;
 
 static int
+ipc_remaining_timeout_ms(const struct timespec *deadline)
+{
+    struct timespec now;
+    time_t seconds;
+    long nanoseconds;
+    long long milliseconds;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return -1;
+    seconds = deadline->tv_sec - now.tv_sec;
+    nanoseconds = deadline->tv_nsec - now.tv_nsec;
+    if (nanoseconds < 0) {
+        seconds--;
+        nanoseconds += 1000000000L;
+    }
+    milliseconds = (long long)seconds * 1000LL +
+                   (nanoseconds + 999999L) / 1000000L;
+    if (milliseconds <= 0)
+        return 0;
+    if (milliseconds > 2147483647LL)
+        return 2147483647;
+    return (int)milliseconds;
+}
+
+static int
 ipc_wait_ready(int fd, short events, const struct timespec *deadline)
 {
     struct pollfd pfd;
@@ -64,30 +89,6 @@ ipc_wait_ready(int fd, short events, const struct timespec *deadline)
     }
 }
 
-static int
-ipc_remaining_timeout_ms(const struct timespec *deadline)
-{
-    struct timespec now;
-    time_t seconds;
-    long nanoseconds;
-    long long milliseconds;
-
-    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
-        return -1;
-    seconds = deadline->tv_sec - now.tv_sec;
-    nanoseconds = deadline->tv_nsec - now.tv_nsec;
-    if (nanoseconds < 0) {
-        seconds--;
-        nanoseconds += 1000000000L;
-    }
-    milliseconds = (long long)seconds * 1000LL +
-                   (nanoseconds + 999999L) / 1000000L;
-    if (milliseconds <= 0)
-        return 0;
-    if (milliseconds > 2147483647LL)
-        return 2147483647;
-    return (int)milliseconds;
-}
 
 /*
  * The socket pathname is used by bind(), lstat(), chmod() and unlink().
@@ -512,7 +513,7 @@ ipc_client_request(const char *path, const char *request,
 
     if (!path || !request || !response || response_size < 2 ||
         strlen(path) >= sizeof(address.sun_path) ||
-        snprintf(message, sizeof(message), "%s\\n", request) >= (int)sizeof(message))
+        snprintf(message, sizeof(message), "%s\n", request) >= (int)sizeof(message))
         return -1;
     message_length = strlen(message);
 
@@ -641,10 +642,10 @@ ipc_client_request(const char *path, const char *request,
         errno = ECONNRESET;
         return -1;
     }
-    if (response[total - 1] != '\\n') {
+    if (response[total - 1] != '\n') {
         errno = EPROTO;
         return -1;
     }
-    response[total] = '\\0';
+    response[total] = '\0';
     return 0;
 }
