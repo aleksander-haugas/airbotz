@@ -16,6 +16,7 @@ enum benchmark_scenario {
     BENCH_SOURCE_BRUTE_FORCE,
     BENCH_SOURCE_SPRAY,
     BENCH_DISTRIBUTED_SPRAY,
+    BENCH_INVALID_ENUMERATION,
     BENCH_HIGH_CARDINALITY,
     BENCH_SCENARIO_COUNT
 };
@@ -30,6 +31,7 @@ static const struct scenario_info scenarios[] = {
     {BENCH_SOURCE_BRUTE_FORCE, "source_account_bruteforce"},
     {BENCH_SOURCE_SPRAY, "single_source_password_spray"},
     {BENCH_DISTRIBUTED_SPRAY, "distributed_password_spray"},
+    {BENCH_INVALID_ENUMERATION, "invalid_account_enumeration"},
     {BENCH_HIGH_CARDINALITY, "full_ring_unique_source_missing_username"}
 };
 
@@ -122,6 +124,12 @@ make_benchmark_event(struct ssh_event *event,
         set_identity(event, sequence % 8192U, (sequence * 3U) % 8192U, sequence);
         break;
 
+    case BENCH_INVALID_ENUMERATION:
+        event->type = SSH_EVENT_FAILED_PASSWORD;
+        event->invalid_user = 1;
+        set_identity(event, 1U, sequence % 8192U, sequence);
+        break;
+
     case BENCH_HIGH_CARDINALITY:
     default:
         event->type = SSH_EVENT_FAILED_PASSWORD;
@@ -160,6 +168,7 @@ benchmark_stats_match(enum benchmark_scenario scenario,
     unsigned long long expected_spray = 0;
     unsigned long long expected_distributed_bruteforce = 0;
     unsigned long long expected_distributed_spray = 0;
+    unsigned long long expected_invalid_enum = 0;
     unsigned int expected_active;
 
     switch (scenario) {
@@ -189,6 +198,13 @@ benchmark_stats_match(enum benchmark_scenario scenario,
         expected_active = SSH_DETECTION_CAPACITY;
         expected_distributed_spray = 1;
         break;
+    case BENCH_INVALID_ENUMERATION:
+        expected_failures = WARMUP_EVENTS +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_active = SSH_DETECTION_CAPACITY;
+        expected_invalid_enum = 1;
+        break;
     case BENCH_HIGH_CARDINALITY:
         expected_failures = WARMUP_EVENTS +
             SAMPLE_COUNT * EVENTS_PER_SAMPLE;
@@ -207,7 +223,7 @@ benchmark_stats_match(enum benchmark_scenario scenario,
             expected_distributed_bruteforce &&
         stats->distributed_password_spray_findings ==
             expected_distributed_spray &&
-        stats->invalid_account_enumeration_findings == 0 &&
+        stats->invalid_account_enumeration_findings == expected_invalid_enum &&
         stats->success_after_failure_findings == 0 &&
         stats->active_observations == expected_active &&
         stats->capacity_evictions == expected_evictions;
