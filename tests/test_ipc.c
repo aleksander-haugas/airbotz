@@ -192,11 +192,14 @@ test_client_response_timeout(void)
 {
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     struct sockaddr_un address;
-    struct timespec delay = {4, 0};
+    struct timespec delay = {11, 0};
+    struct timespec started, finished;
     int gate[2], listener;
     pid_t child;
     char ready;
     char response[32];
+    double elapsed;
+    int status;
 
     snprintf(path, sizeof(path), "/tmp/airbotz-ipc-stall-%ld.sock",
              (long)getpid());
@@ -243,19 +246,21 @@ test_client_response_timeout(void)
         return -1;
     }
     close(gate[0]);
-    if (ipc_client_request(path, "PING", response, sizeof(response)) == 0) {
-        (void)waitpid(child, NULL, 0);
+    if (clock_gettime(CLOCK_MONOTONIC, &started) != 0)
         return -1;
-    }
-    {
-        int status;
-        if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
-            WEXITSTATUS(status) != 0)
-            return -1;
-    }
-    return 0;
+    if (ipc_client_request(path, "PING", response, sizeof(response)) == 0)
+        return -1;
+    if (errno != ETIMEDOUT)
+        return -1;
+    if (clock_gettime(CLOCK_MONOTONIC, &finished) != 0)
+        return -1;
+    elapsed = (double)(finished.tv_sec - started.tv_sec) +
+              (double)(finished.tv_nsec - started.tv_nsec) / 1000000000.0;
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0)
+        return -1;
+    return elapsed >= 9.0 && elapsed < 11.0 ? 0 : -1;
 }
-
 
 static int
 test_nonroot_peer_rejected(const char *path)
