@@ -14,6 +14,8 @@ struct storage_temporary {
 
 /* Creates/validates a private, owner-only persistence directory. */
 int storage_init(const char *directory);
+/* Releases the process-global validated directory descriptor; safe to repeat. */
+int storage_shutdown(void);
 
 /* Load functions return 0 on success; capacity overflow or malformed data is an error.
  * Storage uses one process-global directory and has no internal locking.
