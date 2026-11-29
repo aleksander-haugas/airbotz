@@ -750,5 +750,10 @@ malformed values such as `203.0.113.8.` as a valid address, even though the
 message grammar supplies a bare IP token. The extractor now validates the
 complete address token without punctuation trimming. Regression cases cover
 both protocol-identification source endpoints and listener startup addresses;
-the adjacent port remains independently parsed. FreeBSD operator validation
-is pending.
+the adjacent port remains independently parsed. The operator validated
+this change on FreeBSD 15.1: warning-free clean production build, `make test`,
+and `sudo make test` all passed, including the root-only IPC socket permission
+and client/server round-trip checks. The seeded SSH fuzz campaign completed
+7,557,278 executions in 61 seconds with no crash or sanitizer report in the
+supplied output. No production configuration, PF behavior, automatic blocking,
+or raw log data was changed.
