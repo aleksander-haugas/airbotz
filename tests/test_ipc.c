@@ -160,7 +160,7 @@ test_slow_client_timeout(const char *path)
     int fd;
     struct sockaddr_un address;
     struct timeval timeout = {5, 0};
-    struct timespec delay = {4, 0};
+    struct timespec delay = {11, 0};
     char response[16];
     ssize_t n;
 
