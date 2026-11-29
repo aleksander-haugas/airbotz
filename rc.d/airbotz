@@ -36,7 +36,7 @@ airbotz_prestart()
     *) warn "airbotz: binary and configuration paths must be absolute"; return 1 ;;
     esac
     case "${airbotz_binary}:${airbotz_config}" in
-    *[!A-Za-z0-9_./+-:]*)
+    *[!A-Za-z0-9_./+:-]*)
         warn "airbotz: paths may contain only letters, digits, slash, dot, underscore, plus and hyphen"
         return 1
         ;;
