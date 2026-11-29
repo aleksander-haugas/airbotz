@@ -309,6 +309,33 @@ int main(void) {
         assert(event.type == SSH_EVENT_REVERSE_DNS_WARNING);
         assert(strcmp(event.address, "198.51.100.45") == 0);
 
+        /* The complete reverse-mapping warning grammar is required. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner.example [198.51.100.45]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for [198.51.100.45] failed - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner example [198.51.100.45] failed - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner.example [not-an-ip] failed - POSSIBLE BREAK-IN ATTEMPT!",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner.example [198.51.100.45] failed - POSSIBLE BREAK-IN ATTEMPT! extra",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
         /* OpenSSH's alternate forward-confirmation mismatch wording. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Address 173.82.194.233 maps to 233-194-82-173-dedicated.multacom.com, but this does not map back to the address - POSSIBLE BREAK-IN ATTEMPT!",
