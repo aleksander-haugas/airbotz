@@ -399,3 +399,8 @@ Security/reliability review found that `ipc_client_request()` could wait indefin
 ## IPC client response deadline adjustment — 2026-11-29
 
 The initial implementation used the server's 3-second request-ingress interval for the client response wait. Review identified that command handling (notably PF-backed address operations) may legitimately take longer than request ingestion, so that interval could report a timeout while a command was still being processed. Commit `b04fc2b` separates the client response deadline at 10 seconds and removes the helper's unnecessary 3-second clamp; the server's 3-second inbound-frame deadline is unchanged. Commit `def6c8f` extends the stalled-listener regression to 11 seconds, proving the client returns before the peer closes. FreeBSD operator validation remains pending.
+
+
+## IPC client deadline regression correction — 2026-11-29
+
+Operator validation of the first response-deadline tranche exposed a real defect: `ipc_client_request()` treated peer EOF before any response bytes as successful completion. The first stalled-server fixture also waited only four seconds, so it tested premature EOF rather than the configured ten-second timeout. Commit `c0a4389` now returns `-1` with `ECONNRESET` on an empty response. Commit `6dc5bb3` changes the peer delay to eleven seconds and measures elapsed monotonic time, requiring `ETIMEDOUT` between nine and eleven seconds. The operator reported the earlier regression failure; these corrections remain unvalidated on FreeBSD until rerun.
