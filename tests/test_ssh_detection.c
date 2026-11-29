@@ -259,6 +259,20 @@ main(void)
     event.repetition_count = 1;
     ssh_detection_process_at(&event, 507 * SECOND);
     assert(count_findings(path) == summary_findings_before + 1U);
+    ssh_detection_get_stats_at(&stats, 507 * SECOND);
+    assert(stats.auth_failures_observed == 8);
+    assert(stats.auth_failures_represented == 8);
+
+    /* A summary's additional-copy weight is distinct from its one record. */
+    ssh_detection_reset();
+    event = failure("192.0.2.41", "summary-weight");
+    event.is_repetition_summary = 1;
+    event.repetition_count = 6;
+    ssh_detection_process_at(&event, 508 * SECOND);
+    ssh_detection_get_stats_at(&stats, 508 * SECOND);
+    assert(stats.auth_failures_observed == 1);
+    assert(stats.auth_failures_represented == 6);
+    assert(stats.active_observations == 1);
 
     /* Equivalent IPv6 spellings share one canonical source key. */
     ssh_detection_reset();
