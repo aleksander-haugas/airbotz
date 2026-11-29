@@ -741,3 +741,14 @@ or when a terminal period is followed by NUL/whitespace. This preserves the
 observed OpenSSH form `Bad packet length 1819045217. [preauth]` while rejecting
 the malformed suffix. Regression tests cover both the malformed suffix and a
 valid terminal period. FreeBSD operator validation is pending.
+
+### 15.21 Strict endpoint address tokens
+
+Review found that the shared endpoint extractor removed a trailing period from
+the address token before validating it as an IP literal. This could accept
+malformed values such as `203.0.113.8.` as a valid address, even though the
+message grammar supplies a bare IP token. The extractor now validates the
+complete address token without punctuation trimming. Regression cases cover
+both protocol-identification source endpoints and listener startup addresses;
+the adjacent port remains independently parsed. FreeBSD operator validation
+is pending.
