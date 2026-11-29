@@ -219,7 +219,11 @@ int main(void)
         memset(oversized, 'X', sizeof(oversized) - 1);
         oversized[sizeof(oversized) - 1] = '\0';
         memcpy(oversized, prefix, prefix_len);
-        memcpy(oversized + sizeof(oversized) - next_len,
+        /*
+         * Keep the complete next record, including its terminating newline,
+         * inside the bytes written below (sizeof(oversized) - 1).
+         */
+        memcpy(oversized + sizeof(oversized) - 1 - next_len,
                next, next_len);
         write_file(log_path, oversized, 1);
         ssh_process();
@@ -249,7 +253,7 @@ int main(void)
                 stats.records_oversized);
         }
     }
-    assert(stats.records_seen == 16);
+    assert(stats.records_seen == 15);
     assert(stats.records_parsed == 12);
     assert(stats.events_unknown == 1);
 
