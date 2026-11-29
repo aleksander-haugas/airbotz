@@ -511,3 +511,8 @@ A second pass removed the rc.conf-derived configuration path from `rc.subr`'s ev
 ### rc.d isolated PID-file override — implementation — 2026-11-29
 
 Added `airbotz_pidfile` (default `/var/run/airbotz.pid`) to the rc.conf interface. The configured PID path is validated as absolute and shell-safe, then passed quoted to `daemon(8)` and used by `rc.subr` for status/stop. This enables future service lifecycle tests to use a PID file inside a disposable test directory without touching `/var/run/airbotz.pid`. Commit: `bdcc5cf`. The override is not evidence that the service was run; FreeBSD syntax, staged installation and isolated start/status/stop/stale-PID tests remain pending.
+
+
+### rc.d syntax and staged installation validation — FreeBSD operator report — 2026-11-29
+
+The operator pulled through `9751a1b` on FreeBSD 15.1. The clean production build completed without warnings; `sh -n rc.d/airbotz` passed; staged `make install` succeeded with both `PREFIX=/usr/local` and `PREFIX=/opt/airbotz`; and `sh -n` passed on both generated rc.d scripts. Inspection confirmed that the generated scripts contain the matching PREFIX, `airbotz_enable` defaults to `NO`, `airbotz_pidfile` defaults to `/var/run/airbotz.pid`, the installed config artifact is only `airbotz.conf.sample`, and no live `airbotz.conf` is created. The temporary staging directories were used; no live service was installed, enabled or started. This validates shell syntax and staged install/PREFIX substitution only. It does not validate rc.subr start/status/stop, daemon PID handling, stale PID recovery, or service discovery for a nonstandard PREFIX. Operator-reported code state: `9751a1b`.
