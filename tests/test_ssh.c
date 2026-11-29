@@ -432,6 +432,13 @@ int main(void) {
         assert(event.has_address && strcmp(event.address, "203.0.113.8") == 0);
         assert(event.has_port && event.port == 49152);
 
+        /* Endpoint addresses are bare IP literals, not punctuation-trimmed text. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification 'GET /' from 203.0.113.8. port 49152",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_BAD_PROTOCOL_VERSION);
+        assert(!event.has_address && !event.has_port);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification '' from 2001:db8::8 port 22",
             &event) == 0);
@@ -480,6 +487,12 @@ int main(void) {
         assert(event.type == SSH_EVENT_SERVER_LISTENING);
         assert(event.has_address && strcmp(event.address, "0.0.0.0") == 0);
         assert(event.has_port && event.port == 22);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Server listening on 0.0.0.0. port 22.",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SERVER_LISTENING);
+        assert(!event.has_address && event.has_port && event.port == 22);
 
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Server listening on :: port 902.",
