@@ -451,6 +451,18 @@ int main(void) {
         assert(event.has_packet_length && event.packet_length == 1819045217U);
         assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
 
+        /* A period is valid only as a complete punctuation token. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Bad packet length 1819045217.junk [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN && !event.has_packet_length);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Bad packet length 1819045217.",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_BAD_PACKET_LENGTH);
+        assert(event.has_packet_length && event.packet_length == 1819045217U);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad packet length 999999999999999999999999.",
             &event) == 0);
