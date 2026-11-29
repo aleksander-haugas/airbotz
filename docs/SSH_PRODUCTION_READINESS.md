@@ -26,7 +26,7 @@ Excluded from SSH 1.0:
 
 ## 2. Current evidence
 
-The operator has reported successful FreeBSD 15.1 validation through `290a840`: a warning-free clean production build, configuration-default tests, isolated STATUS/SIGTERM cleanup, the unprivileged suite with expected root-only skips, and the complete `sudo make test` suite including IPC and STATUS. The monitor-only default and IPC read-only guard are included in this validation. The latest reader framing regression covers a 4096-byte record, a 4097-byte oversized record, and dispatch of the following valid record. This validation does not approve service installation or activation; SSH-13 through SSH-18 remain open.
+The operator has reported successful FreeBSD 15.1 validation through `290a840` for the core/test suite, and through `9751a1b` for a warning-free build, rc.d shell syntax and staged installation with both `/usr/local` and `/opt/airbotz` PREFIX values: a warning-free clean production build, configuration-default tests, isolated STATUS/SIGTERM cleanup, the unprivileged suite with expected root-only skips, and the complete `sudo make test` suite including IPC and STATUS. The monitor-only default and IPC read-only guard are included in this validation. The latest reader framing regression covers a 4096-byte record, a 4097-byte oversized record, and dispatch of the following valid record. This validation does not approve service installation or activation; SSH-13 through SSH-18 remain open.
 
 Earlier fuzz campaigns have exercised the parser with no crash or sanitizer report in the supplied outputs; campaigns have also found defects that were fixed. Fuzzing is ongoing evidence, not proof of correctness.
 
@@ -54,7 +54,7 @@ The six detection rules are implemented and tested, but their provisional thresh
 - [ ] Audit config parsing: unknown/duplicate keys, ranges, path validation and invalid combinations.
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
 - [ ] Verify signal handling, clean shutdown and resource cleanup.
-- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; isolated start/status/stop and stale-PID recovery tests remain pending.
+- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; source/staged shell syntax and PREFIX substitution passed on FreeBSD 15.1, but isolated start/status/stop and stale-PID recovery tests remain pending.
 - [ ] Verify IPC peer credential checks, framing limits, absolute deadlines and error paths.
 - [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
 - [ ] Verify the service remains disabled by default and does not change sshd settings.
