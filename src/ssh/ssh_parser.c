@@ -493,12 +493,23 @@ classify_message(struct ssh_event *event, const char *message)
     } else if (strncmp(body, "input_userauth_request: invalid user ", 37) == 0) {
         const char *username = body + 37;
         const char *username_end = username;
+        const char *suffix;
         event->type = SSH_EVENT_INVALID_USER;
         event->invalid_user = 1;
         while (*username_end && !isspace((unsigned char)*username_end))
             username_end++;
+        suffix = username_end;
+        while (*suffix && isspace((unsigned char)*suffix))
+            suffix++;
+        /*
+         * The username is one token. After it, accept only the optional
+         * OpenSSH [preauth] marker; malformed extra identity tokens must not
+         * be truncated into a different username.
+         */
         if (username_end > username &&
-            (size_t)(username_end - username) < sizeof(event->username)) {
+            (size_t)(username_end - username) < sizeof(event->username) &&
+            (*suffix == '\0' ||
+             strcmp(suffix, "[preauth]") == 0)) {
             copy_span(event->username, sizeof(event->username), username,
                       (size_t)(username_end - username));
             event->has_username = 1;
