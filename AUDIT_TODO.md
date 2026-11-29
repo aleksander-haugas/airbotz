@@ -264,5 +264,5 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 ### R6 — monotonic watermark after statistics expiry
 
-- [~] Added a detector regression for a clock-ordering edge: seven failures are recorded, a statistics read advances monotonic time far enough to expire them, and a later event arrives with an older timestamp. The test asserts that the detector clamps the event to the latest observed time, keeps only the new observation, and does not resurrect expired evidence to cross the brute-force threshold.
-- Test commit: 98e74d8. This is test-only; production detector logic is unchanged. Pending operator validation on FreeBSD 15.1 with clean build, `make test`, and `sudo make test`.
+- [x] Added and validated a detector regression for a clock-ordering edge: seven failures are recorded, a statistics read advances monotonic time far enough to expire them, and a later event arrives with an older timestamp. The test asserts that the detector clamps the event to the latest observed time, keeps only the new observation, and does not resurrect expired evidence to cross the brute-force threshold.
+- Test commit: 98e74d8. This is test-only; production detector logic is unchanged. Operator validation on FreeBSD 15.1: `git pull --ff-only`, `make clean`, warning-free production `make`, `make test` (IPC skipped without root), and `sudo make test` (including root-only IPC) all passed.
