@@ -27,6 +27,41 @@ int main(void)
 
     assert(mkdtemp(dir) != NULL);
     assert(rmdir(dir) == 0);
+
+    /*
+     * Every storage path component must be a real directory, not a symlink.
+     * A symlink in an ancestor must not redirect initialization elsewhere.
+     */
+    {
+        char parent[] = "/tmp/airbotz-storage-parent.XXXXXX";
+        char real_dir[512], alias[512], redirected[512];
+
+        assert(mkdtemp(parent) != NULL);
+        assert(snprintf(real_dir, sizeof(real_dir), "%s/real", parent) <
+               (int)sizeof(real_dir));
+        assert(mkdir(real_dir, 0700) == 0);
+        assert(snprintf(alias, sizeof(alias), "%s/alias", parent) <
+               (int)sizeof(alias));
+        assert(symlink(real_dir, alias) == 0);
+        assert(snprintf(redirected, sizeof(redirected), "%s/data", alias) <
+               (int)sizeof(redirected));
+        assert(storage_init(redirected) == -1);
+        assert(snprintf(redirected, sizeof(redirected), "%s/data", real_dir) <
+               (int)sizeof(redirected));
+        assert(access(redirected, F_OK) != 0);
+        assert(unlink(alias) == 0);
+        assert(rmdir(real_dir) == 0);
+        assert(rmdir(parent) == 0);
+    }
+
+    /* Parent traversal components must not accept "..". */
+    {
+        char traversal[512];
+        assert(snprintf(traversal, sizeof(traversal), "%s/../outside", dir) <
+               (int)sizeof(traversal));
+        assert(storage_init(traversal) == -1);
+    }
+
     assert(storage_init(dir) == 0);
     assert(stat(dir, &st) == 0 && (st.st_mode & 0777) == 0700);
 
