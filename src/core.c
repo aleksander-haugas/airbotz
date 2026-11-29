@@ -310,6 +310,11 @@ core_init(const char *path)
 {
     struct sigaction action;
 
+    /* A second initialization would overwrite saved handlers and live state. */
+    if (sigint_handler_ready || sigterm_handler_ready || logger_ready ||
+        pf_ready || ssh_ready || ipc_ready)
+        return -1;
+
     stopping = 0;
     logger_ready = 0;
     pf_ready = 0;
