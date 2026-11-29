@@ -41,7 +41,7 @@ tests/test_address_manager: tests/test_address_manager.c src/address_manager.c s
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c
 
 tests/test_ipc: tests/test_ipc.c src/ipc.c
-	$(CC) $(CFLAGS) -o $@ tests/test_ipc.c src/ipc.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_IPC_TESTING -o $@ tests/test_ipc.c src/ipc.c
 
 tests/test_config: tests/test_config.c src/config.c include/config.h
 	$(CC) $(CFLAGS) -o $@ tests/test_config.c src/config.c
