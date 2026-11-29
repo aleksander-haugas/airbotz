@@ -584,15 +584,30 @@ classify_message(struct ssh_event *event, const char *message)
                               event->address, sizeof(event->address)))
                 event->has_address = 1;
         }
-    } else if (strncmp(body, "reverse mapping checking getaddrinfo for ", 41) == 0) {
-        const char *open_bracket = strchr(body, '[');
-        const char *close_bracket = open_bracket ? strchr(open_bracket + 1, ']') : NULL;
-        event->type = SSH_EVENT_REVERSE_DNS_WARNING;
-        if (open_bracket && close_bracket &&
+    } else if (strncmp(body, "reverse mapping checking getaddrinfo for ",
+                       sizeof("reverse mapping checking getaddrinfo for ") - 1) == 0) {
+        static const char suffix[] = " failed - POSSIBLE BREAK-IN ATTEMPT!";
+        const char *hostname = body +
+            sizeof("reverse mapping checking getaddrinfo for ") - 1;
+        const char *open_bracket = strchr(hostname, '[');
+        const char *close_bracket =
+            open_bracket ? strchr(open_bracket + 1, ']') : NULL;
+        const char *scan;
+        int valid_hostname = open_bracket != NULL && open_bracket > hostname &&
+            open_bracket[-1] == ' ';
+        for (scan = hostname;
+             valid_hostname && scan < open_bracket - 1; scan++) {
+            if (isspace((unsigned char)*scan))
+                valid_hostname = 0;
+        }
+        if (valid_hostname && close_bracket &&
+            strcmp(close_bracket + 1, suffix) == 0 &&
             is_ip_address(open_bracket + 1,
                           (size_t)(close_bracket - open_bracket - 1),
-                          event->address, sizeof(event->address)))
+                          event->address, sizeof(event->address))) {
+            event->type = SSH_EVENT_REVERSE_DNS_WARNING;
             event->has_address = 1;
+        }
     } else if (strncmp(body, "Address ", 8) == 0) {
         static const char suffix[] =
             "but this does not map back to the address - POSSIBLE BREAK-IN ATTEMPT!";
