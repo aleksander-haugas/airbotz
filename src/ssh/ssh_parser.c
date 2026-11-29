@@ -690,24 +690,36 @@ classify_message(struct ssh_event *event, const char *message)
         if (ssh_extract_address(body, event->address,
                                 sizeof(event->address)))
             event->has_address = 1;
-    } else if ((p = strstr(body, "session opened for user ")) != NULL) {
+    } else if ((p = strstr(body, "session opened for user ")) != NULL ||
+               (p = strstr(body, "session closed for user ")) != NULL) {
         const char *u = p + 24;
         const char *e = u;
-        event->type = SSH_EVENT_SESSION_OPENED;
+        const char *suffix;
+        int valid_suffix = 0;
+        event->type = strstr(p, "session opened for user ") == p ?
+            SSH_EVENT_SESSION_OPENED : SSH_EVENT_SESSION_CLOSED;
         while (*e && !isspace((unsigned char)*e))
             e++;
-        if (e > u && (size_t)(e - u) < sizeof(event->username)) {
-            copy_span(event->username, sizeof(event->username), u,
-                      (size_t)(e - u));
-            event->has_username = 1;
+        suffix = e;
+        while (*suffix && isspace((unsigned char)*suffix))
+            suffix++;
+        if (*suffix == '\0') {
+            valid_suffix = 1;
+        } else if (strncmp(suffix, "by (uid=", 8) == 0) {
+            const char *uid = suffix + 8;
+            const char *uid_end = uid;
+            while (isdigit((unsigned char)*uid_end))
+                uid_end++;
+            valid_suffix = uid_end > uid && uid_end[0] == ')' &&
+                uid_end[1] == '\0';
         }
-    } else if ((p = strstr(body, "session closed for user ")) != NULL) {
-        const char *u = p + 24;
-        const char *e = u;
-        event->type = SSH_EVENT_SESSION_CLOSED;
-        while (*e && !isspace((unsigned char)*e))
-            e++;
-        if (e > u && (size_t)(e - u) < sizeof(event->username)) {
+        /*
+         * PAM session messages carry one username, optionally followed by
+         * the exact "by (uid=N)" attribution. Do not truncate malformed
+         * multi-token text into a different session identity.
+         */
+        if (valid_suffix && e > u &&
+            (size_t)(e - u) < sizeof(event->username)) {
             copy_span(event->username, sizeof(event->username), u,
                       (size_t)(e - u));
             event->has_username = 1;
