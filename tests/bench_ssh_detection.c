@@ -203,6 +203,7 @@ benchmark_stats_match(enum benchmark_scenario scenario,
             SAMPLE_COUNT * EVENTS_PER_SAMPLE;
         expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
         expected_active = SSH_DETECTION_CAPACITY;
+        expected_spray = 1;
         expected_invalid_enum = 1;
         break;
     case BENCH_HIGH_CARDINALITY:
