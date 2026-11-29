@@ -26,7 +26,7 @@ Excluded from SSH 1.0:
 
 ## 2. Current evidence
 
-The operator has reported successful FreeBSD 15.1 validation for repeated clean builds, the unprivileged test suite, and `sudo make test`, including root-only IPC integration. The latest reader framing regression covers a 4096-byte record, a 4097-byte oversized record, and dispatch of the following valid record. The latest reported run after pulling through commit `3d6283c` passed.
+The operator has reported successful FreeBSD 15.1 validation through `290a840`: a warning-free clean production build, configuration-default tests, isolated STATUS/SIGTERM cleanup, the unprivileged suite with expected root-only skips, and the complete `sudo make test` suite including IPC and STATUS. The monitor-only default and IPC read-only guard are included in this validation. The latest reader framing regression covers a 4096-byte record, a 4097-byte oversized record, and dispatch of the following valid record. This validation does not approve service installation or activation; SSH-13 through SSH-18 remain open.
 
 Earlier fuzz campaigns have exercised the parser with no crash or sanitizer report in the supplied outputs; campaigns have also found defects that were fixed. Fuzzing is ongoing evidence, not proof of correctness.
 
