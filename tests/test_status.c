@@ -56,6 +56,26 @@ contains_all_status_fields(const char *response)
     return 1;
 }
 
+static int
+log_contains_stop_record(const char *path)
+{
+    FILE *file = fopen(path, "r");
+    char line[512];
+    int found = 0;
+
+    if (!file)
+        return 0;
+    while (fgets(line, sizeof(line), file)) {
+        if (strstr(line, "AirBotz stopped") != NULL) {
+            found = 1;
+            break;
+        }
+    }
+    if (fclose(file) != 0)
+        return 0;
+    return found;
+}
+
 static void
 cleanup_test_files(const char *base, const char *config, const char *ssh_log,
                    const char *log_file, const char *storage,
@@ -153,8 +173,19 @@ main(void)
         rc = 1;
     child_started = 0;
 
+    /*
+     * SIGTERM must reach the normal shutdown path: the listener is removed
+     * and the logger records the final stop message before the child exits.
+     */
+    {
+        struct stat socket_stat;
+        if (lstat(socket_path, &socket_stat) == 0 || errno != ENOENT ||
+            !log_contains_stop_record(log_file))
+            rc = 1;
+    }
+
     if (rc == 0)
-        puts("PASS: isolated daemon STATUS reports PF-disabled state and complete SSH telemetry");
+        puts("PASS: isolated STATUS, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {
