@@ -39,6 +39,15 @@ increment_saturated(unsigned long long *value)
         ++*value;
 }
 
+static void
+add_saturated(unsigned long long *value, unsigned int amount)
+{
+    if (ULLONG_MAX - *value < amount)
+        *value = ULLONG_MAX;
+    else
+        *value += amount;
+}
+
 static uint64_t
 window_start(uint64_t now_ns)
 {
@@ -729,6 +738,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                        "%s", event->username);
 
     increment_saturated(&detection_stats.auth_failures_observed);
+    add_saturated(&detection_stats.auth_failures_represented, weight);
 
     if (count == SSH_DETECTION_CAPACITY) {
         memset(&observations[head], 0, sizeof(observations[head]));
