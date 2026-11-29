@@ -855,3 +855,18 @@ A source-level review of the current startup and file-access paths identified se
 - No PID-file path or PID-file implementation was found in the reviewed configuration and startup flow; do not invent one as part of this audit.
 
 These are review findings, not claims that an exploit has been demonstrated. The daemon's root-only IPC requirement means ownership and privilege policy must be explicit. Before changing behavior, define compatibility for custom test paths and expected production owners/modes; add temporary-directory tests for symlinks, non-regular files, wrong owners where feasible, permissive modes, ancestor components, and rotation replacement. Do not test against or change the live `/var/log/auth.log`, active socket, production storage, or service. No code, production configuration, PF state, or file permissions were changed in this audit slice.
+
+
+### 15.30 Initial configuration-file open hardening (SSH-10)
+
+The configuration loader previously used `fopen(path, "r")`, which followed a
+symlink at the final path component and did not verify the type of the object
+actually opened. It now uses `open(O_RDONLY | O_NOFOLLOW)`, then `fstat()`
+on that descriptor and rejects anything that is not a regular file before
+wrapping the descriptor in a stdio stream. This avoids a pathname
+`stat()`/open mismatch for the final component. It does not yet validate
+owner or mode, and it does not claim to secure ancestor directory components.
+Regression tests create disposable temporary paths and assert rejection of
+both a symlink and a directory. Implementation: `aa1bbaf`; tests:
+`4b4bb9d`. FreeBSD operator validation is pending. No production
+configuration, permissions, service, PF state, or log files were changed.
