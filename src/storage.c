@@ -132,8 +132,11 @@ static int open_storage_directory(const char *path)
         while (*p && *p != '/')
             p++;
         length = (size_t)(p - start);
-        if (length == 1 && start[0] == '.')
-            continue;
+        if (length == 1 && start[0] == '.') {
+            close(current);
+            errno = EINVAL;
+            return -1;
+        }
         if (length == 2 && start[0] == '.' && start[1] == '.') {
             close(current);
             errno = EINVAL;
@@ -187,6 +190,14 @@ static int open_storage_directory(const char *path)
         }
 
         if (final_component) {
+            /* Never reinterpret a shared sticky directory such as /tmp as
+             * the private database directory, even when running as root. */
+            if ((st.st_mode & S_ISVTX) != 0) {
+                close(next);
+                close(current);
+                errno = EPERM;
+                return -1;
+            }
             if (st.st_uid != geteuid()) {
                 close(next);
                 close(current);
