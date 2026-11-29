@@ -870,3 +870,27 @@ Regression tests create disposable temporary paths and assert rejection of
 both a symlink and a directory. Implementation: `aa1bbaf`; tests:
 `4b4bb9d`. FreeBSD operator validation is pending. No production
 configuration, permissions, service, PF state, or log files were changed.
+
+
+### 15.31 SSH reader descriptor-first opens and rotation checks (operator validation pending)
+
+The SSH log reader previously used `fopen(path, "r")` for both its initial
+source and rotated files. It now opens with `O_RDONLY | O_NOFOLLOW`, checks
+the descriptor with `fstat()`, and accepts only regular files before
+converting the descriptor to a stream. Rotation now securely opens the current
+pathname first and compares the validated descriptor's device/inode with the
+currently-followed descriptor. This removes the prior pathname-`stat()` then
+`fopen()` sequence and prevents the reader from following a final-component
+symlink during initial open or rotation. The existing drain-before-switch and
+copytruncate/regrowth behavior is retained.
+
+Synthetic reader tests now reject both a symlink source and a directory source
+in a disposable temporary directory. These tests do not touch
+`/var/log/auth.log`. Implementation commit: `b0fd8f7`; test commit:
+`b816385`; audit checklist update: `022ee05`. FreeBSD operator validation is
+pending. This tranche does not yet validate file owner/mode, protect ancestor
+directory components, or harden the application logger, storage ancestors or
+IPC parent directory. A path that cannot be securely opened is treated as
+temporarily unavailable; the existing descriptor is retained until a valid
+replacement path is observed. No production configuration, permissions,
+service, PF state, or log files were changed.
