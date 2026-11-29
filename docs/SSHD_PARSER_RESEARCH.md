@@ -757,3 +757,22 @@ and client/server round-trip checks. The seeded SSH fuzz campaign completed
 7,557,278 executions in 61 seconds with no crash or sanitizer report in the
 supplied output. No production configuration, PF behavior, automatic blocking,
 or raw log data was changed.
+
+
+### 15.22 Standalone invalid-user diagnostic flag
+
+A code-path audit found an inconsistency between two observed OpenSSH
+invalid-account message families. The parser classified
+`Invalid user <name> from <address>` as `SSH_EVENT_INVALID_USER`, but left
+the normalized `invalid_user` flag unset. The separate
+`input_userauth_request: invalid user <name> [preauth]` path already set
+that flag.
+
+The standalone diagnostic now sets `invalid_user` as well. A synthetic
+regression checks the event type, flag, username, IPv4 address and source
+port. This is a parser metadata consistency fix, not a change to detection
+semantics: the SSH detector deliberately counts only explicit
+`SSH_EVENT_FAILED_PASSWORD` records as authentication attempts, so an
+`Invalid user` diagnostic alone must not increment brute-force or account
+enumeration evidence. Parser commit: eb00290; test commit: f0a4731.
+FreeBSD operator validation is pending.
