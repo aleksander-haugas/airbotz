@@ -22,6 +22,10 @@ static int logger_ready;
 static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
+static struct sigaction previous_sigint;
+static struct sigaction previous_sigterm;
+static int sigint_handler_ready;
+static int sigterm_handler_ready;
 
 static int pf_temp_add_cb(const char *ip) { return pf_temp_add(ip); }
 static int pf_temp_delete_cb(const char *ip) { return pf_temp_delete(ip); }
@@ -37,6 +41,19 @@ on_signal(int sig)
 {
     (void)sig;
     stopping = 1;
+}
+
+static void
+restore_signal_handlers(void)
+{
+    if (sigterm_handler_ready) {
+        (void)sigaction(SIGTERM, &previous_sigterm, NULL);
+        sigterm_handler_ready = 0;
+    }
+    if (sigint_handler_ready) {
+        (void)sigaction(SIGINT, &previous_sigint, NULL);
+        sigint_handler_ready = 0;
+    }
 }
 
 static int
@@ -305,18 +322,29 @@ core_init(const char *path)
      * resources. A signal only sets this flag; cleanup remains in normal
      * process context through core_shutdown().
      */
+    sigint_handler_ready = 0;
+    sigterm_handler_ready = 0;
     memset(&action, 0, sizeof(action));
     action.sa_handler = on_signal;
     sigemptyset(&action.sa_mask);
-    if (sigaction(SIGINT, &action, NULL) != 0 ||
-        sigaction(SIGTERM, &action, NULL) != 0)
+    if (sigaction(SIGINT, &action, &previous_sigint) != 0)
         return -1;
+    sigint_handler_ready = 1;
+    if (sigaction(SIGTERM, &action, &previous_sigterm) != 0) {
+        restore_signal_handlers();
+        return -1;
+    }
+    sigterm_handler_ready = 1;
 
-    if (config_load(path, &cfg) != 0 || stopping)
+    if (config_load(path, &cfg) != 0 || stopping) {
+        core_shutdown();
         return -1;
+    }
 
-    if (logger_init(cfg.log_file) != 0)
+    if (logger_init(cfg.log_file) != 0) {
+        core_shutdown();
         return -1;
+    }
     logger_ready = 1;
     if (stopping) {
         core_shutdown();
@@ -435,4 +463,5 @@ core_shutdown(void)
         logger_close();
         logger_ready = 0;
     }
+    restore_signal_handlers();
 }
