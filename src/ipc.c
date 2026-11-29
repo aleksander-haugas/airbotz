@@ -202,9 +202,19 @@ ipc_acquire_instance_lock(const char *path)
               O_NONBLOCK, 0600);
     if (fd < 0)
         return -1;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != 0 || st.st_nlink != 1 || fchmod(fd, 0600) != 0) {
-        int saved = errno ? errno : EPERM;
+    if (fstat(fd, &st) != 0) {
+        int saved = errno;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    if (!S_ISREG(st.st_mode) || st.st_uid != 0 || st.st_nlink != 1) {
+        (void)close(fd);
+        errno = EPERM;
+        return -1;
+    }
+    if (fchmod(fd, 0600) != 0) {
+        int saved = errno;
         (void)close(fd);
         errno = saved;
         return -1;
