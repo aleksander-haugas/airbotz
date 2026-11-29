@@ -188,6 +188,76 @@ test_slow_client_timeout(const char *path)
 }
 
 static int
+test_client_response_timeout(void)
+{
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    struct sockaddr_un address;
+    struct timespec delay = {4, 0};
+    int gate[2], listener;
+    pid_t child;
+    char ready;
+    char response[32];
+
+    snprintf(path, sizeof(path), "/tmp/airbotz-ipc-stall-%ld.sock",
+             (long)getpid());
+    if (pipe(gate) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+    if (child == 0) {
+        int client;
+        close(gate[0]);
+        listener = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (listener < 0)
+            _exit(2);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+                (int)sizeof(address.sun_path) ||
+            bind(listener, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            listen(listener, 1) != 0)
+            _exit(3);
+        ready = 'R';
+        if (write(gate[1], &ready, 1) != 1)
+            _exit(4);
+        close(gate[1]);
+        client = accept(listener, NULL, NULL);
+        if (client < 0)
+            _exit(5);
+        (void)nanosleep(&delay, NULL);
+        close(client);
+        close(listener);
+        (void)unlink(path);
+        _exit(0);
+    }
+
+    close(gate[1]);
+    if (read(gate[0], &ready, 1) != 1) {
+        close(gate[0]);
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    close(gate[0]);
+    if (ipc_client_request(path, "PING", response, sizeof(response)) == 0) {
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    {
+        int status;
+        if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+            WEXITSTATUS(status) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+
+static int
 test_nonroot_peer_rejected(const char *path)
 {
     pid_t child;
@@ -454,6 +524,10 @@ main(void)
     }
     if (test_unsafe_socket_parent_rejected() != 0) {
         fprintf(stderr, "FAIL: unsafe IPC socket parent path was accepted\n");
+        return 1;
+    }
+    if (test_client_response_timeout() != 0) {
+        fprintf(stderr, "FAIL: IPC client did not enforce response deadline\n");
         return 1;
     }
     snprintf(path, sizeof(path), "/tmp/airbotz-ipc-%ld.sock", (long)getpid());
