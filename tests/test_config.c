@@ -94,11 +94,39 @@ main(void)
     assert(load_text("storage_dir=relative\n",
                      sizeof("storage_dir=relative\n") - 1, &cfg) == -1);
 
+    /* Numeric settings accept decimal digits only, not signs or empty input. */
+    assert(load_text("poll_interval=+1\n",
+                     sizeof("poll_interval=+1\n") - 1, &cfg) == -1);
+    assert(load_text("poll_interval=-1\n",
+                     sizeof("poll_interval=-1\n") - 1, &cfg) == -1);
+    assert(load_text("poll_interval=\n",
+                     sizeof("poll_interval=\n") - 1, &cfg) == -1);
+
+    /* PF table names must match the identifier grammar used by pf.c. */
+    assert(load_text("pf_temp_table=bad-name\n",
+                     sizeof("pf_temp_table=bad-name\n") - 1, &cfg) == -1);
+    assert(load_text("pf_perm_table=bad.name\n",
+                     sizeof("pf_perm_table=bad.name\n") - 1, &cfg) == -1);
+    assert(load_text("pf_temp_table=same\npf_perm_table=same\n",
+                     sizeof("pf_temp_table=same\npf_perm_table=same\n") - 1,
+                     &cfg) == -1);
+
+    /* Embedded NUL must not hide trailing bytes from the parser. */
+    {
+        static const char nul_line[] = {
+            'e','n','a','b','l','e','_','p','f','=','t','r','u','e',
+            '\\0','x','\n'
+        };
+        assert(load_text(nul_line, sizeof(nul_line), &cfg) == -1);
+    }
+    assert(load_text("ssh_log=\n", sizeof("ssh_log=\n") - 1, &cfg) == -1);
+    assert(load_text("log_file=\n", sizeof("log_file=\n") - 1, &cfg) == -1);
+
     /* A long comment used to be split into harmless-looking fragments. */
     memset(oversized, '#', sizeof(oversized));
     oversized[sizeof(oversized) - 1] = '\n';
     assert(load_text(oversized, sizeof(oversized), &cfg) == -1);
 
-    puts("PASS: configuration defaults, duplicate keys, line bounds and basic validation");
+    puts("PASS: configuration defaults, duplicate keys, NUL/line bounds, numeric syntax and PF table validation");
     return 0;
 }
