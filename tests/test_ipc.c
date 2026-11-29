@@ -262,6 +262,44 @@ fail:
     return -1;
 }
 
+static int
+test_unsafe_socket_parent_rejected(void)
+{
+    char base[] = "/tmp/airbotz-ipc-parent.XXXXXX";
+    char real_dir[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char alias[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char unsafe_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char traversal[sizeof(((struct sockaddr_un *)0)->sun_path)];
+
+    if (!mkdtemp(base))
+        return -1;
+    if (snprintf(real_dir, sizeof(real_dir), "%s/real", base) >=
+            (int)sizeof(real_dir) ||
+        snprintf(alias, sizeof(alias), "%s/alias", base) >=
+            (int)sizeof(alias) ||
+        snprintf(unsafe_path, sizeof(unsafe_path), "%s/socket", alias) >=
+            (int)sizeof(unsafe_path) ||
+        snprintf(traversal, sizeof(traversal),
+                 "/tmp/../tmp/airbotz-ipc-invalid-%ld.sock", (long)getpid()) >=
+            (int)sizeof(traversal))
+        return -1;
+    if (mkdir(real_dir, 0700) != 0 || symlink(real_dir, alias) != 0)
+        return -1;
+
+    if (ipc_init(unsafe_path, test_handler, NULL) == 0) {
+        ipc_shutdown();
+        return -1;
+    }
+    if (ipc_init(traversal, test_handler, NULL) == 0) {
+        ipc_shutdown();
+        return -1;
+    }
+
+    if (unlink(alias) != 0 || rmdir(real_dir) != 0 || rmdir(base) != 0)
+        return -1;
+    return 0;
+}
+
 int
 main(void)
 {
@@ -275,6 +313,10 @@ main(void)
     if (geteuid() != 0) {
         puts("SKIP: IPC server integration test requires root");
         return 0;
+    }
+    if (test_unsafe_socket_parent_rejected() != 0) {
+        fprintf(stderr, "FAIL: unsafe IPC socket parent path was accepted\n");
+        return 1;
     }
     snprintf(path, sizeof(path), "/tmp/airbotz-ipc-%ld.sock", (long)getpid());
     if (ipc_init(path, test_handler, NULL) != 0) {
