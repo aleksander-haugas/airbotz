@@ -506,3 +506,8 @@ The initial rc.d review found that `command_args` interpolated the rc.conf-overr
 ### rc.d start argument handling — follow-up hardening — 2026-11-29
 
 A second pass removed the rc.conf-derived configuration path from `rc.subr`'s evaluated `command_args` string entirely. The script now supplies a custom `start_cmd` that runs `airbotz_prestart` itself and invokes `daemon(8)` with the executable and configuration as individually quoted argv elements. This keeps the path validation active even for the `forcestart` prefix, which can bypass ordinary pre-command checks in `rc.subr`. The default `rc.subr` status/stop handling still uses the daemon-maintained child PID file and configured `procname`. Commit: `5af8ec8`. FreeBSD shell syntax and isolated rc.subr lifecycle tests remain pending.
+
+
+### rc.d isolated PID-file override — implementation — 2026-11-29
+
+Added `airbotz_pidfile` (default `/var/run/airbotz.pid`) to the rc.conf interface. The configured PID path is validated as absolute and shell-safe, then passed quoted to `daemon(8)` and used by `rc.subr` for status/stop. This enables future service lifecycle tests to use a PID file inside a disposable test directory without touching `/var/run/airbotz.pid`. Commit: `bdcc5cf`. The override is not evidence that the service was run; FreeBSD syntax, staged installation and isolated start/status/stop/stale-PID tests remain pending.
