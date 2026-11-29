@@ -188,6 +188,94 @@ test_slow_client_timeout(const char *path)
 }
 
 static int
+test_client_response_error(const char *payload, size_t payload_length,
+                           size_t response_size, int expected_errno)
+{
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    struct sockaddr_un address;
+    int gate[2], listener;
+    pid_t child;
+    char ready = 'R';
+    char response[32];
+    int status, rc, saved_errno;
+
+    if (response_size > sizeof(response) || response_size < 2)
+        return -1;
+    snprintf(path, sizeof(path), "/tmp/airbotz-ipc-response-%ld.sock",
+             (long)getpid());
+    if (pipe(gate) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+    if (child == 0) {
+        int client;
+        char request[256];
+        ssize_t n;
+        size_t offset = 0;
+
+        close(gate[0]);
+        listener = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (listener < 0)
+            _exit(2);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+                (int)sizeof(address.sun_path) ||
+            bind(listener, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            listen(listener, 1) != 0)
+            _exit(3);
+        if (write(gate[1], &ready, 1) != 1)
+            _exit(4);
+        close(gate[1]);
+        client = accept(listener, NULL, NULL);
+        if (client < 0)
+            _exit(5);
+        do {
+            n = read(client, request, sizeof(request));
+        } while (n < 0 && errno == EINTR);
+        while (n > 0) {
+            do {
+                n = read(client, request, sizeof(request));
+            } while (n < 0 && errno == EINTR);
+        }
+        if (n < 0)
+            _exit(6);
+        while (offset < payload_length) {
+            n = write(client, payload + offset, payload_length - offset);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n <= 0)
+                _exit(7);
+            offset += (size_t)n;
+        }
+        close(client);
+        close(listener);
+        (void)unlink(path);
+        _exit(0);
+    }
+
+    close(gate[1]);
+    if (read(gate[0], &ready, 1) != 1) {
+        close(gate[0]);
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    close(gate[0]);
+    rc = ipc_client_request(path, "PING", response, response_size);
+    saved_errno = errno;
+    if (waitpid(child, &status, 0) < 0)
+        return -1;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return rc == -1 && saved_errno == expected_errno ? 0 : -1;
+}
+
+static int
 test_client_response_timeout(void)
 {
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
@@ -533,6 +621,22 @@ main(void)
     }
     if (test_client_response_timeout() != 0) {
         fprintf(stderr, "FAIL: IPC client did not enforce response deadline\n");
+        return 1;
+    }
+    if (test_client_response_error(NULL, 0, 32, ECONNRESET) != 0) {
+        fprintf(stderr, "FAIL: IPC client accepted an empty EOF response\n");
+        return 1;
+    }
+    if (test_client_response_error("OK", 2, 32, EPROTO) != 0) {
+        fprintf(stderr, "FAIL: IPC client accepted a truncated response\n");
+        return 1;
+    }
+    if (test_client_response_error("OK\nEXTRA", 8, 32, EPROTO) != 0) {
+        fprintf(stderr, "FAIL: IPC client accepted data after response framing\n");
+        return 1;
+    }
+    if (test_client_response_error("TOOLONG\n", 8, 4, EMSGSIZE) != 0) {
+        fprintf(stderr, "FAIL: IPC client did not reject oversized response\n");
         return 1;
     }
     snprintf(path, sizeof(path), "/tmp/airbotz-ipc-%ld.sock", (long)getpid());
