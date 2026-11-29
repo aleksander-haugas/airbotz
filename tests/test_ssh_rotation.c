@@ -161,6 +161,41 @@ int main(void)
     assert(observed.failed_password == 9);
     assert(strcmp(observed.last_address, "192.0.2.8") == 0);
 
+    /*
+     * Exercise the exact reader boundary: 4096 bytes reach the parser
+     * (which rejects this deliberately oversized message field), while
+     * 4097 bytes are discarded by the reader. The following valid record
+     * must remain synchronized and be dispatched.
+     */
+    {
+        char boundary[4098];
+        const char *prefix = "Dec 10 06:55:54 testhost sshd[1009]: ";
+        const char *next =
+            "\\nDec 10 06:55:55 testhost sshd[1010]: Failed password for boundary from 192.0.2.10 port 22 ssh2\\n";
+        size_t prefix_len = strlen(prefix);
+
+        memset(boundary, 'X', sizeof(boundary) - 1);
+        memcpy(boundary, prefix, prefix_len);
+        boundary[4096] = '\\0';
+        write_file(log_path, boundary, 1);
+        write_file(log_path, "\\n", 1);
+        ssh_process();
+        ssh_get_stats(&stats);
+        assert(stats.records_malformed == 1);
+        assert(stats.records_oversized == 0);
+
+        boundary[4096] = 'X';
+        boundary[4097] = '\\0';
+        write_file(log_path, boundary, 1);
+        write_file(log_path, next, 1);
+        ssh_process();
+        assert(observed.failed_password == 10);
+        assert(strcmp(observed.last_address, "192.0.2.10") == 0);
+        ssh_get_stats(&stats);
+        assert(stats.records_malformed == 1);
+        assert(stats.records_oversized == 1);
+    }
+
     /* Oversized records are discarded through newline; the next record survives. */
     {
         char oversized[5001];
