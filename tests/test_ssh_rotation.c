@@ -236,7 +236,7 @@ int main(void)
     if (stats.events_unknown != 1) {
         fprintf(stderr,
             "SSH reader diagnostic: seen=%llu parsed=%llu classified=%llu "
-            "unknown=%llu malformed=%llu oversized=%llu read_errors=%llu\\n",
+            "unknown=%llu malformed=%llu oversized=%llu read_errors=%llu\n",
             stats.records_seen, stats.records_parsed, stats.events_classified,
             stats.events_unknown, stats.records_malformed,
             stats.records_oversized, stats.read_errors);
