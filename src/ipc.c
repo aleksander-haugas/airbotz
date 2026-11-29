@@ -89,6 +89,46 @@ ipc_wait_ready(int fd, short events, const struct timespec *deadline)
     }
 }
 
+/*
+ * A connected root client may stop reading after issuing a valid request.
+ * Keep response delivery from blocking the single-threaded daemon forever.
+ */
+static int
+ipc_write_all_deadline(int fd, const char *data, size_t length,
+                       const struct timespec *deadline)
+{
+    size_t offset = 0;
+
+    while (offset < length) {
+        ssize_t n;
+        int remaining = ipc_remaining_timeout_ms(deadline);
+
+        if (remaining < 0)
+            return -1;
+        if (remaining == 0) {
+            errno = ETIMEDOUT;
+            return -1;
+        }
+        n = write(fd, data + offset, length - offset);
+        if (n > 0) {
+            offset += (size_t)n;
+            continue;
+        }
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            int ready = ipc_wait_ready(fd, POLLOUT, deadline);
+            if (ready > 0)
+                continue;
+            return -1;
+        }
+        if (n == 0)
+            errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+
 
 /*
  * The socket pathname is used by bind(), lstat(), chmod() and unlink().
@@ -185,22 +225,6 @@ ipc_validate_socket_parent(const char *path)
         current = next;
     }
     close(current);
-    return 0;
-}
-
-static int
-write_all(int fd, const char *data, size_t length)
-{
-    size_t offset = 0;
-    while (offset < length) {
-        ssize_t n = write(fd, data + offset, length - offset);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            return -1;
-        }
-        if (n == 0) return -1;
-        offset += (size_t)n;
-    }
     return 0;
 }
 
@@ -477,7 +501,24 @@ ipc_process(void)
 
     length = strnlen(response, sizeof(response));
     if (length == sizeof(response)) length = sizeof(response) - 1;
-    (void)write_all(client_fd, response, length);
+    {
+        int flags = fcntl(client_fd, F_GETFL, 0);
+        struct timespec deadline;
+
+        if (flags < 0 ||
+            fcntl(client_fd, F_SETFL, flags | O_NONBLOCK) != 0 ||
+            clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+            close(client_fd);
+            return 0;
+        }
+        deadline.tv_sec += IPC_REQUEST_TIMEOUT_MS / 1000;
+        deadline.tv_nsec += (IPC_REQUEST_TIMEOUT_MS % 1000) * 1000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec++;
+            deadline.tv_nsec -= 1000000000L;
+        }
+        (void)ipc_write_all_deadline(client_fd, response, length, &deadline);
+    }
     close(client_fd);
     return 0;
 }
