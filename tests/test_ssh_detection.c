@@ -172,6 +172,7 @@ main(void)
     unsigned int summary_findings_before;
     unsigned int ipv6_findings_before;
     unsigned int spray_findings_before;
+    unsigned int distributed_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -441,6 +442,7 @@ main(void)
 
     /* Distributed brute force: one account, many sources, low rate per source. */
     ssh_detection_reset();
+    distributed_findings_before = count_distributed_findings(path);
     for (i = 0; i < 8; ++i) {
         char address[SSH_EVENT_IP_MAX];
         (void)snprintf(address, sizeof(address), "198.51.100.%u",
@@ -448,10 +450,10 @@ main(void)
         event = failure(address, "shared-account");
         ssh_detection_process_at(&event, (uint64_t)(940 + i) * SECOND);
     }
-    assert(count_distributed_findings(path) == 0);
+    assert(count_distributed_findings(path) == distributed_findings_before);
     event = failure("198.51.100.15", "shared-account");
     ssh_detection_process_at(&event, 948 * SECOND);
-    assert(count_distributed_findings(path) == 1);
+    assert(count_distributed_findings(path) == distributed_findings_before + 1U);
     ssh_detection_get_stats_at(&stats, 948 * SECOND);
     assert(stats.distributed_brute_force_findings == 1);
     assert(stats.brute_force_findings == 0);
