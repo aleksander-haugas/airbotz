@@ -143,7 +143,18 @@ process_available(void)
 {
     int ch;
 
+    /*
+     * A stdio stream that previously reached EOF may not reliably observe
+     * later appends on every libc unless it is repositioned. Synchronize the
+     * logical stream position before polling for newly appended bytes.
+     */
     clearerr(logf);
+    if (fseeko(logf, 0, SEEK_CUR) != 0) {
+        counter_increment(&reader_stats.read_errors);
+        clearerr(logf);
+        logger_log("WARN", "SSH log stream reposition failed");
+        return;
+    }
     while ((ch = reader_getc(logf)) != EOF && ch != SSH_READ_ERROR) {
         reader_stats.last_read_time = time(NULL);
         if (ch == '\n') {
