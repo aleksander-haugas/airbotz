@@ -1,122 +1,137 @@
 # AirBotz
 
-**FreeBSD-first host security detection, auditing and controlled response.**
+**FreeBSD-first host security monitoring, auditing and controlled response.**
 
-AirBotz is being developed as a modular security platform for FreeBSD. Its current implemented core is deliberately small: PF management, SSH authentication-log observation, persistent address state and a root-only local control interface. The broader product roadmap adds native telemetry, service-specific parsers, cross-source detection, host-integrity audits and optional active network assessment.
+AirBotz is a modular security project for FreeBSD. The current branch contains a working core for PF state management, SSH authentication-log collection and parsing, bounded SSH detections, persistent address state, and a root-only local control interface. Broader network telemetry, service adapters and host-integrity auditing remain roadmap work.
 
-The project is developed and validated incrementally on FreeBSD. Planned modules are not represented as implemented features.
+This repository distinguishes implemented behavior from planned capabilities. A feature is not considered production-ready merely because it compiles or has unit tests.
 
-## Project direction
+## Documentation map
 
-See **[docs/AIRBOTZ_PROJECT_PLAN.md](docs/AIRBOTZ_PROJECT_PLAN.md)** for the architecture, dependency policy, service roadmap, FreeBSD-native audit design, Nmap integration strategy and validation criteria.
-
-Current workstreams:
-
-- [SSHD parser research](docs/SSHD_PARSER_RESEARCH.md)
-- [Security audit TODO](AUDIT_TODO.md)
+- [SSH 1.0 production-readiness gates](docs/SSH_PRODUCTION_READINESS.md): scope, acceptance criteria, deployment stages and rollback requirements.
+- [Project architecture and roadmap](docs/AIRBOTZ_PROJECT_PLAN.md): long-term product architecture and platform policy.
+- [SSH detection design](docs/SSHD_DETECTION_DESIGN.md): current detection semantics, thresholds, limits and response boundary.
+- [SSH parser research log](docs/SSHD_PARSER_RESEARCH.md): parser grammar research, observed message families and regression history.
+- [Security audit TODO](AUDIT_TODO.md): detailed implementation and validation evidence; authoritative task checklist.
 
 ## Current implemented core
 
 - PF status inspection and explicit operations on separate temporary and permanent tables.
-- SSH authentication log tailing and event classification.
-- IPv4/IPv6 validation with `inet_pton`.
-- Persistent permanent and expiring temporary IP lists.
-- Transactional address management with PF rollback on persistence failures.
+- SSH authentication-log reader with partial-record handling, oversized-record discard, rename rotation, copytruncate and missing-source recovery.
+- Length-aware, bounded SSH/syslog parser with IPv4/IPv6 validation and conservative handling of malformed or unknown records.
+- Six bounded, observe-only SSH detection rules:
+  1. source/account brute force;
+  2. source password spraying;
+  3. distributed brute force;
+  4. distributed password spraying;
+  5. invalid-account enumeration;
+  6. successful authentication after correlated failures.
+- SSH reader and detection counters exposed through STATUS.
+- Persistent permanent and expiring temporary IP lists, with transactional address-management behavior and rollback handling.
 - Root-only local Unix socket control interface.
-- Small configuration, logging, signal handling and clean shutdown.
+- Configuration, logging, signal handling and foreground daemon lifecycle.
 
-The SSH module currently observes and classifies a limited set of authentication and connection events. It is not yet the planned full SSH detection engine. Cross-service correlation, Nmap integration, Samba/CUPS parsers and host-security audits are roadmap items.
+The six SSH detections are implemented and have passed the operator-reported FreeBSD 15.1 test suite. Their thresholds and false-positive rates are **not yet validated against a sufficiently labelled benign/attack corpus**. They report observations; they do not prove compromise and do not trigger PF actions.
+
+## Current release boundary
+
+The immediate release target is **SSH 1.0 monitor-only**:
+
+- collect and classify configured SSH authentication logs;
+- report bounded detection findings and reader health;
+- expose local status through the protected control socket;
+- preserve existing PF and sshd policy without automatic changes.
+
+Automatic SSH blocking is not part of this release. PF reconciliation that could remove entries remains blocked until AirBotz can prove ownership or use a safe atomic ownership mechanism. See the [SSH production-readiness gates](docs/SSH_PRODUCTION_READINESS.md).
 
 ## Platform and dependencies
 
-- Target: FreeBSD 15.x initially.
+- Initial target: FreeBSD 15.x; supported patch releases and future major/minor releases require an explicit compatibility matrix.
 - Core: C and FreeBSD/POSIX facilities; no mandatory Nmap, Samba, CUPS or web-server dependency.
-- Packet metadata: FreeBSD provides tcpdump and libpcap in the base environment; actual build/runtime capability will be checked.
-- Nmap: optional external package for explicitly authorized active audits; not part of FreeBSD base and not required by the daemon.
-- Samba, CUPS, DNS, HTTP, mail and other service adapters are conditional on those services being installed and configured.
-- BSM auditing is a FreeBSD facility, but auditd, audit policy, kernel support and event coverage must be verified on each host.
-- pkg audit is an optional package-vulnerability capability; it does not replace base-system security advisories or integrity verification.
+- Packet metadata: tcpdump/libpcap capability must be checked on the actual host before a future collector uses it.
+- Nmap: optional external package for explicitly authorized active audits; never a core daemon dependency.
+- Samba, CUPS, DNS, HTTP, mail and other service adapters are conditional future modules.
+- BSM/auditpipe availability, policy, permissions and event coverage must be verified per host.
+- `pkg audit` is an optional package-vulnerability capability, not a substitute for base-system security advisories or integrity verification.
 
-AirBotz will not silently install packages, enable services, change firewall policy, rewrite service configuration or scan networks. Optional integrations require explicit operator configuration.
+AirBotz does not silently install packages, enable services, change firewall policy, rewrite service configuration or scan networks. Optional integrations require explicit operator configuration.
 
 ## Build and test
 
-On FreeBSD:
+On the supported FreeBSD development host:
 
-    make
-    make test
+```sh
+make clean
+make
+make test
+sudo make test
+```
 
-The IPC integration test runs with root privileges; when the test suite is run as an unprivileged user, that test reports SKIP.
+The root-only IPC integration test reports SKIP when run without privileges; run `sudo make test` to exercise it. Optional fuzzing and benchmarks are separate targets and must be recorded independently:
 
-Run in the foreground while developing:
+```sh
+make fuzz-ssh
+make bench-ssh-detection
+```
 
-    sudo ./airbotz -c config/airbotz.conf
+Do not treat a successful build or a single fuzz campaign as proof of correctness or production capacity. Record the FreeBSD release, compiler, exact commit, test output and any sanitizer findings.
 
-The daemon stays in the foreground. Control commands use its local socket:
+Run the daemon in the foreground during development:
 
-    sudo ./airbotz status
-    sudo ./airbotz ip list
+```sh
+sudo ./airbotz -c config/airbotz.conf
+sudo ./airbotz status
+sudo ./airbotz ip list
+```
 
 When using a non-default configuration, pass the same file to the CLI:
 
-    sudo ./airbotz -c /usr/local/etc/airbotz/airbotz.conf status
-    sudo ./airbotz -c /usr/local/etc/airbotz/airbotz.conf ip list
-    sudo ./airbotz ip add 192.0.2.10 permanent
-    sudo ./airbotz ip add 192.0.2.20 temporary 3600
-    sudo ./airbotz ip remove 192.0.2.10 permanent
-    sudo ./airbotz ip remove 192.0.2.20 temporary
+```sh
+sudo ./airbotz -c /usr/local/etc/airbotz/airbotz.conf status
+sudo ./airbotz -c /usr/local/etc/airbotz/airbotz.conf ip list
+```
 
-The control socket defaults to `/var/run/airbotz.sock`, is created with root-only permissions (0600), and checks the connecting process credentials. The CLI sends requests to the daemon; it never modifies PF or persistence directly. The `status` command reports persisted managed-IP counts, the live PF enabled/disabled state, and the actual entry counts in both configured PF tables. Differences between persisted counts and PF table counts indicate drift that requires investigation; AirBotz does not automatically delete unrecognized PF entries. Temporary durations are limited to 1 through 31,536,000 seconds.
+The control socket defaults to `/var/run/airbotz.sock`, is created with root-only permissions (0600), and checks connecting process credentials. The CLI sends requests to the daemon; it does not modify PF or persistence directly. STATUS reports persisted managed-IP counts, live PF enabled/disabled state, and actual entry counts in configured PF tables. Drift requires investigation; unknown PF entries must not be deleted automatically.
 
 ## Install as a FreeBSD service
 
-Install the binary and rc.d script:
+The project provides a FreeBSD rc.d integration. Installation and service activation are separate operator decisions.
 
-    sudo make install
+```sh
+sudo make install
+```
 
-Create the active configuration from the installed sample and edit it:
+Review the installed sample configuration and create the active configuration only after checking every path, PF table name, log source and permission:
 
-    sudo cp /usr/local/etc/airbotz/airbotz.conf.sample /usr/local/etc/airbotz/airbotz.conf
-    sudo ee /usr/local/etc/airbotz/airbotz.conf
+```sh
+sudo cp /usr/local/etc/airbotz/airbotz.conf.sample /usr/local/etc/airbotz/airbotz.conf
+sudo ee /usr/local/etc/airbotz/airbotz.conf
+```
 
-Enable automatic startup only after validation and explicit approval:
+**Keep automatic startup disabled during development and the monitor-only pilot:**
 
-    sudo sysrc airbotz_enable="YES"
+```sh
+sudo sysrc airbotz_enable="NO"
+```
 
-Manage the service:
-
-    sudo service airbotz start
-    sudo service airbotz status
-    sudo service airbotz restart
-    sudo service airbotz stop
-
-The rc.d integration uses FreeBSD's daemon(8) to detach the process and maintain /var/run/airbotz.pid. AirBotz itself stays in the foreground. The service normally runs as root to read protected authentication logs and administer PF.
+Do not start, enable or restart the production service as part of a code audit. Service activation requires the SSH 1.0 readiness review and explicit operator approval. The rc.d integration uses FreeBSD's `daemon(8)`; AirBotz itself stays in the foreground. The service normally requires root to read protected authentication logs and administer PF.
 
 ## Configuration and safety
 
-The SSH log defaults to /var/log/auth.log. PF is enabled in the sample configuration, but AirBotz does not enable PF or change firewall policy. It uses the existing tables configured in /etc/pf.conf:
-
-- `pf_temp_table=airbotz_temp`
-- `pf_perm_table=airbotz_perm`
-
-The local control socket is configured with `socket_path` and defaults to `/var/run/airbotz.sock`.
-
-The persistence directory defaults to `/var/db/airbotz` and can be changed with `storage_dir`:
-
-- `permanent.list`: one IPv4 or IPv6 address per line.
-- `temporary.list`: address followed by UTC expiry in `YYYY-MM-DDTHH:MM:SSZ` format.
-
-The directory is restricted to its owner (0700); list files are restricted to owner read/write (0600). Updates use temporary files, fsync and atomic rename.
-
-At startup, AirBotz restores permanent entries and unexpired temporary entries to their corresponding PF tables. Expired temporary entries are removed from PF and the persisted list. PF operations are not triggered by SSH events; automatic blocking remains disabled.
+- The SSH log default is `/var/log/auth.log`; production log files must remain local and must not be committed or uploaded.
+- PF table names in the sample configuration are `airbotz_temp` and `airbotz_perm`. AirBotz does not enable PF or change firewall policy.
+- The control socket defaults to `/var/run/airbotz.sock`.
+- Persistence defaults to `/var/db/airbotz`; the directory is owner-only (0700), and list files are owner read/write (0600).
+- Storage updates use temporary files, fsync and atomic rename.
+- Startup restore reapplies persisted permanent and unexpired temporary entries. Partial restore is retriable; automatic deletion of unknown PF entries is prohibited.
+- SSH events do not trigger PF changes. Automatic blocking remains disabled.
 
 ## Design principles
 
 - Collection, parsing, correlation, risk assessment, policy and enforcement remain separate.
-- Parsers are bounded and preserve unknown events safely.
-- Findings must be explainable and distinguish confidence from severity.
-- Host audits are read-only by default and compare against trusted baselines.
-- Optional active scanning requires explicit scope and authorization.
-- No automatic package installation, service changes, remediation or firewall changes.
-- A detection indicator is not proof of compromise; local-only rootkit checks have fundamental limits.
-
+- Parsers are bounded, deterministic and conservative; unknown input is not silently treated as malicious.
+- Findings explain their evidence and distinguish confidence from severity.
+- Resource limits, timeouts, source-health telemetry and failure behavior are security requirements.
+- Host audits are read-only by default and depend on trusted baselines.
+- Raw production logs, credentials, private keys and sensitive host data never belong in Git.
+- A detection indicator is not proof of compromise.
