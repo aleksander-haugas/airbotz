@@ -389,3 +389,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ## IPC single-instance and peer-credential regression follow-up — 2026-11-29
 
 Commit `f2faa5a` added a root-only fork regression for persistent instance-lock validation, stale-socket recovery, and rejection of a concurrent second `ipc_init()`. Commit `2a0009e` corrected escaped newline literals in the non-root peer test: the child now sends the actual `PING\n` frame and the diagnostic ends with a real newline. Operator validation on FreeBSD 15.1 after pulling through `2a0009e`: clean warning-free production build; `./tests/test_ipc` skipped as expected without root; `sudo ./tests/test_ipc` passed; `make test` passed with expected IPC skip; `sudo make test` passed including root-only IPC tests. This validates the tested IPC startup-lock and peer-credential paths on that code state; it does not close the broader IPC/daemon end-to-end review or approve production activation.
+
+
+## IPC client response deadline — 2026-11-29
+
+Security/reliability review found that `ipc_client_request()` could wait indefinitely if a local listener accepted the request but never produced a response. Commit `90a9af5` adds a monotonic absolute 3-second response deadline using `poll()` and returns failure with `ETIMEDOUT` when it expires. Commit `0b8538e` adds a root-only regression with an isolated UNIX listener that accepts the request and deliberately withholds its response for four seconds; the client must return on its deadline. This is a targeted SSH-12 improvement, not a complete IPC review. FreeBSD 15.1 operator build and test validation is pending; do not treat the new behavior as validated until the operator reports the result.
