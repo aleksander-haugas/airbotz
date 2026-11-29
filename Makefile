@@ -71,7 +71,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 clean:
 	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/fuzz_ssh_parser
 
-test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger
+test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle
 	./tests/test_ssh
 	./tests/test_pf
 	./tests/test_ssh_rotation
@@ -81,6 +81,7 @@ test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ss
 	./tests/test_ipc
 	./tests/test_config
 	./tests/test_logger
+	./tests/test_core_lifecycle
 
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
