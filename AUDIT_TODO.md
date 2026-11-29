@@ -220,13 +220,13 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 ### SSH parser — authentication source-port token validation
 
-- [~] Review found that extract_user_and_address() used copy_span() on the digit prefix of an authentication source-port token without checking the full token length or its terminating boundary. A malformed token such as 22junk could therefore be accepted as port 22, and a long digit token could be truncated before numeric validation. This could incorrectly supply a connection-correlation key.
+- [x] Review found that extract_user_and_address() used copy_span() on the digit prefix of an authentication source-port token without checking the full token length or its terminating boundary. A malformed token such as 22junk could therefore be accepted as port 22, and a long digit token could be truncated before numeric validation. This could incorrectly supply a connection-correlation key.
 - [x] Parser fix accepts only a complete 1–5 digit port token followed by whitespace or end-of-message, then validates the numeric range 1–65535. Synthetic regressions cover junk suffixes, six-digit tokens, and the valid upper boundary 65535. Operator validated on FreeBSD 15.1 at ca5a6e0: clean build without warnings, make test and sudo make test passed, including root-only IPC.
 
 
 ### OpenSSH 10.0 parser compatibility — sshd-auth
 
-- [~] OpenSSH 10.0 moved authentication into a separate `sshd-auth` helper; official release notes say some messages may now be tagged with that process name. The envelope parser previously accepted only `sshd` and `sshd-session`, risking rejection of valid auth records.
+- [x] OpenSSH 10.0 moved authentication into a separate `sshd-auth` helper; official release notes say some messages may now be tagged with that process name. The envelope parser previously accepted only `sshd` and `sshd-session`, risking rejection of valid auth records.
 - [x] Added exact `sshd-auth[PID]` recognition using the existing strict nonzero PID bounds. Synthetic tests cover failed-password and accepted-publickey records, IPv6/port extraction, and malformed PID rejection. Operator validated on FreeBSD 15.1 after parser commit `ec560f4`, test commit `b7eea58`, and test-call correction `039a833`: `make clean`, warning-free `make`, `make test` and `sudo make test` all passed, including root-only IPC. Research note commit `614366c`.
 
 
@@ -242,17 +242,17 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 ### SSH parser — operational endpoint port-token validation
 
-- [~] Review found that listener startup, bad-protocol-identification, and received-disconnect parsing accepted a numeric port prefix without validating the complete token. Values such as 22junk could be exposed as port 22.
+- [x] Review found that listener startup, bad-protocol-identification, and received-disconnect parsing accepted a numeric port prefix without validating the complete token. Values such as 22junk could be exposed as port 22.
 - [x] Parser now requires a complete 1–5 digit token and a context-specific terminator: whitespace/end for protocol-identification endpoints, optional terminal period for listener startup, and colon/whitespace/end for received-disconnect endpoints. Numeric range remains 1–65535. Synthetic regressions cover junk suffixes in all three paths and preserve valid listener-period and disconnect-reason forms. Commits: 0221c38 (parser), 43c60cb (tests), 88e50ee (research note). Operator validated on FreeBSD 15.1 after pulling through 957ab97: warning-free clean production build, `make test`, `sudo make test` (including root-only IPC), and seeded fuzz campaign (6,608,801 executions in 61 seconds, no crash or sanitizer report in supplied output).
 
 ### SSH parser — packet-length token boundary
 
-- [~] Review found that the bad-packet-length parser accepted a decimal prefix followed by a period even when arbitrary junk followed that punctuation. This could expose a malformed value as a valid packet length.
+- [x] Review found that the bad-packet-length parser accepted a decimal prefix followed by a period even when arbitrary junk followed that punctuation. This could expose a malformed value as a valid packet length.
 - [x] Tightened the terminator rule: accept end-of-message, whitespace, or a terminal period followed only by end-of-message/whitespace. Preserved the observed OpenSSH form with `. [preauth]`; added a regression rejecting `.junk`. Parser, test and research-note changes are committed. Operator validated on FreeBSD 15.1 after commit 957ab97: warning-free clean production build, `make test`, `sudo make test` (including root-only IPC), and seeded fuzz campaign (6,608,801 executions in 61 seconds, no crash or sanitizer report in supplied output).
 
 ### SSH parser — endpoint address token validation
 
-- [~] Review found that the shared endpoint extractor removed a trailing period from an address token before IP validation, potentially accepting malformed values such as `203.0.113.8.`.
+- [x] Review found that the shared endpoint extractor removed a trailing period from an address token before IP validation, potentially accepting malformed values such as `203.0.113.8.`.
 - [x] The extractor now validates the complete bare IP token without trimming punctuation. Added synthetic regressions for protocol-identification source addresses and listener startup addresses with a trailing period. Parser commit: ec4be29; test commits: 94c058b and 53e4bcc (the latter also corrected the adjacent-port assertion to test independent port parsing). Operator validated on FreeBSD 15.1: warning-free clean production build; `make test` and `sudo make test` passed, including root-only IPC socket permissions and client/server round trip; seeded SSH fuzz campaign completed 7,557,278 executions in 61 seconds with no crash or sanitizer report in the supplied output.
 
 
