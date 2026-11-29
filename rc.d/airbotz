@@ -18,10 +18,11 @@ airbotz_binary="${airbotz_prefix}/sbin/airbotz"
 load_rc_config "$name"
 : ${airbotz_enable:="NO"}
 : ${airbotz_config:="${airbotz_prefix}/etc/airbotz/airbotz.conf"}
+: ${airbotz_pidfile:="/var/run/airbotz.pid"}
 
 # daemon(8) owns the child PID file; rc.subr uses it to find the AirBotz child.
 command="/usr/sbin/daemon"
-pidfile="/var/run/airbotz.pid"
+pidfile="${airbotz_pidfile}"
 procname="${airbotz_binary}"
 
 airbotz_prestart()
@@ -38,7 +39,11 @@ airbotz_prestart()
     /*) ;;
     *) warn "airbotz: configuration path must be absolute"; return 1 ;;
     esac
-    case "${airbotz_binary}${airbotz_config}" in
+    case "${airbotz_pidfile}" in
+    /*) ;;
+    *) warn "airbotz: PID file path must be absolute"; return 1 ;;
+    esac
+    case "${airbotz_binary}${airbotz_config}${airbotz_pidfile}" in
     *[!A-Za-z0-9_./+-]*)
         warn "airbotz: paths may contain only letters, digits, slash, dot, underscore, plus and hyphen"
         return 1
