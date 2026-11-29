@@ -427,3 +427,8 @@ Review found that the prior 10-second monotonic deadline started only after bloc
 
 
 A follow-up hardening commit `09a615a` enables `SO_NOSIGPIPE` on platforms exposing it, preventing a disconnected IPC peer from terminating the command-line client during a write. This is included in the same unvalidated full-operation-deadline tranche.
+
+
+### IPC client full-operation deadline — FreeBSD validation — 2026-11-29
+
+The operator pulled through `1eabee1` on FreeBSD 15.1 and reported that `make clean` and production `make` completed without warnings; `make tests/test_ipc` compiled; `sudo ./tests/test_ipc` passed; `make test` passed with the expected root-required IPC skip; and `sudo make test` passed including root-only IPC. This validates the full-operation client deadline implementation in `4850f8a`, the newline/helper-order correction in `db25351`, and FreeBSD `SO_NOSIGPIPE` protection in `09a615a` on the reported code state. The existing IPC integration suite exercises successful round trip, response framing/error cases and the stalled-peer timeout; no dedicated forced connect/write-stall regression was added. SSH-12 remains open for STATUS against an isolated daemon/config/log/storage/socket setup and review of the complete command lifecycle. No production service, PF state, configuration or authentication log was accessed or changed.
