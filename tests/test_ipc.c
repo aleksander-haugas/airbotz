@@ -262,6 +262,92 @@ fail:
     return -1;
 }
 
+/*
+ * A stale socket may be removed only after acquiring the per-path instance
+ * lock. A second process must fail before it can unlink the live listener.
+ */
+static int
+test_stale_recovery_and_instance_lock(const char *path)
+{
+    struct sockaddr_un address;
+    struct stat socket_st, lock_st;
+    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
+    int stale_fd, gate[2], n;
+    pid_t child;
+    int status;
+    char token = 'x';
+
+    stale_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (stale_fd < 0)
+        return -1;
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+            (int)sizeof(address.sun_path) ||
+        bind(stale_fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
+        close(stale_fd);
+        return -1;
+    }
+    close(stale_fd); /* Leave a root-owned socket with no listener. */
+
+    if (pipe(gate) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+    if (child == 0) {
+        close(gate[1]);
+        do {
+            n = (int)read(gate[0], &token, 1);
+        } while (n < 0 && errno == EINTR);
+        close(gate[0]);
+        if (n != 1)
+            _exit(2);
+        if (ipc_init(path, test_handler, NULL) == 0) {
+            ipc_shutdown();
+            _exit(1);
+        }
+        _exit(0);
+    }
+
+    close(gate[0]);
+    if (ipc_init(path, test_handler, NULL) != 0) {
+        close(gate[1]);
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    n = snprintf(lock_path, sizeof(lock_path), "%s.lock", path);
+    if (n < 0 || (size_t)n >= sizeof(lock_path) ||
+        lstat(path, &socket_st) != 0 || !S_ISSOCK(socket_st.st_mode) ||
+        lstat(lock_path, &lock_st) != 0 || !S_ISREG(lock_st.st_mode) ||
+        lock_st.st_uid != 0 || (lock_st.st_mode & 0777) != 0600) {
+        close(gate[1]);
+        ipc_shutdown();
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    if (write(gate[1], &token, 1) != 1) {
+        close(gate[1]);
+        ipc_shutdown();
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    close(gate[1]);
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        ipc_shutdown();
+        return -1;
+    }
+    ipc_shutdown();
+    if (unlink(lock_path) != 0)
+        return -1;
+    return 0;
+}
+
 static int
 test_unsafe_socket_parent_rejected(void)
 {
@@ -319,6 +405,10 @@ main(void)
         return 1;
     }
     snprintf(path, sizeof(path), "/tmp/airbotz-ipc-%ld.sock", (long)getpid());
+    if (test_stale_recovery_and_instance_lock(path) != 0) {
+        fprintf(stderr, "FAIL: stale socket recovery or single-instance lock\n");
+        return 1;
+    }
     if (ipc_init(path, test_handler, NULL) != 0) {
         perror("ipc_init");
         return 1;
