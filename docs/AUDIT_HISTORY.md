@@ -364,3 +364,11 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 ### IPC — socket parent directory trust
 
 - [x] Added descriptor-relative traversal of every absolute socket parent component using openat(O_DIRECTORY|O_NOFOLLOW). Every parent must be root-owned; group/world-writable directories are rejected unless they are root-owned sticky directories such as /tmp. Dot and dot-dot components and symlinked parent components are rejected before stale-socket inspection, bind, chmod or unlink. Root-only synthetic tests exercise a symlinked parent and a dot-dot traversal path while retaining the existing /tmp socket integration fixture. Implementation commit: 6c0a049; tests: eaba47f. Operator validated on FreeBSD 15.1 after pulling through `0bc8606`: `make tests/test_ipc` compiled successfully, `./tests/test_ipc` produced the expected root-required `SKIP`, and `sudo ./tests/test_ipc` passed with `PASS: IPC root-only socket permissions and client/server round trip`. No production socket path or daemon was accessed.
+
+### Daemon lifecycle — early termination signal handling
+
+- [~] Moved SIGINT and SIGTERM handler installation to the beginning of `core_init()`, before configuration loading or runtime resource initialization. The handler only sets the `sig_atomic_t` stop flag; it performs no cleanup or non-async-signal-safe work.
+- Added stop-flag checkpoints after configuration/logger/storage/PF/address-manager/SSH initialization. If termination is requested during startup, initialized components are unwound through the existing idempotent readiness-flag cleanup path rather than continuing startup.
+- Added `tests/test_core_lifecycle.c`: forked children force configuration loading to fail after handlers are installed, raise SIGINT or SIGTERM, and verify `core_run()` returns through the orderly stop path. This specifically guards against the previous default-action window before signal registration.
+- Implementation: `30dae2e`; regression test: `5caf9e7`; Makefile integration: `08aa8e9`, `6ff59c0`.
+- FreeBSD 15.1 operator validation pending. This tranche does not validate single-instance behavior, PID handling, stale socket recovery, child handling or resource limits. No production service, PF state, configuration or authentication log was touched.
