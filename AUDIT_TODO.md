@@ -271,6 +271,9 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 
 ## Phase 6 — SSH detection telemetry semantics
+
+- [~] Verify weighted-counter and saturation boundaries. Code review found saturating increments for cumulative record/finding/eviction counters; saturating addition for represented attempts; saturating totals in all weighted aggregation paths and success-after-failure; threshold-local per-account/source buckets cap at max+1 without overflow; partial-visibility deadline addition saturates at UINT64_MAX. Parser rejects decimal repetition counts that overflow unsigned int. Added boundary regressions for UINT_MAX repetition count parsing and a UINT_MAX-weight detector observation (one ring slot, one observed record, UINT_MAX represented attempts). Test commits: `6476cd0`, `b59bf4a`. Direct ULLONG_MAX saturation is not reachable through the public bounded ring/event interface in a practical deterministic test; no test-only counter mutation hook has been added. Await FreeBSD validation.
+
 - [x] Extend repetition-summary weighting regressions across all weighted detection aggregates: source password spraying, distributed brute force, distributed password spraying, and invalid-account enumeration. Positive cases check five weight-2 records; negative cases ensure weight 3 for one account/source violates the existing concentration caps; source/account brute force checks represented attempts 7 versus 8. Test-isolation fixes snapshot shared-log baselines in `4dd6684`, `109fdcc`, `cd3a529`, and `d0c2199`; documentation/TODO follow-ups: `69ac0a1`, `1f7baf6`. Operator validated after pulling through `1f7baf6` on FreeBSD 15.1: `make clean`, warning-free production `make`, `make test`, and `sudo make test` all passed, including root-only IPC socket permissions and client/server round trip. All six detection rules' weighted semantics and concentration caps passed. No production code, thresholds, or PF behavior changed.
 
 
