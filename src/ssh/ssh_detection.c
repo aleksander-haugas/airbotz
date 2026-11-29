@@ -18,6 +18,7 @@ struct auth_observation {
     unsigned int invalid_user;
     unsigned int has_port;
     unsigned int port;
+    enum ssh_process_kind process_kind;
     unsigned int success_reported;
     char address[SSH_EVENT_IP_MAX];
     char username[SSH_EVENT_USER_MAX];
@@ -610,7 +611,7 @@ process_success_after_failures(const struct ssh_event *event,
     char safe_account[SSH_EVENT_USER_MAX];
 
     if (!event->has_username || !event->has_port || event->port == 0 ||
-        event->port > 65535U || !event->has_pid ||
+        event->port > 65535U || !event->has_pid || event->process_kind == SSH_PROCESS_UNKNOWN ||
         event->username[0] == '\0' || event->pid[0] == '\0' ||
         memchr(event->username, '\0', sizeof(event->username)) == NULL ||
         memchr(event->pid, '\0', sizeof(event->pid)) == NULL)
@@ -624,7 +625,8 @@ process_success_after_failures(const struct ssh_event *event,
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
-            strcmp(observation->pid, event->pid) != 0)
+            strcmp(observation->pid, event->pid) != 0 ||
+            observation->process_kind != event->process_kind)
             continue;
 
         if (ULLONG_MAX - failures < observation->weight)
@@ -649,7 +651,8 @@ process_success_after_failures(const struct ssh_event *event,
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
-            strcmp(observation->pid, event->pid) != 0)
+            strcmp(observation->pid, event->pid) != 0 ||
+            observation->process_kind != event->process_kind)
             continue;
         observation->success_reported = 1;
     }
@@ -755,6 +758,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     slot->has_port = event->has_port != 0 && event->port > 0 &&
         event->port <= 65535U;
     slot->port = event->port;
+    slot->process_kind = event->process_kind;
     if (event->has_pid && event->pid[0] != '\0' &&
         memchr(event->pid, '\0', sizeof(event->pid)) != NULL)
         (void)snprintf(slot->pid, sizeof(slot->pid), "%s", event->pid);
