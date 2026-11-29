@@ -178,6 +178,18 @@ main(void)
         (void)nanosleep(&pause, NULL);
     }
 
+    /* Monitor-only must reject all PF/address-management mutations. */
+    if (rc == 0) {
+        if (ipc_client_request(socket_path, "ADD_PERM 192.0.2.77 permanent",
+                               response, sizeof(response)) != 0 ||
+            strncmp(response, "ERROR address management is disabled", 37) != 0)
+            rc = 1;
+        if (ipc_client_request(socket_path, "LIST", response,
+                               sizeof(response)) != 0 ||
+            strcmp(response, "OK\\n") != 0)
+            rc = 1;
+    }
+
     (void)kill(child, SIGTERM);
     if (waitpid(child, &status, 0) != child ||
         !WIFEXITED(status) || WEXITSTATUS(status) != 0)
