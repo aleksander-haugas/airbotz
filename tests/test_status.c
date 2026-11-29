@@ -81,12 +81,20 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
                    const char *log_file, const char *storage,
                    const char *socket_path)
 {
-    char lock_path[256];
+    char lock_path[256], storage_file[512];
 
     if (config[0]) (void)unlink(config);
     if (ssh_log[0]) (void)unlink(ssh_log);
     if (log_file[0]) (void)unlink(log_file);
-    if (storage[0]) (void)rmdir(storage);
+    if (storage[0]) {
+        if (snprintf(storage_file, sizeof(storage_file),
+                     "%s/permanent.list", storage) > 0)
+            (void)unlink(storage_file);
+        if (snprintf(storage_file, sizeof(storage_file),
+                     "%s/temporary.list", storage) > 0)
+            (void)unlink(storage_file);
+        (void)rmdir(storage);
+    }
     if (socket_path[0] &&
         snprintf(lock_path, sizeof(lock_path), "%s.lock", socket_path) > 0 &&
         strlen(socket_path) + sizeof(".lock") <= sizeof(lock_path))
