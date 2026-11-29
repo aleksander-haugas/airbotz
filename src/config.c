@@ -4,6 +4,20 @@
 #include <stdlib.h>
 #include <ctype.h>
 
+static int valid_pf_table(const char *s) {
+    size_t i, n;
+
+    if (!s || !(n = strlen(s)) || n >= 64)
+        return 0;
+    for (i = 0; i < n; i++) {
+        if (!((s[i] >= 'a' && s[i] <= 'z') ||
+              (s[i] >= 'A' && s[i] <= 'Z') ||
+              (s[i] >= '0' && s[i] <= '9') || s[i] == '_'))
+            return 0;
+    }
+    return 1;
+}
+
 static char *trim(char *s) {
     char *e;
     while (isspace((unsigned char)*s)) s++;
@@ -31,29 +45,34 @@ int config_load(const char *path, struct ab_config *c) {
     f = fopen(path, "r");
     if (!f) return -1;
 
-    while (fgets(line, sizeof(line), f)) {
+    for (;;) {
         char *p, *eq, *k, *v;
         unsigned bit;
+        size_t length = 0;
+        int ch;
 
         /*
-         * A full buffer without a newline may be a truncated line. Peek one
-         * byte: EOF means a valid final line without newline; any byte means
-         * the physical line exceeded our limit and must be rejected.
+         * Read physical lines byte-by-byte so embedded NULs cannot hide
+         * trailing configuration data from string-based parsing.
          */
-        if (!strchr(line, '\n')) {
-            int ch = fgetc(f);
-            if (ch != EOF) {
+        while ((ch = fgetc(f)) != EOF && ch != '\n') {
+            if (ch == '\0' || length >= sizeof(line) - 1) {
                 while (ch != '\n' && ch != EOF)
                     ch = fgetc(f);
                 fclose(f);
                 return -1;
             }
+            line[length++] = (char)ch;
+        }
+        if (ch == EOF) {
             if (ferror(f)) {
                 fclose(f);
                 return -1;
             }
+            if (length == 0)
+                break;
         }
-
+        line[length] = '\0';
         p = trim(line);
         if (!*p || *p == '#') continue;
         eq = strchr(p, '=');
@@ -66,13 +85,13 @@ int config_load(const char *path, struct ab_config *c) {
             bit = 1u << 0;
             if (seen & bit) { fclose(f); return -1; }
             seen |= bit;
-            if (strlen(v) >= sizeof(c->ssh_log)) { fclose(f); return -1; }
+            if (!*v || strlen(v) >= sizeof(c->ssh_log)) { fclose(f); return -1; }
             snprintf(c->ssh_log, sizeof(c->ssh_log), "%s", v);
         } else if (!strcmp(k, "log_file")) {
             bit = 1u << 1;
             if (seen & bit) { fclose(f); return -1; }
             seen |= bit;
-            if (strlen(v) >= sizeof(c->log_file)) { fclose(f); return -1; }
+            if (!*v || strlen(v) >= sizeof(c->log_file)) { fclose(f); return -1; }
             snprintf(c->log_file, sizeof(c->log_file), "%s", v);
         } else if (!strcmp(k, "storage_dir")) {
             bit = 1u << 2;
@@ -90,21 +109,34 @@ int config_load(const char *path, struct ab_config *c) {
             bit = 1u << 4;
             if (seen & bit) { fclose(f); return -1; }
             seen |= bit;
-            if (strlen(v) >= sizeof(c->pf_temp_table)) { fclose(f); return -1; }
+            if (!valid_pf_table(v)) { fclose(f); return -1; }
             snprintf(c->pf_temp_table, sizeof(c->pf_temp_table), "%s", v);
         } else if (!strcmp(k, "pf_perm_table")) {
             bit = 1u << 5;
             if (seen & bit) { fclose(f); return -1; }
             seen |= bit;
-            if (strlen(v) >= sizeof(c->pf_perm_table)) { fclose(f); return -1; }
+            if (!valid_pf_table(v)) { fclose(f); return -1; }
             snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "%s", v);
         } else if (!strcmp(k, "poll_interval")) {
+            const char *digit;
+            unsigned long x = 0;
+
             bit = 1u << 6;
             if (seen & bit) { fclose(f); return -1; }
             seen |= bit;
-            char *end;
-            unsigned long x = strtoul(v, &end, 10);
-            if (*end || x < 1 || x > 60) { fclose(f); return -1; }
+            if (!*v) { fclose(f); return -1; }
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9') {
+                    fclose(f);
+                    return -1;
+                }
+                x = x * 10 + (unsigned long)(*digit - '0');
+                if (x > 60) {
+                    fclose(f);
+                    return -1;
+                }
+            }
+            if (x < 1) { fclose(f); return -1; }
             c->poll_interval = (unsigned)x;
         } else if (!strcmp(k, "enable_pf")) {
             bit = 1u << 7;
@@ -122,5 +154,7 @@ int config_load(const char *path, struct ab_config *c) {
     if (ferror(f)) { fclose(f); return -1; }
     fclose(f);
     return c->ssh_log[0] && c->log_file[0] && c->storage_dir[0] &&
-           c->socket_path[0] && c->pf_temp_table[0] && c->pf_perm_table[0] ? 0 : -1;
+           c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
+           valid_pf_table(c->pf_perm_table) &&
+           strcmp(c->pf_temp_table, c->pf_perm_table) != 0 ? 0 : -1;
 }
