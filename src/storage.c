@@ -15,6 +15,10 @@
 #include <time.h>
 #include <stdint.h>
 
+#if defined(__FreeBSD__)
+uint32_t arc4random(void);
+#endif
+
 static int db_dir_fd = -1;
 
 #ifdef AIRBOTZ_STORAGE_TESTING
@@ -168,17 +172,29 @@ static int open_storage_directory(const char *path)
             errno = saved;
             return -1;
         }
-        if (fstat(next, &st) != 0 || !S_ISDIR(st.st_mode)) {
-            int saved = errno ? errno : ENOTDIR;
+        if (fstat(next, &st) != 0) {
+            int saved = errno;
             close(next);
             close(current);
             errno = saved;
             return -1;
         }
+        if (!S_ISDIR(st.st_mode)) {
+            close(next);
+            close(current);
+            errno = ENOTDIR;
+            return -1;
+        }
 
         if (final_component) {
-            if (st.st_uid != geteuid() || fchmod(next, 0700) != 0) {
-                int saved = errno ? errno : EPERM;
+            if (st.st_uid != geteuid()) {
+                close(next);
+                close(current);
+                errno = EPERM;
+                return -1;
+            }
+            if (fchmod(next, 0700) != 0) {
+                int saved = errno;
                 close(next);
                 close(current);
                 errno = saved;
