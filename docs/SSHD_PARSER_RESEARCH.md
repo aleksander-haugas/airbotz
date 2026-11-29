@@ -1,7 +1,8 @@
 # SSHD Parser Research and Detection Engineering Log
 
-Status: research baseline and initial parser implementation in progress; corpus-driven parser hardening, adversarial testing and correlation design remain open.
-Scope: OpenSSH/sshd authentication and connection logs consumed by AirBotz on FreeBSD. This document is the working source of truth for parser research, evidence, hypotheses, tests, and implementation decisions.
+Status: bounded SSH/syslog parser and production log reader are implemented and iteratively hardened; parser grammar coverage, corpus provenance/measurement, adversarial testing and detection-quality evaluation remain in progress.
+Validated target observed by the operator: FreeBSD 15.1-RELEASE-p7 / OpenSSH 10.0p2. This is a tested environment, not yet a complete supported-version matrix.
+Scope: OpenSSH/sshd authentication and connection logs consumed by AirBotz on FreeBSD. This document is the chronological research and engineering log; current detection semantics live in [SSHD_DETECTION_DESIGN.md](SSHD_DETECTION_DESIGN.md), release gates in [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md), and task evidence in [../AUDIT_TODO.md](../AUDIT_TODO.md). Raw production logs remain local and must not be committed.
 
 ## 1. Objectives
 
@@ -815,23 +816,25 @@ production configuration, daemon, or logs changed.
 
 
 
-### 15.27 SSH reader exact record-size boundary
+### 15.27 SSH reader exact record-size boundary — FreeBSD validation passed
 
-The SSH reader already discarded records larger than its 4096-byte framing
-buffer through the next newline and preserved the following record. Existing
-coverage used a 5000-byte record, but did not exercise the exact boundary.
-A new reader regression sends a 4096-byte record and confirms it reaches the
-parser (where its oversized message field is rejected), then sends a
-4097-byte record and confirms the reader counts it as oversized and discards
-it through the newline. A valid record immediately after the oversized line
-must still be dispatched, proving framing resynchronization. Test commit:
-8ed2ae8. FreeBSD operator validation is pending. No production reader behavior
-was changed.
+The SSH reader discards records larger than its 4096-byte framing buffer
+through the next newline and preserves the following record. The regression
+sends a 4096-byte record and confirms it reaches the parser (where its
+oversized message field is rejected), then sends a 4097-byte record and
+confirms the reader counts it as oversized and discards it through the
+newline. A valid record immediately after the oversized line is dispatched,
+proving framing resynchronization.
 
+The initial FreeBSD run exposed a test-accounting defect, not a reader defect:
+the 4096-byte case correctly incremented `records_malformed`, but a later
+assertion still expected the old total. The expected total was corrected to
+include both the boundary record and the synthetic invalid syslog record.
+Test correction: `169203a`; research update: `912c546`.
 
-The first FreeBSD run exposed a test-accounting defect, not a reader defect:
-the 4096-byte case correctly incremented `records_malformed`, but the
-pre-existing final malformed-record assertion still expected the old total
-of one. The assertion now expects two (the boundary record plus the later
-synthetic invalid syslog record). Test correction: 169203a. The full suite
-must be rerun before this audit is closed.
+Operator validation on FreeBSD 15.1 after pulling through `3d6283c`:
+`make clean`, warning-free `make`, `make test` (all unprivileged tests
+passed; IPC skipped without root), and `sudo make test` (all tests passed,
+including root-only IPC permissions and client/server round trip). The
+4096/4097-byte framing regression passed. No production reader behavior was
+changed.
