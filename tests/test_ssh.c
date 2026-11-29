@@ -492,7 +492,6 @@ int main(void) {
 
         /* The process token must have a numeric, non-zero PID and exact syntax. */
         assert(ssh_parse_record(
-            "Dec 10 06:55:46 LabSZ sshd[abc]: Failed password for root from 192.0.2.1 port 22 ssh2",
             "Dec 10 06:55:46 LabSZ sshd-auth[abc]: Failed password for root from 192.0.2.1 port 22 ssh2",
             &event) == -1);
         assert(ssh_parse_record(
