@@ -22,16 +22,6 @@ ssh_test_inject_read_error(void)
     inject_read_error = 1;
 }
 
-void
-ssh_test_dump_reader_state(const char *label)
-{
-    off_t stream_position = logf ? ftello(logf) : (off_t)-1;
-    off_t descriptor_position = logf ? lseek(fileno(logf), 0, SEEK_CUR) : (off_t)-1;
-
-    fprintf(stderr, "SSH reader state %s: stream=%lld descriptor=%lld eof=%d error=%d\\n",
-            label, (long long)stream_position, (long long)descriptor_position,
-            logf ? feof(logf) : 0, logf ? ferror(logf) : 0);
-}
 #endif
 
 #define SSH_PATH_MAX 512
@@ -49,6 +39,19 @@ static unsigned char record_buffer[SSH_RECORD_MAX];
 static size_t record_length;
 static int dropping_record;
 static struct ssh_reader_stats reader_stats;
+
+#ifdef AIRBOTZ_SSH_TESTING
+void
+ssh_test_dump_reader_state(const char *label)
+{
+    off_t stream_position = logf ? ftello(logf) : (off_t)-1;
+    off_t descriptor_position = logf ? lseek(fileno(logf), 0, SEEK_CUR) : (off_t)-1;
+
+    fprintf(stderr, "SSH reader state %s: stream=%lld descriptor=%lld eof=%d error=%d\\n",
+            label, (long long)stream_position, (long long)descriptor_position,
+            logf ? feof(logf) : 0, logf ? ferror(logf) : 0);
+}
+#endif
 
 /*
  * Open only the final regular-file path component. Validate the descriptor
