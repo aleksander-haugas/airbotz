@@ -11,16 +11,47 @@
 name="airbotz"
 rcvar="airbotz_enable"
 
+# The Makefile substitutes the installation PREFIX into this template.
+airbotz_prefix="@PREFIX@"
+airbotz_binary="${airbotz_prefix}/sbin/airbotz"
+
 load_rc_config "$name"
 : ${airbotz_enable:="NO"}
-: ${airbotz_config:="/usr/local/etc/airbotz/airbotz.conf"}
+: ${airbotz_config:="${airbotz_prefix}/etc/airbotz/airbotz.conf"}
 
-# FreeBSD rc.subr does not implement command_background.
-# Use daemon(8) to detach and maintain the child PID file.
+# daemon(8) owns the child PID file; rc.subr uses it to find the AirBotz child.
 command="/usr/sbin/daemon"
-command_args="-f -p /var/run/airbotz.pid /usr/local/sbin/airbotz -c ${airbotz_config}"
+command_args="-f -p /var/run/airbotz.pid ${airbotz_binary} -c ${airbotz_config}"
 pidfile="/var/run/airbotz.pid"
-procname="/usr/local/sbin/airbotz"
-required_files="${airbotz_config}"
+procname="${airbotz_binary}"
+
+airbotz_prestart()
+{
+    # command_args is evaluated by rc.subr. Restrict both paths to a conservative
+    # absolute-path alphabet so whitespace and shell metacharacters cannot alter
+    # the daemon command line. The config itself is opened with O_NOFOLLOW by
+    # AirBotz; this check is only an early service-manager diagnostic.
+    case "${airbotz_binary}:${airbotz_config}" in
+    /*:* ) ;;
+    *) warn "airbotz: binary and configuration paths must be absolute"; return 1 ;;
+    esac
+    case "${airbotz_binary}:${airbotz_config}" in
+    *[!A-Za-z0-9_./+-:]*)
+        warn "airbotz: paths may contain only letters, digits, slash, dot, underscore, plus and hyphen"
+        return 1
+        ;;
+    esac
+    if [ ! -x "${airbotz_binary}" ]; then
+        warn "airbotz: executable not found: ${airbotz_binary}"
+        return 1
+    fi
+    if [ ! -f "${airbotz_config}" ]; then
+        warn "airbotz: configuration file not found: ${airbotz_config}"
+        return 1
+    fi
+    return 0
+}
+
+start_precmd="airbotz_prestart"
 
 run_rc_command "$1"
