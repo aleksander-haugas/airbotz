@@ -48,7 +48,7 @@ Latest operator-reported code validation: FreeBSD 15.1, after pulling through `3
 
 ### 2.4 Configuration, daemon and privilege boundary
 
-- [ ] **SSH-09 — Configuration parser audit.** Test unknown and duplicate keys, missing values, numeric bounds, invalid paths, invalid combinations, defaults and failure behavior. Confirm unsafe values fail closed without silently changing production behavior.
+- [~] **SSH-09 — Configuration parser audit.** First tranche now rejects duplicate occurrences of all eight supported keys and physical lines exceeding the 1023-byte input buffer; dedicated tests cover defaults, valid EOF without a newline, duplicate keys, unknown keys, numeric bounds and relative storage paths. Remaining: empty/missing values, numeric lexical edge cases, path semantics, PF table validation/invalid combinations and read/close failure behavior. No production configuration was changed.
 - [ ] **SSH-10 — Filesystem permissions and path safety.** Review configuration, log, storage, PID and socket paths; ownership, modes, symlinks, directory traversal, file replacement and startup behavior. Confirm sensitive data is not exposed.
 - [ ] **SSH-11 — Process lifecycle.** Review signal handling, clean shutdown, descriptor cleanup, child handling and resource limits. Test single-instance behavior, PID correctness and stale PID/socket recovery in an isolated environment.
 - [ ] **SSH-12 — IPC and daemon end-to-end review.** Reconfirm peer credential checks, request/response bounds, absolute deadlines, malformed frames and failure handling. Exercise STATUS against an isolated daemon/config/log/storage/socket setup.
