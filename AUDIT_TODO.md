@@ -222,3 +222,9 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [~] Review found that extract_user_and_address() used copy_span() on the digit prefix of an authentication source-port token without checking the full token length or its terminating boundary. A malformed token such as 22junk could therefore be accepted as port 22, and a long digit token could be truncated before numeric validation. This could incorrectly supply a connection-correlation key.
 - [x] Parser fix accepts only a complete 1–5 digit port token followed by whitespace or end-of-message, then validates the numeric range 1–65535. Synthetic regressions cover junk suffixes, six-digit tokens, and the valid upper boundary 65535. Operator validated on FreeBSD 15.1 at ca5a6e0: clean build without warnings, make test and sudo make test passed, including root-only IPC.
+
+
+### OpenSSH 10.0 parser compatibility — sshd-auth
+
+- [~] OpenSSH 10.0 moved authentication into a separate `sshd-auth` helper; official release notes say some messages may now be tagged with that process name. The envelope parser previously accepted only `sshd` and `sshd-session`, risking rejection of valid auth records.
+- [~] Added exact `sshd-auth[PID]` recognition using the existing strict nonzero PID bounds. Synthetic tests cover failed-password and accepted-publickey records, IPv6/port extraction, and malformed PID rejection. Parser commit `ec560f4`; tests commit `b7eea58`; research note commit `614366c`. Awaiting FreeBSD 15.1 validation (`make clean`, `make`, `make test`, `sudo make test`).
