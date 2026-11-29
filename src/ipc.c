@@ -26,6 +26,7 @@ int getpeereid(int, uid_t *, gid_t *);
 
 #define IPC_REQUEST_SIZE 256
 #define IPC_REQUEST_TIMEOUT_MS 3000
+#define IPC_CLIENT_RESPONSE_TIMEOUT_MS 10000
 
 static int listen_fd = -1;
 static int instance_lock_fd = -1;
@@ -53,8 +54,8 @@ ipc_remaining_timeout_ms(const struct timespec *deadline)
                    (nanoseconds + 999999L) / 1000000L;
     if (milliseconds <= 0)
         return 0;
-    if (milliseconds > IPC_REQUEST_TIMEOUT_MS)
-        return IPC_REQUEST_TIMEOUT_MS;
+    if (milliseconds > 2147483647LL)
+        return 2147483647;
     return (int)milliseconds;
 }
 
@@ -501,8 +502,8 @@ ipc_client_request(const char *path, const char *request,
         close(fd);
         return -1;
     }
-    deadline.tv_sec += IPC_REQUEST_TIMEOUT_MS / 1000;
-    deadline.tv_nsec += (IPC_REQUEST_TIMEOUT_MS % 1000) * 1000000L;
+    deadline.tv_sec += IPC_CLIENT_RESPONSE_TIMEOUT_MS / 1000;
+    deadline.tv_nsec += (IPC_CLIENT_RESPONSE_TIMEOUT_MS % 1000) * 1000000L;
     if (deadline.tv_nsec >= 1000000000L) {
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000L;
