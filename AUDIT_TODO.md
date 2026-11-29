@@ -228,3 +228,9 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [~] OpenSSH 10.0 moved authentication into a separate `sshd-auth` helper; official release notes say some messages may now be tagged with that process name. The envelope parser previously accepted only `sshd` and `sshd-session`, risking rejection of valid auth records.
 - [x] Added exact `sshd-auth[PID]` recognition using the existing strict nonzero PID bounds. Synthetic tests cover failed-password and accepted-publickey records, IPv6/port extraction, and malformed PID rejection. Operator validated on FreeBSD 15.1 after parser commit `ec560f4`, test commit `b7eea58`, and test-call correction `039a833`: `make clean`, warning-free `make`, `make test` and `sudo make test` all passed, including root-only IPC. Research note commit `614366c`.
+
+
+### SSHD process-role correlation hardening
+
+- [~] The parser previously discarded whether a valid envelope came from `sshd`, `sshd-session` or `sshd-auth`; success-after-failure correlation retained only the numeric PID. Added `enum ssh_process_kind` to normalized events and preserved the exact process role during envelope parsing (`4efef61`, `45ad5b1`).
+- [~] Detection observations now retain process role; success-after-failure requires a known, exact process-role match as well as source IP, client port, PID and username. Synthetic tests cover equal numeric PID with cross-role mismatch and same-role completion (`6c49095`, `bad9962`, `ed99ab6`). Design note: `docs/SSHD_DETECTION_DESIGN.md`. Awaiting FreeBSD 15.1 validation: `make clean`, `make`, `make test`, `sudo make test`.
