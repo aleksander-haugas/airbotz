@@ -394,3 +394,8 @@ Commit `f2faa5a` added a root-only fork regression for persistent instance-lock 
 ## IPC client response deadline — 2026-11-29
 
 Security/reliability review found that `ipc_client_request()` could wait indefinitely if a local listener accepted the request but never produced a response. Commit `90a9af5` adds a monotonic absolute 3-second response deadline using `poll()` and returns failure with `ETIMEDOUT` when it expires. Commit `0b8538e` adds a root-only regression with an isolated UNIX listener that accepts the request and deliberately withholds its response for four seconds; the client must return on its deadline. This is a targeted SSH-12 improvement, not a complete IPC review. FreeBSD 15.1 operator build and test validation is pending; do not treat the new behavior as validated until the operator reports the result.
+
+
+## IPC client response deadline adjustment — 2026-11-29
+
+The initial implementation used the server's 3-second request-ingress interval for the client response wait. Review identified that command handling (notably PF-backed address operations) may legitimately take longer than request ingestion, so that interval could report a timeout while a command was still being processed. Commit `b04fc2b` separates the client response deadline at 10 seconds and removes the helper's unnecessary 3-second clamp; the server's 3-second inbound-frame deadline is unchanged. Commit `def6c8f` extends the stalled-listener regression to 11 seconds, proving the client returns before the peer closes. FreeBSD operator validation remains pending.
