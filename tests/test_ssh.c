@@ -84,6 +84,7 @@ int main(void) {
         assert(strcmp(event.username, "jmzhu") == 0);
         assert(strcmp(event.address, "2001:db8::1") == 0);
         assert(event.has_pid && strcmp(event.pid, "314") == 0);
+        assert(event.process_kind == SSH_PROCESS_SSHD_SESSION);
         assert(event.has_port && event.port == 22);
 
         /* OpenSSH 10.0 may emit authentication records as sshd-auth. */
@@ -94,6 +95,7 @@ int main(void) {
         assert(strcmp(event.username, "jmzhu") == 0);
         assert(strcmp(event.address, "2001:db8::1") == 0);
         assert(event.has_pid && strcmp(event.pid, "315") == 0);
+        assert(event.process_kind == SSH_PROCESS_SSHD_AUTH);
         assert(event.has_port && event.port == 49152);
 
         assert(ssh_parse_record(
