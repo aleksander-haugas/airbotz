@@ -335,7 +335,10 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
         return -1;
     }
 
+#ifndef SO_NOSIGPIPE
+    /* Portable fallback where per-socket SIGPIPE suppression is unavailable. */
     (void)signal(SIGPIPE, SIG_IGN);
+#endif
     listen_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (listen_fd < 0) {
         ipc_release_instance_lock();
@@ -399,6 +402,17 @@ ipc_process(void)
             return 0;
         return -1;
     }
+
+#ifdef SO_NOSIGPIPE
+    {
+        int no_sigpipe = 1;
+        if (setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe,
+                       sizeof(no_sigpipe)) != 0) {
+            close(client_fd);
+            return 0;
+        }
+    }
+#endif
 
 #ifdef AIRBOTZ_IPC_TESTING
     {
