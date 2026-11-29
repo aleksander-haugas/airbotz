@@ -595,6 +595,14 @@ is_password_spray(const struct spray_metrics *metrics)
 }
 
 static int
+is_valid_process_kind(enum ssh_process_kind kind)
+{
+    return kind == SSH_PROCESS_SSHD ||
+        kind == SSH_PROCESS_SSHD_SESSION ||
+        kind == SSH_PROCESS_SSHD_AUTH;
+}
+
+static int
 is_accepted_authentication(enum ssh_event_type type)
 {
     return type == SSH_EVENT_ACCEPTED_PASSWORD ||
@@ -611,7 +619,8 @@ process_success_after_failures(const struct ssh_event *event,
     char safe_account[SSH_EVENT_USER_MAX];
 
     if (!event->has_username || !event->has_port || event->port == 0 ||
-        event->port > 65535U || !event->has_pid || event->process_kind == SSH_PROCESS_UNKNOWN ||
+        event->port > 65535U || !event->has_pid ||
+        !is_valid_process_kind(event->process_kind) ||
         event->username[0] == '\0' || event->pid[0] == '\0' ||
         memchr(event->username, '\0', sizeof(event->username)) == NULL ||
         memchr(event->pid, '\0', sizeof(event->pid)) == NULL)
