@@ -567,6 +567,29 @@ main(void)
     ssh_detection_get_stats_at(&stats, 784 * SECOND);
     assert(stats.success_after_failure_findings == 1);
 
+    /*
+     * Unknown and out-of-range process roles must fail closed even when all
+     * the remaining tuple fields match a stored failure.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.103", "judy", "4301", 53104);
+        ssh_detection_process_at(&event, (uint64_t)(790 + i) * SECOND);
+    }
+    event = accepted("192.0.2.103", "judy", "4301", 53104,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    event.process_kind = SSH_PROCESS_UNKNOWN;
+    ssh_detection_process_at(&event, 793 * SECOND);
+    event.process_kind = (enum ssh_process_kind)99;
+    ssh_detection_process_at(&event, 794 * SECOND);
+    ssh_detection_get_stats_at(&stats, 794 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+
+    event.process_kind = SSH_PROCESS_SSHD;
+    ssh_detection_process_at(&event, 795 * SECOND);
+    ssh_detection_get_stats_at(&stats, 795 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
+
     /* The success-correlation window includes 300 seconds, not 300s + 1ns. */
     ssh_detection_reset();
     for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
