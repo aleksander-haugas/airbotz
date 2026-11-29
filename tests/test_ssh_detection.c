@@ -753,6 +753,42 @@ main(void)
     assert(stats.active_observations == 0);
 
     /*
+     * A later eviction refreshes the partial-visibility deadline. At the
+     * first eviction's 300-second boundary, the second eviction is only
+     * 299 seconds old and visibility must remain partial. It clears exactly
+     * 300 seconds after the most recent eviction.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_CAPACITY + 2U; ++i) {
+        char address[SSH_EVENT_IP_MAX];
+        (void)snprintf(address, sizeof(address), "198.18.%u.%u",
+                       (i / 250U) % 256U, (i % 250U) + 1U);
+        event = failure(address, "not-used");
+        event.has_username = 0;
+        event.username[0] = '\\0';
+        ssh_detection_process_at(&event, 2000 * SECOND + (uint64_t)i);
+    }
+    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
+                               SSH_DETECTION_CAPACITY + 1U);
+    assert(stats.active_observations == SSH_DETECTION_CAPACITY);
+    assert(stats.capacity_evictions == 2);
+    assert(stats.partial_visibility == 1);
+    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
+                               SSH_DETECTION_CAPACITY +
+                               300 * SECOND);
+    assert(stats.partial_visibility == 1);
+    assert(stats.active_observations == 2);
+    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
+                               SSH_DETECTION_CAPACITY + 1U +
+                               300 * SECOND);
+    assert(stats.partial_visibility == 0);
+    assert(stats.active_observations == 1);
+    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
+                               SSH_DETECTION_CAPACITY + 2U +
+                               300 * SECOND);
+    assert(stats.active_observations == 0);
+
+    /*
      * Username-less failures remain in the bounded ring and count toward
      * eviction telemetry, but cannot trigger username-based detections.
      */
