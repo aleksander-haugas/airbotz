@@ -227,7 +227,8 @@ int main(void)
     write_file(log_path, "not-a-syslog-record\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
-    assert(stats.records_malformed == 1);
+    /* One malformed 4096-byte parser-boundary record plus this bad record. */
+    assert(stats.records_malformed == 2);
 
     ssh_shutdown();
     logger_close();
