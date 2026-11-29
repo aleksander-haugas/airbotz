@@ -293,5 +293,5 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 ### SSH detection scratch-table compile-time invariants
 
-- Code commit `1180ca7` adds C11 static assertions that the ring's one-based observation indices fit in `uint16_t`, and that spray/distributed hash capacities are powers of two and strictly larger than the maximum ring occupancy. These conditions protect the zero-index empty sentinel, bit-mask wraparound and guaranteed empty hash slot assumptions from future capacity edits.
-- FreeBSD operator build and test validation is pending. No runtime behavior, detector thresholds, memory layout, production configuration or PF behavior is intentionally changed.
+- [x] Code commit `1180ca7` adds C11 static assertions that the ring's one-based observation indices fit in `uint16_t`, and that spray/distributed hash capacities are powers of two and strictly larger than the maximum ring occupancy. These conditions protect the zero-index empty sentinel, bit-mask wraparound and guaranteed empty hash slot assumptions from future capacity edits.
+- [x] Operator validated on FreeBSD 15.1 after pulling through `397b733`: `make clean`, warning-free production `make`, `make test`, and `sudo make test` all passed. The unprivileged suite skipped only the root-required IPC integration; the root run passed IPC socket permissions and client/server round trip. Static assertions compiled successfully. No runtime behavior, detector thresholds, production configuration, PF state, daemon or logs were changed.
