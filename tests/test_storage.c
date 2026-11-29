@@ -27,6 +27,8 @@ int main(void)
 
     assert(mkdtemp(dir) != NULL);
     assert(rmdir(dir) == 0);
+    /* In particular, root must never chmod a shared sticky directory. */
+    assert(storage_init("/tmp") == -1);
 
     /*
      * Every storage path component must be a real directory, not a symlink.
