@@ -45,7 +45,8 @@ int config_load(const char *path, struct ab_config *c) {
     snprintf(c->pf_temp_table, sizeof(c->pf_temp_table), "airbotz_temp");
     snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "airbotz_perm");
     c->poll_interval = 1;
-    c->enable_pf = 1;
+    /* PF integration is opt-in; the safe default is monitor-only. */
+    c->enable_pf = 0;
 
     /*
      * Open the final path component without following a symlink, then
