@@ -355,7 +355,17 @@ parse_packet_length(const char *body, unsigned int *value)
         n = n * 10UL + digit;
         p++;
     }
-    if (n == 0 || (*p != '.' && !isspace((unsigned char)*p))) return 0;
+    /*
+     * OpenSSH terminates this decimal field with a period, optionally
+     * followed by whitespace (for example, ". [preauth]"). Require the
+     * complete punctuation token so a suffix such as ".junk" is not
+     * silently accepted as a valid packet length.
+     */
+    if (n == 0 ||
+        !(*p == '\0' || isspace((unsigned char)*p) ||
+          (*p == '.' && (p[1] == '\0' ||
+                         isspace((unsigned char)p[1])))))
+        return 0;
     *value = (unsigned int)n;
     return 1;
 }
