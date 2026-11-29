@@ -27,7 +27,7 @@ procname="${airbotz_binary}"
 
 airbotz_prestart()
 {
-    # Restrict both paths to a conservative
+    # Restrict all service paths to a conservative
     # absolute-path alphabet so whitespace and shell metacharacters cannot alter
     # the daemon command line. The config itself is opened with O_NOFOLLOW by
     # AirBotz; this check is only an early service-manager diagnostic.
