@@ -23,6 +23,7 @@ void ssh_process(void);
 void ssh_get_stats(struct ssh_reader_stats *stats);
 #ifdef AIRBOTZ_SSH_TESTING
 void ssh_test_inject_read_error(void);
+void ssh_test_dump_reader_state(const char *label);
 #endif
 void ssh_shutdown(void);
 
