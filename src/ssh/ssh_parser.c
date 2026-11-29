@@ -320,7 +320,11 @@ extract_endpoint(struct ssh_event *event, const char *text,
     while (*p && isspace((unsigned char)*p)) p++;
     end = p;
     while (*end && !isspace((unsigned char)*end)) end++;
-    if (end > p && end[-1] == '.') end--;
+    /*
+     * Do not trim punctuation from the address token. The endpoint grammar
+     * supplies a bare IP literal; accepting a dotted suffix here would turn
+     * malformed input such as "203.0.113.8." into a valid source address.
+     */
     if (is_ip_address(p, (size_t)(end - p), event->address,
                       sizeof(event->address))) event->has_address = 1;
     while (*end && isspace((unsigned char)*end)) end++;
