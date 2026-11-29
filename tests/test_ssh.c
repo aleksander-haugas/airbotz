@@ -307,6 +307,16 @@ int main(void) {
         assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
         assert(!event.has_address && !event.has_port);
 
+        /* The standalone Invalid user diagnostic carries the same flag. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: Invalid user admin from 203.0.113.8 port 49152",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_INVALID_USER);
+        assert(event.invalid_user && event.has_username);
+        assert(strcmp(event.username, "admin") == 0);
+        assert(event.has_address && strcmp(event.address, "203.0.113.8") == 0);
+        assert(event.has_port && event.port == 49152);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: input_userauth_request: invalid user  [preauth]",
             &event) == 0);
