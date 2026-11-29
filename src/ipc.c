@@ -477,6 +477,8 @@ ipc_client_request(const char *path, const char *request,
     size_t used;
     ssize_t n;
     size_t total = 0;
+    struct timespec deadline;
+    struct pollfd pfd;
 
     if (!path || !request || !response || response_size < 2 ||
         strlen(path) >= sizeof(address.sun_path) ||
@@ -495,7 +497,39 @@ ipc_client_request(const char *path, const char *request,
     }
     (void)shutdown(fd, SHUT_WR);
 
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+        close(fd);
+        return -1;
+    }
+    deadline.tv_sec += IPC_REQUEST_TIMEOUT_MS / 1000;
+    deadline.tv_nsec += (IPC_REQUEST_TIMEOUT_MS % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    pfd.fd = fd;
+    pfd.events = POLLIN;
     while (total < response_size - 1) {
+        int timeout = ipc_remaining_timeout_ms(&deadline);
+        int ready;
+
+        if (timeout <= 0) {
+            errno = ETIMEDOUT;
+            close(fd);
+            return -1;
+        }
+        ready = poll(&pfd, 1, timeout);
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready == 0) {
+            errno = ETIMEDOUT;
+            close(fd);
+            return -1;
+        }
+        if (ready < 0) {
+            close(fd);
+            return -1;
+        }
         n = read(fd, response + total, response_size - 1 - total);
         if (n < 0) {
             if (errno == EINTR) continue;
