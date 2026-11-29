@@ -12,6 +12,13 @@
 #define SSH_EVENT_DISCONNECT_REASON_MAX 128
 #define SSH_EVENT_IDENTIFICATION_MAX 256
 
+enum ssh_process_kind {
+    SSH_PROCESS_UNKNOWN = 0,
+    SSH_PROCESS_SSHD,
+    SSH_PROCESS_SSHD_SESSION,
+    SSH_PROCESS_SSHD_AUTH
+};
+
 enum ssh_auth_phase {
     SSH_AUTH_PHASE_UNKNOWN = 0,
     SSH_AUTH_PHASE_PREAUTH
@@ -71,6 +78,7 @@ enum ssh_log_severity {
 
 struct ssh_event {
     enum ssh_event_type type;
+    enum ssh_process_kind process_kind;
     enum ssh_log_severity severity;
     enum ssh_auth_phase auth_phase;
     enum ssh_transport_operation transport_operation;
