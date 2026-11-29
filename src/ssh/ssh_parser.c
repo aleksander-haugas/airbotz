@@ -593,8 +593,8 @@ classify_message(struct ssh_event *event, const char *message)
         const char *close_bracket =
             open_bracket ? strchr(open_bracket + 1, ']') : NULL;
         const char *scan;
-        int valid_hostname = open_bracket != NULL && open_bracket > hostname &&
-            open_bracket[-1] == ' ';
+        int valid_hostname = open_bracket != NULL &&
+            open_bracket - hostname >= 2 && open_bracket[-1] == ' ';
         for (scan = hostname;
              valid_hostname && scan < open_bracket - 1; scan++) {
             if (isspace((unsigned char)*scan))
