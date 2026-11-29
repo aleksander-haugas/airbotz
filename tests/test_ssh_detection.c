@@ -763,13 +763,24 @@ main(void)
     assert(stats.distributed_password_spray_findings == 0);
     assert(stats.invalid_account_enumeration_findings == 0);
 
-    /* Monotonic time regression is clamped, not used to extend/reset windows. */
+    /*
+     * A stats read may advance the monotonic clock and expire old evidence.
+     * A later event carrying an older timestamp must be clamped to that
+     * watermark; it must not resurrect the expired failures and cross a rule.
+     */
     ssh_detection_reset();
-    event = failure("192.0.2.60", "root");
-    ssh_detection_process_at(&event, 2000 * SECOND);
-    ssh_detection_process_at(&event, 1990 * SECOND);
-    ssh_detection_get_stats_at(&stats, 2000 * SECOND);
-    assert(stats.active_observations == 2);
+    for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U; ++i) {
+        event = failure("192.0.2.60", "clock-regression");
+        ssh_detection_process_at(&event, 2000 * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 2301 * SECOND);
+    assert(stats.active_observations == 0);
+    event = failure("192.0.2.60", "clock-regression");
+    ssh_detection_process_at(&event, 2200 * SECOND);
+    ssh_detection_get_stats_at(&stats, 2301 * SECOND);
+    assert(stats.active_observations == 1);
+    assert(stats.auth_failures_observed == SSH_DETECTION_BRUTE_FORCE_THRESHOLD);
+    assert(stats.brute_force_findings == 0);
 
     logger_close();
     assert(unlink(path) == 0);
