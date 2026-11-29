@@ -482,7 +482,7 @@ ipc_client_request(const char *path, const char *request,
 
     if (!path || !request || !response || response_size < 2 ||
         strlen(path) >= sizeof(address.sun_path) ||
-        snprintf(message, sizeof(message), "%s\\n", request) >= (int)sizeof(message))
+        snprintf(message, sizeof(message), "%s\n", request) >= (int)sizeof(message))
         return -1;
 
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -562,10 +562,10 @@ ipc_client_request(const char *path, const char *request,
         errno = ECONNRESET;
         return -1;
     }
-    if (response[total - 1] != '\\n') {
+    if (response[total - 1] != '\n') {
         errno = EPROTO;
         return -1;
     }
-    response[total] = '\\0';
+    response[total] = '\0';
     return 0;
 }
