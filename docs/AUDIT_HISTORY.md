@@ -424,3 +424,6 @@ The operator pulled through `b6dea3b` on FreeBSD 15.1 and reported: `make clean`
 ### IPC client full-operation deadline implementation — 2026-11-29
 
 Review found that the prior 10-second monotonic deadline started only after blocking `connect()` and `write_all()`, so it bounded response reading but not the complete client operation. Commit `4850f8a` converts the client socket to nonblocking mode and applies one absolute monotonic deadline across connect readiness, request transmission and response reception. Commit `db25351` corrects the request newline literal and places the readiness helper after its timeout helper to avoid an undeclared call. The response framing contract and existing errors remain unchanged. FreeBSD operator build/test validation is pending. The request is bounded to 255 bytes, but explicit connect/write-stall regressions have not yet been added; the next validation should confirm clean build, all tests and existing 10-second timeout behavior before isolated STATUS work.
+
+
+A follow-up hardening commit `09a615a` enables `SO_NOSIGPIPE` on platforms exposing it, preventing a disconnected IPC peer from terminating the command-line client during a write. This is included in the same unvalidated full-operation-deadline tranche.
