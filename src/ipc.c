@@ -475,15 +475,14 @@ ipc_client_request(const char *path, const char *request,
     int fd;
     struct sockaddr_un address;
     char message[IPC_REQUEST_SIZE];
-    size_t used;
-    ssize_t n;
     size_t total = 0;
+    ssize_t n;
     struct timespec deadline;
     struct pollfd pfd;
 
     if (!path || !request || !response || response_size < 2 ||
         strlen(path) >= sizeof(address.sun_path) ||
-        snprintf(message, sizeof(message), "%s\n", request) >= (int)sizeof(message))
+        snprintf(message, sizeof(message), "%s\\n", request) >= (int)sizeof(message))
         return -1;
 
     fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -510,9 +509,12 @@ ipc_client_request(const char *path, const char *request,
     }
     pfd.fd = fd;
     pfd.events = POLLIN;
-    while (total < response_size - 1) {
+    for (;;) {
         int timeout = ipc_remaining_timeout_ms(&deadline);
         int ready;
+        char overflow_byte;
+        void *destination;
+        size_t capacity;
 
         if (timeout <= 0) {
             errno = ETIMEDOUT;
@@ -531,24 +533,39 @@ ipc_client_request(const char *path, const char *request,
             close(fd);
             return -1;
         }
-        n = read(fd, response + total, response_size - 1 - total);
+
+        if (total == response_size - 1) {
+            destination = &overflow_byte;
+            capacity = 1;
+        } else {
+            destination = response + total;
+            capacity = response_size - 1 - total;
+        }
+        n = read(fd, destination, capacity);
         if (n < 0) {
             if (errno == EINTR) continue;
             close(fd);
             return -1;
         }
-        if (n == 0) {
-            if (total == 0) {
-                errno = ECONNRESET;
-                close(fd);
-                return -1;
-            }
+        if (n == 0)
             break;
+        if (total == response_size - 1) {
+            errno = EMSGSIZE;
+            close(fd);
+            return -1;
         }
         total += (size_t)n;
     }
-    used = total;
-    response[used] = '\0';
+
     close(fd);
+    if (total == 0) {
+        errno = ECONNRESET;
+        return -1;
+    }
+    if (response[total - 1] != '\\n') {
+        errno = EPROTO;
+        return -1;
+    }
+    response[total] = '\\0';
     return 0;
 }
