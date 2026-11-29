@@ -1,7 +1,8 @@
 # AirBotz — Project Architecture and Security Roadmap
 
-Status: strategic design baseline; roadmap only. This document does not claim that planned modules are implemented.
-Target platform: FreeBSD 15.x initially, with version-aware support policy.
+Status: strategic architecture and long-term roadmap. The repository already contains an implemented FreeBSD core and an SSH observe-only detection workstream; this document does not imply that the wider roadmap is implemented.
+Current release focus: SSH 1.0 monitor-only. Its binding scope and acceptance gates are in [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md).
+Target platform: FreeBSD 15.1 operator-validated; FreeBSD 15.x is the initial intended family, but each supported release still requires an explicit compatibility decision and validation.
 Implementation direction: hand-written C, FreeBSD/POSIX interfaces, minimal mandatory dependencies, modular collectors and parsers.
 
 ## 1. Project vision
@@ -236,9 +237,16 @@ All automated blocking remains default-off during development. Protect managemen
 - [ ] P1. Approve this architecture and dependency policy against the actual supported FreeBSD release matrix.
 
 ### Core reliability (existing workstream)
-- [ ] Resolve IPC I4 idle-client timeout failure and rerun root integration tests.
-- [ ] Finish PF reconciliation only when exclusive table ownership or an atomic ownership model is proven.
-- [ ] Continue storage, IPC, configuration, daemon and regression audits.
+- [x] IPC I4 request framing, size limits and absolute idle-client deadline; root integration validation is recorded in `AUDIT_TODO.md`.
+- [ ] Finish PF reconciliation only when exclusive table ownership or an atomic ownership model is proven. Snapshot-plus-separate-mutation is not atomic against independent PF writers.
+- [ ] Continue configuration, daemon lifecycle, path-permission and regression audits. Storage and core IPC reliability have substantial operator-validated coverage; see `AUDIT_TODO.md` for evidence and remaining gaps.
+
+### SSH 1.0 monitor-only release
+- [x] Implement the bounded SSH parser/reader and six observe-only detection rules; operator-reported FreeBSD 15.1 test validation is recorded in `AUDIT_TODO.md`.
+- [~] Complete parser/corpus coverage review and detection-quality evaluation; thresholds remain provisional until labelled benign/attack data is evaluated.
+- [ ] Complete configuration, daemon lifecycle, end-to-end monitor-only pilot, resource/loss measurements and rollback documentation.
+- [ ] Obtain explicit release approval. No automatic SSH-triggered PF response is included.
+- See [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md) for mandatory acceptance gates.
 
 ### Telemetry and parsers
 - [ ] T1. Inventory and fingerprint sanitized SSHD sample corpus.
@@ -272,7 +280,7 @@ All automated blocking remains default-off during development. Protect managemen
 
 ## 11. Release philosophy
 
-The initial release should be a reliable FreeBSD host sensor and PF manager with SSH visibility, not an unfinished promise of a universal IDS. Additional parsers and audit modules are enabled progressively after fixtures, capability detection, resource limits and FreeBSD validation exist.
+The first product milestone is a reliable FreeBSD host sensor and PF state manager with SSH visibility. The immediate release candidate is narrower: SSH 1.0 monitor-only, with no automatic PF response. It must pass the dedicated [SSH production-readiness gates](SSH_PRODUCTION_READINESS.md) before a production pilot. Additional parsers and audit modules are enabled progressively after fixtures, capability detection, resource limits and FreeBSD validation exist.
 
 A module is not considered complete because it compiles. Completion requires:
 - documented event sources and coverage limitations;
