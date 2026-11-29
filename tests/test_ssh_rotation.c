@@ -233,6 +233,19 @@ int main(void)
         "Dec 10 06:55:56 testhost sshd[1011]: Synthetic unclassified diagnostic\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
+    if (stats.records_seen != 16) {
+        struct stat source_stat;
+        if (stat(log_path, &source_stat) == 0) {
+            fprintf(stderr,
+                "SSH append diagnostic: file_size=%lld records_seen=%llu "
+                "parsed=%llu unknown=%llu\\n",
+                (long long)source_stat.st_size, stats.records_seen,
+                stats.records_parsed, stats.events_unknown);
+        }
+        /* A second poll distinguishes delayed visibility from lost input. */
+        ssh_process();
+        ssh_get_stats(&stats);
+    }
     if (stats.events_unknown != 1) {
         fprintf(stderr,
             "SSH reader diagnostic: seen=%llu parsed=%llu classified=%llu "
