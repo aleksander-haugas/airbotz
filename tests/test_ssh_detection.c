@@ -2,6 +2,7 @@
 #include "logger.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -287,6 +288,16 @@ main(void)
     assert(stats.auth_failures_observed == 1);
     assert(stats.auth_failures_represented == 6);
     assert(stats.active_observations == 1);
+
+    /* Maximum parser-representable summary weight remains one ring record. */
+    ssh_detection_reset();
+    event = summary_failure("192.0.2.42", "maximum-summary", UINT_MAX);
+    ssh_detection_process_at(&event, 509 * SECOND);
+    ssh_detection_get_stats_at(&stats, 509 * SECOND);
+    assert(stats.auth_failures_observed == 1);
+    assert(stats.auth_failures_represented == (unsigned long long)UINT_MAX);
+    assert(stats.active_observations == 1);
+    assert(stats.brute_force_findings == 1);
 
     /*
      * Repetition weights must be honored by each aggregate rule, while
