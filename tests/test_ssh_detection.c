@@ -29,6 +29,7 @@ identified_failure(const char *address, const char *username,
 {
     struct ssh_event event = failure(address, username);
     event.has_pid = 1;
+    event.process_kind = SSH_PROCESS_SSHD;
     (void)snprintf(event.pid, sizeof(event.pid), "%s", pid);
     event.has_port = 1;
     event.port = port;
@@ -49,6 +50,7 @@ accepted(const char *address, const char *username,
     event.has_username = 1;
     (void)snprintf(event.username, sizeof(event.username), "%s", username);
     event.has_pid = 1;
+    event.process_kind = SSH_PROCESS_SSHD;
     (void)snprintf(event.pid, sizeof(event.pid), "%s", pid);
     event.has_port = 1;
     event.port = port;
@@ -542,6 +544,28 @@ main(void)
     ssh_detection_process_at(&event, 774 * SECOND);
     ssh_detection_get_stats_at(&stats, 774 * SECOND);
     assert(stats.success_after_failure_findings == 2);
+
+    /*
+     * Equal numeric PIDs from different OpenSSH process roles are not the
+     * same correlation identity. A failure from sshd must not be joined to
+     * an Accepted event emitted by sshd-auth.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+        event = identified_failure("192.0.2.102", "ivan", "4300", 53103);
+        ssh_detection_process_at(&event, (uint64_t)(780 + i) * SECOND);
+    }
+    event = accepted("192.0.2.102", "ivan", "4300", 53103,
+                     SSH_EVENT_ACCEPTED_PASSWORD);
+    event.process_kind = SSH_PROCESS_SSHD_AUTH;
+    ssh_detection_process_at(&event, 783 * SECOND);
+    ssh_detection_get_stats_at(&stats, 783 * SECOND);
+    assert(stats.success_after_failure_findings == 0);
+
+    event.process_kind = SSH_PROCESS_SSHD;
+    ssh_detection_process_at(&event, 784 * SECOND);
+    ssh_detection_get_stats_at(&stats, 784 * SECOND);
+    assert(stats.success_after_failure_findings == 1);
 
     /* The success-correlation window includes 300 seconds, not 300s + 1ns. */
     ssh_detection_reset();
