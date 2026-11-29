@@ -234,6 +234,19 @@ int main(void)
         "Dec 10 06:55:56 testhost sshd[1011]: Synthetic unclassified diagnostic\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
+    if (stats.records_seen != 16 || stats.records_parsed != 12 ||
+        stats.events_unknown != 1) {
+        struct stat source_stat;
+        if (stat(log_path, &source_stat) == 0) {
+            fprintf(stderr,
+                "SSH append-after-EOF: size=%lld seen=%llu parsed=%llu "
+                "classified=%llu unknown=%llu malformed=%llu oversized=%llu\\n",
+                (long long)source_stat.st_size, stats.records_seen,
+                stats.records_parsed, stats.events_classified,
+                stats.events_unknown, stats.records_malformed,
+                stats.records_oversized);
+        }
+    }
     assert(stats.records_seen == 16);
     assert(stats.records_parsed == 12);
     assert(stats.events_unknown == 1);
