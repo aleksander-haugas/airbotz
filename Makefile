@@ -43,6 +43,9 @@ tests/test_address_manager: tests/test_address_manager.c src/address_manager.c s
 tests/test_ipc: tests/test_ipc.c src/ipc.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ipc.c src/ipc.c
 
+tests/test_config: tests/test_config.c src/config.c include/config.h
+	$(CC) $(CFLAGS) -o $@ tests/test_config.c src/config.c
+
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
 FUZZ_CFLAGS?=-O1 -g -Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
@@ -60,9 +63,9 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/fuzz_ssh_parser
+	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/fuzz_ssh_parser
 
-test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc
+test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config
 	./tests/test_ssh
 	./tests/test_pf
 	./tests/test_ssh_rotation
@@ -70,6 +73,7 @@ test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ss
 	./tests/test_storage
 	./tests/test_address_manager
 	./tests/test_ipc
+	./tests/test_config
 
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
