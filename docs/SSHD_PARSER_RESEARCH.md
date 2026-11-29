@@ -792,3 +792,23 @@ A parser review found that the PAM session-opened/session-closed paths copied th
 ### 15.25 Terminal preauth marker in received-disconnect reasons
 
 A grammar review found that the received-disconnect parser searched for the first ` [preauth]` substring and treated everything after it as ignorable. A malformed record such as `Bye Bye [preauth] extra` could therefore expose a truncated reason and reason code as if the suffix were valid. The parser now accepts the marker only when it is the exact terminal suffix. If text follows it, the event and independently parsed endpoint remain available, but reason code/text metadata are withheld. Synthetic regressions cover trailing junk after the marker. Parser commit: 8fedde5; test commit: 3789189. FreeBSD operator validation is pending. No detector thresholds, PF behavior, production configuration, daemon, or logs changed.
+
+
+
+### 15.26 Joint validation of received-disconnect endpoint and reason suffix
+
+A consistency review found that the received-disconnect parser could reject an
+invalid source port but still accept a following reason code when the malformed
+port token ended immediately before the reason delimiter. This was inconsistent:
+a junk-suffixed port already prevented reason parsing, while an oversized
+numeric port could leave the reason code available.
+
+The parser now treats an explicitly supplied port and the subsequent reason
+suffix as one grammar unit. The port must be a complete decimal token in the
+range 1–65535 and fit the parser's bounded token buffer; otherwise the
+disconnect event and independently validated address remain available, but
+port, reason code and reason text are withheld. Synthetic regressions cover
+an oversized token, port zero and port 65536, while valid IPv4/IPv6 disconnect
+forms remain covered. Parser commit: 34a0084; test commit: ad9d0d3.
+FreeBSD operator validation is pending. No detector thresholds, PF behavior,
+production configuration, daemon, or logs changed.
