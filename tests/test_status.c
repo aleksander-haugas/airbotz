@@ -150,6 +150,9 @@ main(void)
     if (child == 0) {
         if (core_init(config) != 0)
             _exit(2);
+        /* Duplicate init must fail without disturbing the live daemon. */
+        if (core_init(config) == 0)
+            _exit(3);
         (void)core_run();
         core_shutdown();
         _exit(0);
