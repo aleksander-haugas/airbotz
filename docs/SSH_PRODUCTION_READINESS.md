@@ -9,6 +9,8 @@ Branch under development: `rebuild/minimal-pf-ssh`.
 SSH 1.0 is a host-local monitor. It reads the configured SSH authentication log, parses supported records, updates bounded observe-only detections, and exposes status through the root-only local IPC socket.
 
 Included:
+- monitor-only default: omitted enable_pf means PF integration is disabled, and the sample configuration explicitly sets enable_pf=false;
+- while PF integration is disabled, IPC address ADD/DEL commands are rejected (STATUS and LIST remain read-only);
 - bounded SSH/syslog parsing and explicit event classification;
 - incremental log reading, partial-record handling, oversized-record discard, rotation and copytruncate recovery;
 - six bounded detections: source/account brute force, source password spraying, distributed brute force, distributed password spraying, invalid-account enumeration, and success after correlated failures;
