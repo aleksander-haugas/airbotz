@@ -229,31 +229,13 @@ int main(void)
         assert(stats.records_oversized == 2);
     }
 
+    /* Appends after the previous poll reached EOF must be visible immediately. */
     write_file(log_path,
         "Dec 10 06:55:56 testhost sshd[1011]: Synthetic unclassified diagnostic\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
-    if (stats.records_seen != 16) {
-        struct stat source_stat;
-        if (stat(log_path, &source_stat) == 0) {
-            fprintf(stderr,
-                "SSH append diagnostic: file_size=%lld records_seen=%llu "
-                "parsed=%llu unknown=%llu\\n",
-                (long long)source_stat.st_size, stats.records_seen,
-                stats.records_parsed, stats.events_unknown);
-        }
-        /* A second poll distinguishes delayed visibility from lost input. */
-        ssh_process();
-        ssh_get_stats(&stats);
-    }
-    if (stats.events_unknown != 1) {
-        fprintf(stderr,
-            "SSH reader diagnostic: seen=%llu parsed=%llu classified=%llu "
-            "unknown=%llu malformed=%llu oversized=%llu read_errors=%llu\n",
-            stats.records_seen, stats.records_parsed, stats.events_classified,
-            stats.events_unknown, stats.records_malformed,
-            stats.records_oversized, stats.read_errors);
-    }
+    assert(stats.records_seen == 16);
+    assert(stats.records_parsed == 12);
     assert(stats.events_unknown == 1);
 
     write_file(log_path, "not-a-syslog-record\n", 1);
