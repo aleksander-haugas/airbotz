@@ -99,8 +99,8 @@ int main(void)
     fail_temp_delete = 0;
     assert(manager.temporary_count == 1);
 
-    /* Storage failure after each PF mutation must roll PF back while memory
-     * remains unchanged. The directory is moved only for the operation. */
+    /* Injected pre-commit storage failures after each PF mutation must roll
+     * PF back while memory remains unchanged. */
     {
         storage_test_fail_stage(STORAGE_TEST_FAIL_WRITE);
         assert(address_manager_add_permanent(&manager, "198.51.100.20") == -1);
