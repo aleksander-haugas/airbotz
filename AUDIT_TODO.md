@@ -249,3 +249,8 @@ The first FreeBSD build exposed that `include/ssh.h` still declared the legacy o
 
 - [~] Review found that the bad-packet-length parser accepted a decimal prefix followed by a period even when arbitrary junk followed that punctuation. This could expose a malformed value as a valid packet length.
 - [x] Tightened the terminator rule: accept end-of-message, whitespace, or a terminal period followed only by end-of-message/whitespace. Preserved the observed OpenSSH form with `. [preauth]`; added a regression rejecting `.junk`. Parser, test and research-note changes are committed. Operator validated on FreeBSD 15.1 after commit 957ab97: warning-free clean production build, `make test`, `sudo make test` (including root-only IPC), and seeded fuzz campaign (6,608,801 executions in 61 seconds, no crash or sanitizer report in supplied output).
+
+### SSH parser — endpoint address token validation
+
+- [~] Review found that the shared endpoint extractor removed a trailing period from an address token before IP validation, potentially accepting malformed values such as `203.0.113.8.`.
+- [x] The extractor now validates the complete bare IP token without trimming punctuation. Added synthetic regressions for protocol-identification source addresses and listener startup addresses with a trailing period. Parser commit: ec4be29; test commit: 94c058b. FreeBSD operator validation pending.
