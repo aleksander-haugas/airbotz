@@ -173,6 +173,7 @@ main(void)
     unsigned int ipv6_findings_before;
     unsigned int spray_findings_before;
     unsigned int distributed_findings_before;
+    unsigned int distributed_spray_findings_before;
 
     assert(fd >= 0);
     close(fd);
@@ -470,6 +471,7 @@ main(void)
 
     /* Distributed password spray: many sources, many accounts, low per-key rates. */
     ssh_detection_reset();
+    distributed_spray_findings_before = count_distributed_spray_findings(path);
     for (i = 0; i < 7; ++i) {
         char address[SSH_EVENT_IP_MAX];
         char username[SSH_EVENT_USER_MAX];
@@ -478,10 +480,10 @@ main(void)
         event = failure(address, username);
         ssh_detection_process_at(&event, (uint64_t)(980 + i) * SECOND);
     }
-    assert(count_distributed_spray_findings(path) == 0);
+    assert(count_distributed_spray_findings(path) == distributed_spray_findings_before);
     event = failure("203.0.113.12", "target2");
     ssh_detection_process_at(&event, 987 * SECOND);
-    assert(count_distributed_spray_findings(path) == 1);
+    assert(count_distributed_spray_findings(path) == distributed_spray_findings_before + 1U);
     ssh_detection_get_stats_at(&stats, 987 * SECOND);
     assert(stats.distributed_password_spray_findings == 1);
     assert(stats.distributed_brute_force_findings == 0);
