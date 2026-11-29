@@ -86,6 +86,24 @@ int main(void) {
         assert(event.has_pid && strcmp(event.pid, "314") == 0);
         assert(event.has_port && event.port == 22);
 
+        /* OpenSSH 10.0 may emit authentication records as sshd-auth. */
+        assert(ssh_parse_record(
+            "Jan 07 17:22:02 LabSZ sshd-auth[315]: Failed password for jmzhu from 2001:db8::1 port 49152 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_PASSWORD);
+        assert(strcmp(event.username, "jmzhu") == 0);
+        assert(strcmp(event.address, "2001:db8::1") == 0);
+        assert(event.has_pid && strcmp(event.pid, "315") == 0);
+        assert(event.has_port && event.port == 49152);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:03 LabSZ sshd-auth[315]: Accepted publickey for jmzhu from 2001:db8::1 port 49152 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_ACCEPTED_PUBLICKEY);
+        assert(strcmp(event.username, "jmzhu") == 0);
+        assert(event.has_pid && strcmp(event.pid, "315") == 0);
+        assert(event.has_port && event.port == 49152);
+
         /* Authentication source ports must be complete, bounded tokens. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Failed password for root from 192.0.2.13 port 22junk ssh2",
@@ -475,6 +493,7 @@ int main(void) {
         /* The process token must have a numeric, non-zero PID and exact syntax. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[abc]: Failed password for root from 192.0.2.1 port 22 ssh2",
+            "Dec 10 06:55:46 LabSZ sshd-auth[abc]: Failed password for root from 192.0.2.1 port 22 ssh2",
             &event) == -1);
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[0]: Failed password for root from 192.0.2.1 port 22 ssh2",
