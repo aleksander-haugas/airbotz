@@ -4,6 +4,7 @@
 
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -37,6 +38,34 @@ static unsigned char record_buffer[SSH_RECORD_MAX];
 static size_t record_length;
 static int dropping_record;
 static struct ssh_reader_stats reader_stats;
+
+/*
+ * Open only the final regular-file path component. Validate the descriptor
+ * actually opened so a symlink or non-regular object cannot be followed.
+ */
+static FILE *
+open_log_file(const char *path, struct stat *opened_stat)
+{
+    struct stat st;
+    int fd;
+    FILE *stream;
+
+    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0)
+        return NULL;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return NULL;
+    }
+    stream = fdopen(fd, "r");
+    if (!stream) {
+        close(fd);
+        return NULL;
+    }
+    if (opened_stat)
+        *opened_stat = st;
+    return stream;
+}
 
 static void
 counter_increment(unsigned long long *counter)
@@ -188,7 +217,7 @@ ssh_init(const char *path, ssh_event_handler handler, void *context)
     if (!path || strlen(path) >= sizeof(log_path))
         return -1;
 
-    new_log = fopen(path, "r");
+    new_log = open_log_file(path, NULL);
     if (!new_log)
         return -1;
 
@@ -216,11 +245,19 @@ static void
 refresh_log_file(void)
 {
     struct stat path_stat, fd_stat;
+    FILE *path_file;
     off_t position;
 
     if (!logf)
         return;
-    if (stat(log_path, &path_stat) != 0) {
+
+    /*
+     * Open the current pathname securely before comparing identities. This
+     * avoids following a symlink and avoids the stat-then-open race during
+     * rotation. The descriptor remains tied to the object we validated.
+     */
+    path_file = open_log_file(log_path, &path_stat);
+    if (!path_file) {
         if (reader_stats.source_available) {
             reader_stats.source_available = 0;
             counter_increment(&reader_stats.missing_transitions);
@@ -234,25 +271,25 @@ refresh_log_file(void)
         logger_log("INFO", "SSH log source path recovered");
     }
 
-    if (fstat(fileno(logf), &fd_stat) != 0)
+    if (fstat(fileno(logf), &fd_stat) != 0) {
+        fclose(path_file);
         return;
+    }
 
     /* Drain the renamed file before switching, preserving its final records. */
     if (path_stat.st_dev != fd_stat.st_dev ||
         path_stat.st_ino != fd_stat.st_ino) {
-        FILE *new_log = fopen(log_path, "r");
-        if (!new_log)
-            return;
         process_available();
         dispatch_pending_record();
         fclose(logf);
-        logf = new_log;
+        logf = path_file;
         reset_record_buffer();
         tail_length = 0;
         counter_increment(&reader_stats.rotations);
         logger_log("INFO", "SSH log rotated; following new file");
         return;
     }
+    fclose(path_file);
 
     position = ftello(logf);
     if (position < 0)
