@@ -321,3 +321,19 @@ A follow-up regression suite exercises repetition weights across all weighted ag
 - Regression commit `0654e46` adds a later distinct invalid username after the threshold crossing and asserts that no duplicate finding is emitted. Operator validation on FreeBSD 15.1 after `faaaa19`: warning-free clean production build, `make test`, and `sudo make test` passed, including root-only IPC.
 - A dedicated synthetic `invalid_account_enumeration` workload was added in `e9aaa9f` and corrected in `1797f37`. Operator executed it on FreeBSD 15.1 after `ef3ee30`; all three runs reported the expected `source_spray=1` and `invalid_enum=1` findings, `active=4096`, and `evictions=12500`. Per-run medians were 388520, 492490 and 502557 ns/event (median-of-medians 492490); within-run spread was 2.4%, 34.1% and 31.8%. The high variability and absence of a same-workload pre-optimization baseline mean this validates scenario correctness and telemetry, not a measured speedup. A controlled A/B benchmark remains necessary before making a performance claim.
 - No threshold, event-weight, ring-capacity, expiry, logging-format, production-configuration or PF behavior changed.
+
+
+#### Controlled A/B benchmark follow-up
+
+The operator ran five alternating baseline/optimized benchmark pairs on FreeBSD 15.1. Each invocation reports the median of five measured samples. The median of the five invocation medians (ns/event) was:
+
+| Scenario | Baseline | Optimized | Change |
+|---|---:|---:|---:|
+| Mixed normal | 196 | 200 | +2.0% |
+| Source/account brute force | 362715 | 349599 | -3.6% |
+| Single-source password spray | 312371 | 395996 | +26.8% |
+| Distributed password spray | 304841 | 297956 | -2.3% |
+| Invalid-account enumeration | 455985 | 447134 | -1.9% |
+| Full-ring missing username | 344 | 356 | +3.5% |
+
+All targeted invalid-enumeration runs retained the exact expected counters: one source-spray finding, one invalid-enumeration finding, 4096 active ring entries and 12500 evictions. However, the workload necessarily also exercises source-spray detection, so it does not isolate invalid-enumeration aggregation cost. Within-invocation spreads were high for this workload (12.6–35.8% baseline; 25.5–31.6% optimized across the five pairs). The 1.9% median difference is therefore not persuasive evidence of a speedup. Other workloads show mixed changes, including a noisy single-source spray regression. This A/B experiment validates the benchmark path and its counters but demonstrates neither a reliable invalid-enumeration-specific improvement nor a general throughput gain. The post-event aggregation reuse remains a code-path simplification with regression coverage; do not make a performance claim. The broader R6 performance audit remains open. Synthetic TEST-NET data only; no production logs, PF state, network connections, daemon or configuration were touched.
