@@ -60,7 +60,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/fuzz_ssh_parser
+	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/fuzz_ssh_parser
 
 test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc
 	./tests/test_ssh
