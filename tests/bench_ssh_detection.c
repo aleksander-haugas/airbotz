@@ -151,6 +151,69 @@ sort_samples(uint64_t *samples, unsigned int count)
 }
 
 static int
+benchmark_stats_match(enum benchmark_scenario scenario,
+                      const struct ssh_detection_stats *stats)
+{
+    unsigned long long expected_failures;
+    unsigned long long expected_evictions;
+    unsigned long long expected_bruteforce = 0;
+    unsigned long long expected_spray = 0;
+    unsigned long long expected_distributed_bruteforce = 0;
+    unsigned long long expected_distributed_spray = 0;
+    unsigned int expected_active;
+
+    switch (scenario) {
+    case BENCH_MIXED_NORMAL:
+        expected_failures = 4;
+        expected_evictions = 0;
+        expected_active = 4;
+        break;
+    case BENCH_SOURCE_BRUTE_FORCE:
+        expected_failures = WARMUP_EVENTS +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_active = SSH_DETECTION_CAPACITY;
+        expected_bruteforce = 1;
+        break;
+    case BENCH_SOURCE_SPRAY:
+        expected_failures = WARMUP_EVENTS +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_active = SSH_DETECTION_CAPACITY;
+        expected_spray = 1;
+        break;
+    case BENCH_DISTRIBUTED_SPRAY:
+        expected_failures = WARMUP_EVENTS +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_active = SSH_DETECTION_CAPACITY;
+        expected_distributed_spray = 1;
+        break;
+    case BENCH_HIGH_CARDINALITY:
+        expected_failures = WARMUP_EVENTS +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_evictions = SAMPLE_COUNT * EVENTS_PER_SAMPLE;
+        expected_active = SSH_DETECTION_CAPACITY;
+        break;
+    default:
+        return 0;
+    }
+
+    return stats->auth_failures_observed == expected_failures &&
+        stats->auth_failures_represented == expected_failures &&
+        stats->brute_force_findings == expected_bruteforce &&
+        stats->password_spray_findings == expected_spray &&
+        stats->distributed_brute_force_findings ==
+            expected_distributed_bruteforce &&
+        stats->distributed_password_spray_findings ==
+            expected_distributed_spray &&
+        stats->invalid_account_enumeration_findings == 0 &&
+        stats->success_after_failure_findings == 0 &&
+        stats->active_observations == expected_active &&
+        stats->capacity_evictions == expected_evictions;
+}
+
+static int
 run_scenario(const struct scenario_info *scenario,
              struct ssh_event *events)
 {
@@ -213,8 +276,22 @@ run_scenario(const struct scenario_info *scenario,
         ((double)(maximum - minimum) * 100.0) / (double)minimum;
     ssh_detection_get_stats_at(&stats,
         sample_time_ns + (uint64_t)EVENTS_PER_SAMPLE * 1000000U);
+    if (!benchmark_stats_match(scenario->id, &stats)) {
+        fprintf(stderr,
+            "benchmark scenario %s produced unexpected detector counters "
+            "(records=%llu represented=%llu brute_force=%llu "
+            "source_spray=%llu distributed_brute_force=%llu "
+            "distributed_spray=%llu active=%u evictions=%llu)\\n",
+            scenario->name, stats.auth_failures_observed,
+            stats.auth_failures_represented, stats.brute_force_findings,
+            stats.password_spray_findings,
+            stats.distributed_brute_force_findings,
+            stats.distributed_password_spray_findings,
+            stats.active_observations, stats.capacity_evictions);
+        return -1;
+    }
 
-    printf("scenario=%s\n", scenario->name);
+    printf("scenario=%s\\n", scenario->name);
     printf("warmup_events=%u samples=%u events_per_sample=%u total_measured_events=%u active_capacity=%u\n",
            WARMUP_EVENTS, SAMPLE_COUNT, EVENTS_PER_SAMPLE,
            SAMPLE_COUNT * EVENTS_PER_SAMPLE, SSH_DETECTION_CAPACITY);
