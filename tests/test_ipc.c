@@ -188,6 +188,58 @@ test_slow_client_timeout(const char *path)
 }
 
 static int
+test_nonroot_peer_rejected(const char *path)
+{
+    pid_t child;
+    int status;
+
+    /* Widen only this disposable test socket to reach the peer-credential gate. */
+    if (chmod(path, 0666) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        (void)chmod(path, 0600);
+        return -1;
+    }
+    if (child == 0) {
+        int fd;
+        struct sockaddr_un address;
+        char response;
+        ssize_t n;
+
+        if (setgid((gid_t)65534) != 0 || setuid((uid_t)65534) != 0)
+            _exit(2);
+        fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0)
+            _exit(3);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+                (int)sizeof(address.sun_path) ||
+            connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            write(fd, "PING\\n", 5) != 5 ||
+            shutdown(fd, SHUT_WR) != 0) {
+            close(fd);
+            _exit(4);
+        }
+        do {
+            n = read(fd, &response, 1);
+        } while (n < 0 && errno == EINTR);
+        close(fd);
+        _exit(n == 0 ? 0 : 5);
+    }
+
+    if (waitpid(child, &status, 0) < 0) {
+        (void)chmod(path, 0600);
+        return -1;
+    }
+    if (chmod(path, 0600) != 0)
+        return -1;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
+
+static int
 test_abrupt_disconnect(const char *path)
 {
     int fd;
@@ -433,6 +485,14 @@ main(void)
         }
         ipc_shutdown();
         _exit(0);
+    }
+
+    if (test_nonroot_peer_rejected(path) != 0) {
+        fprintf(stderr, "FAIL: non-root IPC peer was not rejected by credentials\\n");
+        (void)kill(child, SIGTERM);
+        (void)waitpid(child, NULL, 0);
+        ipc_shutdown();
+        return 1;
     }
 
     if (test_incomplete_client(path, 1) != 0) {
