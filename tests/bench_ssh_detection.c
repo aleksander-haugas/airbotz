@@ -281,7 +281,7 @@ run_scenario(const struct scenario_info *scenario,
             "benchmark scenario %s produced unexpected detector counters "
             "(records=%llu represented=%llu brute_force=%llu "
             "source_spray=%llu distributed_brute_force=%llu "
-            "distributed_spray=%llu active=%u evictions=%llu)\\n",
+            "distributed_spray=%llu active=%u evictions=%llu)\n",
             scenario->name, stats.auth_failures_observed,
             stats.auth_failures_represented, stats.brute_force_findings,
             stats.password_spray_findings,
@@ -291,7 +291,7 @@ run_scenario(const struct scenario_info *scenario,
         return -1;
     }
 
-    printf("scenario=%s\\n", scenario->name);
+    printf("scenario=%s\n", scenario->name);
     printf("warmup_events=%u samples=%u events_per_sample=%u total_measured_events=%u active_capacity=%u\n",
            WARMUP_EVENTS, SAMPLE_COUNT, EVENTS_PER_SAMPLE,
            SAMPLE_COUNT * EVENTS_PER_SAMPLE, SSH_DETECTION_CAPACITY);
