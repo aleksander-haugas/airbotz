@@ -23,14 +23,16 @@ logger_init(const char *path)
     /*
      * Do not follow a symlink at the final path component. Validate the
      * descriptor actually opened rather than a separate pathname stat.
-     * Ownership and existing-file mode policy remain under SSH-10 review.
+     * Require ownership by the daemon's effective UID and restrict both new
+     * and pre-existing log files to owner-only access.
      */
     fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0600);
     if (fd < 0) {
         out = NULL;
         return -1;
     }
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || fchmod(fd, 0600) != 0) {
         close(fd);
         out = NULL;
         return -1;
