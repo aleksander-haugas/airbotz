@@ -26,6 +26,7 @@
 
 struct ssh_detection_stats {
     unsigned long long auth_failures_observed;
+    unsigned long long auth_failures_represented;
     unsigned long long brute_force_findings;
     unsigned long long password_spray_findings;
     unsigned long long distributed_brute_force_findings;
