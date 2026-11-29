@@ -460,6 +460,7 @@ classify_message(struct ssh_event *event, const char *message)
         extract_user_and_address(event, body + 34, " from ");
     } else if (strncmp(body, "Invalid user ", 13) == 0) {
         event->type = SSH_EVENT_INVALID_USER;
+        event->invalid_user = 1;
         extract_user_and_address(event, body + 13, " from ");
     } else if (strncmp(body, "input_userauth_request: invalid user ", 37) == 0) {
         const char *username = body + 37;
