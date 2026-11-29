@@ -167,10 +167,18 @@ extract_user_and_address(struct ssh_event *event, const char *text,
      */
     {
         size_t i;
-        for (i = 0; i < user_len; i++) {
-            if (isspace((unsigned char)user[i])) {
-                user_len = 0;
-                break;
+        /*
+         * Preserve the historical literal "invalid user" fallback when
+         * OpenSSH omitted the username entirely. All other multi-token
+         * identities are rejected.
+         */
+        if (!(user_len == sizeof("invalid user") - 1 &&
+              memcmp(user, "invalid user", sizeof("invalid user") - 1) == 0)) {
+            for (i = 0; i < user_len; i++) {
+                if (isspace((unsigned char)user[i])) {
+                    user_len = 0;
+                    break;
+                }
             }
         }
     }
