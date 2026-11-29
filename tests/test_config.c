@@ -115,7 +115,7 @@ main(void)
     {
         static const char nul_line[] = {
             'e','n','a','b','l','e','_','p','f','=','t','r','u','e',
-            '\\0','x','\n'
+            '\0','x','\n'
         };
         assert(load_text(nul_line, sizeof(nul_line), &cfg) == -1);
     }
