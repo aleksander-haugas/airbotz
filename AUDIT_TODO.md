@@ -2,7 +2,9 @@
 
 Branch: `rebuild/minimal-pf-ssh`
 
-This checklist is the source of truth for the security/robustness audit. A task is closed only after its implementation (where applicable), automated tests, FreeBSD validation where applicable, and a commit have been verified.
+This checklist is the source of truth for implementation and validation evidence. A task is closed only after its implementation (where applicable), automated tests, FreeBSD validation where applicable, and a commit have been verified.
+
+Release focus: SSH 1.0 monitor-only. See [docs/SSH_PRODUCTION_READINESS.md](docs/SSH_PRODUCTION_READINESS.md) for the production acceptance gates, and [docs/SSHD_DETECTION_DESIGN.md](docs/SSHD_DETECTION_DESIGN.md) for current detection semantics. This TODO retains detailed historical evidence; it is not itself production approval.
 
 Status legend: `[ ]` pending · `[~]` in progress · `[x]` verified and closed.
 
@@ -82,22 +84,22 @@ Status legend: `[ ]` pending · `[~]` in progress · `[x]` verified and closed.
 - [ ] R13. Add status/telemetry/forensic reports and strict resource limits.
 - [ ] R14. Validate on FreeBSD; run adversarial/fuzz/load tests; benchmark against Fail2ban/SSHGuard on identical datasets and publish precision, recall, latency and resource results.
 
-## Phase 5 — SSH reader
+## SSH reader hardening
 
-- [ ] H1. Test excessively long and malformed SSH log lines, including partial records and bounded handling.
-- [ ] H2. Review read errors and log-rotation recovery.
+- [~] H1. Continue adversarial coverage for excessively long, malformed, binary and partial SSH log lines. The bounded length-aware parser, oversized-record discard, malformed-input tests and exact 4096/4097-byte framing regression are implemented and operator-validated; broader corpus-driven grammar coverage remains open. See `docs/SSHD_PARSER_RESEARCH.md` and `docs/SSH_PRODUCTION_READINESS.md`.
+- [x] H2. Review read errors and log-rotation recovery. The reader has tests for read-error accounting/recovery, rename rotation, missing-source recovery and copytruncate/regrowth; operator-reported FreeBSD 15.1 clean build, `make test` and `sudo make test` passed. Keep any newly discovered reader defect as a separate task rather than reopening this completed review.
 
-## Phase 5 — Configuration and daemon
+## Configuration and daemon lifecycle
 
 - [ ] C1. Validate configuration values, duplicate keys, and invalid combinations.
 - [ ] C2. Verify permissions and handling of sensitive paths.
 - [ ] D1. Review signal handling and clean shutdown.
 - [ ] D2. Test PID-file correctness and stale-socket recovery.
 
-## Phase 6 — Final validation
+## Final validation and release
 
-- [ ] T1. Run the complete automated suite and regression tests on FreeBSD.
-- [ ] T2. Complete final security review and update operational documentation.
+- [ ] T1. Run the complete automated suite and required regression/fuzz tests on the exact release candidate commit.
+- [ ] T2. Complete final security review and publish operational installation, upgrade, disable and rollback documentation.
 
 ## Safety constraints
 
