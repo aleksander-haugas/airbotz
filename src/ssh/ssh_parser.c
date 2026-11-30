@@ -493,6 +493,12 @@ classify_message(struct ssh_event *event, const char *message)
         event->auth_method = SSH_AUTH_METHOD_GSSAPI;
         extract_user_and_address(event,
             body + sizeof("Failed gssapi-with-mic for ") - 1, " from ");
+    } else if (strncmp(body, "Failed hostbased for ",
+                       sizeof("Failed hostbased for ") - 1) == 0) {
+        event->type = SSH_EVENT_FAILED_HOSTBASED;
+        event->auth_method = SSH_AUTH_METHOD_HOSTBASED;
+        extract_user_and_address(event,
+            body + sizeof("Failed hostbased for ") - 1, " from ");
     } else if (strncmp(body, "Failed none for ", 16) == 0) {
         event->type = SSH_EVENT_FAILED_NONE;
         event->auth_method = SSH_AUTH_METHOD_NONE;
