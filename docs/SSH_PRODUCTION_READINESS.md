@@ -54,7 +54,7 @@ The six detection rules are implemented and tested, but their provisional thresh
 - [ ] Audit config parsing: unknown/duplicate keys, ranges, path validation and invalid combinations.
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
 - [ ] Verify signal handling, clean shutdown and resource cleanup.
-- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; source/staged shell syntax and PREFIX substitution passed on FreeBSD 15.1, but isolated start/status/stop and stale-PID recovery tests remain pending.
+- [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; source/staged shell syntax and alternate-PREFIX/standard-RCDIR staging passed on FreeBSD 15.1. A FreeBSD-only `tests/test_rcd.sh` integration harness now exercises stale-PID recovery and `rc.subr` start/status/stop with a disposable fake daemon/config/PID file; operator execution remains pending.
 - [ ] Verify IPC peer credential checks, framing limits, absolute deadlines and error paths.
 - [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
 - [ ] Verify the service remains disabled by default and does not change sshd settings.
