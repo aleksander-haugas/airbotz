@@ -671,7 +671,6 @@ test_ipc_parent_descriptor_cleanup(void)
     char base[] = "/tmp/airbotz-ipc-pinned.XXXXXX";
     char moved[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
-    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
     char moved_lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
     struct stat st;
     int fd, rc = -1;
@@ -682,8 +681,6 @@ test_ipc_parent_descriptor_cleanup(void)
             (int)sizeof(moved) ||
         snprintf(path, sizeof(path), "%s/socket", base) >=
             (int)sizeof(path) ||
-        snprintf(lock_path, sizeof(lock_path), "%s.lock", path) >=
-            (int)sizeof(lock_path) ||
         snprintf(moved_lock_path, sizeof(moved_lock_path), "%s/socket.lock",
                  moved) >= (int)sizeof(moved_lock_path))
         goto done;
