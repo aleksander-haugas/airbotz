@@ -788,6 +788,49 @@ int main(void) {
             &event) == 0);
         assert(event.type == SSH_EVENT_SYSLOGIN_LOGOUT_ERROR);
 
+        /* OpenSSH sshd.c MaxStartups state and connection-drop diagnostics. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:00 airzox sshd[100]: error: beginning MaxStartups throttling",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_THROTTLING);
+        assert(event.severity == SSH_LOG_SEVERITY_ERROR);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:01 airzox sshd[100]: in MaxStartups throttling for 5m, 4 connections dropped",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_THROTTLING);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:05:00 airzox sshd[100]: exited MaxStartups throttling after 5m, 4 connections dropped",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_RECOVERED);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:02 airzox sshd[100]: drop connection #12 from [192.0.2.44]:54321 on [192.0.2.1]:2222 past MaxStartups",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_DROP);
+        assert(event.has_address && strcmp(event.address, "192.0.2.44") == 0);
+        assert(event.has_port && event.port == 54321);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:03 airzox sshd[100]: drop connection #13 from [2001:db8::44]:54322 on [2001:db8::1]:2222 past MaxStartups",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_DROP);
+        assert(event.has_address && strcmp(event.address, "2001:db8::44") == 0);
+        assert(event.has_port && event.port == 54322);
+
+        /* Malformed endpoint and malformed summary suffixes stay unclassified. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:04 airzox sshd[100]: drop connection #13 from [not-an-ip]:54322 on [192.0.2.1]:2222 past MaxStartups",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address && !event.has_port);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:05 airzox sshd[100]: exited MaxStartups throttling after 5m, four connections dropped",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
         assert(ssh_parse_record("not a syslog record", &event) == -1);
 
         /* Strict syslog envelope validation: month, day and clock ranges. */
