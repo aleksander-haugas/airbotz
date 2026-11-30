@@ -22,6 +22,7 @@ rcconf="$base/rc.conf"
 rcconf_bad="$base/rc-bad.conf"
 rc_script="$rcdir/airbotz"
 child_pid=""
+stale_pid=""
 
 cleanup()
 {
@@ -29,7 +30,12 @@ cleanup()
         pid=$(cat "$pidfile" 2>/dev/null || true)
         case "$pid" in
         ""|*[!0-9]*) ;;
-        *) kill -TERM "$pid" 2>/dev/null || true ;;
+        *)
+            # Never signal the deliberately stale PID fixture.
+            if [ "$pid" != "$stale_pid" ]; then
+                kill -TERM "$pid" 2>/dev/null || true
+            fi
+            ;;
         esac
     fi
     if [ -n "$child_pid" ]; then
