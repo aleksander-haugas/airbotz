@@ -866,6 +866,65 @@ int main(void) {
         assert(event.type == SSH_EVENT_UNKNOWN);
         assert(!event.has_address && !event.has_port);
 
+        /* srclimit_penalise deferred and activated state diagnostics. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:09 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.0/24 deferred penalty of 5 seconds for penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_DEFERRED);
+        assert(!event.has_address && !event.has_port);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:10 airzox sshd[100]: srclimit_penalise: ipv6: new 2001:db8::/64 deferred penalty of 1 seconds for penalty: connections without attempting authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_DEFERRED);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:11 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.46/32 active penalty of 20 seconds for penalty: attempted authentication by invalid user",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED);
+
+        /* The IPv6 CIDR contains colons; the parser must find the full delimiter. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:12 airzox sshd[100]: srclimit_penalise: 2001:db8::/64: activating ipv6 penalty of 20 seconds for penalty: exceeded LoginGraceTime",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:13 airzox sshd[100]: srclimit_penalise: 192.0.2.0/24: activating ipv4 penalty of 30 seconds for penalty: connection prohibited by RefuseConnection",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:14 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.0/24 deferred penalty of 2 seconds for penalty: caused crash",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_DEFERRED);
+
+        /* Unknown reasons, mismatched families, bad prefixes and durations stay unknown. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:15 airzox sshd[100]: srclimit_penalise: ipv4: new 2001:db8::/64 deferred penalty of 5 seconds for penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:16 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.0/33 deferred penalty of 5 seconds for penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:17 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.0/24 deferred penalty of 0 seconds for penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:18 airzox sshd[100]: srclimit_penalise: 192.0.2.0/24: activating ipv6 penalty of 20 seconds for penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:19 airzox sshd[100]: srclimit_penalise: ipv4: new 192.0.2.0/24 deferred penalty of 5 seconds for penalty: unknown reason",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
         /* Malformed endpoint and malformed summary suffixes stay unclassified. */
         assert(ssh_parse_record(
             "Nov 30 16:00:04 airzox sshd[100]: drop connection #13 from [not-an-ip]:54322 on [192.0.2.1]:2222 past MaxStartups",
