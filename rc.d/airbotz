@@ -45,63 +45,65 @@ airbotz_validate_pidfile_parent()
     # must never be writable, because daemon(8)'s pidfile(3) follows symlinks.
     current="/"
     remaining=${pid_dir#/}
-    if [ -z "${remaining}" ]; then
-        info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+    while [ -n "${remaining}" ]; do
+        component=${remaining%%/*}
+        if [ "${component}" = "${remaining}" ]; then
+            remaining=""
+        else
+            remaining=${remaining#*/}
+        fi
+        [ -z "${component}" ] && continue
+        case "${component}" in
+        "."|"..")
+            warn "airbotz: PID file path may not contain dot components"
+            return 1
+            ;;
+        esac
+
+        current="${current%/}/${component}"
+        info=$(/usr/bin/stat -f '%u %p %HT' "${current}") || {
+            warn "airbotz: cannot inspect PID directory: ${current}"
+            return 1
+        }
         set -- ${info}
-        [ "$1" = "0" ] && [ "$3" = "Directory" ] || return 1
-    else
-        while [ -n "${remaining}" ]; do
-            component=${remaining%%/*}
-            if [ "${component}" = "${remaining}" ]; then
-                remaining=""
-            else
-                remaining=${remaining#*/}
-            fi
-            [ -z "${component}" ] && continue
-            case "${component}" in
-            "."|"..")
-                warn "airbotz: PID file path may not contain dot components"
-                return 1
-                ;;
-            esac
+        [ "$#" -eq 3 ] && [ "$3" = "Directory" ] || {
+            warn "airbotz: PID path contains a non-directory or symlink: ${current}"
+            return 1
+        }
+        owner=$1
+        mode=$((0$2))
+        write_bits=$((mode & 0022))
+        sticky_bit=$((mode & 01000))
+        [ "$owner" = "0" ] || [ "$owner" = "${uid}" ] || {
+            warn "airbotz: PID directory has an untrusted owner: ${current}"
+            return 1
+        }
 
-            current="${current%/}/${component}"
-            info=$(/usr/bin/stat -f '%u %p %HT' "${current}") || {
-                warn "airbotz: cannot inspect PID directory: ${current}"
-                return 1
-            }
-            set -- ${info}
-            [ "$#" -eq 3 ] && [ "$3" = "Directory" ] || {
-                warn "airbotz: PID path contains a non-directory or symlink: ${current}"
-                return 1
-            }
-            owner=$1
-            mode=$((0$2))
-            write_bits=$((mode & 0022))
-            sticky_bit=$((mode & 01000))
-            [ "$owner" = "0" ] || [ "$owner" = "${uid}" ] || {
-                warn "airbotz: PID directory has an untrusted owner: ${current}"
-                return 1
-            }
-
-            rest=${remaining}
-            while [ -n "${rest}" ] && [ "${rest#/}" != "${rest}" ]; do
-                rest=${rest#/}
-            done
-            if [ -z "${rest}" ]; then
-                if [ "$write_bits" -ne 0 ] || [ "$sticky_bit" -ne 0 ]; then
-                    warn "airbotz: final PID directory must not be writable by group/other or sticky: ${current}"
-                    return 1
-                fi
-            elif [ "$write_bits" -ne 0 ] &&
-                 { [ "$owner" != "0" ] || [ "$sticky_bit" -eq 0 ]; }; then
-                warn "airbotz: writable PID ancestor must be root-owned and sticky: ${current}"
-                return 1
-            fi
+        rest=${remaining}
+        while [ -n "${rest}" ] && [ "${rest#/}" != "${rest}" ]; do
+            rest=${rest#/}
         done
-    fi
+        if [ -z "${rest}" ]; then
+            if [ "$write_bits" -ne 0 ] || [ "$sticky_bit" -ne 0 ]; then
+                warn "airbotz: final PID directory must not be writable by group/other or sticky: ${current}"
+                return 1
+            fi
+        elif [ "$write_bits" -ne 0 ] &&
+             { [ "$owner" != "0" ] || [ "$sticky_bit" -eq 0 ]; }; then
+            warn "airbotz: writable PID ancestor must be root-owned and sticky: ${current}"
+            return 1
+        fi
+    done
 
     if [ "${current}" = "/" ]; then
+        info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+        set -- ${info}
+        mode=$((0$2))
+        if [ "$1" != "0" ] || [ "$3" != "Directory" ] ||
+           [ $((mode & 0022)) -ne 0 ] || [ $((mode & 01000)) -ne 0 ]; then
+            warn "airbotz: root directory is not a trusted PID parent"
+            return 1
+        fi
         pidfile="/${pid_name}"
     else
         pidfile="${current}/${pid_name}"
