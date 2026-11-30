@@ -954,3 +954,12 @@ configuration was changed.
 ### Authentication progress outcomes
 
 OpenSSH's `auth_log()` emits three distinct non-failure/success outcomes: `Postponed` when an authentication method is deferred and `Partial` when a method succeeds but additional authentication is still required; otherwise it emits `Accepted` or `Failed`. The emitted record shares the method/submethod, username, source address and port envelope. AirBotz now represents `Partial` and `Postponed` with distinct generic event types and a normalized `auth_result`, while retaining the normalized `auth_method` and bounded identity/endpoint extraction. The first focused fixtures cover public-key partial and postponed records. These outcomes are not authentication failures and must not enter password-failure detection. Implementation: `20bdd6e`, `4427d06`, `6f1abd3`; tests: `020df77`. Operator validation is pending. Source reference: OpenSSH portable `auth.c` `auth_log()` format and outcome selection, https://github.com/openssh/openssh-portable/blob/master/auth.c.
+
+
+### Post-authentication PAM policy and session failures
+
+OpenSSH's authentication path can log an authentication method as accepted and then deny the account during the subsequent PAM account check. The upstream `auth2.c` calls `fatal("Access denied for user %s by PAM account configuration", ...)` when that check fails; this is not a failed-password event and must not be counted as one. AirBotz now classifies that exact message as `SSH_EVENT_PAM_ACCOUNT_DENIED` and extracts only a single-token username followed by the exact policy-denial suffix, permitting the optional terminal `[preauth]` marker. Malformed multi-token identities remain unavailable.
+
+The parser also classifies fatal `PAM: pam_open_session():` and `PAM: pam_setcred():` messages as `SSH_EVENT_PAM_SESSION_ERROR`, rather than collapsing them into a generic sshd fatal event. These are post-authentication/session setup failures and are not authentication failures. Existing `SSH_EVENT_SESSION_OPENED` / `SSH_EVENT_SESSION_CLOSED` events remain separate lifecycle evidence; an `Accepted` authentication record alone is not treated as proof that a PAM session opened successfully.
+
+Implementation: `43579d0`, `178d39c`, `67b275c`; focused regression: `783a891`. Operator validation pending. Upstream format/control-flow references: OpenSSH portable [`auth2.c`](https://github.com/openssh/openssh-portable/blob/master/auth2.c#L2456-L2514) and [`auth.c`](https://github.com/openssh/openssh-portable/blob/master/auth.c#L440-L485).
