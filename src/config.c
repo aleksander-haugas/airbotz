@@ -55,9 +55,7 @@ int config_load(const char *path, struct ab_config *c) {
      * Require ownership by the daemon's effective UID and prohibit group
      * or other write access. The file may remain group-readable (0640).
      */
-    if (path_parent_is_trusted(path) != 0)
-        return -1;
-    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    fd = path_open_file(path, O_RDONLY, 0);
     if (fd < 0)
         return -1;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
