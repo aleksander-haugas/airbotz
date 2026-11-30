@@ -22,6 +22,7 @@ struct audit_counts {
     uint64_t blank_records;
     uint64_t bytes_read;
     uint64_t trailing_partial_bytes;
+    int changed_during_scan;
     uint64_t repetition_summaries;
     uint64_t represented_additional_events;
     uint64_t event_records[EVENT_TYPE_COUNT];
@@ -113,6 +114,7 @@ scan_file(const char *path, struct audit_counts *counts)
     unsigned char record[AUDIT_RECORD_MAX];
     size_t record_length = 0;
     int dropping_record = 0;
+    uint64_t dropping_bytes = 0;
     int fd;
     struct stat st;
     unsigned char input[8192];
@@ -158,13 +160,17 @@ scan_file(const char *path, struct audit_counts *counts)
                 }
                 record_length = 0;
                 dropping_record = 0;
+                dropping_bytes = 0;
                 continue;
             }
 
-            if (dropping_record)
+            if (dropping_record) {
+                increment(&dropping_bytes);
                 continue;
+            }
             if (record_length == sizeof(record)) {
                 dropping_record = 1;
+                dropping_bytes = (uint64_t)AUDIT_RECORD_MAX + 1U;
                 record_length = 0;
                 continue;
             }
@@ -174,8 +180,20 @@ scan_file(const char *path, struct audit_counts *counts)
 
     if (record_length != 0 || dropping_record) {
         counts->trailing_partial_bytes = dropping_record ?
-            (uint64_t)AUDIT_RECORD_MAX + 1U :
-            (uint64_t)record_length;
+            dropping_bytes : (uint64_t)record_length;
+    }
+
+    {
+        struct stat after;
+        if (fstat(fd, &after) != 0) {
+            fprintf(stderr, "Final file metadata check failed (errno=%d)\\n", errno);
+            close(fd);
+            return -1;
+        }
+        counts->changed_during_scan =
+            st.st_size != after.st_size ||
+            st.st_mtime != after.st_mtime ||
+            st.st_ctime != after.st_ctime;
     }
 
     if (close(fd) != 0) {
