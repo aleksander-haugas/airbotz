@@ -113,7 +113,7 @@ write_rcconf "$rcconf" "$config"
 sleep 0.1 &
 stale_pid=$!
 wait "$stale_pid"
-printf '%s\\n' "$stale_pid" > "$pidfile"
+printf '%s\n' "$stale_pid" > "$pidfile"
 
 if run_rc start "$rcconf"; then
     :
