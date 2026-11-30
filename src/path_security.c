@@ -19,9 +19,10 @@
 /* Walk and validate parents while retaining each directory descriptor.
  * Root-owned sticky ancestors (notably /tmp) are permitted. */
 static int
-open_trusted_parent(char *path, char **basename)
+open_trusted_parent(char *path, char basename[NAME_MAX + 1])
 {
     char *slash, *p;
+    size_t basename_length;
     int current;
 
     if (!path || path[0] != '/') {
@@ -105,7 +106,8 @@ open_trusted_parent(char *path, char **basename)
 int
 path_open_file(const char *path, int flags, mode_t mode)
 {
-    char *copy, *basename;
+    char *copy;
+    char basename[NAME_MAX + 1];
     int parent_fd, fd, saved;
 
     if (!path) {
@@ -132,7 +134,8 @@ path_open_file(const char *path, int flags, mode_t mode)
 int
 path_parent_is_trusted(const char *path)
 {
-    char *copy, *basename;
+    char *copy;
+    char basename[NAME_MAX + 1];
     int parent_fd, saved;
 
     if (!path) {
