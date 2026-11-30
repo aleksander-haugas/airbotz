@@ -474,6 +474,21 @@ classify_message(struct ssh_event *event, const char *message)
     if (strncmp(body, "Failed password for ", 20) == 0) {
         event->type = SSH_EVENT_FAILED_PASSWORD;
         extract_user_and_address(event, body + 20, " from ");
+    } else if (strncmp(body, "Failed publickey for ",
+                       sizeof("Failed publickey for ") - 1) == 0) {
+        event->type = SSH_EVENT_FAILED_PUBLICKEY;
+        extract_user_and_address(event,
+            body + sizeof("Failed publickey for ") - 1, " from ");
+    } else if (strncmp(body, "Failed keyboard-interactive/pam for ",
+                       sizeof("Failed keyboard-interactive/pam for ") - 1) == 0) {
+        event->type = SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE;
+        extract_user_and_address(event,
+            body + sizeof("Failed keyboard-interactive/pam for ") - 1, " from ");
+    } else if (strncmp(body, "Failed gssapi-with-mic for ",
+                       sizeof("Failed gssapi-with-mic for ") - 1) == 0) {
+        event->type = SSH_EVENT_FAILED_GSSAPI;
+        extract_user_and_address(event,
+            body + sizeof("Failed gssapi-with-mic for ") - 1, " from ");
     } else if (strncmp(body, "Failed none for ", 16) == 0) {
         event->type = SSH_EVENT_FAILED_NONE;
         extract_user_and_address(event, body + 16, " from ");
@@ -486,6 +501,16 @@ classify_message(struct ssh_event *event, const char *message)
     } else if (strncmp(body, "Accepted keyboard-interactive for ", 34) == 0) {
         event->type = SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE;
         extract_user_and_address(event, body + 34, " from ");
+    } else if (strncmp(body, "Accepted hostbased for ",
+                       sizeof("Accepted hostbased for ") - 1) == 0) {
+        event->type = SSH_EVENT_ACCEPTED_HOSTBASED;
+        extract_user_and_address(event,
+            body + sizeof("Accepted hostbased for ") - 1, " from ");
+    } else if (strncmp(body, "Accepted gssapi-with-mic for ",
+                       sizeof("Accepted gssapi-with-mic for ") - 1) == 0) {
+        event->type = SSH_EVENT_ACCEPTED_GSSAPI;
+        extract_user_and_address(event,
+            body + sizeof("Accepted gssapi-with-mic for ") - 1, " from ");
     } else if (strncmp(body, "Invalid user ", 13) == 0) {
         event->type = SSH_EVENT_INVALID_USER;
         event->invalid_user = 1;
