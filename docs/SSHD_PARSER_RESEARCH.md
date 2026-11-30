@@ -1008,12 +1008,25 @@ attempts, and must not enter the authentication-failure detector. The separate
 `PerSourcePenalties logging rate-limited: additional N connections dropped`
 message is represented as `persource_penalty_summary` and intentionally
 contains no address or port. Unknown reason strings and malformed counts remain
-unclassified. This tranche does not yet parse the separate srclimit penalty
-activation/deferred messages.
+unclassified.
 
-Synthetic regressions cover IPv4 failed-authentication and IPv6 LoginGraceTime
-penalty drops, the rate-limit summary, malformed count and unknown reason.
-Operator validation is pending.
+The related `srclimit_penalise:` diagnostics are now represented separately:
+`persource_penalty_deferred` covers a newly recorded deferred penalty;
+`persource_penalty_activated` covers both a newly active penalty and a
+previously deferred penalty becoming active. The parser accepts only the exact
+source-defined `ipv4: new CIDR deferred|active penalty of N seconds for
+penalty: REASON` and `CIDR: activating ipv4|ipv6 penalty of N seconds for
+penalty: REASON` forms. It validates address-family/CIDR consistency,
+prefix-length bounds, positive decimal duration and one of the six known
+penalty reasons. The CIDR is deliberately not copied into the event, and these
+events carry no source address or port. Unknown reasons, family mismatches,
+malformed prefixes and invalid durations remain unclassified. These are
+daemon-side policy-state diagnostics, not authentication attempts or attack
+verdicts, and they do not feed authentication-failure detection.
+
+Synthetic regressions cover IPv4/IPv6 deferred and activated records, newly
+active penalties, all six known reasons across the drop/state grammars, malformed
+family/prefix/duration and unknown reasons. Operator validation is pending.
 
 References:
 - FreeBSD OpenSSH `sshd.c` drop selection and rate-limit summary:
