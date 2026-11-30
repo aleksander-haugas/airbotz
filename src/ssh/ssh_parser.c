@@ -731,6 +731,25 @@ classify_message(struct ssh_event *event, const char *message)
                 }
             }
         }
+    } else if (strncmp(body, "Access denied for user ",
+                       sizeof("Access denied for user ") - 1) == 0) {
+        const char *username = body + sizeof("Access denied for user ") - 1;
+        const char *end = username;
+        static const char suffix[] = " by PAM account configuration";
+        event->type = SSH_EVENT_PAM_ACCOUNT_DENIED;
+        while (*end && !isspace((unsigned char)*end))
+            end++;
+        if (end > username && (size_t)(end - username) <
+            sizeof(event->username) && strcmp(end, suffix) == 0) {
+            copy_span(event->username, sizeof(event->username), username,
+                      (size_t)(end - username));
+            event->has_username = 1;
+        }
+    } else if (strncmp(body, "PAM: pam_open_session():",
+                       sizeof("PAM: pam_open_session():") - 1) == 0 ||
+               strncmp(body, "PAM: pam_setcred():",
+                       sizeof("PAM: pam_setcred():") - 1) == 0) {
+        event->type = SSH_EVENT_PAM_SESSION_ERROR;
     } else if (strstr(body, "pam_unix(sshd:auth): check pass;") != NULL) {
         event->type = SSH_EVENT_PAM_CHECK_PASS;
     } else if (strncmp(body, "PAM ", 4) == 0 &&
