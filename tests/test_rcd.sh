@@ -52,7 +52,9 @@ chmod 0555 "$binary"
 : > "$config"
 
 # Generate the same PREFIX-substituted script that make install produces.
-sed "s|@PREFIX@|$prefix|g" "$repo_dir/rc.d/airbotz" > "$rc_script"
+sed -e "s|@PREFIX@|$prefix|g" \
+    -e 's|load_rc_config "$name"|. "$AIRBOTZ_TEST_RC_CONF"|' \
+    "$repo_dir/rc.d/airbotz" > "$rc_script"
 chmod 0555 "$rc_script"
 
 write_rcconf()
@@ -67,7 +69,7 @@ run_rc()
 {
     action=$1
     file=$2
-    env rc_conf_files="$file" /bin/sh "$rc_script" "$action"
+    env AIRBOTZ_TEST_RC_CONF="$file" /bin/sh "$rc_script" "$action"
 }
 
 wait_for_pidfile()
