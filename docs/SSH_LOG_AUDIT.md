@@ -38,6 +38,7 @@ Do not upload or commit the source log, a copy of it, or any raw authentication 
 - `blank_lines`: empty newline-delimited lines; the live reader does not count these as records.
 - `trailing_partial_bytes`: bytes after the final newline. The live reader retains a partial final record until a later newline, rotation or shutdown, so these bytes are excluded from `completed_records`.
 - `event.*.records`: physical parser records for each event type.
+- `unknown.process.*.records` and `unknown.severity.*.records`: aggregate process-kind and syslog-severity context for unclassified SSH records only. These fixed labels never include message text, hostnames, PIDs, usernames, addresses or other extracted fields.
 - `weighted_events`: event count represented by the record: one for an ordinary event, or exactly `repetition_count` for a summary. The original event is a separate preceding record; the summary contributes only its additional copies.
 - `repetition_summary_records` and `represented_additional_events`: repetition-summary records and their additional represented events.
 
