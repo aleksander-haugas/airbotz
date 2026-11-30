@@ -27,6 +27,10 @@ procname="${airbotz_binary}"
 
 airbotz_validate_pidfile_parent()
 {
+    [ "${#airbotz_pidfile}" -lt 1024 ] || {
+        warn "airbotz: PID file path is too long"
+        return 1
+    }
     pid_dir=${airbotz_pidfile%/*}
     pid_name=${airbotz_pidfile##*/}
     uid=$(/usr/bin/id -u) || return 1
@@ -43,6 +47,15 @@ airbotz_validate_pidfile_parent()
     # belong to root or the invoking UID. Writable ancestors are accepted
     # only when root-owned and sticky (for example /tmp); the final parent
     # must never be writable, because daemon(8)'s pidfile(3) follows symlinks.
+    info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+    set -- ${info}
+    root_mode=$((0$2))
+    if [ "$1" != "0" ] || [ "$3" != "Directory" ] ||
+       { [ $((root_mode & 0022)) -ne 0 ] && [ $((root_mode & 01000)) -eq 0 ]; }; then
+        warn "airbotz: root directory is not a trusted PID ancestor"
+        return 1
+    fi
+
     current="/"
     remaining=${pid_dir#/}
     while [ -n "${remaining}" ]; do
