@@ -98,6 +98,41 @@ int main(void) {
         assert(event.has_port && event.port == 22);
 
         /* OpenSSH 10.0 may emit authentication records as sshd-auth. */
+        /* Additional OpenSSH authentication methods remain distinct events. */
+        assert(ssh_parse_record(
+            "Jan 07 17:22:04 LabSZ sshd-auth[315]: Failed publickey for deploy from 192.0.2.21 port 49152 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_PUBLICKEY);
+        assert(event.has_username && strcmp(event.username, "deploy") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.21") == 0);
+        assert(event.has_port && event.port == 49152);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:05 LabSZ sshd-auth[315]: Failed keyboard-interactive/pam for ops from 192.0.2.22 port 49153 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE);
+        assert(event.has_username && strcmp(event.username, "ops") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.22") == 0);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:06 LabSZ sshd-auth[315]: Failed gssapi-with-mic for svc from 192.0.2.23 port 49154 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_GSSAPI);
+        assert(event.has_username && strcmp(event.username, "svc") == 0);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:07 LabSZ sshd-auth[315]: Accepted hostbased for deploy from 192.0.2.24 port 49155 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_ACCEPTED_HOSTBASED);
+        assert(event.has_username && strcmp(event.username, "deploy") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.24") == 0);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:08 LabSZ sshd-auth[315]: Accepted gssapi-with-mic for svc from 192.0.2.25 port 49156 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_ACCEPTED_GSSAPI);
+        assert(event.has_username && strcmp(event.username, "svc") == 0);
+
         assert(ssh_parse_record(
             "Jan 07 17:22:02 LabSZ sshd-auth[315]: Failed password for jmzhu from 2001:db8::1 port 49152 ssh2",
             &event) == 0);
