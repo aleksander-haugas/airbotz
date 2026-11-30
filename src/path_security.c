@@ -122,7 +122,7 @@ path_open_file(const char *path, int flags, mode_t mode)
     copy = strdup(path);
     if (!copy)
         return -1;
-    parent_fd = open_trusted_parent(copy, &basename);
+    parent_fd = open_trusted_parent(copy, basename);
     if (parent_fd < 0) {
         free(copy);
         return -1;
@@ -150,7 +150,7 @@ path_parent_is_trusted(const char *path)
     copy = strdup(path);
     if (!copy)
         return -1;
-    parent_fd = open_trusted_parent(copy, &basename);
+    parent_fd = open_trusted_parent(copy, basename);
     saved = errno;
     if (parent_fd >= 0)
         close(parent_fd);
