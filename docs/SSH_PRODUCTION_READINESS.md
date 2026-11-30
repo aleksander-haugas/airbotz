@@ -62,7 +62,7 @@ The SSH log reader now applies the same opened-descriptor trust policy: the sour
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
 - [ ] Verify signal handling, clean shutdown and resource cleanup.
 - [ ] Verify PID-file correctness, stale PID/socket recovery and single-instance behavior. The rc.d wrapper uses `/var/run/airbotz.pid` via `daemon(8)`; source/staged shell syntax and alternate-PREFIX/standard-RCDIR staging passed on FreeBSD 15.1. A FreeBSD-only `tests/test_rcd.sh` integration harness exercises stale-PID recovery and `rc.subr` start/status/stop with a disposable native test executable/config/PID file; it passed both as part of the unprivileged suite through `e85b324` and the privileged full suite through `5e2b223`.
-- [ ] Verify IPC peer credential checks, framing limits, absolute deadlines and error paths.
+- [ ] Verify IPC peer credential checks, framing limits, absolute deadlines, pathname races and error paths. Focused FreeBSD 15.1 IPC tests cover peer credentials, framing/deadlines, instance locking and parent-descriptor cleanup; server lock/stale-socket inspection and cleanup are descriptor-relative, but AF_UNIX `bind()`/`connect()` remain pathname-based and same-privilege race resistance is not proven.
 - [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
 - [ ] Verify the service remains disabled by default and does not change sshd settings.
 
