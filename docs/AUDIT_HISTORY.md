@@ -748,3 +748,8 @@ Review of upstream OpenSSH `auth_log()` found that authentication records are no
 
 
 Operator validation evidence: on FreeBSD 15.1, the operator pulled through `df15257`, removed only `tests/test_ssh`, rebuilt it with Clang without warnings, and ran `./tests/test_ssh` successfully. This validates the partial/postponed public-key fixtures and the normalized authentication-result assignments in the focused parser test. No full suite was repeated and no production components were changed.
+
+
+## 2026-11-30 — Post-authentication PAM account/session outcomes
+
+Upstream OpenSSH `auth2.c` shows that a method can be logged as accepted before the subsequent PAM account check; that check can then terminate the connection with `Access denied for user ... by PAM account configuration`. This is a policy denial after method authentication, not a failed password. Added `SSH_EVENT_PAM_ACCOUNT_DENIED`, with strict single-token username extraction and exact suffix validation (optional `[preauth]`). Added `SSH_EVENT_PAM_SESSION_ERROR` for fatal `PAM: pam_open_session():` and `PAM: pam_setcred():` messages, keeping session-setup failures distinct from generic sshd fatal records. Existing session-open/session-close events remain separate lifecycle evidence. Synthetic regressions include valid policy denial, malformed multi-token identity, PAM session-open failure and PAM credential setup failure. Commits: `43579d0`, `178d39c`, `67b275c`, `783a891`. Focused FreeBSD operator validation is pending. This change does not alter password detection thresholds, PF behavior or service state. Upstream references: OpenSSH portable `auth2.c` and `auth.c`.
