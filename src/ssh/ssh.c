@@ -87,9 +87,16 @@ dispatch_record(const unsigned char *record, size_t length)
 {
     struct ssh_event event;
 
+    int parse_result;
+
     counter_increment(&reader_stats.records_seen);
     reader_stats.last_record_time = time(NULL);
-    if (ssh_parse_record_n(record, length, &event) != 0) {
+    parse_result = ssh_parse_record_n(record, length, &event);
+    if (parse_result > 0) {
+        counter_increment(&reader_stats.records_ignored);
+        return;
+    }
+    if (parse_result < 0) {
         counter_increment(&reader_stats.records_malformed);
         return;
     }
