@@ -47,13 +47,36 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir -p "$prefix/sbin" "$rcdir"
-cat > "$binary" <<'EOF'
-#!/bin/sh
-trap 'exit 0' INT TERM
-while :; do
-    sleep 1
-done
+# rc.subr validates the executable identity from the PID file. A shell
+# script would run as /bin/sh and therefore cannot stand in for the native
+# AirBotz binary when procname is checked.
+cat > "$base/fake_airbotz.c" <<'EOF'
+#include <signal.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t stopping;
+
+static void
+request_stop(int signo)
+{
+    (void)signo;
+    stopping = 1;
+}
+
+int
+main(void)
+{
+    if (signal(SIGTERM, request_stop) == SIG_ERR ||
+        signal(SIGINT, request_stop) == SIG_ERR)
+        return 1;
+
+    while (!stopping)
+        pause();
+
+    return 0;
+}
 EOF
+${CC:-cc} -O2 -Wall -Wextra -o "$binary" "$base/fake_airbotz.c"
 chmod 0555 "$binary"
 : > "$config"
 
