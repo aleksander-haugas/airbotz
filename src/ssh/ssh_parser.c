@@ -402,6 +402,58 @@ parse_packet_length(const char *body, unsigned int *value)
     return 1;
 }
 
+static int
+parse_auth_progress(struct ssh_event *event, const char *body)
+{
+    const char *method;
+    const char *method_end;
+    const char *identity;
+    size_t method_len;
+
+    if (strncmp(body, "Partial ", 8) == 0) {
+        event->type = SSH_EVENT_PARTIAL_AUTH;
+        event->auth_result = SSH_AUTH_RESULT_PARTIAL;
+        method = body + 8;
+    } else if (strncmp(body, "Postponed ", 10) == 0) {
+        event->type = SSH_EVENT_POSTPONED_AUTH;
+        event->auth_result = SSH_AUTH_RESULT_POSTPONED;
+        method = body + 10;
+    } else {
+        return 0;
+    }
+
+    method_end = strstr(method, " for ");
+    if (!method_end)
+        return 1;
+    method_len = (size_t)(method_end - method);
+    if (method_len == sizeof("password") - 1 &&
+        memcmp(method, "password", method_len) == 0)
+        event->auth_method = SSH_AUTH_METHOD_PASSWORD;
+    else if (method_len == sizeof("publickey") - 1 &&
+             memcmp(method, "publickey", method_len) == 0)
+        event->auth_method = SSH_AUTH_METHOD_PUBLICKEY;
+    else if ((method_len == sizeof("keyboard-interactive") - 1 &&
+              memcmp(method, "keyboard-interactive", method_len) == 0) ||
+             (method_len == sizeof("keyboard-interactive/pam") - 1 &&
+              memcmp(method, "keyboard-interactive/pam", method_len) == 0))
+        event->auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
+    else if (method_len == sizeof("gssapi-with-mic") - 1 &&
+             memcmp(method, "gssapi-with-mic", method_len) == 0)
+        event->auth_method = SSH_AUTH_METHOD_GSSAPI;
+    else if (method_len == sizeof("hostbased") - 1 &&
+             memcmp(method, "hostbased", method_len) == 0)
+        event->auth_method = SSH_AUTH_METHOD_HOSTBASED;
+    else if (method_len == sizeof("none") - 1 &&
+             memcmp(method, "none", method_len) == 0)
+        event->auth_method = SSH_AUTH_METHOD_NONE;
+    else
+        return 1;
+
+    identity = method_end + sizeof(" for ") - 1;
+    extract_user_and_address(event, identity, " from ");
+    return 1;
+}
+
 static void
 classify_message(struct ssh_event *event, const char *message)
 {
@@ -426,6 +478,9 @@ classify_message(struct ssh_event *event, const char *message)
     }
 
     if (classify_transport(event, body))
+        return;
+
+    if (parse_auth_progress(event, body))
         return;
 
     if (strncmp(body, "Bad protocol version identification ",
