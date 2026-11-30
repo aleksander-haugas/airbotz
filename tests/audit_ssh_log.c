@@ -1,0 +1,244 @@
+#include "ssh_parser.h"
+
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define AUDIT_RECORD_MAX 4096U
+#define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_SYSLOGIN_LOGOUT_ERROR + 1U)
+
+struct audit_counts {
+    uint64_t completed_records;
+    uint64_t parsed_records;
+    uint64_t classified_records;
+    uint64_t unknown_records;
+    uint64_t malformed_records;
+    uint64_t oversized_records;
+    uint64_t blank_records;
+    uint64_t bytes_read;
+    uint64_t trailing_partial_bytes;
+    uint64_t repetition_summaries;
+    uint64_t represented_additional_events;
+    uint64_t event_records[EVENT_TYPE_COUNT];
+    uint64_t event_weighted[EVENT_TYPE_COUNT];
+};
+
+static const char *const event_names[EVENT_TYPE_COUNT] = {
+    "unknown",
+    "failed_password",
+    "failed_none",
+    "accepted_password",
+    "accepted_publickey",
+    "accepted_keyboard_interactive",
+    "invalid_user",
+    "pam_auth_failure",
+    "received_disconnect",
+    "server_disconnect",
+    "connection_closed",
+    "session_opened",
+    "session_closed",
+    "pam_check_pass",
+    "pam_failure_summary",
+    "pam_max_retries",
+    "reverse_dns_warning",
+    "identification_missing",
+    "sshd_error",
+    "sshd_fatal",
+    "transport_error",
+    "bad_protocol_version",
+    "bad_packet_length",
+    "corrupted_mac",
+    "server_listening",
+    "syslogin_logout_error"
+};
+
+static void
+increment(uint64_t *value)
+{
+    if (*value != UINT64_MAX)
+        ++*value;
+}
+
+static void
+add_saturated(uint64_t *value, uint64_t amount)
+{
+    if (UINT64_MAX - *value < amount)
+        *value = UINT64_MAX;
+    else
+        *value += amount;
+}
+
+static void
+process_record(const unsigned char *record, size_t length,
+               struct audit_counts *counts)
+{
+    struct ssh_event event;
+    unsigned int type;
+    uint64_t represented;
+
+    increment(&counts->completed_records);
+    if (ssh_parse_record_n(record, length, &event) != 0) {
+        increment(&counts->malformed_records);
+        return;
+    }
+
+    increment(&counts->parsed_records);
+    type = (unsigned int)event.type;
+    if (type >= EVENT_TYPE_COUNT)
+        type = SSH_EVENT_UNKNOWN;
+    increment(&counts->event_records[type]);
+
+    represented = (uint64_t)event.repetition_count + 1U;
+    add_saturated(&counts->event_weighted[type], represented);
+    if (event.is_repetition_summary) {
+        increment(&counts->repetition_summaries);
+        add_saturated(&counts->represented_additional_events,
+                      event.repetition_count);
+    }
+
+    if (event.type == SSH_EVENT_UNKNOWN)
+        increment(&counts->unknown_records);
+    else
+        increment(&counts->classified_records);
+}
+
+static int
+scan_file(const char *path, struct audit_counts *counts)
+{
+    unsigned char record[AUDIT_RECORD_MAX];
+    size_t record_length = 0;
+    int dropping_record = 0;
+    int fd;
+    struct stat st;
+    unsigned char input[8192];
+    ssize_t n;
+
+    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0) {
+        fprintf(stderr, "Cannot open input file (errno=%d)\n", errno);
+        return -1;
+    }
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        fprintf(stderr, "Input must be an opened regular file\n");
+        close(fd);
+        return -1;
+    }
+
+    for (;;) {
+        size_t i;
+
+        n = read(fd, input, sizeof(input));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            fprintf(stderr, "Read failed (errno=%d)\n", errno);
+            close(fd);
+            return -1;
+        }
+        if (n == 0)
+            break;
+        add_saturated(&counts->bytes_read, (uint64_t)n);
+
+        for (i = 0; i < (size_t)n; ++i) {
+            unsigned char ch = input[i];
+
+            if (ch == '\n') {
+                if (dropping_record) {
+                    increment(&counts->completed_records);
+                    increment(&counts->oversized_records);
+                } else if (record_length != 0) {
+                    process_record(record, record_length, counts);
+                } else {
+                    increment(&counts->blank_records);
+                }
+                record_length = 0;
+                dropping_record = 0;
+                continue;
+            }
+
+            if (dropping_record)
+                continue;
+            if (record_length == sizeof(record)) {
+                dropping_record = 1;
+                record_length = 0;
+                continue;
+            }
+            record[record_length++] = ch;
+        }
+    }
+
+    if (record_length != 0 || dropping_record) {
+        counts->trailing_partial_bytes = dropping_record ?
+            (uint64_t)AUDIT_RECORD_MAX + 1U :
+            (uint64_t)record_length;
+    }
+
+    if (close(fd) != 0) {
+        fprintf(stderr, "Close failed (errno=%d)\n", errno);
+        return -1;
+    }
+    return 0;
+}
+
+static void
+print_report(const struct audit_counts *counts)
+{
+    unsigned int i;
+
+    printf("mode=offline_read_only\n");
+    printf("raw_records_or_fields_emitted=no\n");
+    printf("bytes_read=%llu\n", (unsigned long long)counts->bytes_read);
+    printf("completed_records=%llu\n",
+           (unsigned long long)counts->completed_records);
+    printf("parsed_records=%llu\n",
+           (unsigned long long)counts->parsed_records);
+    printf("classified_records=%llu\n",
+           (unsigned long long)counts->classified_records);
+    printf("unknown_records=%llu\n",
+           (unsigned long long)counts->unknown_records);
+    printf("malformed_records=%llu\n",
+           (unsigned long long)counts->malformed_records);
+    printf("oversized_records=%llu\n",
+           (unsigned long long)counts->oversized_records);
+    printf("blank_lines=%llu\n",
+           (unsigned long long)counts->blank_records);
+    printf("trailing_partial_bytes=%llu\n",
+           (unsigned long long)counts->trailing_partial_bytes);
+    printf("repetition_summary_records=%llu\n",
+           (unsigned long long)counts->repetition_summaries);
+    printf("represented_additional_events=%llu\n",
+           (unsigned long long)counts->represented_additional_events);
+
+    for (i = 0; i < EVENT_TYPE_COUNT; ++i) {
+        if (counts->event_records[i] == 0)
+            continue;
+        printf("event.%s.records=%llu weighted_events=%llu\n",
+               event_names[i],
+               (unsigned long long)counts->event_records[i],
+               (unsigned long long)counts->event_weighted[i]);
+    }
+
+    printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\n");
+    printf("note=trailing partial data is reported separately and is not included in completed_records\n");
+}
+
+int
+main(int argc, char **argv)
+{
+    struct audit_counts counts;
+
+    memset(&counts, 0, sizeof(counts));
+    if (argc != 2) {
+        fprintf(stderr, "Usage: %s <regular-log-file>\n", argv[0]);
+        return 2;
+    }
+    if (scan_file(argv[1], &counts) != 0)
+        return 1;
+    print_report(&counts);
+    return 0;
+}
