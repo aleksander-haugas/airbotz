@@ -335,6 +335,120 @@ run_scenario(const struct scenario_info *scenario,
     return 0;
 }
 
+
+/*
+ * Hold the observation ring near a requested occupancy while running the
+ * same source-spray workload. Seed entries have no username, so they occupy
+ * bounded storage without participating in correlation metrics. Advancing
+ * synthetic time at roughly WINDOW/(target-1) keeps the live window bounded
+ * instead of turning every tier into a full-ring eviction benchmark.
+ */
+static int
+run_occupancy_tier(unsigned int target_active, struct ssh_event *events)
+{
+    uint64_t samples[SAMPLE_COUNT];
+    uint64_t event_times[EVENTS_PER_SAMPLE];
+    struct ssh_event seed;
+    struct ssh_detection_stats stats;
+    uint64_t base_ns, interval_ns, start, finish, minimum, maximum, median;
+    unsigned int i, j, sequence = 0;
+    double events_per_second, spread_percent;
+
+    if (target_active < 2U || target_active > SSH_DETECTION_CAPACITY)
+        return -1;
+
+    ssh_detection_reset();
+    base_ns = monotonic_ns();
+    if (base_ns == 0) {
+        fprintf(stderr, "clock_gettime occupancy seed failed\\n");
+        return -1;
+    }
+    interval_ns =
+        (SSH_DETECTION_WINDOW_SECONDS * NS_PER_SECOND) /
+        (target_active - 1U) + 1U;
+
+    for (i = 0; i < target_active; ++i) {
+        make_benchmark_event(&seed, BENCH_HIGH_CARDINALITY, i);
+        ssh_detection_process_at(&seed, base_ns);
+    }
+
+    for (i = 0; i < SAMPLE_COUNT; ++i) {
+        for (j = 0; j < EVENTS_PER_SAMPLE; ++j) {
+            make_benchmark_event(&events[j], BENCH_SOURCE_SPRAY, sequence);
+            event_times[j] = base_ns +
+                ((uint64_t)sequence + 1U) * interval_ns;
+            ++sequence;
+        }
+
+        start = monotonic_ns();
+        if (start == 0) {
+            fprintf(stderr, "clock_gettime occupancy start failed\\n");
+            return -1;
+        }
+        for (j = 0; j < EVENTS_PER_SAMPLE; ++j)
+            ssh_detection_process_at(&events[j], event_times[j]);
+        finish = monotonic_ns();
+        if (finish <= start) {
+            fprintf(stderr, "invalid occupancy benchmark interval\\n");
+            return -1;
+        }
+        samples[i] = (finish - start) / EVENTS_PER_SAMPLE;
+    }
+
+    sort_samples(samples, SAMPLE_COUNT);
+    minimum = samples[0];
+    median = samples[SAMPLE_COUNT / 2U];
+    maximum = samples[SAMPLE_COUNT - 1U];
+    spread_percent = minimum == 0 ? 0.0 :
+        ((double)(maximum - minimum) * 100.0) / (double)minimum;
+
+    ssh_detection_get_stats_at(&stats, event_times[EVENTS_PER_SAMPLE - 1U]);
+    if (stats.auth_failures_observed !=
+            (unsigned long long)target_active +
+            SAMPLE_COUNT * EVENTS_PER_SAMPLE ||
+        stats.auth_failures_represented != stats.auth_failures_observed ||
+        stats.brute_force_findings != 0 ||
+        stats.password_spray_findings != 1 ||
+        stats.distributed_brute_force_findings != 0 ||
+        stats.distributed_password_spray_findings != 0 ||
+        stats.invalid_account_enumeration_findings != 0 ||
+        stats.success_after_failure_findings != 0 ||
+        stats.capacity_evictions != 0 ||
+        stats.active_observations < target_active - 1U ||
+        stats.active_observations > target_active) {
+        fprintf(stderr,
+            "occupancy tier %u%% produced unexpected counters "
+            "(records=%llu represented=%llu spray=%llu active=%u evictions=%llu)\\n",
+            target_active * 100U / SSH_DETECTION_CAPACITY,
+            stats.auth_failures_observed, stats.auth_failures_represented,
+            stats.password_spray_findings, stats.active_observations,
+            stats.capacity_evictions);
+        return -1;
+    }
+
+    printf("occupancy_tier=%u%% target_active=%u window_interval_ns=%llu\\n",
+           target_active * 100U / SSH_DETECTION_CAPACITY, target_active,
+           (unsigned long long)interval_ns);
+    printf("samples=%u events_per_sample=%u total_measured_events=%u\\n",
+           SAMPLE_COUNT, EVENTS_PER_SAMPLE,
+           SAMPLE_COUNT * EVENTS_PER_SAMPLE);
+    for (i = 0; i < SAMPLE_COUNT; ++i) {
+        events_per_second = 1000000000.0 / (double)samples[i];
+        printf("sample_%u ns_per_event=%llu events_per_second=%.0f\\n",
+               i + 1U, (unsigned long long)samples[i], events_per_second);
+    }
+    events_per_second = 1000000000.0 / (double)median;
+    printf("median_ns_per_event=%llu median_events_per_second=%.0f\\n",
+           (unsigned long long)median, events_per_second);
+    printf("min_ns_per_event=%llu max_ns_per_event=%llu spread_percent=%.1f\\n",
+           (unsigned long long)minimum, (unsigned long long)maximum,
+           spread_percent);
+    printf("findings_source_spray=%llu active=%u evictions=%llu\\n\\n",
+           stats.password_spray_findings, stats.active_observations,
+           stats.capacity_evictions);
+    return 0;
+}
+
 int
 main(void)
 {
@@ -383,6 +497,17 @@ main(void)
             free(events);
             return 1;
         }
+    }
+
+    printf("SSH source-spray occupancy tiers (bounded rolling window)\\n");
+    if (run_occupancy_tier(SSH_DETECTION_CAPACITY / 4U, events) != 0 ||
+        run_occupancy_tier(SSH_DETECTION_CAPACITY / 2U, events) != 0 ||
+        run_occupancy_tier((SSH_DETECTION_CAPACITY * 3U) / 4U, events) != 0 ||
+        run_occupancy_tier(SSH_DETECTION_CAPACITY, events) != 0) {
+        logger_close();
+        (void)unlink(log_path);
+        free(events);
+        return 1;
     }
 
     logger_close();
