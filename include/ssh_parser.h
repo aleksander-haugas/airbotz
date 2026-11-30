@@ -19,6 +19,16 @@ enum ssh_process_kind {
     SSH_PROCESS_SSHD_AUTH
 };
 
+enum ssh_auth_method {
+    SSH_AUTH_METHOD_UNKNOWN = 0,
+    SSH_AUTH_METHOD_NONE,
+    SSH_AUTH_METHOD_PASSWORD,
+    SSH_AUTH_METHOD_PUBLICKEY,
+    SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE,
+    SSH_AUTH_METHOD_GSSAPI,
+    SSH_AUTH_METHOD_HOSTBASED
+};
+
 enum ssh_auth_phase {
     SSH_AUTH_PHASE_UNKNOWN = 0,
     SSH_AUTH_PHASE_PREAUTH
@@ -86,6 +96,7 @@ struct ssh_event {
     enum ssh_process_kind process_kind;
     enum ssh_log_severity severity;
     enum ssh_auth_phase auth_phase;
+    enum ssh_auth_method auth_method;
     enum ssh_transport_operation transport_operation;
     enum ssh_transport_cause transport_cause;
     char timestamp[SSH_EVENT_TIME_MAX];
