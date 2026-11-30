@@ -7,6 +7,14 @@
 #include <limits.h>
 #include <string.h>
 
+#ifndef S_ISVTX
+#ifdef S_ISTXT
+#define S_ISVTX S_ISTXT
+#else
+#define S_ISVTX 01000
+#endif
+#endif
+
 /* Validate every directory leading to a file path without following symlinks.
  * Root-owned sticky ancestors (notably /tmp) are permitted; all other
  * ancestors must be owned by root or the effective UID and not writable by
