@@ -720,3 +720,10 @@ This validates the helper's focused regression and its basic local read-only ope
 ## 2026-11-30 — Local auth.log SSH process-tag cross-check
 
 The operator ran a privileged count-only extended-regex check for syslog process tags `sshd[PID]`, `sshd-session[PID]` and `sshd-auth[PID]` against `/var/log/auth.log`. The count was 2, matching the offline auditor's two parser-accepted records by aggregate count. This is corroborating evidence that the file's remaining records are likely from other authentication-related services, but the counts do not prove that the exact same two lines matched both checks. No record contents were displayed or shared. The local file remains too small/sparse to provide representative SSH reader counter baselines; SSH-04 remains open.
+
+
+## 2026-11-30 — SSH authentication-method grammar expansion — implementation pending validation
+
+The parser event taxonomy and classify_message() now distinguish additional OpenSSH authentication records: failed public-key, keyboard-interactive/PAM and GSSAPI-with-MIC; accepted hostbased and GSSAPI-with-MIC. These reuse the bounded username/address/port extraction path and retain separate event types rather than folding method-specific records into password failures. This tranche does not change the existing password-based detection rules or thresholds. tests/test_ssh.c contains focused parser examples using TEST-NET addresses. Commits: 95a45ca, b84a65c, 82d697d.
+
+The source-level message-family inventory and remaining parser gaps are recorded in docs/SSHD_PARSER_RESEARCH.md; SSH-02 remains in progress because the new cases still need FreeBSD operator validation and comparison against licensed/reference OpenSSH samples. This is not a claim that the message variants have been observed in the local production log. No daemon/service, production configuration, PF state or authentication log was accessed or changed.
