@@ -37,7 +37,7 @@ The operator ran the six-scenario `make bench-ssh-detection` benchmark after `d6
 ## 3. Mandatory acceptance gates
 
 ### G1 — Parser and reader correctness
-- [ ] Validate the new PAM account-denial and session-setup error classifications on FreeBSD 15.1; they are not yet part of the operator-validated parser baseline.
+- [x] Validate the PAM account-denial and session-setup error classifications on FreeBSD 15.1. Operator pulled through `74bfaa2`, rebuilt only `tests/test_ssh` without warnings, and ran it successfully on 2026-11-30. This validates the focused synthetic cases, not the complete parser grammar or real-host corpus.
 - [ ] Complete the current grammar/negative-case audit for supported FreeBSD/OpenSSH versions.
 - [ ] Expand sanitized fixtures for message variants actually observed on the target.
 - [ ] Measure unknown, malformed and oversized counters against local reference logs without exporting raw logs.
