@@ -33,7 +33,7 @@ contains_all_status_fields(const char *response)
         "OK running permanent=0 temporary=0 pf=not-configured",
         "pf_temp_entries=unavailable pf_perm_entries=unavailable",
         "ssh_source=available",
-        "ssh_seen=0 ssh_parsed=0 ssh_classified=0 ssh_unknown=0",
+        "ssh_seen=0 ssh_parsed=0 ssh_classified=0 ssh_unknown=0 ssh_ignored=0",
         "ssh_malformed=0 ssh_oversized=0 ssh_read_errors=0",
         "ssh_rotations=0 ssh_missing=0 ssh_recovered=0",
         "ssh_auth_failures=0 ssh_auth_failures_represented=0",
