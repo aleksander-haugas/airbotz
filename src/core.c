@@ -238,11 +238,21 @@ ssh_event_name(enum ssh_event_type type)
     switch (type) {
     case SSH_EVENT_FAILED_PASSWORD: return "failed_password";
     case SSH_EVENT_FAILED_NONE: return "failed_none";
+    case SSH_EVENT_FAILED_PUBLICKEY: return "failed_publickey";
+    case SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE: return "failed_keyboard_interactive";
+    case SSH_EVENT_FAILED_GSSAPI: return "failed_gssapi";
+    case SSH_EVENT_FAILED_HOSTBASED: return "failed_hostbased";
     case SSH_EVENT_ACCEPTED_PASSWORD: return "accepted_password";
     case SSH_EVENT_ACCEPTED_PUBLICKEY: return "accepted_publickey";
     case SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE: return "accepted_keyboard_interactive";
+    case SSH_EVENT_ACCEPTED_HOSTBASED: return "accepted_hostbased";
+    case SSH_EVENT_ACCEPTED_GSSAPI: return "accepted_gssapi";
+    case SSH_EVENT_PARTIAL_AUTH: return "partial_auth";
+    case SSH_EVENT_POSTPONED_AUTH: return "postponed_auth";
     case SSH_EVENT_INVALID_USER: return "invalid_user";
     case SSH_EVENT_PAM_AUTH_FAILURE: return "pam_auth_failure";
+    case SSH_EVENT_PAM_ACCOUNT_DENIED: return "pam_account_denied";
+    case SSH_EVENT_PAM_SESSION_ERROR: return "pam_session_error";
     case SSH_EVENT_RECEIVED_DISCONNECT: return "received_disconnect";
     case SSH_EVENT_SERVER_DISCONNECT: return "server_disconnect";
     case SSH_EVENT_CONNECTION_CLOSED: return "connection_closed";
@@ -262,6 +272,34 @@ ssh_event_name(enum ssh_event_type type)
     case SSH_EVENT_SERVER_LISTENING: return "server_listening";
     case SSH_EVENT_SYSLOGIN_LOGOUT_ERROR: return "syslogin_logout_error";
     case SSH_EVENT_UNKNOWN:
+    default: return "unknown";
+    }
+}
+
+static const char *
+ssh_auth_method_name(enum ssh_auth_method method)
+{
+    switch (method) {
+    case SSH_AUTH_METHOD_NONE: return "none";
+    case SSH_AUTH_METHOD_PASSWORD: return "password";
+    case SSH_AUTH_METHOD_PUBLICKEY: return "publickey";
+    case SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE: return "keyboard_interactive";
+    case SSH_AUTH_METHOD_GSSAPI: return "gssapi";
+    case SSH_AUTH_METHOD_HOSTBASED: return "hostbased";
+    case SSH_AUTH_METHOD_UNKNOWN:
+    default: return "unknown";
+    }
+}
+
+static const char *
+ssh_auth_result_name(enum ssh_auth_result result)
+{
+    switch (result) {
+    case SSH_AUTH_RESULT_FAILED: return "failed";
+    case SSH_AUTH_RESULT_ACCEPTED: return "accepted";
+    case SSH_AUTH_RESULT_PARTIAL: return "partial";
+    case SSH_AUTH_RESULT_POSTPONED: return "postponed";
+    case SSH_AUTH_RESULT_UNKNOWN:
     default: return "unknown";
     }
 }
@@ -311,8 +349,10 @@ handle_ssh_event(const struct ssh_event *event, void *context)
         (void)snprintf(port, sizeof(port), "-");
 
     logger_log("SSH",
-        "type=%s severity=%s phase=%s pid=%s user=%s address=%s port=%s operation=%s cause=%s packet_length=%u has_packet_length=%u repetition_summary=%u repetition_count=%u",
-        ssh_event_name(event->type), severity, phase,
+        "type=%s auth_method=%s auth_result=%s severity=%s phase=%s pid=%s user=%s address=%s port=%s operation=%s cause=%s packet_length=%u has_packet_length=%u repetition_summary=%u repetition_count=%u",
+        ssh_event_name(event->type),
+        ssh_auth_method_name(event->auth_method),
+        ssh_auth_result_name(event->auth_result), severity, phase,
         event->has_pid ? event->pid : "-",
         event->has_username ? event->username : "-",
         event->has_address ? event->address : "-",
