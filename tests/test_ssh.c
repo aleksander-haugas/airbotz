@@ -842,7 +842,7 @@ int main(void) {
         assert(event.has_username && strcmp(event.username, "warbotz") == 0);
         assert(event.has_address && strcmp(event.address, "10.26.48.66") == 0);
         assert(event.has_port && event.port == 42738);
-        assert(event.hostname[0] == '\\0');
+        assert(event.hostname[0] == '\0');
 
         /* Length-aware parsing must reject binary NULs, not ignore suffix bytes. */
         {
