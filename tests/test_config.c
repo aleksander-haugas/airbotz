@@ -92,6 +92,22 @@ main(void)
         assert(rmdir(directory) == 0);
     }
 
+    /* Config must be owned by this UID and not writable by group/other.
+     * The packaged 0640 mode remains acceptable. */
+    {
+        char path[] = "/tmp/airbotz-config-mode.XXXXXX";
+        int fd = mkstemp(path);
+        assert(fd >= 0);
+        assert(write(fd, valid, sizeof(valid) - 1) ==
+               (ssize_t)(sizeof(valid) - 1));
+        assert(fchmod(fd, 0660) == 0);
+        assert(close(fd) == 0);
+        assert(config_load(path, &cfg) == -1);
+        assert(chmod(path, 0640) == 0);
+        assert(config_load(path, &cfg) == 0);
+        assert(unlink(path) == 0);
+    }
+
     /* Empty configuration preserves documented defaults. */
     assert(load_text("", 0, &cfg) == 0);
     assert(strcmp(cfg.ssh_log, "/var/log/auth.log") == 0);
