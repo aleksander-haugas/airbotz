@@ -989,3 +989,34 @@ Synthetic parser regressions cover legacy and 10.0p2 reason spellings, IPv4/IPv6
 References:
 - FreeBSD source update to OpenSSH 10.0p2: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
 - OpenSSH 10.0p2 discussion documenting the `Maxstartups` spelling change: https://lists.mindrot.org/pipermail/openssh-bugs/2025-June/026855.html
+
+
+### 7.4 PerSourcePenalties drop reasons and rate-limit summaries
+
+FreeBSD's OpenSSH 10.0p2 source checks per-source penalties before MaxStartups.
+The listener's drop record retains the common endpoint envelope
+`drop connection #N from [remote]:port on [local]:port REASON`, but the
+reason is distinct from MaxStartups. The source defines these penalty reasons:
+failed authentication, attempted authentication by invalid user, connections
+without attempting authentication, connection prohibited by RefuseConnection,
+exceeded LoginGraceTime, and caused crash.
+
+AirBotz now classifies only those exact reason suffixes as
+`persource_penalty_drop`; the already-validated remote address and port are
+retained. They are admission-control outcomes, not fresh authentication
+attempts, and must not enter the authentication-failure detector. The separate
+`PerSourcePenalties logging rate-limited: additional N connections dropped`
+message is represented as `persource_penalty_summary` and intentionally
+contains no address or port. Unknown reason strings and malformed counts remain
+unclassified. This tranche does not yet parse the separate srclimit penalty
+activation/deferred messages.
+
+Synthetic regressions cover IPv4 failed-authentication and IPv6 LoginGraceTime
+penalty drops, the rate-limit summary, malformed count and unknown reason.
+Operator validation is pending.
+
+References:
+- FreeBSD OpenSSH `sshd.c` drop selection and rate-limit summary:
+  https://cgit.freebsd.org/src/tree/crypto/openssh/sshd.c?id=bb5c77e9d281d6def6835d48249898764bc6a5fe
+- FreeBSD OpenSSH `srclimit.c` penalty reason vocabulary and activation logic:
+  https://cgit.freebsd.org/src/tree/srclimit.c?id=2137aa9d9fd3f2a3ebc1aa12c6e56ece99fa067c
