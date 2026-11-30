@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 12U
+#define SCENARIO_COUNT 22U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -43,7 +43,17 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"attack_invalid_account_enumeration", RULE_INVALID_ENUM | RULE_SOURCE_SPRAY},
     {"benign_valid_account_failures", 0},
     {"attack_success_after_failures_same_tuple", RULE_SUCCESS_AFTER_FAILURE},
-    {"benign_success_after_failures_tuple_mismatch", 0}
+    {"benign_success_after_failures_tuple_mismatch", 0},
+    {"benign_seven_same_account_failures", 0},
+    {"attack_eight_same_account_failures", RULE_BRUTE_FORCE},
+    {"benign_spray_single_account_overconcentration", 0},
+    {"benign_distributed_single_source_overconcentration", 0},
+    {"benign_invalid_user_repeated_name", 0},
+    {"attack_invalid_enumeration_exact_threshold", RULE_INVALID_ENUM | RULE_SOURCE_SPRAY},
+    {"benign_nat_shared_egress_below_distributed_threshold", 0},
+    {"attack_distributed_bruteforce_exact_threshold", RULE_DISTRIBUTED_BRUTE},
+    {"attack_success_correlation_exact_window_boundary", RULE_SUCCESS_AFTER_FAILURE},
+    {"benign_success_correlation_one_ns_outside_window", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -117,9 +127,15 @@ read_findings(void)
 }
 
 static void
+process_event_at(struct ssh_event *event, uint64_t now_ns)
+{
+    ssh_detection_process_at(event, now_ns);
+}
+
+static void
 process_event(struct ssh_event *event, unsigned int sequence)
 {
-    ssh_detection_process_at(event, (uint64_t)(1000U + sequence) * SECOND);
+    process_event_at(event, (uint64_t)(1000U + sequence) * SECOND);
 }
 
 static void
@@ -238,6 +254,98 @@ run_scenario(unsigned int index)
         event = identified("192.0.2.17", "alice", "4301", 53000,
                            SSH_EVENT_ACCEPTED_PASSWORD);
         process_event(&event, 3);
+        break;
+    case 12: /* Seven same-account failures remain below brute-force threshold. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U; ++i) {
+            event = failed("192.0.2.18", "backup-admin", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 13: /* Exact source/account brute-force threshold. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i) {
+            event = failed("192.0.2.19", "backup-admin", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 14: /* Spray shape rejected when one account exceeds the concentration cap. */
+        for (i = 0; i < SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            unsigned int weight = i == 0 ? 3U : 2U;
+            unsigned int n;
+            (void)snprintf(username, sizeof(username), "cap-user%u", i);
+            for (n = 0; n < weight; ++n) {
+                event = failed("192.0.2.20", username, 0);
+                process_event(&event, i * 3U + n);
+            }
+        }
+        break;
+    case 15: /* Distributed brute force rejects one over-concentrated source. */
+        for (i = 0; i < SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            unsigned int weight = i == 0 ? 3U : 2U;
+            unsigned int n;
+            (void)snprintf(address, sizeof(address), "198.51.100.%u", 60U + i);
+            for (n = 0; n < weight; ++n) {
+                event = failed(address, "shared-root", 0);
+                process_event(&event, i * 3U + n);
+            }
+        }
+        break;
+    case 16: /* Repeated invalid-user failures against one name are not enumeration. */
+        for (i = 0; i < SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD; ++i) {
+            event = failed("192.0.2.21", "ghost", 1);
+            process_event(&event, i);
+        }
+        break;
+    case 17: /* Invalid enumeration at exact weighted threshold across five names. */
+        for (i = 0; i < SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            unsigned int n;
+            (void)snprintf(username, sizeof(username), "unknown%u", i);
+            for (n = 0; n < 2; ++n) {
+                event = failed("192.0.2.22", username, 1);
+                process_event(&event, i * 2U + n);
+            }
+        }
+        break;
+    case 18: /* Four-source shared egress pattern stays below distributed threshold. */
+        for (i = 0; i < SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD - 1U; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            (void)snprintf(address, sizeof(address), "203.0.113.%u", 70U + i % 4U);
+            event = failed(address, "shared-operator", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 19: /* Exact distributed brute-force threshold, two attempts per source. */
+        for (i = 0; i < SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            unsigned int n;
+            (void)snprintf(address, sizeof(address), "198.51.100.%u", 80U + i);
+            for (n = 0; n < 2; ++n) {
+                event = failed(address, "distributed-admin", 0);
+                process_event(&event, i * 2U + n);
+            }
+        }
+        break;
+    case 20: /* Three failures followed by success exactly 300 seconds later. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.23", "window-admin", "4400", 54000,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event_at(&event, 1000U * SECOND);
+        }
+        event = identified("192.0.2.23", "window-admin", "4400", 54000,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        process_event_at(&event, 1300U * SECOND);
+        break;
+    case 21: /* Same tuple, but success arrives one nanosecond outside the window. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.24", "window-admin", "4401", 54001,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event_at(&event, 1000U * SECOND);
+        }
+        event = identified("192.0.2.24", "window-admin", "4401", 54001,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        process_event_at(&event, 1300U * SECOND + 1U);
         break;
     default:
         break;
