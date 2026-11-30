@@ -249,6 +249,21 @@ int main(void)
     assert(stats.records_malformed == 2);
 
     /*
+     * Independent fixture ledger: the initial pre-existing line is skipped
+     * at ssh_init(), while the subsequent stream contains exactly 16
+     * completed records: 12 parser-accepted (11 classified, 1 unknown),
+     * 2 malformed and 2 discarded as oversized.
+     */
+    assert(stats.records_seen == 16);
+    assert(stats.records_parsed == 12);
+    assert(stats.events_classified == 11);
+    assert(stats.events_unknown == 1);
+    assert(stats.records_malformed == 2);
+    assert(stats.records_oversized == 2);
+    assert(observed.total == 12);
+    assert(observed.failed_password == 11);
+
+    /*
      * Reconcile the reader's cumulative record counters. Every completed
      * record must be exactly one of parsed, malformed or oversized; every
      * parsed record must be either classified or unknown.
