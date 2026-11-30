@@ -276,6 +276,8 @@ ssh_event_name(enum ssh_event_type type)
     case SSH_EVENT_MAXSTARTUPS_RECOVERED: return "maxstartups_recovered";
     case SSH_EVENT_PERSOURCE_PENALTY_DROP: return "persource_penalty_drop";
     case SSH_EVENT_PERSOURCE_PENALTY_SUMMARY: return "persource_penalty_summary";
+    case SSH_EVENT_PERSOURCE_PENALTY_DEFERRED: return "persource_penalty_deferred";
+    case SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED: return "persource_penalty_activated";
     case SSH_EVENT_UNKNOWN:
     default: return "unknown";
     }
