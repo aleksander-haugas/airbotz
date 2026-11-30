@@ -291,21 +291,23 @@ main(void)
 
     /* A different source cannot contribute to the first source's threshold. */
     ssh_detection_reset();
+    source_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure(i % 2 ? "192.0.2.20" : "192.0.2.21", "root");
         ssh_detection_process_at(&event, (uint64_t)(30 + i) * SECOND);
     }
-    assert(count_findings(path) == 1);
+    assert(count_findings(path) == source_findings_before);
 
     /* Expired observations do not contribute to a later window. */
     ssh_detection_reset();
+    source_findings_before = count_findings(path);
     for (i = 0; i < 7; ++i) {
         event = failure("192.0.2.30", "root");
         ssh_detection_process_at(&event, 100 * SECOND);
     }
     event = failure("192.0.2.30", "root");
     ssh_detection_process_at(&event, 401 * SECOND);
-    assert(count_findings(path) == 1);
+    assert(count_findings(path) == source_findings_before);
 
     /*
      * The 300-second window is inclusive at its exact boundary, but an
