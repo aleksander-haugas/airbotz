@@ -1,0 +1,320 @@
+#include "ssh_detection.h"
+#include "logger.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define SECOND UINT64_C(1000000000)
+#define RULE_COUNT 6U
+#define SCENARIO_COUNT 12U
+
+enum rule_bit {
+    RULE_BRUTE_FORCE = 1U << 0,
+    RULE_SOURCE_SPRAY = 1U << 1,
+    RULE_DISTRIBUTED_BRUTE = 1U << 2,
+    RULE_DISTRIBUTED_SPRAY = 1U << 3,
+    RULE_INVALID_ENUM = 1U << 4,
+    RULE_SUCCESS_AFTER_FAILURE = 1U << 5
+};
+
+struct scenario {
+    const char *name;
+    unsigned int expected;
+};
+
+struct confusion {
+    unsigned int tp;
+    unsigned int fp;
+    unsigned int tn;
+    unsigned int fn;
+};
+
+static const struct scenario scenarios[SCENARIO_COUNT] = {
+    {"attack_source_account_bruteforce", RULE_BRUTE_FORCE},
+    {"benign_two_admin_retries", 0},
+    {"attack_single_source_password_spray", RULE_SOURCE_SPRAY},
+    {"benign_low_rate_account_rotation", 0},
+    {"attack_distributed_account_bruteforce", RULE_DISTRIBUTED_BRUTE},
+    {"benign_small_shared_egress_sample", 0},
+    {"attack_distributed_password_spray", RULE_DISTRIBUTED_SPRAY},
+    {"benign_low_volume_multi_source_activity", 0},
+    {"attack_invalid_account_enumeration", RULE_INVALID_ENUM},
+    {"benign_valid_account_failures", 0},
+    {"attack_success_after_failures_same_tuple", RULE_SUCCESS_AFTER_FAILURE},
+    {"benign_success_after_failures_tuple_mismatch", 0}
+};
+
+static const char *const rule_names[RULE_COUNT] = {
+    "source_account_bruteforce",
+    "source_password_spray",
+    "distributed_account_bruteforce",
+    "distributed_password_spray",
+    "invalid_account_enumeration",
+    "success_after_failures"
+};
+
+static const unsigned int rule_bits[RULE_COUNT] = {
+    RULE_BRUTE_FORCE,
+    RULE_SOURCE_SPRAY,
+    RULE_DISTRIBUTED_BRUTE,
+    RULE_DISTRIBUTED_SPRAY,
+    RULE_INVALID_ENUM,
+    RULE_SUCCESS_AFTER_FAILURE
+};
+
+static struct ssh_event
+failed(const char *address, const char *username, int invalid)
+{
+    struct ssh_event event;
+
+    memset(&event, 0, sizeof(event));
+    event.type = SSH_EVENT_FAILED_PASSWORD;
+    event.has_address = 1;
+    event.has_username = 1;
+    event.invalid_user = invalid != 0;
+    (void)snprintf(event.address, sizeof(event.address), "%s", address);
+    (void)snprintf(event.username, sizeof(event.username), "%s", username);
+    return event;
+}
+
+static struct ssh_event
+identified(const char *address, const char *username, const char *pid,
+           unsigned int port, enum ssh_event_type type)
+{
+    struct ssh_event event = failed(address, username, 0);
+
+    event.type = type;
+    event.has_pid = 1;
+    event.process_kind = SSH_PROCESS_SSHD;
+    event.has_port = 1;
+    event.port = port;
+    (void)snprintf(event.pid, sizeof(event.pid), "%s", pid);
+    return event;
+}
+
+static unsigned int
+read_findings(void)
+{
+    struct ssh_detection_stats stats;
+    unsigned int mask = 0;
+
+    ssh_detection_get_stats(&stats);
+    if (stats.brute_force_findings != 0)
+        mask |= RULE_BRUTE_FORCE;
+    if (stats.password_spray_findings != 0)
+        mask |= RULE_SOURCE_SPRAY;
+    if (stats.distributed_brute_force_findings != 0)
+        mask |= RULE_DISTRIBUTED_BRUTE;
+    if (stats.distributed_password_spray_findings != 0)
+        mask |= RULE_DISTRIBUTED_SPRAY;
+    if (stats.invalid_account_enumeration_findings != 0)
+        mask |= RULE_INVALID_ENUM;
+    if (stats.success_after_failure_findings != 0)
+        mask |= RULE_SUCCESS_AFTER_FAILURE;
+    return mask;
+}
+
+static void
+process_event(struct ssh_event *event, unsigned int sequence)
+{
+    ssh_detection_process_at(event, (uint64_t)(1000U + sequence) * SECOND);
+}
+
+static void
+run_scenario(unsigned int index)
+{
+    struct ssh_event event;
+    unsigned int i;
+
+    ssh_detection_reset();
+
+    switch (index) {
+    case 0: /* One source, one account, eight failures. */
+        for (i = 0; i < 8; ++i) {
+            event = failed("192.0.2.10", "admin", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 1: /* A common benign typo pattern, below the provisional threshold. */
+        for (i = 0; i < 2; ++i) {
+            event = identified("192.0.2.11", "operator", "4101", 51001,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event(&event, i);
+        }
+        event = identified("192.0.2.11", "operator", "4101", 51001,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        process_event(&event, 2);
+        break;
+    case 2: /* One source, five accounts, no more than two attempts per account. */
+        for (i = 0; i < 8; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "user%u", i % 5U);
+            event = failed("192.0.2.12", username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 3: /* Low-volume account rotation from one egress address. */
+        for (i = 0; i < 7; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "staff%u", i % 4U);
+            event = failed("192.0.2.13", username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 4: /* One account, five sources, no more than two attempts per source. */
+        for (i = 0; i < 8; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            (void)snprintf(address, sizeof(address), "198.51.100.%u",
+                           20U + i % 5U);
+            event = failed(address, "shared-admin", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 5: /* Small sample of legitimate multi-egress administration. */
+        for (i = 0; i < 7; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            (void)snprintf(address, sizeof(address), "198.51.100.%u",
+                           30U + i % 4U);
+            event = failed(address, "operator", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 6: /* Multiple sources and accounts, bounded per-key rates. */
+        for (i = 0; i < 8; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(address, sizeof(address), "203.0.113.%u",
+                           40U + i % 5U);
+            (void)snprintf(username, sizeof(username), "target%u", i % 5U);
+            event = failed(address, username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 7: /* Lower-volume mixed-source activity, below aggregate thresholds. */
+        for (i = 0; i < 7; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(address, sizeof(address), "203.0.113.%u",
+                           50U + i % 4U);
+            (void)snprintf(username, sizeof(username), "known%u", i % 4U);
+            event = failed(address, username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 8: /* Eight invalid-user failures over five distinct names. */
+        for (i = 0; i < 8; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "ghost%u", i % 5U);
+            event = failed("192.0.2.14", username, 1);
+            process_event(&event, i);
+        }
+        break;
+    case 9: /* Valid account failures must not be labelled invalid-user enumeration. */
+        for (i = 0; i < 7; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "known%u", i % 4U);
+            event = failed("192.0.2.15", username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 10: /* Three failures followed by success on the exact same tuple. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.16", "alice", "4200", 52000,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event(&event, i);
+        }
+        event = identified("192.0.2.16", "alice", "4200", 52000,
+                           SSH_EVENT_ACCEPTED_PUBLICKEY);
+        process_event(&event, 3);
+        break;
+    case 11: /* Same IP/account but a different sshd PID: fail-closed correlation. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.17", "alice", "4300", 53000,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event(&event, i);
+        }
+        event = identified("192.0.2.17", "alice", "4301", 53000,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        process_event(&event, 3);
+        break;
+    default:
+        break;
+    }
+}
+
+int
+main(void)
+{
+    char log_path[] = "/tmp/airbotz-ssh-eval.XXXXXX";
+    int log_fd;
+    struct confusion matrix[RULE_COUNT] = {{0}};
+    unsigned int i, j;
+
+    log_fd = mkstemp(log_path);
+    if (log_fd < 0) {
+        perror("mkstemp");
+        return 1;
+    }
+    if (close(log_fd) != 0) {
+        perror("close");
+        (void)unlink(log_path);
+        return 1;
+    }
+    if (logger_init(log_path) != 0) {
+        perror("logger_init");
+        (void)unlink(log_path);
+        return 1;
+    }
+
+    (void)printf("SSH detection labelled scenario evaluation (synthetic only)\n");
+    (void)printf("scenarios=%u rules=%u window_seconds=%u\n",
+                 SCENARIO_COUNT, RULE_COUNT, SSH_DETECTION_WINDOW_SECONDS);
+    (void)printf("Labels describe scenario intent, not ground truth from production traffic.\n\n");
+
+    for (i = 0; i < SCENARIO_COUNT; ++i) {
+        unsigned int observed;
+
+        run_scenario(i);
+        observed = read_findings();
+        (void)printf("scenario=%s expected_mask=0x%02x observed_mask=0x%02x %s\n",
+                     scenarios[i].name, scenarios[i].expected, observed,
+                     observed == scenarios[i].expected ? "MATCH" : "MISMATCH");
+
+        for (j = 0; j < RULE_COUNT; ++j) {
+            int expected = (scenarios[i].expected & rule_bits[j]) != 0;
+            int detected = (observed & rule_bits[j]) != 0;
+
+            if (expected && detected)
+                ++matrix[j].tp;
+            else if (expected)
+                ++matrix[j].fn;
+            else if (detected)
+                ++matrix[j].fp;
+            else
+                ++matrix[j].tn;
+        }
+    }
+
+    (void)printf("\nrule confusion matrix (scenario-level; not event-level)\n");
+    for (j = 0; j < RULE_COUNT; ++j) {
+        unsigned int positives = matrix[j].tp + matrix[j].fn;
+        unsigned int negatives = matrix[j].tn + matrix[j].fp;
+        double precision = matrix[j].tp + matrix[j].fp == 0 ? 0.0 :
+            (double)matrix[j].tp / (double)(matrix[j].tp + matrix[j].fp);
+        double recall = positives == 0 ? 0.0 :
+            (double)matrix[j].tp / (double)positives;
+        double fpr = negatives == 0 ? 0.0 :
+            (double)matrix[j].fp / (double)negatives;
+
+        (void)printf("rule=%s TP=%u FP=%u TN=%u FN=%u precision=%.3f recall=%.3f false_positive_rate=%.3f\n",
+                     rule_names[j], matrix[j].tp, matrix[j].fp,
+                     matrix[j].tn, matrix[j].fn, precision, recall, fpr);
+    }
+
+    logger_close();
+    (void)unlink(log_path);
+    (void)printf("\nEVALUATION COMPLETE: expand and validate the labelled corpus before interpreting rates.\n");
+    return 0;
+}
