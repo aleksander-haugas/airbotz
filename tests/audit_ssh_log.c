@@ -165,6 +165,8 @@ record_unknown_shape(struct audit_counts *counts, const char *message)
     uint64_t fingerprint = unknown_shape_fingerprint(message);
     unsigned int i;
 
+    printf("unknown_shape_overflow_records=%llu\\n",
+           (unsigned long long)counts->unknown_shape_overflow_records);
     for (i = 0; i < counts->unknown_shape_count; ++i) {
         if (counts->unknown_shapes[i].fingerprint == fingerprint) {
             increment(&counts->unknown_shapes[i].records);
