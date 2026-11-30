@@ -579,7 +579,9 @@ classify_message(struct ssh_event *event, const char *message)
     if (strncmp(body, "in MaxStartups throttling for ",
                 sizeof("in MaxStartups throttling for ") - 1) == 0) {
         const char *count = strrchr(body, ',');
-        if (count && count[1] == ' ' &&
+        if (count &&
+            count > body + sizeof("in MaxStartups throttling for ") - 1 &&
+            !isspace((unsigned char)count[-1]) && count[1] == ' ' &&
             has_maxstartups_drop_count_suffix(count + 2))
             event->type = SSH_EVENT_MAXSTARTUPS_THROTTLING;
         return;
@@ -587,7 +589,9 @@ classify_message(struct ssh_event *event, const char *message)
     if (strncmp(body, "exited MaxStartups throttling after ",
                 sizeof("exited MaxStartups throttling after ") - 1) == 0) {
         const char *count = strrchr(body, ',');
-        if (count && count[1] == ' ' &&
+        if (count &&
+            count > body + sizeof("exited MaxStartups throttling after ") - 1 &&
+            !isspace((unsigned char)count[-1]) && count[1] == ' ' &&
             has_maxstartups_drop_count_suffix(count + 2))
             event->type = SSH_EVENT_MAXSTARTUPS_RECOVERED;
         return;
