@@ -254,6 +254,15 @@ int main(void)
     assert(stats.records_parsed == 12);
     assert(stats.events_unknown == 1);
 
+    /* Valid non-SSH records are accounted as ignored, not malformed. */
+    write_file(log_path,
+        "Dec 10 06:55:57 testhost sudo[1012]: user : COMMAND=/bin/true\n", 1);
+    ssh_process();
+    ssh_get_stats(&stats);
+    assert(stats.records_seen == 16);
+    assert(stats.records_ignored == 1);
+    assert(stats.records_parsed == 12);
+
     write_file(log_path, "not-a-syslog-record\n", 1);
     ssh_process();
     ssh_get_stats(&stats);
@@ -262,12 +271,13 @@ int main(void)
 
     /*
      * Independent fixture ledger: the initial pre-existing line is skipped
-     * at ssh_init(), while the subsequent stream contains exactly 16
-     * completed records: 12 parser-accepted (11 classified, 1 unknown),
-     * 2 malformed and 2 discarded as oversized.
+     * at ssh_init(), while the subsequent stream contains exactly 17
+     * completed records: 12 SSH records parsed (11 classified, 1 unknown),
+     * one valid non-SSH record ignored, two malformed and two oversized.
      */
-    assert(stats.records_seen == 16);
+    assert(stats.records_seen == 17);
     assert(stats.records_parsed == 12);
+    assert(stats.records_ignored == 1);
     assert(stats.events_classified == 11);
     assert(stats.events_unknown == 1);
     assert(stats.records_malformed == 2);
@@ -277,12 +287,12 @@ int main(void)
 
     /*
      * Reconcile the reader's cumulative record counters. Every completed
-     * record must be exactly one of parsed, malformed or oversized; every
-     * parsed record must be either classified or unknown.
+     * record must be exactly one of parsed, ignored, malformed or oversized;
+     * every parsed record must be either classified or unknown.
      */
     assert(stats.records_seen ==
-           stats.records_parsed + stats.records_malformed +
-           stats.records_oversized);
+           stats.records_parsed + stats.records_ignored +
+           stats.records_malformed + stats.records_oversized);
     assert(stats.records_parsed ==
            stats.events_classified + stats.events_unknown);
     /* Exact transition/error totals for this deterministic fixture. */
