@@ -963,3 +963,21 @@ OpenSSH's authentication path can log an authentication method as accepted and t
 The parser also classifies fatal `PAM: pam_open_session():` and `PAM: pam_setcred():` messages as `SSH_EVENT_PAM_SESSION_ERROR`, rather than collapsing them into a generic sshd fatal event. These are post-authentication/session setup failures and are not authentication failures. Existing `SSH_EVENT_SESSION_OPENED` / `SSH_EVENT_SESSION_CLOSED` events remain separate lifecycle evidence; an `Accepted` authentication record alone is not treated as proof that a PAM session opened successfully.
 
 Implementation: `43579d0`, `178d39c`, `67b275c`; focused regression: `783a891`. Operator validation pending. Upstream format/control-flow references: OpenSSH portable [`auth2.c`](https://github.com/openssh/openssh-portable/blob/master/auth2.c#L2456-L2514) and [`auth.c`](https://github.com/openssh/openssh-portable/blob/master/auth.c#L440-L485).
+
+
+## 7.2 MaxStartups and per-source connection limiting
+
+OpenSSH's connection-admission diagnostics are distinct from authentication failures. Older OpenSSH source emits the state messages `beginning MaxStartups throttling`, periodic `in MaxStartups throttling ... connections dropped`, `exited MaxStartups throttling ...`, and drop records ending in `past MaxStartups`. The OpenSSH 10.0p2 update in the FreeBSD source tree changed the drop-reason token to `Maxstartups` and introduced a separate `PerSourcePenalties` reason. These reasons must not be conflated.
+
+AirBotz now represents:
+- `maxstartups_throttling`: entry/periodic state messages from versions that emit them;
+- `maxstartups_recovered`: the legacy exit message;
+- `maxstartups_drop`: a dropped connection whose complete endpoint grammar and both IP literals/ports validate.
+
+The drop parser accepts the legacy `past MaxStartups` and OpenSSH 10.0p2 `Maxstartups` suffixes. It extracts only the remote address and remote port into the event. A `PerSourcePenalties` record remains distinct and currently unclassified; it is deliberately not mislabeled as MaxStartups. Malformed endpoint fields and unknown reason tokens remain unclassified. These events are operational admission-control evidence, not authentication failures or an automatic attack verdict, and they do not feed the SSH authentication detector.
+
+Synthetic parser regressions cover legacy and 10.0p2 reason spellings, IPv4/IPv6 remote endpoints, state summaries, malformed addresses/counts, and rejection of the separate `PerSourcePenalties` reason. Operator compilation and FreeBSD validation are pending; no claim of target-host occurrence is made.
+
+References:
+- FreeBSD source update to OpenSSH 10.0p2: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
+- OpenSSH 10.0p2 discussion documenting the `Maxstartups` spelling change: https://lists.mindrot.org/pipermail/openssh-bugs/2025-June/026855.html
