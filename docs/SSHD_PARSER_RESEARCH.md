@@ -163,6 +163,25 @@ Known gaps to address in later stages:
 - The reader currently classifies each line independently; no time-window correlation or baseline exists.
 - Existing tests cover a few IPv4/IPv6 extraction and classification examples plus log rotation/copytruncate behavior, not a broad OpenSSH corpus.
 
+## 7.1 Current source-level message inventory (not a reference corpus)
+
+This inventory is derived from the current parser implementation. It records what the code recognizes; it does not establish that every form occurs on a supported FreeBSD/OpenSSH release.
+
+| Family | Currently represented message forms |
+|---|---|
+| Authentication failures | Failed password, failed none, failed publickey, failed keyboard-interactive/PAM, failed GSSAPI-with-MIC |
+| Authentication success | Accepted password, publickey, keyboard-interactive, hostbased and GSSAPI-with-MIC |
+| Identity and PAM | Invalid user, input_userauth_request invalid user, PAM authentication failure, check-pass, failure summary, max retries |
+| Connection lifecycle | Received disconnect with optional port/reason, server disconnect, connection closed/disconnected |
+| Session lifecycle | PAM session opened/closed with username and optional UID attribution |
+| Transport/protocol | Read/write/banner/key-exchange/negotiation errors, bad protocol identification, bad packet length, corrupted MAC, missing identification |
+| Service/host diagnostics | Server listening, reverse-DNS mismatch warnings, sshd error/fatal, syslogin logout error |
+| Syslog behavior | Repetition summaries with additional-copy weighting; BSD syslog envelope and sshd/sshd-session/sshd-auth process labels |
+
+The authentication-method extension adds distinct event types for failed public-key, keyboard-interactive/PAM and GSSAPI-with-MIC records, and accepted hostbased and GSSAPI-with-MIC records. It deliberately does not feed these new event types into the existing password-failure detection rules: method-specific correlation and detection semantics require a separate design decision. Implementation commits: `95a45ca`, `b84a65c`, `82d697d`. Focused FreeBSD validation is pending.
+
+Known source-level gaps include other OpenSSH authentication methods or wording variants not enumerated above, structured extraction of authentication method into a dedicated field, protocol/session identifiers, richer disconnect and negotiation attributes, and version-specific differences. The next catalogue pass must distinguish confirmed upstream/documented message forms from locally observed forms and synthetic examples. Do not treat this inventory as empirical coverage.
+
 ## 8. Staged work plan
 
 - [x] R0. Record research references, initial taxonomy, detection hypotheses, telemetry boundaries, engineering requirements, and current parser gaps. Documentation only; no parser behavior changed.
