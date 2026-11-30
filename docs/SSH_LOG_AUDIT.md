@@ -35,7 +35,7 @@ Do not upload or commit the source log, a copy of it, or any raw authentication 
 - `blank_lines`: empty newline-delimited lines; the live reader does not count these as records.
 - `trailing_partial_bytes`: bytes after the final newline. The live reader retains a partial final record until a later newline, rotation or shutdown, so these bytes are excluded from `completed_records`.
 - `event.*.records`: physical parser records for each event type.
-- `weighted_events`: event count represented after expanding syslog repetition summaries (one original event plus the additional copies in `repetition_count`).
+- `weighted_events`: event count represented by the record: one for an ordinary event, or exactly `repetition_count` for a summary. The original event is a separate preceding record; the summary contributes only its additional copies.
 - `repetition_summary_records` and `represented_additional_events`: repetition-summary records and their additional represented events.
 
 The helper scans a whole file snapshot from its beginning. This is **not** directly interchangeable with daemon STATUS counters: `ssh_init()` starts at EOF, and live counters cover only records consumed since that point. To reconcile a particular interval, the input must represent that same interval, and rotation, partial-record boundaries and collection timing must be accounted for separately.
