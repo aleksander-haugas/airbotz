@@ -1,7 +1,7 @@
 # AirBotz — Active Security Audit Checklist
 
 Branch: `rebuild/minimal-pf-ssh`  
-Last consolidated: 2026-11-29  
+Last consolidated: 2026-11-30  
 Release target: **SSH 1.0 — monitor-only**
 
 This file contains only current status and actionable work. Each task appears once. Detailed implementation history, intermediate failures, test evidence and commit references are preserved in [docs/AUDIT_HISTORY.md](docs/AUDIT_HISTORY.md). SSH release acceptance criteria are defined in [docs/SSH_PRODUCTION_READINESS.md](docs/SSH_PRODUCTION_READINESS.md).
@@ -44,7 +44,7 @@ Latest operator validation: FreeBSD 15.1, after pulling through `73a2fa9`: `make
 
 - [~] **SSH-06 — Labelled benign/attack evaluation.** Build repeatable synthetic or sanitized scenarios for all six rules. Measure false positives, false negatives, precision and recall; include normal administration, automation, NAT/shared sources, distributed attempts, repetition summaries and incomplete connection identities.
 - [~] **SSH-07 — Threshold and correlation review.** Reassess provisional thresholds, 300-second windows, concentration caps, expiry, ring eviction and success-after-failure tuple requirements against the labelled scenarios. Document environment-specific tuning and limitations. Do not infer compromise from a finding alone.
-- [~] **SSH-08 — Performance and saturation characterization.** Refresh the five-scenario synthetic benchmark on the current tree. Record CPU, memory, latency, ring occupancy, evictions and per-rule findings. Do not claim production capacity or general speedups from host-specific synthetic results.
+- [~] **SSH-08 — Performance and saturation characterization.** The six-scenario synthetic benchmark ran successfully after pulling `d6fb7ac`. It records five samples per scenario, median/min/max latency, throughput, active ring occupancy, capacity evictions and per-rule findings. The five failure-heavy scenarios each measured 12,500 events after a 4,096-event warm-up; the ring remained full and all 12,500 measured events evicted one entry each. Median results: mixed normal 208 ns/event (4.81 M events/s); source/account brute force 345,814 ns (2,892/s); single-source spray 406,000 ns (2,463/s); distributed spray 283,877 ns (3,523/s); invalid-account enumeration 389,091 ns (2,570/s); full-ring unique-source/missing-username 303 ns (3.30 M/s). Finding counters matched the expected synthetic cases. This is a saturated-ring, host-specific microbenchmark: CPU and memory were not measured, and low/medium occupancy plus real-world capacity remain uncharacterized. Keep thresholds and release claims provisional; do not infer production capacity or general speedups.
 
 ### 2.4 Configuration, daemon and privilege boundary
 
