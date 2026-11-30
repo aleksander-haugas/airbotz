@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
 #define WARMUP_EVENTS SSH_DETECTION_CAPACITY
@@ -338,6 +339,8 @@ int
 main(void)
 {
     struct ssh_event *events;
+    char log_path[] = "/tmp/airbotz-bench-log.XXXXXX";
+    int log_fd;
     unsigned int i;
 
     events = calloc(EVENTS_PER_SAMPLE, sizeof(*events));
@@ -346,24 +349,44 @@ main(void)
         return 1;
     }
 
-    if (logger_init("/dev/null") != 0) {
-        perror("logger_init");
+    /*
+     * The production logger intentionally rejects non-regular files such
+     * as /dev/null. Use a private regular file so benchmark logging remains
+     * outside the timed detector loop and never targets system logs.
+     */
+    log_fd = mkstemp(log_path);
+    if (log_fd < 0) {
+        perror("mkstemp benchmark log");
+        free(events);
+        return 1;
+    }
+    if (close(log_fd) != 0) {
+        perror("close benchmark log");
+        (void)unlink(log_path);
+        free(events);
+        return 1;
+    }
+    if (logger_init(log_path) != 0) {
+        perror("logger_init benchmark log");
+        (void)unlink(log_path);
         free(events);
         return 1;
     }
 
     printf("SSH detection synthetic workload benchmark\n");
-    printf("event_building=outside_timed_region logging=/dev/null\n\n");
+    printf("event_building=outside_timed_region logging=private temporary file\n\n");
 
     for (i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i) {
         if (run_scenario(&scenarios[i], events) != 0) {
             logger_close();
+            (void)unlink(log_path);
             free(events);
             return 1;
         }
     }
 
     logger_close();
+    (void)unlink(log_path);
     free(events);
     return 0;
 }
