@@ -129,8 +129,8 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz
 	rm -f $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	rm -f $(DESTDIR)$(RCDIR)/airbotz
-	-rmdir $(DESTDIR)$(PREFIX)/sbin
-	-rmdir $(DESTDIR)$(PREFIX)/etc/airbotz
-	-rmdir $(DESTDIR)$(PREFIX)/etc
-	-rmdir $(DESTDIR)$(PREFIX)
-	-rmdir $(DESTDIR)$(RCDIR)
+	-rmdir $(DESTDIR)$(PREFIX)/sbin 2>/dev/null || true
+	-rmdir $(DESTDIR)$(PREFIX)/etc/airbotz 2>/dev/null || true
+	-rmdir $(DESTDIR)$(PREFIX)/etc 2>/dev/null || true
+	-rmdir $(DESTDIR)$(PREFIX) 2>/dev/null || true
+	-rmdir $(DESTDIR)$(RCDIR) 2>/dev/null || true
