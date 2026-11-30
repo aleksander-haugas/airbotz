@@ -421,20 +421,11 @@ The corrected scenario-level matrices are source/account brute force TP=4 FP=1 T
 
 ### 11.9.13 Separate detection evidence from telemetry visibility
 
-The four candidate-benign probes show that the current event fields describe attack-shaped authentication behavior but do not encode operator intent or infrastructure role. Therefore, a matching rule should be presented as a **behavioral indicator**, not as a verdict that an account or host is compromised. In particular, `success_after_failures` means that failed-password records and an accepted authentication share the parser's connection tuple within the configured window; it does not prove that the accepted authentication was caused by the preceding failures or that the account was compromised.
+The four candidate-benign probes show that the current event fields describe attack-shaped authentication behavior but do not encode operator intent or infrastructure role. Therefore, a matching rule is a **behavioral indicator**, not a verdict that an account or host is compromised. In particular, `success_after_failures` means failed-password records and an accepted authentication share the parser's connection tuple within the configured window; it does not prove that the accepted authentication was caused by the preceding failures or that the account was compromised.
 
-A source review of `src/ssh/ssh_detection.c` also found that all six rule log messages currently emit `confidence=moderate` or `confidence=reduced`, selected solely from `detection_stats.partial_visibility`. That flag indicates possible loss of observation coverage after capacity eviction; it does not measure maliciousness, rule specificity or statistical confidence. The field therefore conflates **telemetry visibility** with **evidence strength** and should not be interpreted as a calibrated confidence score.
+The initial source review found that all six rule messages used `confidence=moderate|reduced`, selected solely from `detection_stats.partial_visibility`. This tracked possible observation loss after ring-capacity eviction; it did not measure maliciousness, rule specificity or statistical confidence. The resulting schema conflated telemetry visibility with evidence strength.
 
-Design direction for a future, separately tested log-schema change:
-
-- Use an explicit classification such as `classification=behavioral_indicator` for rule findings. Do not emit `compromised`, `confirmed_attack` or equivalent conclusions from these heuristics alone.
-- Represent observation coverage independently, for example `visibility=complete|degraded`; degraded visibility means the bounded observation ring evicted data during the relevant window. Avoid calling this confidence.
-- Describe rule evidence in terms of facts the detector actually observed: failed-password count, distinct accounts/sources, window, tuple correlation and thresholds. Keep the existing per-rule evidence and threshold fields.
-- If a future evidence-strength tier is needed, define it per rule from validated discriminating evidence and test its behavior against both attack and candidate-benign cases. Do not map the current visibility bit to evidence strength, and do not publish numeric probabilities without a representative labelled dataset and calibration.
-- Keep `success_after_failures` as a behavioral sequence signal. An accepted event on the same address/port/PID/process-kind/account tuple after at least three failures is evidence of sequence correlation, not evidence that the authentication succeeded because of an attack.
-- Any future automation, jump-host or fleet context must be explicit, narrowly scoped, auditable operator configuration or authenticated inventory metadata. Do not infer roles from IP patterns or add broad allowlists; missing/unavailable context must not silently suppress a finding.
-
-This is a design decision only. No detector code, thresholds, event schema, emitted log fields, service, production configuration or PF state changed in this commit.
+The implemented correction is recorded in §11.9.14. Evidence-strength tiers, numeric probabilities and any claim of confirmed compromise remain out of scope until supported by independent corroboration and representative calibration data. Any future automation, jump-host or fleet context must be explicit, narrowly scoped, auditable operator configuration or authenticated inventory metadata. Do not infer roles from IP patterns or add broad allowlists; unavailable context must not silently suppress findings.
 
 ### 11.9.14 Implemented log classification and visibility separation
 
