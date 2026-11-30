@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef S_ISVTX
@@ -15,39 +16,47 @@
 #endif
 #endif
 
-/* Validate every directory leading to a file path without following symlinks.
- * Root-owned sticky ancestors (notably /tmp) are permitted; all other
- * ancestors must be owned by root or the effective UID and not writable by
- * group/other. The final file is validated by its caller after open(). */
-int
-path_parent_is_trusted(const char *path)
+/* Walk and validate parents while retaining each directory descriptor.
+ * Root-owned sticky ancestors (notably /tmp) are permitted. */
+static int
+open_trusted_parent(char *path, char **basename)
 {
-    const char *p;
+    char *slash, *p;
     int current;
-    struct stat st;
 
     if (!path || path[0] != '/') {
         errno = EINVAL;
         return -1;
     }
-    current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    slash = strrchr(path, '/');
+    if (!slash || slash[1] == '\0' ||
+        (strcmp(slash + 1, ".") == 0) ||
+        (strcmp(slash + 1, "..") == 0)) {
+        errno = EINVAL;
+        return -1;
+    }
+    *basename = slash + 1;
+    if (slash == path)
+        slash[1] = '\0';
+    else
+        *slash = '\0';
+
+    current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (current < 0)
         return -1;
-    p = path + 1;
 
-    for (;;) {
+    p = path + 1;
+    while (*p) {
         char component[NAME_MAX + 1];
-        const char *start, *remaining;
+        char *start;
         size_t length;
         int next;
+        struct stat st;
 
         while (*p == '/')
             p++;
-        if (*p == '\0') {
-            close(current);
-            errno = EINVAL;
-            return -1;
-        }
+        if (*p == '\0')
+            break;
         start = p;
         while (*p && *p != '/')
             p++;
@@ -61,16 +70,8 @@ path_parent_is_trusted(const char *path)
         }
         memcpy(component, start, length);
         component[length] = '\0';
-        remaining = p;
-        while (*remaining == '/')
-            remaining++;
-        if (*remaining == '\0') {
-            close(current);
-            return 0; /* Final file component is checked by its caller. */
-        }
-
         next = openat(current, component,
-                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (next < 0) {
             int saved = errno;
             close(current);
@@ -95,6 +96,57 @@ path_parent_is_trusted(const char *path)
         }
         close(current);
         current = next;
-        p = remaining;
+        if (*p == '/')
+            p++;
     }
+    return current;
+}
+
+int
+path_open_file(const char *path, int flags, mode_t mode)
+{
+    char *copy, *basename;
+    int parent_fd, fd, saved;
+
+    if (!path) {
+        errno = EINVAL;
+        return -1;
+    }
+    copy = strdup(path);
+    if (!copy)
+        return -1;
+    parent_fd = open_trusted_parent(copy, &basename);
+    if (parent_fd < 0) {
+        free(copy);
+        return -1;
+    }
+    fd = openat(parent_fd, basename,
+                flags | O_NOFOLLOW | O_CLOEXEC, mode);
+    saved = errno;
+    close(parent_fd);
+    free(copy);
+    errno = saved;
+    return fd;
+}
+
+int
+path_parent_is_trusted(const char *path)
+{
+    char *copy, *basename;
+    int parent_fd, saved;
+
+    if (!path) {
+        errno = EINVAL;
+        return -1;
+    }
+    copy = strdup(path);
+    if (!copy)
+        return -1;
+    parent_fd = open_trusted_parent(copy, &basename);
+    saved = errno;
+    if (parent_fd >= 0)
+        close(parent_fd);
+    free(copy);
+    errno = saved;
+    return parent_fd < 0 ? -1 : 0;
 }
