@@ -131,13 +131,13 @@ airbotz_validate_pidfile_parent()
         return 1
     fi
     if [ -e "${airbotz_pidfile}" ]; then
-        info=$(/usr/bin/stat -f '%u %HT' "${airbotz_pidfile}") || return 1
-        set -- ${info}
-        [ "$#" -eq 2 ] && [ "$2" = "Regular File" ] || {
+        # -L is checked first, so -f cannot silently accept a symlink target.
+        [ -f "${airbotz_pidfile}" ] || {
             warn "airbotz: existing PID path is not a regular file"
             return 1
         }
-        [ "$1" = "0" ] || [ "$1" = "${uid}" ] || {
+        owner=$(/usr/bin/stat -f '%u' "${airbotz_pidfile}") || return 1
+        [ "${owner}" = "0" ] || [ "${owner}" = "${uid}" ] || {
             warn "airbotz: existing PID file has an untrusted owner"
             return 1
         }
