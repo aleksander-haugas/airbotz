@@ -43,7 +43,7 @@ grep -q '^file_changed_during_scan=no$' "$report"
 grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
 grep -q '^raw_records_or_fields_emitted=no$' "$report"
 
-if grep -Eq 'root|192\.0\.2\.|event\.\\(null\\)' "$report"; then
+if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
     echo "FAIL: audit report exposed identity data or an unnamed event" >&2
     exit 1
 fi
