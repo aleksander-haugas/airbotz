@@ -29,6 +29,14 @@ enum ssh_auth_method {
     SSH_AUTH_METHOD_HOSTBASED
 };
 
+enum ssh_auth_result {
+    SSH_AUTH_RESULT_UNKNOWN = 0,
+    SSH_AUTH_RESULT_FAILED,
+    SSH_AUTH_RESULT_ACCEPTED,
+    SSH_AUTH_RESULT_PARTIAL,
+    SSH_AUTH_RESULT_POSTPONED
+};
+
 enum ssh_auth_phase {
     SSH_AUTH_PHASE_UNKNOWN = 0,
     SSH_AUTH_PHASE_PREAUTH
@@ -64,6 +72,8 @@ enum ssh_event_type {
     SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE,
     SSH_EVENT_ACCEPTED_HOSTBASED,
     SSH_EVENT_ACCEPTED_GSSAPI,
+    SSH_EVENT_PARTIAL_AUTH,
+    SSH_EVENT_POSTPONED_AUTH,
     SSH_EVENT_INVALID_USER,
     SSH_EVENT_PAM_AUTH_FAILURE,
     SSH_EVENT_RECEIVED_DISCONNECT,
@@ -98,6 +108,7 @@ struct ssh_event {
     enum ssh_log_severity severity;
     enum ssh_auth_phase auth_phase;
     enum ssh_auth_method auth_method;
+    enum ssh_auth_result auth_result;
     enum ssh_transport_operation transport_operation;
     enum ssh_transport_cause transport_cause;
     char timestamp[SSH_EVENT_TIME_MAX];
