@@ -1030,7 +1030,6 @@ main(void)
     assert(stats.auth_failures_observed == SSH_DETECTION_BRUTE_FORCE_THRESHOLD);
     assert(stats.brute_force_findings == 0);
 
-    assert_finding_log_schema(path);
     /*
      * A finding emitted while the ring is full must report capacity-degraded
      * visibility independently of its behavioral classification.
@@ -1050,6 +1049,7 @@ main(void)
         ssh_detection_process_at(&event, 3000 * SECOND + (uint64_t)i + 1U);
     }
 
+    assert_finding_log_schema(path);
     logger_close();
     assert(unlink(path) == 0);
     puts("PASS: SSH brute-force, password-spray, invalid-account enumeration and success-after-failure correlation, windows, thresholds, expiry, summaries and capacity telemetry");
