@@ -54,6 +54,9 @@ The operator ran the six-scenario `make bench-ssh-detection` benchmark after `d6
 - [ ] Confirm missing fields and ambiguous process/connection identities never get fabricated.
 
 ### G3 — Daemon, configuration and privilege boundary
+
+Configuration trust hardening is in progress: `config_load()` validates the opened descriptor as a regular file, requires ownership by the daemon's effective UID, and rejects group/other write bits while retaining compatibility with the packaged 0640 sample mode (`1147f22`). Focused tests reject 0660 and accept 0640 (`375f71e`); target-host validation is pending. This is not a complete filesystem-path audit: ancestor directory trust and SSH source/PID/runtime path policy remain open.
+
 - [ ] Audit config parsing: unknown/duplicate keys, ranges, path validation and invalid combinations.
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
 - [ ] Verify signal handling, clean shutdown and resource cleanup.
