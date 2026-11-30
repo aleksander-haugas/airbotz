@@ -8,7 +8,7 @@
 struct ssh_reader_stats {
     unsigned long long records_seen, records_parsed;
     unsigned long long events_classified, events_unknown;
-    unsigned long long records_malformed, records_oversized;
+    unsigned long long records_ignored, records_malformed, records_oversized;
     unsigned long long read_errors, rotations;
     unsigned long long missing_transitions, recovery_transitions;
     time_t last_read_time, last_record_time;
