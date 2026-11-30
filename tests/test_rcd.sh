@@ -20,6 +20,7 @@ config="$base/airbotz.conf"
 pidfile="$base/airbotz.pid"
 rcconf="$base/rc.conf"
 rcconf_bad="$base/rc-bad.conf"
+rcconf_bad_pid="$base/rc-bad-pid.conf"
 rc_script="$rcdir/airbotz"
 child_pid=""
 stale_pid=""
@@ -90,8 +91,9 @@ write_rcconf()
 {
     file=$1
     cfg=$2
+    pid_path=${3:-$pidfile}
     printf 'airbotz_enable="YES"\nairbotz_config="%s"\nairbotz_pidfile="%s"\n' \
-        "$cfg" "$pidfile" > "$file"
+        "$cfg" "$pid_path" > "$file"
 }
 
 run_rc()
@@ -170,6 +172,28 @@ if ! run_rc stop "$rcconf"; then
 fi
 if ! wait_for_exit "$started_pid"; then
     echo "FAIL: isolated child remained alive after rc.subr stop" >&2
+    exit 1
+fi
+
+# A shared sticky directory is not safe as the final PID directory:
+# daemon(8)'s pidfile(3) open follows a pre-existing final-component symlink.
+unsafe_pidfile="/tmp/${base##*/}.pid"
+write_rcconf "$rcconf_bad_pid" "$config" "$unsafe_pidfile"
+if run_rc start "$rcconf_bad_pid" >/dev/null 2>&1; then
+    echo "FAIL: rc.d accepted a PID file directly beneath /tmp" >&2
+    exit 1
+fi
+if [ -e "$unsafe_pidfile" ]; then
+    echo "FAIL: rejected PID path created a file in /tmp" >&2
+    exit 1
+fi
+
+# Parent symlinks are rejected rather than passed to daemon(8).
+mkdir "$base/private-pid-dir"
+ln -s "$base/private-pid-dir" "$base/pid-dir-link"
+write_rcconf "$rcconf_bad_pid" "$config" "$base/pid-dir-link/airbotz.pid"
+if run_rc start "$rcconf_bad_pid" >/dev/null 2>&1; then
+    echo "FAIL: rc.d accepted a symlinked PID parent" >&2
     exit 1
 fi
 
