@@ -97,6 +97,17 @@ int main(void) {
         assert(event.process_kind == SSH_PROCESS_SSHD_SESSION);
         assert(event.has_port && event.port == 22);
 
+        /* FreeBSD emits the accepted PAM method with the /pam suffix. */
+        assert(ssh_parse_record(
+            "Nov 30 15:15:41 airzox sshd-session[19751]: Accepted keyboard-interactive/pam for warbotz from 10.26.48.66 port 42738 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE);
+        assert(event.auth_result == SSH_AUTH_RESULT_ACCEPTED);
+        assert(event.auth_method == SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE);
+        assert(event.has_username && strcmp(event.username, "warbotz") == 0);
+        assert(event.has_address && strcmp(event.address, "10.26.48.66") == 0);
+        assert(event.has_port && event.port == 42738);
+
         /* OpenSSH auth.c distinguishes partial and postponed methods from failures. */
         assert(ssh_parse_record(
             "Jan 07 17:22:09 LabSZ sshd-auth[315]: Partial publickey for deploy from 192.0.2.27 port 49158 ssh2",
