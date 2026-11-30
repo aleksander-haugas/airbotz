@@ -69,14 +69,20 @@ path_parent_is_trusted(const char *path)
             errno = saved;
             return -1;
         }
-        if (fstat(next, &st) != 0 || !S_ISDIR(st.st_mode) ||
-            (st.st_uid != 0 && st.st_uid != geteuid()) ||
-            ((st.st_mode & 0022) != 0 &&
-             !(st.st_uid == 0 && (st.st_mode & S_ISVTX) != 0))) {
-            int saved = errno ? errno : EPERM;
+        if (fstat(next, &st) != 0) {
+            int saved = errno;
             close(next);
             close(current);
             errno = saved;
+            return -1;
+        }
+        if (!S_ISDIR(st.st_mode) ||
+            (st.st_uid != 0 && st.st_uid != geteuid()) ||
+            ((st.st_mode & 0022) != 0 &&
+             !(st.st_uid == 0 && (st.st_mode & S_ISVTX) != 0))) {
+            close(next);
+            close(current);
+            errno = EPERM;
             return -1;
         }
         close(current);
