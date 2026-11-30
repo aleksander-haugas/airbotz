@@ -40,7 +40,7 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"benign_small_shared_egress_sample", 0},
     {"attack_distributed_password_spray", RULE_DISTRIBUTED_SPRAY},
     {"benign_low_volume_multi_source_activity", 0},
-    {"attack_invalid_account_enumeration", RULE_INVALID_ENUM},
+    {"attack_invalid_account_enumeration", RULE_INVALID_ENUM | RULE_SOURCE_SPRAY},
     {"benign_valid_account_failures", 0},
     {"attack_success_after_failures_same_tuple", RULE_SUCCESS_AFTER_FAILURE},
     {"benign_success_after_failures_tuple_mismatch", 0}
