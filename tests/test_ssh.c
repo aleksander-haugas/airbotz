@@ -395,6 +395,27 @@ int main(void) {
         assert(event.type == SSH_EVENT_PAM_AUTH_FAILURE);
         assert(strcmp(event.address, "192.0.2.44") == 0);
 
+        /*
+         * OpenSSH may emit a successful method result before PAM account
+         * policy denies the login. This is not a failed password attempt.
+         */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-auth[24200]: fatal: Access denied for user jmzhu by PAM account configuration [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_ACCOUNT_DENIED);
+        assert(event.has_username && strcmp(event.username, "jmzhu") == 0);
+        assert(event.auth_result == SSH_AUTH_RESULT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-session[24200]: fatal: PAM: pam_open_session(): Permission denied",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_SESSION_ERROR);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-session[24200]: fatal: PAM: pam_setcred(): Critical error - immediate abort",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_SESSION_ERROR);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:auth): check pass; user unknown",
             &event) == 0);
