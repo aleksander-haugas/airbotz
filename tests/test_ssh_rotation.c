@@ -85,6 +85,18 @@ int main(void)
     assert(snprintf(symlink_path, sizeof(symlink_path), "%s/auth-link.log", dir) > 0);
     assert(snprintf(directory_path, sizeof(directory_path), "%s/auth-dir", dir) > 0);
 
+    /* Source files must be owned by this UID and not writable by
+     * group/other; the normal 0640 auth.log mode remains acceptable. */
+    fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0);
+    assert(fchmod(fd, 0660) == 0);
+    assert(close(fd) == 0);
+    assert(ssh_init(log_path, capture_event, &observed) == -1);
+    assert(chmod(log_path, 0640) == 0);
+    assert(ssh_init(log_path, capture_event, &observed) == 0);
+    ssh_shutdown();
+    assert(unlink(log_path) == 0);
+
     /* Initial SSH source open rejects symlinks and non-regular objects. */
     assert(symlink(log_path, symlink_path) == 0);
     assert(ssh_init(symlink_path, capture_event, &observed) == -1);
