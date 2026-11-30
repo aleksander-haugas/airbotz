@@ -124,6 +124,15 @@ int main(void) {
         assert(event.has_username && strcmp(event.username, "svc") == 0);
 
         assert(ssh_parse_record(
+            "Jan 07 17:22:06 LabSZ sshd-auth[315]: Failed hostbased for deploy from 192.0.2.26 port 49157 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_FAILED_HOSTBASED &&
+               event.auth_method == SSH_AUTH_METHOD_HOSTBASED);
+        assert(event.has_username && strcmp(event.username, "deploy") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.26") == 0);
+        assert(event.has_port && event.port == 49157);
+
+        assert(ssh_parse_record(
             "Jan 07 17:22:07 LabSZ sshd-auth[315]: Accepted hostbased for deploy from 192.0.2.24 port 49155 ssh2",
             &event) == 0);
         assert(event.type == SSH_EVENT_ACCEPTED_HOSTBASED &&
