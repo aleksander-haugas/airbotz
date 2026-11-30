@@ -17,6 +17,7 @@ failure(const char *address, const char *username)
 
     memset(&event, 0, sizeof(event));
     event.type = SSH_EVENT_FAILED_PASSWORD;
+    event.auth_result = SSH_AUTH_RESULT_FAILED;
     event.has_address = 1;
     (void)snprintf(event.address, sizeof(event.address), "%s", address);
     event.has_username = 1;
@@ -173,12 +174,12 @@ assert_finding_log_schema(const char *path)
         "rule=ssh.authentication.success_after_failures"
     };
     static const char *evidence[] = {
-        "evidence=failed_password_records",
-        "evidence=failed_password_records",
-        "evidence=failed_password_records",
-        "evidence=failed_password_records",
-        "evidence=failed_password_invalid_user_records",
-        "evidence=same_connection_failed_password_then_accepted"
+        "evidence=failed_authentication_records",
+        "evidence=failed_authentication_records",
+        "evidence=failed_authentication_records",
+        "evidence=failed_authentication_records",
+        "evidence=failed_authentication_invalid_user_records",
+        "evidence=same_connection_failed_authentication_then_accepted"
     };
     unsigned int seen[sizeof(rules) / sizeof(rules[0])] = {0};
     FILE *file = fopen(path, "r");
@@ -271,6 +272,22 @@ main(void)
     assert(count_findings(path) == 1);
     ssh_detection_process_at(&event, 18 * SECOND);
     assert(count_findings(path) == 1);
+
+    /*
+     * Explicit failed keyboard-interactive/PAM outcomes are authentication
+     * failures too; postponed and PAM diagnostic records are not.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < 8; ++i) {
+        event = failure("192.0.2.11", "mobile-user");
+        event.type = SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE;
+        event.auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
+        ssh_detection_process_at(&event, (uint64_t)(20 + i) * SECOND);
+    }
+    ssh_detection_get_stats_at(&stats, 27 * SECOND);
+    assert(stats.auth_failures_observed == 8);
+    assert(stats.auth_failures_represented == 8);
+    assert(stats.brute_force_findings == 1);
 
     /* A different source cannot contribute to the first source's threshold. */
     ssh_detection_reset();
