@@ -833,6 +833,16 @@ int main(void) {
             "Dec 10 06:55:46 LabSZ sshd-session[314]: Accepted publickey for jmzhu from 2001:db8::1 port 22 ssh2",
             &event) == 0);
 
+        /* FreeBSD auth.log may omit the hostname before sshd-session[PID]. */
+        assert(ssh_parse_record(
+            "Nov 30 15:15:41 sshd-session[19751]: Accepted keyboard-interactive/pam for warbotz from 10.26.48.66 port 42738 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE);
+        assert(event.auth_result == SSH_AUTH_RESULT_ACCEPTED);
+        assert(event.has_username && strcmp(event.username, "warbotz") == 0);
+        assert(event.has_address && strcmp(event.address, "10.26.48.66") == 0);
+        assert(event.has_port && event.port == 42738);
+        assert(event.hostname[0] == '\\0');
 
         /* Length-aware parsing must reject binary NULs, not ignore suffix bytes. */
         {
