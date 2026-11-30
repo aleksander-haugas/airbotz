@@ -787,3 +787,8 @@ Upgrade review: `make install` does not modify live `airbotz.conf`, enable the s
 ## Target host local_startup and rcorder check — 2026-11-30
 
 On the operator's FreeBSD 15.1 host, `sysrc -n local_startup` returned `/usr/local/etc/rc.d`, matching the documented default and AirBotz `RCDIR`. The operator passed the repository copy of `rc.d/airbotz` explicitly to `rcorder`; it appeared in both the normal ordering and the `rcorder -k shutdown` ordering. This validates the script's metadata/dependency acceptance on the target host. It does not demonstrate automatic discovery from `/usr/local/etc/rc.d`, because the repository pathname was supplied explicitly and the script was not installed there. No live install, enablement, daemon start or PF change occurred.
+
+
+## Configuration file ownership and write-mode hardening — 2026-11-30
+
+Source review found that `config_load()` already used `O_NOFOLLOW` and `fstat()` to reject a final-component symlink or non-regular file, but did not check who owned the opened file or whether another user could modify it. Commit `1147f22` now requires the opened file's owner UID to equal the daemon's effective UID and rejects group/other write bits (`mode & 0022`). It does not chmod or otherwise mutate the config. The packaged sample's `0640` mode remains valid. Commit `375f71e` adds focused regression coverage rejecting `0660` and accepting `0640`. FreeBSD operator validation is pending. This change does not validate ancestor directory components, nor does it complete the SSH source/PID/runtime path audit. No production config or permissions were changed.
