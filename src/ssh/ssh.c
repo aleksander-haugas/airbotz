@@ -1,4 +1,5 @@
 #include "ssh.h"
+#include "path_security.h"
 #include "logger.h"
 #include "ssh_parser.h"
 
@@ -56,6 +57,8 @@ open_log_file(const char *path, struct stat *opened_stat)
     int fd;
     FILE *stream;
 
+    if (path_parent_is_trusted(path) != 0)
+        return NULL;
     fd = open(path, O_RDONLY | O_NOFOLLOW);
     if (fd < 0)
         return NULL;
