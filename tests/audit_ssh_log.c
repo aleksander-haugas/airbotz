@@ -282,18 +282,18 @@ print_report(const struct audit_counts *counts)
         };
         for (i = 0; i < 4U; ++i) {
             if (counts->unknown_process[i] != 0)
-                printf("unknown.process.%s.records=%llu\\n", process_names[i],
+                printf("unknown.process.%s.records=%llu\n", process_names[i],
                        (unsigned long long)counts->unknown_process[i]);
         }
         for (i = 0; i < 3U; ++i) {
             if (counts->unknown_severity[i] != 0)
-                printf("unknown.severity.%s.records=%llu\\n", severity_names[i],
+                printf("unknown.severity.%s.records=%llu\n", severity_names[i],
                        (unsigned long long)counts->unknown_severity[i]);
         }
     }
 
-    printf("note=unknown context is aggregate process/severity only; message text and identity fields are never emitted\\n");
-    printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\\n");
+    printf("note=unknown context is aggregate process/severity only; message text and identity fields are never emitted\n");
+    printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\n");
     printf("note=trailing partial data is reported separately and is not included in completed_records\n");
 }
 
