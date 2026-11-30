@@ -32,6 +32,8 @@ Earlier fuzz campaigns have exercised the parser with no crash or sanitizer repo
 
 The six detection rules are implemented and tested, but their provisional thresholds have not been calibrated against a sufficiently broad, labelled benign/attack corpus. Synthetic benchmarks are not production capacity guarantees.
 
+The operator ran the six-scenario `make bench-ssh-detection` benchmark after `d6fb7ac`. Median throughput ranged from 2,463 events/s (single-source password spray) to 4.81 million events/s (mixed normal workload); the full-ring missing-username path measured 3.30 million events/s. All five failure-heavy scenarios intentionally remained at the 4,096-observation capacity and evicted one entry for each of 12,500 measured events. The benchmark confirmed expected synthetic finding counters, but did not measure CPU or memory and does not characterize low/medium ring occupancy or production capacity. SSH-08 remains open; see `AUDIT_TODO.md` and `docs/AUDIT_HISTORY.md` for the recorded baseline.
+
 ## 3. Mandatory acceptance gates
 
 ### G1 — Parser and reader correctness
