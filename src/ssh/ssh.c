@@ -46,6 +46,8 @@ static struct ssh_reader_stats reader_stats;
 /*
  * Open only the final regular-file path component. Validate the descriptor
  * actually opened so a symlink or non-regular object cannot be followed.
+ * Require daemon-UID ownership and prohibit group/other write access; the
+ * standard root-owned auth.log mode 0640 remains acceptable.
  */
 static FILE *
 open_log_file(const char *path, struct stat *opened_stat)
@@ -57,7 +59,8 @@ open_log_file(const char *path, struct stat *opened_stat)
     fd = open(path, O_RDONLY | O_NOFOLLOW);
     if (fd < 0)
         return NULL;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || (st.st_mode & 0022) != 0) {
         close(fd);
         return NULL;
     }
