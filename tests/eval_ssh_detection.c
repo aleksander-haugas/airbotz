@@ -48,7 +48,7 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"attack_eight_same_account_failures", RULE_BRUTE_FORCE},
     {"benign_spray_single_account_overconcentration", 0},
     {"benign_distributed_single_source_overconcentration", 0},
-    {"benign_invalid_user_repeated_name", 0},
+    {"attack_repeated_invalid_account_bruteforce", RULE_BRUTE_FORCE},
     {"attack_invalid_enumeration_exact_threshold", RULE_INVALID_ENUM | RULE_SOURCE_SPRAY},
     {"benign_nat_shared_egress_below_distributed_threshold", 0},
     {"attack_distributed_bruteforce_exact_threshold", RULE_DISTRIBUTED_BRUTE},
