@@ -15,6 +15,7 @@
 struct audit_counts {
     uint64_t completed_records;
     uint64_t parsed_records;
+    uint64_t ignored_records;
     uint64_t classified_records;
     uint64_t unknown_records;
     uint64_t malformed_records;
@@ -33,9 +34,17 @@ static const char *const event_names[EVENT_TYPE_COUNT] = {
     "unknown",
     "failed_password",
     "failed_none",
+    "failed_publickey",
+    "failed_keyboard_interactive",
+    "failed_gssapi",
+    "failed_hostbased",
     "accepted_password",
     "accepted_publickey",
     "accepted_keyboard_interactive",
+    "accepted_hostbased",
+    "accepted_gssapi",
+    "partial_auth",
+    "postponed_auth",
     "invalid_user",
     "pam_auth_failure",
     "received_disconnect",
@@ -46,6 +55,8 @@ static const char *const event_names[EVENT_TYPE_COUNT] = {
     "pam_check_pass",
     "pam_failure_summary",
     "pam_max_retries",
+    "pam_account_denied",
+    "pam_session_error",
     "reverse_dns_warning",
     "identification_missing",
     "sshd_error",
@@ -83,9 +94,16 @@ process_record(const unsigned char *record, size_t length,
     uint64_t represented;
 
     increment(&counts->completed_records);
-    if (ssh_parse_record_n(record, length, &event) != 0) {
-        increment(&counts->malformed_records);
-        return;
+    {
+        int result = ssh_parse_record_n(record, length, &event);
+        if (result > 0) {
+            increment(&counts->ignored_records);
+            return;
+        }
+        if (result < 0) {
+            increment(&counts->malformed_records);
+            return;
+        }
     }
 
     increment(&counts->parsed_records);
