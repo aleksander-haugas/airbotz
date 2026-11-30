@@ -378,3 +378,8 @@ Commit `f207115` adds a 27th case for weighted summaries across five distinct in
 ### 11.9.6 Operator validation of 27 scenarios and weighted invalid-enumeration case
 
 The operator ran `make eval-ssh-detection` on FreeBSD 15.1 after pulling through `992decb`; all 27 scenarios reported `MATCH`. Scenario-level confusion matrices had FP=0 and FN=0 for every rule: source/account brute force TP=4/TN=23; source password spray TP=4/TN=23; distributed account brute force TP=2/TN=25; distributed password spray TP=1/TN=26; invalid-account enumeration TP=3/TN=24; success-after-failures TP=2/TN=25. The new weighted case uses five distinct invalid usernames with two represented failures each and correctly activates both source password-spray and invalid-account-enumeration. These are results on a small authored synthetic corpus, not representative traffic or estimates of real-world precision, recall or false-positive rates. No detector thresholds or production logic changed.
+
+
+### 11.9.7 Temporal expiry and incomplete-success identity extension — implementation pending validation
+
+Commit `c90a88b` expands the opt-in evaluator from 27 to 30 synthetic scenarios. The new negative cases verify that seven source/account failures expire before a later eighth attempt; an accepted-password event missing either PID or username cannot complete success-after-failures correlation; and a stats read that advances the monotonic expiry watermark prevents a later event with an older timestamp from reviving expired evidence. These cases reuse the detector's deterministic monotonic-time entry points and TEST-NET identities. They do not change detector logic or thresholds. FreeBSD 15.1 operator compilation and expected-mask confirmation remain pending.
