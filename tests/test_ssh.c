@@ -834,6 +834,38 @@ int main(void) {
         assert(event.type == SSH_EVENT_UNKNOWN);
         assert(!event.has_address && !event.has_port);
 
+        /* OpenSSH PerSourcePenalties uses distinct penalty reasons. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:06 airzox sshd[100]: drop connection #0 from [192.0.2.46]:54325 on [192.0.2.1]:2222 penalty: failed authentication",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_DROP);
+        assert(event.has_address && strcmp(event.address, "192.0.2.46") == 0);
+        assert(event.has_port && event.port == 54325);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:07 airzox sshd[100]: drop connection #0 from [2001:db8::46]:54326 on [2001:db8::1]:2222 penalty: exceeded LoginGraceTime",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_DROP);
+        assert(event.has_address && strcmp(event.address, "2001:db8::46") == 0);
+        assert(event.has_port && event.port == 54326);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:08 airzox sshd[100]: PerSourcePenalties logging rate-limited: additional 82 connections dropped",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PERSOURCE_PENALTY_SUMMARY);
+        assert(!event.has_address && !event.has_port);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:08 airzox sshd[100]: PerSourcePenalties logging rate-limited: additional many connections dropped",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        assert(ssh_parse_record(
+            "Nov 30 16:00:08 airzox sshd[100]: drop connection #0 from [192.0.2.46]:54325 on [192.0.2.1]:2222 penalty: arbitrary text",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address && !event.has_port);
+
         /* Malformed endpoint and malformed summary suffixes stay unclassified. */
         assert(ssh_parse_record(
             "Nov 30 16:00:04 airzox sshd[100]: drop connection #13 from [not-an-ip]:54322 on [192.0.2.1]:2222 past MaxStartups",
