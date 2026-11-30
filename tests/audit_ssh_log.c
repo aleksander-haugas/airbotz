@@ -366,7 +366,7 @@ print_report(const struct audit_counts *counts)
     }
 
     for (i = 0; i < counts->unknown_shape_count; ++i) {
-        printf("unknown.shape.%016llx.records=%llu\\n",
+        printf("unknown.shape.%016llx.records=%llu\n",
                (unsigned long long)counts->unknown_shapes[i].fingerprint,
                (unsigned long long)counts->unknown_shapes[i].records);
     }
