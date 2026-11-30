@@ -464,6 +464,7 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
     const char *local, *local_end, *port_start, *port_end;
     char local_address[SSH_EVENT_IP_MAX];
     unsigned int remote_port, local_port;
+    int per_source = 0;
 
     if (strncmp(body, prefix, sizeof(prefix) - 1) != 0)
         return 0;
@@ -519,7 +520,6 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
             " penalty: caused crash"
         };
         size_t i;
-        int per_source = 0;
         for (i = 0; i < sizeof(per_source_reasons) /
                         sizeof(per_source_reasons[0]); i++) {
             if (strcmp(port_end, per_source_reasons[i]) == 0) {
@@ -527,14 +527,10 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
                 break;
             }
         }
-        if (per_source) {
-            event->type = SSH_EVENT_PERSOURCE_PENALTY_DROP;
-        } else if (strcmp(port_end, " past MaxStartups") == 0 ||
-                   strcmp(port_end, " Maxstartups") == 0) {
-            event->type = SSH_EVENT_MAXSTARTUPS_DROP;
-        } else {
+        if (!per_source &&
+            strcmp(port_end, " past MaxStartups") != 0 &&
+            strcmp(port_end, " Maxstartups") != 0)
             return 0;
-        }
     }
     {
         char port_text[6];
@@ -549,8 +545,8 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
                        event->address, sizeof(event->address)))
         return 0;
 
-    if (event->type != SSH_EVENT_PERSOURCE_PENALTY_DROP)
-        event->type = SSH_EVENT_MAXSTARTUPS_DROP;
+    event->type = per_source ? SSH_EVENT_PERSOURCE_PENALTY_DROP :
+                               SSH_EVENT_MAXSTARTUPS_DROP;
     event->has_address = 1;
     event->port = remote_port;
     event->has_port = 1;
