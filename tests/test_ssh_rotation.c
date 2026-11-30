@@ -248,6 +248,19 @@ int main(void)
     /* One malformed 4096-byte parser-boundary record plus this bad record. */
     assert(stats.records_malformed == 2);
 
+    /*
+     * Reconcile the reader's cumulative record counters. Every completed
+     * record must be exactly one of parsed, malformed or oversized; every
+     * parsed record must be either classified or unknown.
+     */
+    assert(stats.records_seen ==
+           stats.records_parsed + stats.records_malformed +
+           stats.records_oversized);
+    assert(stats.records_parsed ==
+           stats.events_classified + stats.events_unknown);
+    assert(stats.last_read_time != 0);
+    assert(stats.last_record_time != 0);
+
     ssh_shutdown();
     logger_close();
 
