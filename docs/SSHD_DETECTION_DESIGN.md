@@ -366,3 +366,10 @@ The first FreeBSD 15.1 run of the 22-case evaluator reported one mismatch: `beni
 The operator reran the corrected evaluator on FreeBSD 15.1 after commit `e2ed438`: all 22 scenarios reported `MATCH`. The six scenario-level matrices had no false positives or false negatives in this authored corpus: source/account brute force TP=3/TN=19; source password spray TP=3/TN=19; distributed account brute force TP=2/TN=20; distributed password spray TP=1/TN=21; invalid-account enumeration TP=2/TN=20; success-after-failures TP=2/TN=20. Each matrix had FP=0 and FN=0. These counts are scenario-level and are not estimates of real-world rates.
 
 Commit `36b0a40` adds four synthetic scenarios, increasing the evaluator to 26: a repetition summary representing seven failures (expected below the brute-force threshold), a summary representing exactly eight failures (expected to trigger brute force), repeated failures without a parsed username, and repeated failures without a source address. The latter two verify that incomplete identities do not key a detection rule. This four-case extension is implementation only; FreeBSD operator compilation and expected-mask confirmation remain pending.
+
+
+### 11.9.5 Operator validation of 26 scenarios and weighted enumeration boundary
+
+The operator ran `make eval-ssh-detection` on FreeBSD 15.1 after commit `240a788`; all 26 scenarios reported `MATCH`. Scenario-level confusion matrices had FP=0 and FN=0: source/account brute force TP=4/TN=22; source password spray TP=3/TN=23; distributed account brute force TP=2/TN=24; distributed password spray TP=1/TN=25; invalid-account enumeration TP=2/TN=24; success-after-failures TP=2/TN=24. These are authored synthetic scenarios, not a representative sample or production-rate estimate.
+
+Commit `f207115` adds a 27th case for weighted summaries across five distinct invalid usernames: each summary represents two failures, giving ten represented attempts while respecting the per-account maximum of two. Expected behavior is to cross source password-spray and invalid-account-enumeration thresholds together. This case is implementation only and awaits FreeBSD operator validation.
