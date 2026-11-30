@@ -565,6 +565,179 @@ has_maxstartups_drop_count_suffix(const char *text)
     return strcmp(p, suffix) == 0;
 }
 
+static int
+parse_cidr_token(const char *start, size_t length, int expect_ipv6)
+{
+    char address[SSH_EVENT_IP_MAX];
+    char prefix_text[4];
+    const char *slash = memchr(start, '/', length);
+    size_t address_length, prefix_length;
+    unsigned int prefix = 0;
+    size_t i;
+    int is_ipv6;
+
+    if (!slash || slash == start)
+        return 0;
+    address_length = (size_t)(slash - start);
+    prefix_length = length - address_length - 1;
+    if (prefix_length == 0 || prefix_length >= sizeof(prefix_text) ||
+        !is_ip_address(start, address_length, address, sizeof(address)))
+        return 0;
+    is_ipv6 = strchr(address, ':') != NULL;
+    if (is_ipv6 != expect_ipv6)
+        return 0;
+    for (i = 0; i < prefix_length; i++) {
+        unsigned int digit;
+        if (!isdigit((unsigned char)slash[1 + i]))
+            return 0;
+        digit = (unsigned int)(slash[1 + i] - '0');
+        if (prefix > (128U - digit) / 10U)
+            return 0;
+        prefix = prefix * 10U + digit;
+    }
+    return prefix <= (is_ipv6 ? 128U : 32U);
+}
+
+static int
+parse_per_source_penalty_reason(const char *reason)
+{
+    static const char *const reasons[] = {
+        "failed authentication",
+        "attempted authentication by invalid user",
+        "connections without attempting authentication",
+        "connection prohibited by RefuseConnection",
+        "exceeded LoginGraceTime",
+        "caused crash"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(reasons) / sizeof(reasons[0]); i++) {
+        if (strcmp(reason, reasons[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int
+parse_per_source_penalty_duration(const char *text, const char **end_out)
+{
+    const char *p = text;
+    unsigned long value = 0;
+
+    if (!isdigit((unsigned char)*p))
+        return 0;
+    while (isdigit((unsigned char)*p)) {
+        unsigned int digit = (unsigned int)(*p - '0');
+        if (value > (UINT_MAX - digit) / 10UL)
+            return 0;
+        value = value * 10UL + digit;
+        p++;
+    }
+    if (value == 0 || strncmp(p, " seconds for penalty: ",
+                              sizeof(" seconds for penalty: ") - 1) != 0)
+        return 0;
+    *end_out = p + sizeof(" seconds for penalty: ") - 1;
+    return parse_per_source_penalty_reason(*end_out);
+}
+
+/*
+ * Parse the source-defined srclimit_penalise diagnostics. These describe
+ * daemon-side policy state, not a new authentication attempt. The CIDR and
+ * family are validated but deliberately not copied into the event identity.
+ */
+static int
+parse_per_source_penalty_state(struct ssh_event *event, const char *body)
+{
+    static const char prefix[] = "srclimit_penalise: ";
+    static const char deferred[] = " deferred penalty of ";
+    static const char active[] = " active penalty of ";
+    static const char activating[] = ": activating ";
+    static const char penalty_of[] = " penalty of ";
+    static const char ipv4[] = "ipv4";
+    static const char ipv6[] = "ipv6";
+    const char *p, *cidr, *cidr_end, *duration_end;
+    int family_ipv6, activated;
+
+    if (strncmp(body, prefix, sizeof(prefix) - 1) != 0)
+        return 0;
+    p = body + sizeof(prefix) - 1;
+
+    if (strncmp(p, ipv4, sizeof(ipv4) - 1) == 0 &&
+        strncmp(p + sizeof(ipv4) - 1, ": new ", 6) == 0) {
+        family_ipv6 = 0;
+        p += sizeof(ipv4) - 1 + 6;
+        cidr = p;
+        while (*p && !isspace((unsigned char)*p))
+            p++;
+        cidr_end = p;
+        if (!parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 0))
+            return 0;
+        if (strncmp(p, deferred, sizeof(deferred) - 1) == 0) {
+            activated = 0;
+            p += sizeof(deferred) - 1;
+        } else if (strncmp(p, active, sizeof(active) - 1) == 0) {
+            activated = 1;
+            p += sizeof(active) - 1;
+        } else {
+            return 0;
+        }
+    } else if (strncmp(p, ipv6, sizeof(ipv6) - 1) == 0 &&
+               strncmp(p + sizeof(ipv6) - 1, ": new ", 6) == 0) {
+        family_ipv6 = 1;
+        p += sizeof(ipv6) - 1 + 6;
+        cidr = p;
+        while (*p && !isspace((unsigned char)*p))
+            p++;
+        cidr_end = p;
+        if (!parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 1))
+            return 0;
+        if (strncmp(p, deferred, sizeof(deferred) - 1) == 0) {
+            activated = 0;
+            p += sizeof(deferred) - 1;
+        } else if (strncmp(p, active, sizeof(active) - 1) == 0) {
+            activated = 1;
+            p += sizeof(active) - 1;
+        } else {
+            return 0;
+        }
+    } else {
+        cidr = p;
+        while (*p && *p != ':')
+            p++;
+        cidr_end = p;
+        if (strncmp(p, activating, sizeof(activating) - 1) != 0)
+            return 0;
+        if (!parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 0) &&
+            !parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 1))
+            return 0;
+        p += sizeof(activating) - 1;
+        if (strncmp(p, ipv4, sizeof(ipv4) - 1) == 0 &&
+            strncmp(p + sizeof(ipv4) - 1, penalty_of,
+                    sizeof(penalty_of) - 1) == 0) {
+            family_ipv6 = 0;
+            p += sizeof(ipv4) - 1 + sizeof(penalty_of) - 1;
+        } else if (strncmp(p, ipv6, sizeof(ipv6) - 1) == 0 &&
+                   strncmp(p + sizeof(ipv6) - 1, penalty_of,
+                           sizeof(penalty_of) - 1) == 0) {
+            family_ipv6 = 1;
+            p += sizeof(ipv6) - 1 + sizeof(penalty_of) - 1;
+        } else {
+            return 0;
+        }
+        if (!parse_cidr_token(cidr, (size_t)(cidr_end - cidr),
+                              family_ipv6))
+            return 0;
+        activated = 1;
+    }
+
+    if (!parse_per_source_penalty_duration(p, &duration_end))
+        return 0;
+    (void)duration_end;
+    event->type = activated ? SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED :
+                               SSH_EVENT_PERSOURCE_PENALTY_DEFERRED;
+    return 1;
+}
+
 static void
 classify_message(struct ssh_event *event, const char *message)
 {
@@ -589,6 +762,9 @@ classify_message(struct ssh_event *event, const char *message)
     }
 
     if (classify_transport(event, body))
+        return;
+
+    if (parse_per_source_penalty_state(event, body))
         return;
 
     if (parse_auth_progress(event, body))
