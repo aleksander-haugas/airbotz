@@ -574,14 +574,19 @@ classify_message(struct ssh_event *event, const char *message)
         event->auth_result = SSH_AUTH_RESULT_ACCEPTED;
         event->auth_method = SSH_AUTH_METHOD_PUBLICKEY;
         extract_user_and_address(event, body + 23, " from ");
-    } else if (strncmp(body, "Accepted keyboard-interactive for ",\
-                       sizeof("Accepted keyboard-interactive for ") - 1) == 0 ||\
-               strncmp(body, "Accepted keyboard-interactive/pam for ",\
+    } else if (strncmp(body, "Accepted keyboard-interactive for ",
+                       sizeof("Accepted keyboard-interactive for ") - 1) == 0 ||
+               strncmp(body, "Accepted keyboard-interactive/pam for ",
                        sizeof("Accepted keyboard-interactive/pam for ") - 1) == 0) {
+        const size_t prefix_len =
+            strncmp(body, "Accepted keyboard-interactive/pam for ",
+                    sizeof("Accepted keyboard-interactive/pam for ") - 1) == 0
+                ? sizeof("Accepted keyboard-interactive/pam for ") - 1
+                : sizeof("Accepted keyboard-interactive for ") - 1;
         event->type = SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE;
         event->auth_result = SSH_AUTH_RESULT_ACCEPTED;
         event->auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
-        extract_user_and_address(event, body + 34, " from ");
+        extract_user_and_address(event, body + prefix_len, " from ");
     } else if (strncmp(body, "Accepted hostbased for ",
                        sizeof("Accepted hostbased for ") - 1) == 0) {
         event->type = SSH_EVENT_ACCEPTED_HOSTBASED;
