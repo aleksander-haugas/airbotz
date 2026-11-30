@@ -5,6 +5,7 @@
 #include <sys/un.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <stdio.h>
