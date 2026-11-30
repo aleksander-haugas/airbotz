@@ -473,42 +473,52 @@ classify_message(struct ssh_event *event, const char *message)
 
     if (strncmp(body, "Failed password for ", 20) == 0) {
         event->type = SSH_EVENT_FAILED_PASSWORD;
+        event->auth_method = SSH_AUTH_METHOD_PASSWORD;
         extract_user_and_address(event, body + 20, " from ");
     } else if (strncmp(body, "Failed publickey for ",
                        sizeof("Failed publickey for ") - 1) == 0) {
         event->type = SSH_EVENT_FAILED_PUBLICKEY;
+        event->auth_method = SSH_AUTH_METHOD_PUBLICKEY;
         extract_user_and_address(event,
             body + sizeof("Failed publickey for ") - 1, " from ");
     } else if (strncmp(body, "Failed keyboard-interactive/pam for ",
                        sizeof("Failed keyboard-interactive/pam for ") - 1) == 0) {
         event->type = SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE;
+        event->auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
         extract_user_and_address(event,
             body + sizeof("Failed keyboard-interactive/pam for ") - 1, " from ");
     } else if (strncmp(body, "Failed gssapi-with-mic for ",
                        sizeof("Failed gssapi-with-mic for ") - 1) == 0) {
         event->type = SSH_EVENT_FAILED_GSSAPI;
+        event->auth_method = SSH_AUTH_METHOD_GSSAPI;
         extract_user_and_address(event,
             body + sizeof("Failed gssapi-with-mic for ") - 1, " from ");
     } else if (strncmp(body, "Failed none for ", 16) == 0) {
         event->type = SSH_EVENT_FAILED_NONE;
+        event->auth_method = SSH_AUTH_METHOD_NONE;
         extract_user_and_address(event, body + 16, " from ");
     } else if (strncmp(body, "Accepted password for ", 22) == 0) {
         event->type = SSH_EVENT_ACCEPTED_PASSWORD;
+        event->auth_method = SSH_AUTH_METHOD_PASSWORD;
         extract_user_and_address(event, body + 22, " from ");
     } else if (strncmp(body, "Accepted publickey for ", 23) == 0) {
         event->type = SSH_EVENT_ACCEPTED_PUBLICKEY;
+        event->auth_method = SSH_AUTH_METHOD_PUBLICKEY;
         extract_user_and_address(event, body + 23, " from ");
     } else if (strncmp(body, "Accepted keyboard-interactive for ", 34) == 0) {
         event->type = SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE;
+        event->auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
         extract_user_and_address(event, body + 34, " from ");
     } else if (strncmp(body, "Accepted hostbased for ",
                        sizeof("Accepted hostbased for ") - 1) == 0) {
         event->type = SSH_EVENT_ACCEPTED_HOSTBASED;
+        event->auth_method = SSH_AUTH_METHOD_HOSTBASED;
         extract_user_and_address(event,
             body + sizeof("Accepted hostbased for ") - 1, " from ");
     } else if (strncmp(body, "Accepted gssapi-with-mic for ",
                        sizeof("Accepted gssapi-with-mic for ") - 1) == 0) {
         event->type = SSH_EVENT_ACCEPTED_GSSAPI;
+        event->auth_method = SSH_AUTH_METHOD_GSSAPI;
         extract_user_and_address(event,
             body + sizeof("Accepted gssapi-with-mic for ") - 1, " from ");
     } else if (strncmp(body, "Invalid user ", 13) == 0) {
