@@ -107,3 +107,12 @@ The current PF snapshot-plus-mutation model is not atomic against independent PF
 **NO-GO** if parser/reader loss is unexplained, detection false positives are unknown, daemon recovery is untested, privileges/paths are unclear, PF ownership is ambiguous for any automated mutation, or rollback is not proven.
 
 Passing SSH monitor-only gates does not authorize automatic PF blocking. That requires a separate design, test campaign and approval.
+
+
+### rc.d discovery and upgrade contract (FreeBSD 15.1 source review)
+
+FreeBSD's `/etc/rc` runs the base `/etc/rc.d` scripts first, then performs a second `rcorder` pass that includes the directories in `local_startup`. The FreeBSD 15.1 defaults set `_localbase` to `/usr/local` unless the host's `user.localbase` overrides it, and set `local_startup="${_localbase}/etc/rc.d"`. Therefore the project's default `RCDIR=/usr/local/etc/rc.d` matches the standard FreeBSD local startup directory, but a host-specific `local_startup` override must be checked before installation. The rc.d script's `PROVIDE: airbotz`, `REQUIRE: LOGIN`, executable mode 0555 and `KEYWORD: shutdown` make it a new-style `rcorder` script; the legacy `.sh` filename rule does not apply to this metadata-driven form. The shutdown pass includes local startup scripts with the `shutdown` keyword and reverses their dependency order.
+
+Upgrade behavior is deliberately non-automatic: `make install` replaces the package-managed executable, sample config and rc.d script, but does not edit the live `airbotz.conf`, enable the service, or restart a running daemon. An already-running process must be handled explicitly by the operator; after an approved upgrade, check the installed version and plan a controlled service restart only if the service has separately been authorized. Before uninstall, an operator must stop any running instance; the current uninstall target removes package files but does not stop a daemon or remove its runtime PID/socket state. No live install, service state or PF configuration was touched during this source review.
+
+References: FreeBSD 15.1 `rc(8)` (two-phase `rcorder` startup and local scripts): https://man.freebsd.org/cgi/man.cgi?manpath=FreeBSD+15.1-RELEASE&query=rc&sektion=8 ; FreeBSD 15.1 `rc.conf(5)` (`local_startup`): https://man.freebsd.org/cgi/man.cgi?manpath=FreeBSD+15.1-RELEASE&query=rc.conf&sektion=5 ; FreeBSD 15.1 defaults source (`local_startup` default): https://github.com/freebsd/freebsd-src/blob/releng/15.1/libexec/rc/rc.conf.
