@@ -97,6 +97,27 @@ int main(void) {
         assert(event.process_kind == SSH_PROCESS_SSHD_SESSION);
         assert(event.has_port && event.port == 22);
 
+        /* OpenSSH auth.c distinguishes partial and postponed methods from failures. */
+        assert(ssh_parse_record(
+            "Jan 07 17:22:09 LabSZ sshd-auth[315]: Partial publickey for deploy from 192.0.2.27 port 49158 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PARTIAL_AUTH &&
+               event.auth_result == SSH_AUTH_RESULT_PARTIAL &&
+               event.auth_method == SSH_AUTH_METHOD_PUBLICKEY);
+        assert(event.has_username && strcmp(event.username, "deploy") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.27") == 0);
+        assert(event.has_port && event.port == 49158);
+
+        assert(ssh_parse_record(
+            "Jan 07 17:22:10 LabSZ sshd-auth[315]: Postponed publickey for deploy from 192.0.2.28 port 49159 ssh2",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_POSTPONED_AUTH &&
+               event.auth_result == SSH_AUTH_RESULT_POSTPONED &&
+               event.auth_method == SSH_AUTH_METHOD_PUBLICKEY);
+        assert(event.has_username && strcmp(event.username, "deploy") == 0);
+        assert(event.has_address && strcmp(event.address, "192.0.2.28") == 0);
+        assert(event.has_port && event.port == 49159);
+
         /* OpenSSH 10.0 may emit authentication records as sshd-auth. */
         /* Additional OpenSSH authentication methods remain distinct events. */
         assert(ssh_parse_record(
