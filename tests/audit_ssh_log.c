@@ -236,6 +236,8 @@ print_report(const struct audit_counts *counts)
            (unsigned long long)counts->completed_records);
     printf("parsed_records=%llu\n",
            (unsigned long long)counts->parsed_records);
+    printf("ignored_records=%llu\n",
+           (unsigned long long)counts->ignored_records);
     printf("classified_records=%llu\n",
            (unsigned long long)counts->classified_records);
     printf("unknown_records=%llu\n",
