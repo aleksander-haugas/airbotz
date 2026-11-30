@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-audit_bin=${1:-./tests/audit_ssh_log}
+audit_bin=\${1:-./tests/audit_ssh_log}
 tmpdir=$(mktemp -d /tmp/airbotz-ssh-audit-test.XXXXXX)
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 fixture="$tmpdir/auth.log"
@@ -13,7 +13,7 @@ Nov 30 12:00:01 audit-host sshd[1001]: message repeated 2 times: [Failed passwor
 Nov 30 12:00:02 audit-host sshd[1002]: vendor diagnostic outside the current event catalogue
 not a syslog record
 EOF
-awk 'BEGIN { for (i = 0; i < 4100; i++) printf "X"; printf "\\n" }' >> "$fixture"
+awk 'BEGIN { for (i = 0; i < 4100; i++) printf "X"; printf "\n" }' >> "$fixture"
 printf '%s' 'Nov 30 12:00:03 audit-host sshd[1003]: Failed password for trailing from 192.0.2.11 port 22 ssh2' >> "$fixture"
 
 "$audit_bin" "$fixture" > "$report"
@@ -30,7 +30,7 @@ grep -q '^event.failed_password.records=2 weighted_events=4$' "$report"
 grep -q '^file_changed_during_scan=no$' "$report"
 grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
 grep -q '^raw_records_or_fields_emitted=no$' "$report"
-if grep -Eq 'root|192\\.0\\.2\\.' "$report"; then
+if grep -Eq 'root|192\.0\.2\.' "$report"; then
     echo "FAIL: audit report exposed an identity field" >&2
     exit 1
 fi
