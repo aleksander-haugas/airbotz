@@ -1,4 +1,5 @@
 #include "config.h"
+#include "path_security.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -54,6 +55,8 @@ int config_load(const char *path, struct ab_config *c) {
      * Require ownership by the daemon's effective UID and prohibit group
      * or other write access. The file may remain group-readable (0640).
      */
+    if (path_parent_is_trusted(path) != 0)
+        return -1;
     fd = open(path, O_RDONLY | O_NOFOLLOW);
     if (fd < 0)
         return -1;
