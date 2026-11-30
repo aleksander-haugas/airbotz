@@ -271,6 +271,9 @@ ssh_event_name(enum ssh_event_type type)
     case SSH_EVENT_CORRUPTED_MAC: return "corrupted_mac";
     case SSH_EVENT_SERVER_LISTENING: return "server_listening";
     case SSH_EVENT_SYSLOGIN_LOGOUT_ERROR: return "syslogin_logout_error";
+    case SSH_EVENT_MAXSTARTUPS_THROTTLING: return "maxstartups_throttling";
+    case SSH_EVENT_MAXSTARTUPS_DROP: return "maxstartups_drop";
+    case SSH_EVENT_MAXSTARTUPS_RECOVERED: return "maxstartups_recovered";
     case SSH_EVENT_UNKNOWN:
     default: return "unknown";
     }
