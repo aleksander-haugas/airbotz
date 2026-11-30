@@ -338,17 +338,18 @@ run_scenario(const struct scenario_info *scenario,
 
 /*
  * Hold the observation ring near a requested occupancy while running the
- * same source-spray workload. Seed entries have no username, so they occupy
- * bounded storage without participating in correlation metrics. Advancing
- * synthetic time at roughly WINDOW/(target-1) keeps the live window bounded
- * instead of turning every tier into a full-ring eviction benchmark.
+ * same source-spray workload. Seed entries occupy the ring initially; an
+ * untimed source-spray warm-up replaces all of them before measurement, so
+ * every timed sample starts with a representative, steady-state workload.
+ * Advancing synthetic time at roughly WINDOW/target keeps the live window
+ * bounded instead of turning every tier into a full-ring eviction benchmark.
  */
 static int
 run_occupancy_tier(unsigned int target_active, struct ssh_event *events)
 {
     uint64_t samples[SAMPLE_COUNT];
     uint64_t event_times[EVENTS_PER_SAMPLE];
-    struct ssh_event seed;
+    struct ssh_event seed, warmup;
     struct ssh_detection_stats stats;
     uint64_t base_ns, interval_ns, start, finish, minimum, maximum, median;
     unsigned int i, j, sequence = 0;
@@ -378,6 +379,18 @@ run_occupancy_tier(unsigned int target_active, struct ssh_event *events)
         make_benchmark_event(&seed, BENCH_HIGH_CARDINALITY, i);
         ssh_detection_process_at(&seed,
             base_ns - ((uint64_t)target_active - i) * interval_ns);
+    }
+
+    /*
+     * Replace the username-less seed observations with the actual measured
+     * workload before timing. This also pays the one-time spray finding log
+     * cost outside the samples and leaves a full target-sized live workload.
+     */
+    for (i = 0; i < WARMUP_EVENTS; ++i) {
+        make_benchmark_event(&warmup, BENCH_SOURCE_SPRAY, sequence);
+        ssh_detection_process_at(&warmup,
+            base_ns + (uint64_t)sequence * interval_ns);
+        ++sequence;
     }
 
     for (i = 0; i < SAMPLE_COUNT; ++i) {
@@ -412,7 +425,7 @@ run_occupancy_tier(unsigned int target_active, struct ssh_event *events)
 
     ssh_detection_get_stats_at(&stats, event_times[EVENTS_PER_SAMPLE - 1U]);
     if (stats.auth_failures_observed !=
-            (unsigned long long)target_active +
+            (unsigned long long)target_active + WARMUP_EVENTS +
             SAMPLE_COUNT * EVENTS_PER_SAMPLE ||
         stats.auth_failures_represented != stats.auth_failures_observed ||
         stats.brute_force_findings != 0 ||
@@ -437,8 +450,8 @@ run_occupancy_tier(unsigned int target_active, struct ssh_event *events)
     printf("occupancy_tier=%u%% target_active=%u window_interval_ns=%llu\n",
            target_active * 100U / SSH_DETECTION_CAPACITY, target_active,
            (unsigned long long)interval_ns);
-    printf("samples=%u events_per_sample=%u total_measured_events=%u\n",
-           SAMPLE_COUNT, EVENTS_PER_SAMPLE,
+    printf("warmup_events=%u samples=%u events_per_sample=%u total_measured_events=%u\n",
+           WARMUP_EVENTS, SAMPLE_COUNT, EVENTS_PER_SAMPLE,
            SAMPLE_COUNT * EVENTS_PER_SAMPLE);
     for (i = 0; i < SAMPLE_COUNT; ++i) {
         events_per_second = 1000000000.0 / (double)samples[i];
