@@ -36,7 +36,12 @@ open_trusted_parent(char *path, char basename[NAME_MAX + 1])
         errno = EINVAL;
         return -1;
     }
-    *basename = slash + 1;
+    basename_length = strlen(slash + 1);
+    if (basename_length == 0 || basename_length > NAME_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+    memcpy(basename, slash + 1, basename_length + 1);
     if (slash == path)
         slash[1] = '\0';
     else
