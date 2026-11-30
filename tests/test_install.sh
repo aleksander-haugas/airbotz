@@ -63,4 +63,22 @@ grep -F 'airbotz_prefix="/opt/airbotz"' "$rc_script" >/dev/null
 grep -F 'airbotz_enable:="NO"' "$rc_script" >/dev/null
 grep -F 'airbotz_pidfile:="/var/run/airbotz.pid"' "$rc_script" >/dev/null
 
-echo "PASS: staged install paths, sample-only config, default-disabled rc.d and file modes"
+# A pre-existing live configuration is operator data and must survive uninstall.
+live_config="$stage$prefix/etc/airbotz/airbotz.conf"
+printf '%s\n' 'enable_pf=false' > "$live_config"
+
+make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" uninstall
+
+for file in "$binary" "$sample" "$rc_script"; do
+    if [ -e "$file" ]; then
+        echo "FAIL: uninstall left managed file $file" >&2
+        exit 1
+    fi
+done
+if [ ! -f "$live_config" ] ||
+   [ "$(cat "$live_config")" != "enable_pf=false" ]; then
+    echo "FAIL: uninstall removed or modified live configuration" >&2
+    exit 1
+fi
+
+echo "PASS: staged install/uninstall removes managed files and preserves live configuration"
