@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 
 static int
@@ -106,6 +107,26 @@ main(void)
         assert(chmod(path, 0640) == 0);
         assert(config_load(path, &cfg) == 0);
         assert(unlink(path) == 0);
+    }
+
+    /* Reject a valid config file beneath a group/other-writable parent. */
+    {
+        char directory[] = "/tmp/airbotz-config-parent.XXXXXX";
+        char path[512];
+        int fd;
+        assert(mkdtemp(directory) != NULL);
+        assert(chmod(directory, 0777) == 0);
+        assert(snprintf(path, sizeof(path), "%s/airbotz.conf", directory) > 0);
+        fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        assert(fd >= 0);
+        assert(write(fd, valid, sizeof(valid) - 1) ==
+               (ssize_t)(sizeof(valid) - 1));
+        assert(close(fd) == 0);
+        assert(config_load(path, &cfg) == -1);
+        assert(chmod(directory, 0700) == 0);
+        assert(config_load(path, &cfg) == 0);
+        assert(unlink(path) == 0);
+        assert(rmdir(directory) == 0);
     }
 
     /* Empty configuration preserves documented defaults. */
