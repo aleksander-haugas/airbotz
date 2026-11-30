@@ -11,7 +11,7 @@ cat > "$fixture" <<'EOF'
 Nov 30 12:00:00 audit-host sshd[1001]: Failed password for root from 192.0.2.10 port 22 ssh2
 Nov 30 12:00:01 audit-host sshd[1001]: message repeated 2 times: [Failed password for root from 192.0.2.10 port 22 ssh2]
 Nov 30 12:00:02 audit-host sshd[1002]: vendor diagnostic outside the current event catalogue
-Nov 30 12:00:02 audit-host sshd[1007]: sample warning outside the known event catalogue
+Nov 30 12:00:02 audit-host sshd[1007]: sample inspection outside the known event catalogue
 not a syslog record
 Nov 30 12:00:02 audit-host sudo[1004]: pam_unix(sudo:session): session opened for user root by audit(uid=0)
 Nov 30 12:00:03 audit-host sshd[1005]: srclimit_penalise: ipv4: new 192.0.2.0/24 deferred penalty of 5 seconds for penalty: failed authentication
