@@ -37,7 +37,8 @@ cleanup()
     fi
     rm -rf "$base"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 mkdir -p "$prefix/sbin" "$rcdir"
 cat > "$binary" <<'EOF'
@@ -108,12 +109,11 @@ wait_for_exit()
 
 write_rcconf "$rcconf" "$config"
 
-# A dead PID in a disposable pidfile must not prevent daemon(8) from starting.
-stale_pid=99999999
-if kill -0 "$stale_pid" 2>/dev/null; then
-    stale_pid=99999998
-fi
-printf '%s\n' "$stale_pid" > "$pidfile"
+# Use a recently exited, valid PID rather than an out-of-range sentinel.
+sleep 0.1 &
+stale_pid=$!
+wait "$stale_pid"
+printf '%s\\n' "$stale_pid" > "$pidfile"
 
 if run_rc start "$rcconf"; then
     :
