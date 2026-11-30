@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <ctype.h>
+#include <limits.h>
 
 static int is_ip_address(const char *start, size_t length,
                          char *out, size_t cap) {
