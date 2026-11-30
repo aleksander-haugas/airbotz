@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 30U
+#define SCENARIO_COUNT 34U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -62,7 +62,11 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
         RULE_SOURCE_SPRAY | RULE_INVALID_ENUM},
     {"benign_bruteforce_observations_expired_before_threshold", 0},
     {"benign_success_without_complete_tuple", 0},
-    {"benign_clock_regression_after_expiry", 0}
+    {"benign_clock_regression_after_expiry", 0},
+    {"candidate_benign_stale_automation_credential_summary", 0},
+    {"candidate_benign_shared_jump_host_account_rotation", 0},
+    {"candidate_benign_fleet_automation_shared_account", 0},
+    {"candidate_benign_admin_typos_then_success", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -424,6 +428,39 @@ run_scenario(unsigned int index)
         }
         event = failed("192.0.2.32", "clock-regression", 0);
         process_event_at(&event, 2200U * SECOND);
+        break;
+    case 30: /* Candidate benign automation repeats one stale credential eight times. */
+        event = failed("192.0.2.33", "backup-service", 0);
+        event.is_repetition_summary = 1;
+        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD;
+        process_event(&event, 0);
+        break;
+    case 31: /* Candidate benign administrators rotate accounts behind one jump host. */
+        for (i = 0; i < SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "jump-user%u", i % 5U);
+            event = failed("192.0.2.34", username, 0);
+            process_event(&event, i);
+        }
+        break;
+    case 32: /* Candidate benign fleet automation uses several egress addresses. */
+        for (i = 0; i < SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD; ++i) {
+            char address[SSH_EVENT_IP_MAX];
+            (void)snprintf(address, sizeof(address), "198.51.100.%u",
+                           100U + i % SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD);
+            event = failed(address, "fleet-maintenance", 0);
+            process_event(&event, i);
+        }
+        break;
+    case 33: /* Candidate benign administrator mistypes three times, then succeeds. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.35", "administrator", "4600", 56000,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event(&event, i);
+        }
+        event = identified("192.0.2.35", "administrator", "4600", 56000,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        process_event(&event, 3);
         break;
     default:
         break;
