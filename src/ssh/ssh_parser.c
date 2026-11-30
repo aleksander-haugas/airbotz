@@ -947,6 +947,12 @@ month_max_day(const char *month)
 }
 
 static int
+is_sshd_process_candidate(const char *field, size_t length)
+{
+    return length >= 4 && memcmp(field, "sshd", 4) == 0;
+}
+
+static int
 valid_process_field(const char *field, size_t length,
                     char *pid_out, size_t pid_cap,
                     enum ssh_process_kind *process_kind)
@@ -1054,23 +1060,27 @@ ssh_parse_record_cstr(const char *line, struct ssh_event *event)
     event->has_timestamp = 1;
 
     /*
-     * FreeBSD auth.log may omit the hostname and begin the envelope directly
-     * with sshd-session[PID]:. Other syslog configurations include hostname.
-     * Accept both forms, but require an exact recognized sshd process token.
+     * auth.log also contains sudo, PackageKit, newsyslog and other services.
+     * Accept both hostname-less sshd records and hostname-prefixed records,
+     * but distinguish a valid non-sshd syslog envelope (ignored) from a
+     * malformed token that claims to be an sshd process (rejected).
      */
     process_start = field;
     process_len = length;
-    if (!valid_process_field(process_start, process_len,
-                             parsed_pid, sizeof(parsed_pid),
-                             &parsed_process_kind)) {
+    if (!is_sshd_process_candidate(process_start, process_len)) {
         hostname_start = field;
         hostname_len = length;
-        if (hostname_len == 0 || hostname_len >= sizeof(event->hostname) ||
-            !next_field(&cursor, &process_start, &process_len) ||
-            !valid_process_field(process_start, process_len,
-                                 parsed_pid, sizeof(parsed_pid),
-                                 &parsed_process_kind))
+        if (hostname_len == 0 || hostname_len >= sizeof(event->hostname))
             return -1;
+        if (!next_field(&cursor, &process_start, &process_len) ||
+            !is_sshd_process_candidate(process_start, process_len))
+            return 1;
+    }
+    if (!valid_process_field(process_start, process_len,
+                             parsed_pid, sizeof(parsed_pid),
+                             &parsed_process_kind))
+        return -1;
+    if (hostname_start) {
         copy_span(event->hostname, sizeof(event->hostname),
                   hostname_start, hostname_len);
     }
