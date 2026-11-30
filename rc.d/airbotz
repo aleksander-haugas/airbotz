@@ -74,6 +74,10 @@ airbotz_validate_pidfile_parent()
         esac
 
         current="${current%/}/${component}"
+        if [ -L "${current}" ]; then
+            warn "airbotz: PID path contains a symbolic link: ${current}"
+            return 1
+        fi
         info=$(/usr/bin/stat -f '%u %p %HT' "${current}") || {
             warn "airbotz: cannot inspect PID directory: ${current}"
             return 1
