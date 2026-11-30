@@ -819,6 +819,21 @@ int main(void) {
         assert(event.has_address && strcmp(event.address, "2001:db8::44") == 0);
         assert(event.has_port && event.port == 54322);
 
+        /* OpenSSH 10.0p2 uses the reason token "Maxstartups". */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:03 airzox sshd[100]: drop connection #14 from [2001:db8::45]:54323 on [2001:db8::1]:2222 Maxstartups",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_MAXSTARTUPS_DROP);
+        assert(event.has_address && strcmp(event.address, "2001:db8::45") == 0);
+        assert(event.has_port && event.port == 54323);
+
+        /* PerSourcePenalties is a different policy and must not be conflated. */
+        assert(ssh_parse_record(
+            "Nov 30 16:00:04 airzox sshd[100]: drop connection #15 from [192.0.2.45]:54324 on [192.0.2.1]:2222 PerSourcePenalties",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address && !event.has_port);
+
         /* Malformed endpoint and malformed summary suffixes stay unclassified. */
         assert(ssh_parse_record(
             "Nov 30 16:00:04 airzox sshd[100]: drop connection #13 from [not-an-ip]:54322 on [192.0.2.1]:2222 past MaxStartups",
