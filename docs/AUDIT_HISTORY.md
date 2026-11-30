@@ -758,3 +758,8 @@ Upstream OpenSSH `auth2.c` shows that a method can be logged as accepted before 
 ## 2026-11-30 — PAM post-authentication parser tranche validated
 
 The operator pulled through `74bfaa2` on FreeBSD 15.1, removed and rebuilt only `tests/test_ssh` with the project warning flags, and ran `./tests/test_ssh` successfully. This validates the synthetic cases for PAM account-policy denial (including strict rejection of a malformed multi-token username), PAM session-open failure and PAM credential setup failure. No full suite was repeated because this was a focused parser-only change. The validation does not establish real-host frequency/coverage or close SSH-02 as a whole. No production service, configuration, authentication log or PF state was touched.
+
+
+## SSH daemon event-name and authentication-outcome integration — 2026-11-30
+
+Source review found that `src/core.c` still mapped only the older SSH parser event types. Newly recognized public-key, keyboard-interactive, GSSAPI and hostbased events, partial/postponed authentication, and PAM account/session events would therefore be logged as `type=unknown` by the daemon despite successful parser classification. Commit `6c1c39b` adds stable names for every current `ssh_event_type` and emits the normalized `auth_method` and `auth_result` fields in each SSH event log record. `AUDIT_TODO.md` records this as pending focused core/STATUS validation. No tests have been claimed, no production service/configuration/PF state was touched, and monitor-only defaults remain unchanged.
