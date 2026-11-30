@@ -186,14 +186,16 @@ scan_file(const char *path, struct audit_counts *counts)
     {
         struct stat after;
         if (fstat(fd, &after) != 0) {
-            fprintf(stderr, "Final file metadata check failed (errno=%d)\\n", errno);
+            fprintf(stderr, "Final file metadata check failed (errno=%d)\n", errno);
             close(fd);
             return -1;
         }
         counts->changed_during_scan =
             st.st_size != after.st_size ||
-            st.st_mtime != after.st_mtime ||
-            st.st_ctime != after.st_ctime;
+            st.st_mtim.tv_sec != after.st_mtim.tv_sec ||
+            st.st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
+            st.st_ctim.tv_sec != after.st_ctim.tv_sec ||
+            st.st_ctim.tv_nsec != after.st_ctim.tv_nsec;
     }
 
     if (close(fd) != 0) {
@@ -227,6 +229,8 @@ print_report(const struct audit_counts *counts)
            (unsigned long long)counts->blank_records);
     printf("trailing_partial_bytes=%llu\n",
            (unsigned long long)counts->trailing_partial_bytes);
+    printf("file_changed_during_scan=%s\n",
+           counts->changed_during_scan ? "yes" : "no");
     printf("repetition_summary_records=%llu\n",
            (unsigned long long)counts->repetition_summaries);
     printf("represented_additional_events=%llu\n",
