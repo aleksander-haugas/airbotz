@@ -140,9 +140,10 @@ struct ssh_event {
 };
 
 /*
- * Parse one syslog sshd record. Returns 0 for a valid sshd envelope,
- * including an unclassified message; returns -1 for invalid input/envelope.
- * The output is always bounded and contains no pointers into the input.
+ * Parse one syslog record. Returns 0 for a valid sshd envelope (including an
+ * unclassified sshd message), 1 for a valid non-sshd syslog record (ignored),
+ * and -1 for invalid input or a malformed sshd envelope. The output is
+ * bounded and contains no pointers into the input.
  */
 int ssh_parse_record(const char *line, struct ssh_event *event);
 /* Length-aware entry point: rejects embedded NUL bytes and oversized records. */
