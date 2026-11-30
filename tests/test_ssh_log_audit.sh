@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-audit_bin=\${1:-./tests/audit_ssh_log}
+audit_bin=${1:-./tests/audit_ssh_log}
 tmpdir=$(mktemp -d /tmp/airbotz-ssh-audit-test.XXXXXX)
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 fixture="$tmpdir/auth.log"
