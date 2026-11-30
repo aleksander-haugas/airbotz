@@ -792,3 +792,8 @@ On the operator's FreeBSD 15.1 host, `sysrc -n local_startup` returned `/usr/loc
 ## Configuration file ownership and write-mode hardening — 2026-11-30
 
 Source review found that `config_load()` already used `O_NOFOLLOW` and `fstat()` to reject a final-component symlink or non-regular file, but did not check who owned the opened file or whether another user could modify it. Commit `1147f22` now requires the opened file's owner UID to equal the daemon's effective UID and rejects group/other write bits (`mode & 0022`). It does not chmod or otherwise mutate the config. The packaged sample's `0640` mode remains valid. Commit `375f71e` adds focused regression coverage rejecting `0660` and accepting `0640`. FreeBSD operator validation is pending. This change does not validate ancestor directory components, nor does it complete the SSH source/PID/runtime path audit. No production config or permissions were changed.
+
+
+## SSH log source ownership and write-mode hardening — 2026-11-30
+
+Source review found that the SSH reader already opened the final path component with `O_NOFOLLOW` and validated the opened descriptor as a regular file, but did not check its owner or write permissions. Commit `ca171ac` now requires ownership by the daemon's effective UID and rejects group/other write bits, while allowing the standard root-owned `0640` auth.log mode. The same check is applied on initial open and every rotation/recovery open through the shared helper. Commit `04cba6d` adds focused regression coverage rejecting `0660` and accepting `0640`. FreeBSD operator validation is pending. Parent-directory ownership/modes remain unaudited; no production log or permissions were changed.
