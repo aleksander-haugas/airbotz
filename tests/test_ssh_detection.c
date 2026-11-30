@@ -176,6 +176,8 @@ assert_finding_log_schema(const char *path)
     FILE *file = fopen(path, "r");
     char line[2048];
     unsigned int i;
+    unsigned int degraded = 0;
+    unsigned int no_known_loss = 0;
 
     assert(file != NULL);
     while (fgets(line, sizeof(line), file) != NULL) {
@@ -184,8 +186,12 @@ assert_finding_log_schema(const char *path)
 
         assert(strstr(line, "classification=behavioral_indicator") != NULL);
         assert(strstr(line, "confidence=") == NULL);
-        assert(strstr(line, "visibility=capacity_degraded") != NULL ||
-               strstr(line, "visibility=no_known_capacity_loss") != NULL);
+        if (strstr(line, "visibility=capacity_degraded") != NULL)
+            ++degraded;
+        else if (strstr(line, "visibility=no_known_capacity_loss") != NULL)
+            ++no_known_loss;
+        else
+            assert(0);
         for (i = 0; i < sizeof(rules) / sizeof(rules[0]); ++i) {
             if (strstr(line, rules[i]) != NULL)
                 ++seen[i];
@@ -195,6 +201,8 @@ assert_finding_log_schema(const char *path)
 
     for (i = 0; i < sizeof(rules) / sizeof(rules[0]); ++i)
         assert(seen[i] != 0);
+    assert(degraded != 0);
+    assert(no_known_loss != 0);
 }
 
 int
@@ -1023,6 +1031,25 @@ main(void)
     assert(stats.brute_force_findings == 0);
 
     assert_finding_log_schema(path);
+    /*
+     * A finding emitted while the ring is full must report capacity-degraded
+     * visibility independently of its behavioral classification.
+     */
+    ssh_detection_reset();
+    for (i = 0; i < SSH_DETECTION_CAPACITY; ++i) {
+        char address[SSH_EVENT_IP_MAX];
+        (void)snprintf(address, sizeof(address), "198.18.%u.%u",
+                       (i / 250U) % 256U, (i % 250U) + 1U);
+        event = failure(address, "unused");
+        event.has_username = 0;
+        event.username[0] = '\0';
+        ssh_detection_process_at(&event, 3000 * SECOND);
+    }
+    for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i) {
+        event = failure("192.0.2.200", "visibility-degraded");
+        ssh_detection_process_at(&event, 3000 * SECOND + (uint64_t)i + 1U);
+    }
+
     logger_close();
     assert(unlink(path) == 0);
     puts("PASS: SSH brute-force, password-spray, invalid-account enumeration and success-after-failure correlation, windows, thresholds, expiry, summaries and capacity telemetry");
