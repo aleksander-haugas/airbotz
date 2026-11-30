@@ -990,9 +990,11 @@ static int
 ssh_parse_record_cstr(const char *line, struct ssh_event *event)
 {
     const char *cursor, *field, *month_start;
-    const char *day_start, *time_start, *hostname_start;
+    const char *day_start, *time_start, *hostname_start = NULL;
     const char *process_start, *message_start, *end, *record_end, *scan;
-    size_t length, day_len, time_len, hostname_len, process_len;
+    size_t length, day_len, time_len, hostname_len = 0, process_len;
+    char parsed_pid[SSH_EVENT_PID_MAX];
+    enum ssh_process_kind parsed_process_kind = SSH_PROCESS_UNKNOWN;
     size_t message_len;
     unsigned int day, hour, minute, second;
     char timestamp[SSH_EVENT_TIME_MAX];
@@ -1031,7 +1033,7 @@ ssh_parse_record_cstr(const char *line, struct ssh_event *event)
 
     if (!next_field(&cursor, &day_start, &day_len) ||
         !next_field(&cursor, &time_start, &time_len) ||
-        !next_field(&cursor, &hostname_start, &hostname_len))
+        !next_field(&cursor, &field, &length))
         return -1;
 
     if (day_len > 2 ||
@@ -1043,9 +1045,6 @@ ssh_parse_record_cstr(const char *line, struct ssh_event *event)
         !parse_decimal_range(time_start + 6, 2, 0U, 59U, &second))
         return -1;
 
-    if (hostname_len == 0 || hostname_len >= sizeof(event->hostname))
-        return -1;
-
     if (snprintf(timestamp, sizeof(timestamp), "%.*s %.*s %.*s",
                  3, month_start, (int)day_len, day_start,
                  (int)time_len, time_start) < 0)
@@ -1053,14 +1052,30 @@ ssh_parse_record_cstr(const char *line, struct ssh_event *event)
     copy_span(event->timestamp, sizeof(event->timestamp),
               timestamp, strlen(timestamp));
     event->has_timestamp = 1;
-    copy_span(event->hostname, sizeof(event->hostname),
-              hostname_start, hostname_len);
 
-    if (!next_field(&cursor, &process_start, &process_len) ||
-        !valid_process_field(process_start, process_len,
-                             event->pid, sizeof(event->pid),
-                             &event->process_kind))
-        return -1;
+    /*
+     * FreeBSD auth.log may omit the hostname and begin the envelope directly
+     * with sshd-session[PID]:. Other syslog configurations include hostname.
+     * Accept both forms, but require an exact recognized sshd process token.
+     */
+    process_start = field;
+    process_len = length;
+    if (!valid_process_field(process_start, process_len,
+                             parsed_pid, sizeof(parsed_pid),
+                             &parsed_process_kind)) {
+        hostname_start = field;
+        hostname_len = length;
+        if (hostname_len == 0 || hostname_len >= sizeof(event->hostname) ||
+            !next_field(&cursor, &process_start, &process_len) ||
+            !valid_process_field(process_start, process_len,
+                                 parsed_pid, sizeof(parsed_pid),
+                                 &parsed_process_kind))
+            return -1;
+        copy_span(event->hostname, sizeof(event->hostname),
+                  hostname_start, hostname_len);
+    }
+    copy_span(event->pid, sizeof(event->pid), parsed_pid, strlen(parsed_pid));
+    event->process_kind = parsed_process_kind;
     event->has_pid = 1;
 
     message_start = cursor;
