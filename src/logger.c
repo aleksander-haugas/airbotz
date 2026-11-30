@@ -27,11 +27,7 @@ logger_init(const char *path)
      * Require ownership by the daemon's effective UID and restrict both new
      * and pre-existing log files to owner-only access.
      */
-    if (path_parent_is_trusted(path) != 0) {
-        out = NULL;
-        return -1;
-    }
-    fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0600);
+    fd = path_open_file(path, O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0) {
         out = NULL;
         return -1;
