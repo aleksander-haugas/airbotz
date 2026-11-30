@@ -740,3 +740,8 @@ A source-informed grammar pass found that hostbased authentication had an accept
 
 
 The operator validated the failed-hostbased parser case on FreeBSD 15.1 on 2026-11-30. To ensure the changed sources were actually compiled, the operator removed only `tests/test_ssh`, rebuilt that target (Clang completed without warnings), and ran `./tests/test_ssh` successfully. This confirms the new event type, normalized hostbased method and bounded identity/endpoint extraction regression. No production binary, service, configuration, PF state or authentication log was changed.
+
+
+## 2026-11-30 — SSH partial and postponed authentication outcomes
+
+Review of upstream OpenSSH `auth_log()` found that authentication records are not limited to `Failed` and `Accepted`: OpenSSH emits `Partial` when one method succeeds but more authentication is required, and `Postponed` when a method is deferred. Both use the same method/submethod, username, source address and port log envelope. AirBotz now parses these outcomes into distinct `SSH_EVENT_PARTIAL_AUTH` and `SSH_EVENT_POSTPONED_AUTH` events, sets `auth_result` independently of `auth_method`, and extracts identity/endpoint through the existing bounded helper. Existing failed/accepted authentication events now also populate `auth_result`. Synthetic TEST-NET regressions cover partial and postponed public-key records. These states are explicitly not password failures and do not feed current password detection. Commits: `20bdd6e`, `4427d06`, `020df77`, `6f1abd3`. Focused FreeBSD validation is pending. Upstream reference: OpenSSH portable `auth.c`, `auth_log()`.
