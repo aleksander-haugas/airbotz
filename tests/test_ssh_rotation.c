@@ -258,8 +258,15 @@ int main(void)
            stats.records_oversized);
     assert(stats.records_parsed ==
            stats.events_classified + stats.events_unknown);
+    /* Exact transition/error totals for this deterministic fixture. */
+    assert(stats.read_errors == 1);
+    assert(stats.rotations == 2);
+    assert(stats.missing_transitions == 1);
+    assert(stats.recovery_transitions == 1);
+    assert(stats.source_available == 1);
     assert(stats.last_read_time != 0);
     assert(stats.last_record_time != 0);
+    assert(stats.last_record_time >= stats.last_read_time);
 
     ssh_shutdown();
     logger_close();
