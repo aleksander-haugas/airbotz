@@ -30,7 +30,9 @@ int getpeereid(int, uid_t *, gid_t *);
 
 static int listen_fd = -1;
 static int instance_lock_fd = -1;
+static int socket_parent_fd = -1;
 static char socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+static char socket_basename[sizeof(((struct sockaddr_un *)0)->sun_path)];
 static ipc_request_handler request_handler;
 static void *handler_context;
 
@@ -131,17 +133,16 @@ ipc_write_all_deadline(int fd, const char *data, size_t length,
 
 
 /*
- * The socket pathname is used by bind(), lstat(), chmod() and unlink().
- * Validate every parent component without following symlinks. Since the
- * server runs as root, require root ownership throughout; writable shared
- * ancestors are accepted only when root-owned and sticky (for example /tmp).
+ * Open and retain the validated parent directory. Socket bind/connect still
+ * require a pathname on AF_UNIX, but lock, stale-socket inspection/removal and
+ * shutdown cleanup are anchored to this descriptor.
  */
 static int
-ipc_validate_socket_parent(const char *path)
+ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
 {
     char parent[sizeof(((struct sockaddr_un *)0)->sun_path)];
     const char *slash, *p;
-    size_t parent_length;
+    size_t parent_length, basename_length;
     int current, next;
 
     if (!path || path[0] != '/') {
@@ -155,6 +156,12 @@ ipc_validate_socket_parent(const char *path)
         errno = EINVAL;
         return -1;
     }
+    basename_length = strlen(slash + 1);
+    if (basename_length == 0 || basename_length >= basename_size) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(basename, slash + 1, basename_length + 1);
     parent_length = slash == path ? 1U : (size_t)(slash - path);
     if (parent_length >= sizeof(parent)) {
         errno = ENAMETOOLONG;
@@ -224,8 +231,17 @@ ipc_validate_socket_parent(const char *path)
         close(current);
         current = next;
     }
-    close(current);
-    return 0;
+    return current;
+}
+
+static void
+ipc_release_socket_parent(void)
+{
+    if (socket_parent_fd >= 0) {
+        (void)close(socket_parent_fd);
+        socket_parent_fd = -1;
+    }
+    socket_basename[0] = '\0';
 }
 
 static void
@@ -243,19 +259,20 @@ ipc_release_instance_lock(void)
  * not pathname existence, represents the live instance.
  */
 static int
-ipc_acquire_instance_lock(const char *path)
+ipc_acquire_instance_lock(void)
 {
-    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
+    char lock_name[sizeof(socket_basename) + sizeof(".lock")];
     struct stat st;
     int fd, n;
 
-    n = snprintf(lock_path, sizeof(lock_path), "%s.lock", path);
-    if (n < 0 || (size_t)n >= sizeof(lock_path)) {
+    n = snprintf(lock_name, sizeof(lock_name), "%s.lock", socket_basename);
+    if (n < 0 || (size_t)n >= sizeof(lock_name)) {
         errno = ENAMETOOLONG;
         return -1;
     }
-    fd = open(lock_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC |
-              O_NONBLOCK, 0600);
+    fd = openat(socket_parent_fd, lock_name,
+                O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK,
+                0600);
     if (fd < 0)
         return -1;
     if (fstat(fd, &st) != 0) {
@@ -296,12 +313,17 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
         !handler || geteuid() != 0 || listen_fd >= 0 ||
         instance_lock_fd >= 0)
         return -1;
-    if (ipc_validate_socket_parent(path) != 0)
+    socket_parent_fd = ipc_open_socket_parent(path, socket_basename,
+                                               sizeof(socket_basename));
+    if (socket_parent_fd < 0)
         return -1;
-    if (ipc_acquire_instance_lock(path) != 0)
+    if (ipc_acquire_instance_lock() != 0) {
+        ipc_release_socket_parent();
         return -1;
+    }
 
-    if (lstat(path, &st) == 0) {
+    if (fstatat(socket_parent_fd, socket_basename, &st,
+                AT_SYMLINK_NOFOLLOW) == 0) {
         int probe;
         if (!S_ISSOCK(st.st_mode) || st.st_uid != 0) {
             ipc_release_instance_lock();
@@ -326,7 +348,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
             return -1;
         }
         close(probe);
-        if (unlink(path) != 0) {
+        if (unlinkat(socket_parent_fd, socket_basename, 0) != 0) {
             ipc_release_instance_lock();
             return -1;
         }
@@ -349,7 +371,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
     address.sun_family = AF_UNIX;
     snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
 
-    old_mask = umask(077);
+    old_mask = umask(0177);
     if (bind(listen_fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
         umask(old_mask);
         close(listen_fd);
@@ -359,8 +381,8 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
     }
     umask(old_mask);
 
-    if (chmod(path, 0600) != 0 || listen(listen_fd, 8) != 0) {
-        unlink(path);
+    if (listen(listen_fd, 8) != 0) {
+        (void)unlinkat(socket_parent_fd, socket_basename, 0);
         close(listen_fd);
         listen_fd = -1;
         ipc_release_instance_lock();
@@ -370,7 +392,7 @@ ipc_init(const char *path, ipc_request_handler handler, void *context)
     {
         int flags = fcntl(listen_fd, F_GETFL, 0);
         if (flags < 0 || fcntl(listen_fd, F_SETFL, flags | O_NONBLOCK) != 0) {
-            unlink(path);
+            (void)unlinkat(socket_parent_fd, socket_basename, 0);
             close(listen_fd);
             listen_fd = -1;
             ipc_release_instance_lock();
@@ -553,11 +575,14 @@ ipc_shutdown(void)
         close(listen_fd);
         listen_fd = -1;
     }
-    if (socket_path[0] && lstat(socket_path, &st) == 0 &&
+    if (socket_parent_fd >= 0 && socket_basename[0] &&
+        fstatat(socket_parent_fd, socket_basename, &st,
+                AT_SYMLINK_NOFOLLOW) == 0 &&
         S_ISSOCK(st.st_mode) && st.st_uid == 0)
-        (void)unlink(socket_path);
+        (void)unlinkat(socket_parent_fd, socket_basename, 0);
     socket_path[0] = '\0';
     ipc_release_instance_lock();
+    ipc_release_socket_parent();
     request_handler = NULL;
     handler_context = NULL;
 }
