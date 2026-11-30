@@ -536,3 +536,8 @@ Added `tests/test_rcd.sh` and a `test-rcd` Makefile target included in `make tes
 ## 2026-11-30 — rc.d lifecycle harness fixture correction
 
 The operator ran `sh -n tests/test_rcd.sh` successfully, then `make test-rcd` failed because `rc.subr status` reported the isolated child as not running. Review of FreeBSD `rc.subr` confirms `check_pidfile` matches the PID's process command against `procname`; the harness had launched a `#!/bin/sh` fixture, so the process identity was the shell rather than the configured AirBotz executable path. This does not establish a production wrapper defect. Commit `f2b8406` changes the disposable fixture to a small native C executable with SIGTERM/SIGINT handling, preserving the production `procname` setting. The corrected harness remains unvalidated until the operator reruns it on FreeBSD 15.1. No live service, production PID path, configuration, authentication log or PF state was accessed or changed.
+
+
+## 2026-11-30 — FreeBSD rc.d isolated lifecycle validation
+
+The operator reran the corrected harness on FreeBSD 15.1 after pulling through `234bb3b`. `sh -n tests/test_rcd.sh` passed and `make test-rcd` reported: stale-PID recovery, `start/status/stop` and path validation PASS. The test uses a temporary native C executable, disposable config/PID paths, and the host `rc.subr` and `daemon(8)`; it does not invoke the installed AirBotz service. The earlier failure was confined to the shell-script fixture and was corrected in `f2b8406`. Audit status updated in `bdb5c43`. Still unvalidated: actual rc.d discovery/boot ordering and install/upgrade/uninstall permission behavior. No live service, production PID path, configuration, authentication log or PF state was accessed or changed.
