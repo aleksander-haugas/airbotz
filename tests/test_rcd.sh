@@ -178,6 +178,10 @@ fi
 # A shared sticky directory is not safe as the final PID directory:
 # daemon(8)'s pidfile(3) open follows a pre-existing final-component symlink.
 unsafe_pidfile="/tmp/${base##*/}.pid"
+if [ -e "$unsafe_pidfile" ]; then
+    echo "FAIL: disposable unsafe PID fixture already exists: $unsafe_pidfile" >&2
+    exit 1
+fi
 write_rcconf "$rcconf_bad_pid" "$config" "$unsafe_pidfile"
 if run_rc start "$rcconf_bad_pid" >/dev/null 2>&1; then
     echo "FAIL: rc.d accepted a PID file directly beneath /tmp" >&2
