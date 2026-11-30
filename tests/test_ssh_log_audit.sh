@@ -34,7 +34,14 @@ grep -q '^unknown.process.sshd.records=1$' "$report"
 grep -q '^unknown.severity.unknown.records=1$' "$report"
 grep -q '^file_changed_during_scan=no$' "$report"
 grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
-grep -q '^raw_records_or_fields_emitted=no$'
+grep -q '^raw_records_or_fields_emitted=no
+if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, unknown context, repetition weighting, oversized and partial records"
+ "$report"
 
 if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
     echo "FAIL: audit report exposed identity data or an unnamed event" >&2
