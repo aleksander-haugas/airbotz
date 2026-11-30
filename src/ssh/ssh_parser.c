@@ -454,6 +454,91 @@ parse_auth_progress(struct ssh_event *event, const char *body)
     return 1;
 }
 
+static int
+parse_maxstartups_drop(struct ssh_event *event, const char *body)
+{
+    static const char prefix[] = "drop connection #";
+    static const char remote_marker[] = " from [";
+    static const char local_marker[] = " on [";
+    static const char suffix[] = " past MaxStartups";
+    const char *p, *start, *end, *remote, *remote_end;
+    const char *local, *local_end, *port_start, *port_end;
+    unsigned int remote_port, local_port;
+
+    if (strncmp(body, prefix, sizeof(prefix) - 1) != 0)
+        return 0;
+    p = body + sizeof(prefix) - 1;
+    start = p;
+    while (isdigit((unsigned char)*p))
+        p++;
+    if (p == start || strncmp(p, remote_marker,
+                              sizeof(remote_marker) - 1) != 0)
+        return 0;
+
+    remote = p + sizeof(remote_marker) - 1;
+    remote_end = strchr(remote, ']');
+    if (!remote_end || strncmp(remote_end, "]:", 2) != 0)
+        return 0;
+    port_start = remote_end + 2;
+    port_end = port_start;
+    while (isdigit((unsigned char)*port_end))
+        port_end++;
+    if (port_end == port_start ||
+        !(*port_end == ' ' &&
+          strncmp(port_end, local_marker, sizeof(local_marker) - 1) == 0))
+        return 0;
+    {
+        char port_text[6];
+        size_t n = (size_t)(port_end - port_start);
+        if (n >= sizeof(port_text))
+            return 0;
+        copy_span(port_text, sizeof(port_text), port_start, n);
+        if (!parse_port(port_text, &remote_port))
+            return 0;
+    }
+    local = port_end + sizeof(local_marker) - 1;
+    local_end = strchr(local, ']');
+    if (!local_end || strncmp(local_end, "]:", 2) != 0)
+        return 0;
+    port_start = local_end + 2;
+    port_end = port_start;
+    while (isdigit((unsigned char)*port_end))
+        port_end++;
+    if (port_end == port_start ||
+        strcmp(port_end, suffix) != 0)
+        return 0;
+    {
+        char port_text[6];
+        size_t n = (size_t)(port_end - port_start);
+        if (n >= sizeof(port_text))
+            return 0;
+        copy_span(port_text, sizeof(port_text), port_start, n);
+        if (!parse_port(port_text, &local_port))
+            return 0;
+    }
+    if (!is_ip_address(remote, (size_t)(remote_end - remote),
+                       event->address, sizeof(event->address)))
+        return 0;
+
+    event->type = SSH_EVENT_MAXSTARTUPS_DROP;
+    event->has_address = 1;
+    event->port = remote_port;
+    event->has_port = 1;
+    return 1;
+}
+
+static int
+has_maxstartups_drop_count_suffix(const char *text)
+{
+    static const char suffix[] = " connections dropped";
+    const char *p = text;
+    if (!p || !isdigit((unsigned char)*p))
+        return 0;
+    while (isdigit((unsigned char)*p))
+        p++;
+    return strcmp(p, suffix) == 0;
+}
+
 static void
 classify_message(struct ssh_event *event, const char *message)
 {
@@ -481,6 +566,29 @@ classify_message(struct ssh_event *event, const char *message)
         return;
 
     if (parse_auth_progress(event, body))
+        return;
+
+    if (strcmp(body, "beginning MaxStartups throttling") == 0) {
+        event->type = SSH_EVENT_MAXSTARTUPS_THROTTLING;
+        return;
+    }
+    if (strncmp(body, "in MaxStartups throttling for ",
+                sizeof("in MaxStartups throttling for ") - 1) == 0) {
+        const char *count = strrchr(body, ',');
+        if (count && count[1] == ' ' &&
+            has_maxstartups_drop_count_suffix(count + 2))
+            event->type = SSH_EVENT_MAXSTARTUPS_THROTTLING;
+        return;
+    }
+    if (strncmp(body, "exited MaxStartups throttling after ",
+                sizeof("exited MaxStartups throttling after ") - 1) == 0) {
+        const char *count = strrchr(body, ',');
+        if (count && count[1] == ' ' &&
+            has_maxstartups_drop_count_suffix(count + 2))
+            event->type = SSH_EVENT_MAXSTARTUPS_RECOVERED;
+        return;
+    }
+    if (parse_maxstartups_drop(event, body))
         return;
 
     if (strncmp(body, "Bad protocol version identification ",
