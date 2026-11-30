@@ -10,7 +10,7 @@
 #include <string.h>
 
 #define AUDIT_RECORD_MAX 4096U
-#define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_SYSLOGIN_LOGOUT_ERROR + 1U)
+#define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_MAXSTARTUPS_RECOVERED + 1U)
 
 struct audit_counts {
     uint64_t completed_records;
@@ -68,7 +68,10 @@ static const char *const event_names[EVENT_TYPE_COUNT] = {
     "bad_packet_length",
     "corrupted_mac",
     "server_listening",
-    "syslogin_logout_error"
+    "syslogin_logout_error",
+    "maxstartups_throttling",
+    "maxstartups_drop",
+    "maxstartups_recovered"
 };
 
 static void
