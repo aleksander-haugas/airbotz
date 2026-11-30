@@ -666,6 +666,75 @@ test_stale_recovery_and_instance_lock(const char *path)
 }
 
 static int
+test_ipc_parent_descriptor_cleanup(void)
+{
+    char base[] = "/tmp/airbotz-ipc-pinned.XXXXXX";
+    char moved[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
+    struct stat st;
+    int fd, rc = -1;
+
+    if (!mkdtemp(base))
+        return -1;
+    if (snprintf(moved, sizeof(moved), "%s.moved", base) >=
+            (int)sizeof(moved) ||
+        snprintf(path, sizeof(path), "%s/socket", base) >=
+            (int)sizeof(path) ||
+        snprintf(lock_path, sizeof(lock_path), "%s.lock", path) >=
+            (int)sizeof(lock_path))
+        goto done;
+
+    if (ipc_init(path, test_handler, NULL) != 0)
+        goto done;
+    if (rename(base, moved) != 0) {
+        ipc_shutdown();
+        goto done;
+    }
+    if (mkdir(base, 0700) != 0) {
+        ipc_shutdown();
+        (void)rename(moved, base);
+        goto done;
+    }
+    fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) {
+        ipc_shutdown();
+        (void)unlink(path);
+        (void)rmdir(base);
+        (void)rename(moved, base);
+        goto done;
+    }
+    if (write(fd, "keep", 4) != 4) {
+        close(fd);
+        ipc_shutdown();
+        goto cleanup_replacement;
+    }
+    close(fd);
+
+    ipc_shutdown();
+    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode))
+        goto cleanup_replacement;
+    if (lstat(moved, &st) != 0 || !S_ISDIR(st.st_mode))
+        goto cleanup_replacement;
+    if (unlink(path) != 0 || rmdir(base) != 0)
+        goto cleanup_moved;
+    if (unlink(lock_path) != 0 || rmdir(moved) != 0)
+        goto done;
+    rc = 0;
+    goto done;
+
+cleanup_replacement:
+    (void)unlink(path);
+    (void)rmdir(base);
+cleanup_moved:
+    (void)unlink(lock_path);
+    (void)unlink(moved);
+    (void)rmdir(moved);
+done:
+    return rc;
+}
+
+static int
 test_unsafe_socket_parent_rejected(void)
 {
     char base[] = "/tmp/airbotz-ipc-parent.XXXXXX";
@@ -698,6 +767,33 @@ test_unsafe_socket_parent_rejected(void)
         return -1;
     }
 
+    {
+        char lock_target[sizeof(((struct sockaddr_un *)0)->sun_path)];
+        char lock_link[sizeof(((struct sockaddr_un *)0)->sun_path)];
+        int target_fd;
+        if (snprintf(lock_target, sizeof(lock_target), "%s/target", real_dir) >=
+                (int)sizeof(lock_target) ||
+            snprintf(lock_link, sizeof(lock_link), "%s/socket.lock", real_dir) >=
+                (int)sizeof(lock_link))
+            return -1;
+        target_fd = open(lock_target, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (target_fd < 0)
+            return -1;
+        if (write(target_fd, "safe", 4) != 4) {
+            close(target_fd);
+            return -1;
+        }
+        close(target_fd);
+        if (symlink(lock_target, lock_link) != 0)
+            return -1;
+        if (ipc_init(unsafe_path, test_handler, NULL) == 0) {
+            ipc_shutdown();
+            return -1;
+        }
+        if (unlink(lock_link) != 0 || unlink(lock_target) != 0)
+            return -1;
+    }
+
     if (unlink(alias) != 0 || rmdir(real_dir) != 0 || rmdir(base) != 0)
         return -1;
     return 0;
@@ -719,6 +815,10 @@ main(void)
     }
     if (test_unsafe_socket_parent_rejected() != 0) {
         fprintf(stderr, "FAIL: unsafe IPC socket parent path was accepted\n");
+        return 1;
+    }
+    if (test_ipc_parent_descriptor_cleanup() != 0) {
+        fprintf(stderr, "FAIL: IPC cleanup escaped its pinned parent directory\n");
         return 1;
     }
     if (test_client_response_timeout() != 0) {
