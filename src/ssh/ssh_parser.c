@@ -574,7 +574,10 @@ classify_message(struct ssh_event *event, const char *message)
         event->auth_result = SSH_AUTH_RESULT_ACCEPTED;
         event->auth_method = SSH_AUTH_METHOD_PUBLICKEY;
         extract_user_and_address(event, body + 23, " from ");
-    } else if (strncmp(body, "Accepted keyboard-interactive for ", 34) == 0) {
+    } else if (strncmp(body, "Accepted keyboard-interactive for ",\
+                       sizeof("Accepted keyboard-interactive for ") - 1) == 0 ||\
+               strncmp(body, "Accepted keyboard-interactive/pam for ",\
+                       sizeof("Accepted keyboard-interactive/pam for ") - 1) == 0) {
         event->type = SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE;
         event->auth_result = SSH_AUTH_RESULT_ACCEPTED;
         event->auth_method = SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE;
