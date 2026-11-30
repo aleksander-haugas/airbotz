@@ -36,7 +36,30 @@ grep -q '^event.failed_password.records=2 weighted_events=3$' "$report"
 grep -q '^event.persource_penalty_deferred.records=1 weighted_events=1$' "$report"
 grep -q '^event.persource_penalty_activated.records=1 weighted_events=1$' "$report"
 grep -q '^unknown.process.sshd.records=2$' "$report"
-grep -q '^unknown.severity.unknown.records=2$' "$report"
+grep -q '^unknown.severity.unknown.records=2grep -Eq '^unknown\.shape\.[0-9a-f]{16}\.records=2$' "$report"
+grep -q '^file_changed_during_scan=no$' "$report"
+grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
+grep -q '^raw_records_or_fields_emitted=no$' "$report"
+
+if grep -Eq 'root|192\.0\.2\.|event\.\\(null\\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, srclimit state events, privacy-safe unknown-shape fingerprints, repetition weighting, oversized and partial records"
+ "$report"
+grep -q '^unknown_shape_overflow_records=0grep -Eq '^unknown\.shape\.[0-9a-f]{16}\.records=2$' "$report"
+grep -q '^file_changed_during_scan=no$' "$report"
+grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
+grep -q '^raw_records_or_fields_emitted=no$' "$report"
+
+if grep -Eq 'root|192\.0\.2\.|event\.\\(null\\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, srclimit state events, privacy-safe unknown-shape fingerprints, repetition weighting, oversized and partial records"
+ "$report"
 grep -Eq '^unknown\.shape\.[0-9a-f]{16}\.records=2$' "$report"
 grep -q '^file_changed_during_scan=no$' "$report"
 grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
