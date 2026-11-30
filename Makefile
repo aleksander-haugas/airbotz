@@ -44,7 +44,7 @@ tests/audit_ssh_log: tests/audit_ssh_log.c src/ssh/ssh_parser.c include/ssh_pars
 tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
 	$(CC) $(CFLAGS) -o $@ tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
 
-eval-ssh-detection: tests/eval_ssh_detection tests/audit_ssh_log
+eval-ssh-detection: tests/eval_ssh_detection
 	./tests/eval_ssh_detection
 
 tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c
@@ -85,7 +85,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/fuzz_ssh_parser tests/eval_ssh_detection
+	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
 test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status test-rcd test-install
 	./tests/test_ssh
