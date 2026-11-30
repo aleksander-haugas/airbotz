@@ -984,7 +984,7 @@ AirBotz now represents:
 
 The drop parser accepts the legacy `past MaxStartups` and OpenSSH 10.0p2 `Maxstartups` suffixes. It extracts only the remote address and remote port into the event. A `PerSourcePenalties` record remains distinct and currently unclassified; it is deliberately not mislabeled as MaxStartups. Malformed endpoint fields and unknown reason tokens remain unclassified. These events are operational admission-control evidence, not authentication failures or an automatic attack verdict, and they do not feed the SSH authentication detector.
 
-Synthetic parser regressions cover legacy and 10.0p2 reason spellings, IPv4/IPv6 remote endpoints, state summaries, malformed addresses/counts, and rejection of the separate `PerSourcePenalties` reason. Operator compilation and FreeBSD validation are pending; no claim of target-host occurrence is made.
+Synthetic parser regressions cover legacy and 10.0p2 reason spellings, IPv4/IPv6 remote endpoints, state summaries, malformed addresses/counts, and rejection of the separate `PerSourcePenalties` reason. FreeBSD 15.1 operator validation of the subsequent parser tranche and full suite is recorded in `AUDIT_TODO.md`; these synthetic cases do not establish target-host occurrence.
 
 References:
 - FreeBSD source update to OpenSSH 10.0p2: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
@@ -1026,7 +1026,7 @@ verdicts, and they do not feed authentication-failure detection.
 
 Synthetic regressions cover IPv4/IPv6 deferred and activated records, newly
 active penalties, all six known reasons across the drop/state grammars, malformed
-family/prefix/duration and unknown reasons. Operator validation is pending.
+family/prefix/duration and unknown reasons. Operator validation on FreeBSD 15.1 passed after pulling through `8669314`: focused parser and offline-audit tests passed without warnings; the full `make test` suite passed, both root-only IPC/STATUS tests passed, and `make fuzz-ssh` completed 6,526,852 executions in 61 seconds without a reported crash or assertion failure. This validates the tested synthetic grammars and integration paths, not every OpenSSH variant or production deployment.
 
 References:
 - FreeBSD OpenSSH `sshd.c` drop selection and rate-limit summary:
