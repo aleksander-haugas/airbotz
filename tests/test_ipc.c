@@ -741,6 +741,7 @@ test_unsafe_socket_parent_rejected(void)
     char real_dir[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char alias[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char unsafe_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char safe_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char traversal[sizeof(((struct sockaddr_un *)0)->sun_path)];
 
     if (!mkdtemp(base))
@@ -751,6 +752,8 @@ test_unsafe_socket_parent_rejected(void)
             (int)sizeof(alias) ||
         snprintf(unsafe_path, sizeof(unsafe_path), "%s/socket", alias) >=
             (int)sizeof(unsafe_path) ||
+        snprintf(safe_path, sizeof(safe_path), "%s/socket", real_dir) >=
+            (int)sizeof(safe_path) ||
         snprintf(traversal, sizeof(traversal),
                  "/tmp/../tmp/airbotz-ipc-invalid-%ld.sock", (long)getpid()) >=
             (int)sizeof(traversal))
@@ -786,7 +789,7 @@ test_unsafe_socket_parent_rejected(void)
         close(target_fd);
         if (symlink(lock_target, lock_link) != 0)
             return -1;
-        if (ipc_init(unsafe_path, test_handler, NULL) == 0) {
+        if (ipc_init(safe_path, test_handler, NULL) == 0) {
             ipc_shutdown();
             return -1;
         }
