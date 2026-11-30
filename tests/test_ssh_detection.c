@@ -160,6 +160,43 @@ count_findings(const char *path)
     return found;
 }
 
+
+static void
+assert_finding_log_schema(const char *path)
+{
+    static const char *rules[] = {
+        "rule=ssh.bruteforce.source_account",
+        "rule=ssh.password_spray.source",
+        "rule=ssh.bruteforce.distributed",
+        "rule=ssh.password_spray.distributed",
+        "rule=ssh.account.enumeration.invalid",
+        "rule=ssh.authentication.success_after_failures"
+    };
+    unsigned int seen[sizeof(rules) / sizeof(rules[0])] = {0};
+    FILE *file = fopen(path, "r");
+    char line[2048];
+    unsigned int i;
+
+    assert(file != NULL);
+    while (fgets(line, sizeof(line), file) != NULL) {
+        if (!strstr(line, "rule=ssh."))
+            continue;
+
+        assert(strstr(line, "classification=behavioral_indicator") != NULL);
+        assert(strstr(line, "confidence=") == NULL);
+        assert(strstr(line, "visibility=capacity_degraded") != NULL ||
+               strstr(line, "visibility=no_known_capacity_loss") != NULL);
+        for (i = 0; i < sizeof(rules) / sizeof(rules[0]); ++i) {
+            if (strstr(line, rules[i]) != NULL)
+                ++seen[i];
+        }
+    }
+    assert(fclose(file) == 0);
+
+    for (i = 0; i < sizeof(rules) / sizeof(rules[0]); ++i)
+        assert(seen[i] != 0);
+}
+
 int
 main(void)
 {
@@ -985,6 +1022,7 @@ main(void)
     assert(stats.auth_failures_observed == SSH_DETECTION_BRUTE_FORCE_THRESHOLD);
     assert(stats.brute_force_findings == 0);
 
+    assert_finding_log_schema(path);
     logger_close();
     assert(unlink(path) == 0);
     puts("PASS: SSH brute-force, password-spray, invalid-account enumeration and success-after-failure correlation, windows, thresholds, expiry, summaries and capacity telemetry");
