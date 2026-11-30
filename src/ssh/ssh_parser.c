@@ -656,6 +656,8 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
     static const char penalty_of[] = " penalty of ";
     static const char ipv4[] = "ipv4";
     static const char ipv6[] = "ipv6";
+    static const char new_ipv4[] = "ipv4: new ";
+    static const char new_ipv6[] = "ipv6: new ";
     const char *p, *cidr, *cidr_end, *duration_end;
     int family_ipv6, activated;
 
@@ -663,10 +665,9 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
         return 0;
     p = body + sizeof(prefix) - 1;
 
-    if (strncmp(p, ipv4, sizeof(ipv4) - 1) == 0 &&
-        strncmp(p + sizeof(ipv4) - 1, ": new ", 6) == 0) {
+    if (strncmp(p, new_ipv4, sizeof(new_ipv4) - 1) == 0) {
         family_ipv6 = 0;
-        p += sizeof(ipv4) - 1 + 6;
+        p += sizeof(new_ipv4) - 1;
         cidr = p;
         while (*p && !isspace((unsigned char)*p))
             p++;
@@ -682,10 +683,9 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
         } else {
             return 0;
         }
-    } else if (strncmp(p, ipv6, sizeof(ipv6) - 1) == 0 &&
-               strncmp(p + sizeof(ipv6) - 1, ": new ", 6) == 0) {
+    } else if (strncmp(p, new_ipv6, sizeof(new_ipv6) - 1) == 0) {
         family_ipv6 = 1;
-        p += sizeof(ipv6) - 1 + 6;
+        p += sizeof(new_ipv6) - 1;
         cidr = p;
         while (*p && !isspace((unsigned char)*p))
             p++;
