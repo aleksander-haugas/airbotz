@@ -6,11 +6,18 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdint.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 #define AUDIT_RECORD_MAX 4096U
+#define UNKNOWN_SHAPE_MAX 32U
 #define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED + 1U)
+
+struct unknown_shape_count {
+    uint64_t fingerprint;
+    uint64_t records;
+};
 
 struct audit_counts {
     uint64_t completed_records;
@@ -30,6 +37,8 @@ struct audit_counts {
     uint64_t event_weighted[EVENT_TYPE_COUNT];
     uint64_t unknown_process[4];
     uint64_t unknown_severity[3];
+    struct unknown_shape_count unknown_shapes[UNKNOWN_SHAPE_MAX];
+    unsigned int unknown_shape_count;
 };
 
 static const char *const event_names[EVENT_TYPE_COUNT] = {
@@ -94,6 +103,81 @@ add_saturated(uint64_t *value, uint64_t amount)
         *value += amount;
 }
 
+static uint64_t
+shape_hash_byte(uint64_t hash, unsigned char byte)
+{
+    hash ^= (uint64_t)byte;
+    return hash * UINT64_C(1099511628211);
+}
+
+/* Hash token classes, coarse run-length buckets and punctuation only. */
+static uint64_t
+unknown_shape_fingerprint(const char *message)
+{
+    const unsigned char *p = (const unsigned char *)message;
+    uint64_t hash = UINT64_C(14695981039346656037);
+
+    while (*p) {
+        unsigned char kind;
+        size_t run = 0;
+        unsigned char bucket;
+
+        if (isalpha(*p))
+            kind = 'A';
+        else if (isdigit(*p))
+            kind = 'D';
+        else if (isspace(*p))
+            kind = 'S';
+        else
+            kind = 'P';
+
+        if (kind == 'P') {
+            hash = shape_hash_byte(hash, kind);
+            hash = shape_hash_byte(hash, *p++);
+            continue;
+        }
+        if (kind == 'S') {
+            while (*p && isspace(*p)) {
+                ++p;
+                ++run;
+            }
+            hash = shape_hash_byte(hash, kind);
+            continue;
+        }
+        while (*p && ((kind == 'A' && isalpha(*p)) ||
+                      (kind == 'D' && isdigit(*p)))) {
+            ++p;
+            ++run;
+        }
+        bucket = run == 1U ? 1U :
+                 run <= 4U ? 2U :
+                 run <= 8U ? 3U : 4U;
+        hash = shape_hash_byte(hash, kind);
+        hash = shape_hash_byte(hash, bucket);
+    }
+    return hash;
+}
+
+static void
+record_unknown_shape(struct audit_counts *counts, const char *message)
+{
+    uint64_t fingerprint = unknown_shape_fingerprint(message);
+    unsigned int i;
+
+    for (i = 0; i < counts->unknown_shape_count; ++i) {
+        if (counts->unknown_shapes[i].fingerprint == fingerprint) {
+            increment(&counts->unknown_shapes[i].records);
+            return;
+        }
+    }
+    if (counts->unknown_shape_count < UNKNOWN_SHAPE_MAX) {
+        struct unknown_shape_count *entry =
+            &counts->unknown_shapes[counts->unknown_shape_count++];
+        entry->fingerprint = fingerprint;
+        entry->records = 1;
+    }
+}
+
 static void
 process_record(const unsigned char *record, size_t length,
                struct audit_counts *counts)
@@ -136,6 +220,7 @@ process_record(const unsigned char *record, size_t length,
             increment(&counts->unknown_process[(unsigned int)event.process_kind]);
         if ((unsigned int)event.severity < 3U)
             increment(&counts->unknown_severity[(unsigned int)event.severity]);
+        record_unknown_shape(counts, event.message);
     } else {
         increment(&counts->classified_records);
     }
@@ -280,6 +365,12 @@ print_report(const struct audit_counts *counts)
                (unsigned long long)counts->event_weighted[i]);
     }
 
+    for (i = 0; i < counts->unknown_shape_count; ++i) {
+        printf("unknown.shape.%016llx.records=%llu\\n",
+               (unsigned long long)counts->unknown_shapes[i].fingerprint,
+               (unsigned long long)counts->unknown_shapes[i].records);
+    }
+
     {
         static const char *const process_names[] = {
             "unknown", "sshd", "sshd_session", "sshd_auth"
@@ -299,7 +390,7 @@ print_report(const struct audit_counts *counts)
         }
     }
 
-    printf("note=unknown context is aggregate process/severity only; message text and identity fields are never emitted\n");
+    printf("note=unknown shape fingerprints use token classes, coarse length buckets and punctuation only; message text and identity fields are never emitted\n");
     printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\n");
     printf("note=trailing partial data is reported separately and is not included in completed_records\n");
 }
