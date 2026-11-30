@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 22U
+#define SCENARIO_COUNT 26U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -53,7 +53,11 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"benign_nat_shared_egress_below_distributed_threshold", 0},
     {"attack_distributed_bruteforce_exact_threshold", RULE_DISTRIBUTED_BRUTE},
     {"attack_success_correlation_exact_window_boundary", RULE_SUCCESS_AFTER_FAILURE},
-    {"benign_success_correlation_one_ns_outside_window", 0}
+    {"benign_success_correlation_one_ns_outside_window", 0},
+    {"benign_repetition_summary_below_bruteforce_threshold", 0},
+    {"attack_repetition_summary_at_bruteforce_threshold", RULE_BRUTE_FORCE},
+    {"benign_repeated_failures_without_username", 0},
+    {"benign_repeated_failures_without_source_address", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -346,6 +350,30 @@ run_scenario(unsigned int index)
         event = identified("192.0.2.24", "window-admin", "4401", 54001,
                            SSH_EVENT_ACCEPTED_PASSWORD);
         process_event_at(&event, 1300U * SECOND + 1U);
+        break;
+    case 22: /* A syslog repetition summary representing seven failures. */
+        event = failed("192.0.2.25", "automation", 0);
+        event.is_repetition_summary = 1;
+        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U;
+        process_event(&event, 0);
+        break;
+    case 23: /* A repetition summary exactly reaches the brute-force threshold. */
+        event = failed("192.0.2.26", "automation", 0);
+        event.is_repetition_summary = 1;
+        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD;
+        process_event(&event, 0);
+        break;
+    case 24: /* Repeated records without a parsed username cannot key a rule. */
+        event = failed("192.0.2.27", "ignored", 0);
+        event.has_username = 0;
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i)
+            process_event(&event, i);
+        break;
+    case 25: /* Repeated records without a source address cannot key a rule. */
+        event = failed("192.0.2.28", "operator", 0);
+        event.has_address = 0;
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i)
+            process_event(&event, i);
         break;
     default:
         break;
