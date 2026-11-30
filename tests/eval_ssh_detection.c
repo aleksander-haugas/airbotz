@@ -360,17 +360,19 @@ run_scenario(unsigned int index)
                            SSH_EVENT_ACCEPTED_PASSWORD);
         process_event_at(&event, 1300U * SECOND + 1U);
         break;
-    case 22: /* A syslog repetition summary representing seven failures. */
+    case 22: /* Original failure plus six repeats represents seven attempts. */
         event = failed("192.0.2.25", "automation", 0);
+        process_event(&event, 0);
+        event.is_repetition_summary = 1;
+        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 2U;
+        process_event(&event, 1);
+        break;
+    case 23: /* Original failure plus seven repeats reaches eight attempts. */
+        event = failed("192.0.2.26", "automation", 0);
+        process_event(&event, 0);
         event.is_repetition_summary = 1;
         event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U;
-        process_event(&event, 0);
-        break;
-    case 23: /* A repetition summary exactly reaches the brute-force threshold. */
-        event = failed("192.0.2.26", "automation", 0);
-        event.is_repetition_summary = 1;
-        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD;
-        process_event(&event, 0);
+        process_event(&event, 1);
         break;
     case 24: /* Repeated records without a parsed username cannot key a rule. */
         event = failed("192.0.2.27", "ignored", 0);
@@ -384,14 +386,15 @@ run_scenario(unsigned int index)
         for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i)
             process_event(&event, i);
         break;
-    case 26: /* Five invalid names, two represented failures each. */
+    case 26: /* Five invalid names, each with one original plus one repeat. */
         for (i = 0; i < SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD; ++i) {
             char username[SSH_EVENT_USER_MAX];
             (void)snprintf(username, sizeof(username), "batch-ghost%u", i);
             event = failed("192.0.2.29", username, 1);
+            process_event(&event, i * 2U);
             event.is_repetition_summary = 1;
-            event.repetition_count = SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
-            process_event(&event, i);
+            event.repetition_count = 1U;
+            process_event(&event, i * 2U + 1U);
         }
         break;
     case 27: /* Seven failures expire before a later eighth attempt. */
@@ -429,11 +432,12 @@ run_scenario(unsigned int index)
         event = failed("192.0.2.32", "clock-regression", 0);
         process_event_at(&event, 2200U * SECOND);
         break;
-    case 30: /* Candidate benign automation repeats one stale credential eight times. */
+    case 30: /* Candidate benign stale automation: original plus seven repeats. */
         event = failed("192.0.2.33", "backup-service", 0);
-        event.is_repetition_summary = 1;
-        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD;
         process_event(&event, 0);
+        event.is_repetition_summary = 1;
+        event.repetition_count = SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U;
+        process_event(&event, 1);
         break;
     case 31: /* Candidate benign administrators rotate accounts behind one jump host. */
         for (i = 0; i < SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD; ++i) {
