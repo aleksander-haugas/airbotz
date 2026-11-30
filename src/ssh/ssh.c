@@ -57,9 +57,7 @@ open_log_file(const char *path, struct stat *opened_stat)
     int fd;
     FILE *stream;
 
-    if (path_parent_is_trusted(path) != 0)
-        return NULL;
-    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    fd = path_open_file(path, O_RDONLY, 0);
     if (fd < 0)
         return NULL;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
