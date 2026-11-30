@@ -460,7 +460,6 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
     static const char prefix[] = "drop connection #";
     static const char remote_marker[] = " from [";
     static const char local_marker[] = " on [";
-    static const char suffix[] = " past MaxStartups";
     const char *p, *start, *remote, *remote_end;
     const char *local, *local_end, *port_start, *port_end;
     char local_address[SSH_EVENT_IP_MAX];
@@ -509,7 +508,8 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
     while (isdigit((unsigned char)*port_end))
         port_end++;
     if (port_end == port_start ||
-        strcmp(port_end, suffix) != 0)
+        (strcmp(port_end, " past MaxStartups") != 0 &&
+         strcmp(port_end, " Maxstartups") != 0))
         return 0;
     {
         char port_text[6];
