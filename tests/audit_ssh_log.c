@@ -10,7 +10,7 @@
 #include <string.h>
 
 #define AUDIT_RECORD_MAX 4096U
-#define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_PERSOURCE_PENALTY_SUMMARY + 1U)
+#define EVENT_TYPE_COUNT ((unsigned int)SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED + 1U)
 
 struct audit_counts {
     uint64_t completed_records;
