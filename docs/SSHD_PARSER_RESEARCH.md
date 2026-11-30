@@ -182,6 +182,14 @@ The authentication-method extension adds distinct event types for failed public-
 
 Known source-level gaps include other OpenSSH authentication methods or wording variants not enumerated above, protocol/session identifiers, richer disconnect and negotiation attributes, and version-specific differences. The next catalogue pass must distinguish confirmed upstream/documented message forms from locally observed forms and synthetic examples. Do not treat this inventory as empirical coverage.
 
+### 7.3 FreeBSD OpenSSH 10.0p2 process split and syslog envelope
+
+FreeBSD's OpenSSH 10.0p2 update moves the user-authentication phase out of the per-connection `sshd-session` process into a separate `sshd-auth` executable. Consequently, authentication records may carry the `sshd-auth[PID]` process tag, while session and connection-lifecycle records may carry `sshd-session[PID]`; the listener remains `sshd[PID]`. AirBotz already has distinct process-kind values and accepts all three tags. Its FreeBSD envelope parser also accepts the observed hostname-less form, in addition to hostname-prefixed syslog records.
+
+A focused regression now covers a hostname-less `sshd-auth` failed keyboard-interactive/PAM event, including process kind, invalid-user marker, username, IPv6 source, port and `[preauth]` phase. This is a synthetic compatibility fixture derived from the documented FreeBSD process split and the hostname-less envelope shape observed in the operator's local FreeBSD logs; it is not represented as a captured production record. Operator validation is pending.
+
+Reference: FreeBSD source update to OpenSSH 10.0p2, which documents the authentication split: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
+
 ## 8. Staged work plan
 
 - [x] R0. Record research references, initial taxonomy, detection hypotheses, telemetry boundaries, engineering requirements, and current parser gaps. Documentation only; no parser behavior changed.
