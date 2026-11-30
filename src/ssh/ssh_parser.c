@@ -507,10 +507,35 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
     port_end = port_start;
     while (isdigit((unsigned char)*port_end))
         port_end++;
-    if (port_end == port_start ||
-        (strcmp(port_end, " past MaxStartups") != 0 &&
-         strcmp(port_end, " Maxstartups") != 0))
+    if (port_end == port_start)
         return 0;
+    {
+        static const char *const per_source_reasons[] = {
+            " penalty: failed authentication",
+            " penalty: attempted authentication by invalid user",
+            " penalty: connections without attempting authentication",
+            " penalty: connection prohibited by RefuseConnection",
+            " penalty: exceeded LoginGraceTime",
+            " penalty: caused crash"
+        };
+        size_t i;
+        int per_source = 0;
+        for (i = 0; i < sizeof(per_source_reasons) /
+                        sizeof(per_source_reasons[0]); i++) {
+            if (strcmp(port_end, per_source_reasons[i]) == 0) {
+                per_source = 1;
+                break;
+            }
+        }
+        if (per_source) {
+            event->type = SSH_EVENT_PERSOURCE_PENALTY_DROP;
+        } else if (strcmp(port_end, " past MaxStartups") == 0 ||
+                   strcmp(port_end, " Maxstartups") == 0) {
+            event->type = SSH_EVENT_MAXSTARTUPS_DROP;
+        } else {
+            return 0;
+        }
+    }
     {
         char port_text[6];
         size_t n = (size_t)(port_end - port_start);
@@ -524,7 +549,8 @@ parse_maxstartups_drop(struct ssh_event *event, const char *body)
                        event->address, sizeof(event->address)))
         return 0;
 
-    event->type = SSH_EVENT_MAXSTARTUPS_DROP;
+    if (event->type != SSH_EVENT_PERSOURCE_PENALTY_DROP)
+        event->type = SSH_EVENT_MAXSTARTUPS_DROP;
     event->has_address = 1;
     event->port = remote_port;
     event->has_port = 1;
@@ -571,6 +597,16 @@ classify_message(struct ssh_event *event, const char *message)
 
     if (parse_auth_progress(event, body))
         return;
+
+    if (strncmp(body, "PerSourcePenalties logging rate-limited: additional ",
+                sizeof("PerSourcePenalties logging rate-limited: additional ") - 1) == 0) {
+        const char *count = body +
+            sizeof("PerSourcePenalties logging rate-limited: additional ") - 1;
+        if (has_maxstartups_drop_count_suffix(count)) {
+            event->type = SSH_EVENT_PERSOURCE_PENALTY_SUMMARY;
+            return;
+        }
+    }
 
     if (strcmp(body, "beginning MaxStartups throttling") == 0) {
         event->type = SSH_EVENT_MAXSTARTUPS_THROTTLING;
