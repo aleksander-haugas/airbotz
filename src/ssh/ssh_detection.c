@@ -742,11 +742,11 @@ process_success_after_failures(const struct ssh_event *event,
     increment_saturated(&detection_stats.success_after_failure_findings);
     safe_username_label(event->username, safe_account, sizeof(safe_account));
     logger_log("SSH_DETECTION",
-        "rule=ssh.authentication.success_after_failures address=%s port=%u pid=%s account=%s failures=%llu window_seconds=%u threshold=%u confidence=%s evidence=same_connection_failed_password_then_accepted",
+        "rule=ssh.authentication.success_after_failures address=%s port=%u pid=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=same_connection_failed_password_then_accepted",
         address, event->port, event->pid, safe_account, failures,
         SSH_DETECTION_WINDOW_SECONDS,
         SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD,
-        detection_stats.partial_visibility ? "reduced" : "moderate");
+        detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
 }
 
 void
@@ -859,10 +859,10 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             safe_username_label(normalized_username, safe_account,
                                 sizeof(safe_account));
             logger_log("SSH_DETECTION",
-                "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u confidence=%s evidence=failed_password_records",
+                "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=failed_password_records",
                 normalized_address, safe_account, current,
                 SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
-                detection_stats.partial_visibility ? "reduced" : "moderate");
+                detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
 
@@ -873,13 +873,13 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                                                           weight)) {
             increment_saturated(&detection_stats.invalid_account_enumeration_findings);
             logger_log("SSH_DETECTION",
-                "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%u window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_invalid_user_records",
+                "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%u window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u classification=behavioral_indicator visibility=%s evidence=failed_password_invalid_user_records",
                 normalized_address, invalid_enum_after.total_attempts,
                 invalid_enum_after.distinct_accounts, invalid_enum_after.maximum_account_attempts,
                 SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD,
                 SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD,
                 SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX,
-                detection_stats.partial_visibility ? "reduced" : "moderate");
+                detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
 
@@ -891,23 +891,23 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         is_distributed_password_spray(&distributed_spray_after)) {
         increment_saturated(&detection_stats.distributed_password_spray_findings);
         logger_log("SSH_DETECTION",
-            "rule=ssh.password_spray.distributed failures=%llu distinct_accounts=%u distinct_sources=%u max_per_account=%u max_per_source=%u window_seconds=%u confidence=%s evidence=failed_password_records",
+            "rule=ssh.password_spray.distributed failures=%llu distinct_accounts=%u distinct_sources=%u max_per_account=%u max_per_source=%u window_seconds=%u classification=behavioral_indicator visibility=%s evidence=failed_password_records",
             distributed_spray_after.total_attempts, distributed_spray_after.distinct_accounts,
             distributed_spray_after.distinct_sources, distributed_spray_after.maximum_account_attempts,
             distributed_spray_after.maximum_source_attempts, SSH_DETECTION_WINDOW_SECONDS,
-            detection_stats.partial_visibility ? "reduced" : "moderate");
+            detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
     if (crossed_password_spray_threshold(&spray_after, weight)) {
         increment_saturated(&detection_stats.password_spray_findings);
         logger_log("SSH_DETECTION",
-            "rule=ssh.password_spray.source address=%s failures=%llu distinct_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u confidence=%s evidence=failed_password_records",
+            "rule=ssh.password_spray.source address=%s failures=%llu distinct_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u classification=behavioral_indicator visibility=%s evidence=failed_password_records",
             normalized_address, spray_after.total_attempts,
             spray_after.distinct_accounts, spray_after.maximum_account_attempts,
             SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD,
             SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD,
             SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX,
-            detection_stats.partial_visibility ? "reduced" : "moderate");
+            detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
     if (normalized_username[0] != '\0') {
@@ -919,7 +919,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             safe_username_label(normalized_username, safe_account,
                                 sizeof(safe_account));
             logger_log("SSH_DETECTION",
-                "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u confidence=%s evidence=failed_password_records",
+                "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u classification=behavioral_indicator visibility=%s evidence=failed_password_records",
                 safe_account, distributed_after.total_attempts,
                 distributed_after.distinct_sources,
                 distributed_after.maximum_source_attempts,
@@ -927,7 +927,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                 SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
                 SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
                 SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
-                detection_stats.partial_visibility ? "reduced" : "moderate");
+                detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
 }
