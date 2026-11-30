@@ -18,7 +18,8 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     memset(&event, 0xa5, sizeof(event));
     result = ssh_parse_record_n(data, size, &event);
 
-    assert(result == 0 || result == -1);
+    /* 0 = SSH record, 1 = valid non-SSH syslog record, -1 = malformed. */
+    assert(result == 0 || result == 1 || result == -1);
     assert(event.type >= SSH_EVENT_UNKNOWN &&
            event.type <= SSH_EVENT_SYSLOGIN_LOGOUT_ERROR);
     assert(event.severity >= SSH_LOG_SEVERITY_UNKNOWN &&
