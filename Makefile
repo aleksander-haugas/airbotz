@@ -75,7 +75,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 clean:
 	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/fuzz_ssh_parser
 
-test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status
+test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status test-rcd
 	./tests/test_ssh
 	./tests/test_pf
 	./tests/test_ssh_rotation
@@ -88,10 +88,14 @@ test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ss
 	./tests/test_core_lifecycle
 	./tests/test_status
 
+# Runs against the real FreeBSD rc.subr/daemon(8); skips on other systems.
+test-rcd:
+	sh tests/test_rcd.sh
+
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-pf-live fuzz-ssh bench-ssh-detection test_address_manager install
+.PHONY: all clean test test-rcd test-pf-live fuzz-ssh bench-ssh-detection test_address_manager install
 
 install: airbotz
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
