@@ -13,7 +13,10 @@ Build the helper as the normal user:
 ```sh
 cd ~/Projects/airbotz
 make tests/audit_ssh_log
+make test-ssh-log-audit
 ```
+
+The focused regression uses only a disposable synthetic fixture; it is not part of the full `make test` suite. Run it after building the helper and before using a local reference file.
 
 Run it against a stable local snapshot or rotated log file:
 
