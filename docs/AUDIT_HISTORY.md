@@ -708,3 +708,11 @@ Commits `49b41ad`, `eaec34e`, `964eebf` and `8c9aa7d` add `tests/test_ssh_log_au
 
 
 The repetition-weighting assertion was cross-checked against `src/ssh/ssh_detection.c`: a summary contributes exactly its `repetition_count` additional copies, while the original record is a separate event. The auditor and synthetic regression were aligned to that contract (`1ad25ce`, `2f1145c`); the documentation now states the distinction explicitly (`2c87db4`, `f658d9a`). The expected aggregate for one original failed-password record followed by a summary of two repeats is therefore two physical records and three represented events, not four.
+
+## 2026-11-30 — Offline SSH log auditor — FreeBSD operator validation and initial local scan
+
+The operator pulled through `88333a8`, built `tests/audit_ssh_log` on FreeBSD 15.1, and ran `make test-ssh-log-audit`. Compilation succeeded and the focused synthetic regression passed, including aggregate record accounting, syslog repetition weighting, oversized-record handling, trailing partial-record accounting and privacy checks that prevent raw fixture identities from appearing in output.
+
+The operator then ran the helper against the local `/var/log/auth.log`. It read 1,556 bytes and reported 13 completed records: two parser-accepted (one `server_listening`, one unknown), 11 malformed, zero oversized, zero blank lines, zero trailing partial bytes, no repetition summaries, and `file_changed_during_scan=no`. The report emitted no raw records or identity fields. This is a successful small-file scan, not a representative SSH reference corpus. The 11 malformed records were not inspected individually; they mean only that those records did not satisfy the parser's supported SSH syslog envelope. The metadata check reports no detected change during this scan, not a guarantee of an immutable historical snapshot.
+
+This validates the helper's focused regression and its basic local read-only operation on FreeBSD 15.1. SSH-04 remains open: the scanned file is too small/sparse for representative counter reconciliation, and offline whole-file totals do not establish live reader rotation, availability, read-error or timestamp counter equivalence. Raw authentication logs remain local and uncommitted. No production service, configuration or PF state was changed.
