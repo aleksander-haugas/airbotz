@@ -624,3 +624,8 @@ Commit `f207115` adds one more scenario (27 total): five distinct invalid userna
 ## 2026-11-30 — 27-case weighted invalid-enumeration evaluator pass
 
 The operator pulled through `992decb` and ran `make eval-ssh-detection` on FreeBSD 15.1. All 27 expected/observed masks matched. Scenario-level matrices had FP=0 and FN=0 for all six rules: source/account brute force TP=4/TN=23; source password spray TP=4/TN=23; distributed account brute force TP=2/TN=25; distributed password spray TP=1/TN=26; invalid-account enumeration TP=3/TN=24; success-after-failures TP=2/TN=25. The added weighted scenario represents two failures for each of five distinct invalid usernames and correctly triggers source password-spray plus invalid-account-enumeration. These counts apply only to the authored synthetic scenarios; they are not production accuracy estimates. No detector code or thresholds changed.
+
+
+## 2026-11-30 — Temporal and incomplete-identity SSH evaluator extension — implementation
+
+Commit `c90a88b` expands the opt-in labelled evaluator from 27 to 30 scenarios. New negative cases cover source/account observations expiring before the threshold is reached, accepted-password events missing PID or username, and a backward event timestamp after a stats read has advanced the monotonic expiry watermark. The evaluator uses deterministic timestamps and synthetic TEST-NET addresses. This is implementation only; FreeBSD 15.1 operator compilation and expected-mask validation are pending. No production detector logic, thresholds, configuration, service or PF state changed.
