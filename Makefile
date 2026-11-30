@@ -17,20 +17,20 @@ airbotz: $(OBJ)
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
 
-tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c
+tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 
-tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c
-	$(CC) $(CFLAGS) -o $@ tests/test_pf_live.c src/pf/pf.c src/logger.c
+tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -o $@ tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
 
 tests/test_ssh_rotation: tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_SSH_TESTING -o $@ tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
 
-tests/test_ssh_detection: tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
-	$(CC) $(CFLAGS) -o $@ tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
+tests/test_ssh_detection: tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -o $@ tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
 
-tests/bench_ssh_detection: tests/bench_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
-	$(CC) $(CFLAGS) -o $@ tests/bench_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
+tests/bench_ssh_detection: tests/bench_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -o $@ tests/bench_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
 
 bench-ssh-detection: tests/bench_ssh_detection
 	./tests/bench_ssh_detection
@@ -44,17 +44,17 @@ test-ssh-log-audit: tests/audit_ssh_log
 	sh tests/test_ssh_log_audit.sh ./tests/audit_ssh_log
 
 # Opt-in labelled synthetic scenario evaluation; reports confusion matrices, not a pass/fail gate.
-tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
-	$(CC) $(CFLAGS) -o $@ tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
+tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -o $@ tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
 
 eval-ssh-detection: tests/eval_ssh_detection
 	./tests/eval_ssh_detection
 
-tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c
+tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
 
-tests/test_address_manager: tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c
+tests/test_address_manager: tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
 
 tests/test_ipc: tests/test_ipc.c src/ipc.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_IPC_TESTING -o $@ tests/test_ipc.c src/ipc.c
