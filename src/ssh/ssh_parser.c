@@ -740,7 +740,10 @@ classify_message(struct ssh_event *event, const char *message)
         while (*end && !isspace((unsigned char)*end))
             end++;
         if (end > username && (size_t)(end - username) <
-            sizeof(event->username) && strcmp(end, suffix) == 0) {
+            sizeof(event->username) &&
+            (strcmp(end, suffix) == 0 ||
+             (strncmp(end, suffix, sizeof(suffix) - 1) == 0 &&
+              strcmp(end + sizeof(suffix) - 1, " [preauth]") == 0))) {
             copy_span(event->username, sizeof(event->username), username,
                       (size_t)(end - username));
             event->has_username = 1;
