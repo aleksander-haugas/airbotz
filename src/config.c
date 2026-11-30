@@ -51,12 +51,14 @@ int config_load(const char *path, struct ab_config *c) {
     /*
      * Open the final path component without following a symlink, then
      * validate the object actually opened (not a prior pathname stat).
-     * Ownership and mode policy are handled separately by SSH-10.
+     * Require ownership by the daemon's effective UID and prohibit group
+     * or other write access. The file may remain group-readable (0640).
      */
     fd = open(path, O_RDONLY | O_NOFOLLOW);
     if (fd < 0)
         return -1;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || (st.st_mode & 0022) != 0) {
         close(fd);
         return -1;
     }
