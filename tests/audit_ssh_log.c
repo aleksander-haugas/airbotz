@@ -39,6 +39,7 @@ struct audit_counts {
     uint64_t unknown_severity[3];
     struct unknown_shape_count unknown_shapes[UNKNOWN_SHAPE_MAX];
     unsigned int unknown_shape_count;
+    uint64_t unknown_shape_overflow_records;
 };
 
 static const char *const event_names[EVENT_TYPE_COUNT] = {
@@ -175,6 +176,8 @@ record_unknown_shape(struct audit_counts *counts, const char *message)
             &counts->unknown_shapes[counts->unknown_shape_count++];
         entry->fingerprint = fingerprint;
         entry->records = 1;
+    } else {
+        increment(&counts->unknown_shape_overflow_records);
     }
 }
 
