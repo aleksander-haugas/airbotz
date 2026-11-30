@@ -683,6 +683,17 @@ is_accepted_authentication(enum ssh_event_type type)
         type == SSH_EVENT_ACCEPTED_KEYBOARD_INTERACTIVE;
 }
 
+static int
+is_failed_authentication(enum ssh_event_type type)
+{
+    return type == SSH_EVENT_FAILED_PASSWORD ||
+        type == SSH_EVENT_FAILED_NONE ||
+        type == SSH_EVENT_FAILED_PUBLICKEY ||
+        type == SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE ||
+        type == SSH_EVENT_FAILED_GSSAPI ||
+        type == SSH_EVENT_FAILED_HOSTBASED;
+}
+
 static void
 process_success_after_failures(const struct ssh_event *event,
                                const char *address)
@@ -788,7 +799,8 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         process_success_after_failures(event, normalized_address);
         return;
     }
-    if (event->auth_result != SSH_AUTH_RESULT_FAILED)
+    if (event->auth_result != SSH_AUTH_RESULT_FAILED ||
+        !is_failed_authentication(event->type))
         return;
 
     weight = event->is_repetition_summary ? event->repetition_count : 1U;
