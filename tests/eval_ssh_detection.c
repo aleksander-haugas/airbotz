@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 27U
+#define SCENARIO_COUNT 30U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -59,7 +59,10 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"benign_repeated_failures_without_username", 0},
     {"benign_repeated_failures_without_source_address", 0},
     {"attack_invalid_enumeration_weighted_summary_exact_threshold",
-        RULE_SOURCE_SPRAY | RULE_INVALID_ENUM}
+        RULE_SOURCE_SPRAY | RULE_INVALID_ENUM},
+    {"benign_bruteforce_observations_expired_before_threshold", 0},
+    {"benign_success_without_complete_tuple", 0},
+    {"benign_clock_regression_after_expiry", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -386,6 +389,41 @@ run_scenario(unsigned int index)
             event.repetition_count = SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
             process_event(&event, i);
         }
+        break;
+    case 27: /* Seven failures expire before a later eighth attempt. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U; ++i) {
+            event = failed("192.0.2.30", "expired-admin", 0);
+            process_event_at(&event, 100U * SECOND);
+        }
+        event = failed("192.0.2.30", "expired-admin", 0);
+        process_event_at(&event, 401U * SECOND);
+        break;
+    case 28: /* Accepted events without PID or username cannot correlate. */
+        for (i = 0; i < SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD; ++i) {
+            event = identified("192.0.2.31", "tuple-admin", "4500", 55000,
+                               SSH_EVENT_FAILED_PASSWORD);
+            process_event_at(&event, (2500U + i) * SECOND);
+        }
+        event = identified("192.0.2.31", "tuple-admin", "4500", 55000,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        event.has_pid = 0;
+        process_event_at(&event, 2503U * SECOND);
+        event = identified("192.0.2.31", "tuple-admin", "4500", 55000,
+                           SSH_EVENT_ACCEPTED_PASSWORD);
+        event.has_username = 0;
+        process_event_at(&event, 2504U * SECOND);
+        break;
+    case 29: /* A stats-read expiry watermark prevents older events reviving evidence. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD - 1U; ++i) {
+            event = failed("192.0.2.32", "clock-regression", 0);
+            process_event_at(&event, 2000U * SECOND);
+        }
+        {
+            struct ssh_detection_stats stats;
+            ssh_detection_get_stats_at(&stats, 2301U * SECOND);
+        }
+        event = failed("192.0.2.32", "clock-regression", 0);
+        process_event_at(&event, 2200U * SECOND);
         break;
     default:
         break;
