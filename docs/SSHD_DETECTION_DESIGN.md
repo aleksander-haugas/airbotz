@@ -435,3 +435,14 @@ Design direction for a future, separately tested log-schema change:
 - Any future automation, jump-host or fleet context must be explicit, narrowly scoped, auditable operator configuration or authenticated inventory metadata. Do not infer roles from IP patterns or add broad allowlists; missing/unavailable context must not silently suppress a finding.
 
 This is a design decision only. No detector code, thresholds, event schema, emitted log fields, service, production configuration or PF state changed in this commit.
+
+### 11.9.14 Implemented log classification and visibility separation
+
+Commit `596e3bd` updates all six SSH finding messages in `src/ssh/ssh_detection.c`:
+
+- `classification=behavioral_indicator` identifies the output as a rule-based behavior finding, not a confirmed compromise verdict.
+- `visibility=capacity_degraded` is emitted while the detector's bounded observation ring is within the post-eviction degradation window.
+- `visibility=no_known_capacity_loss` is emitted when no ring-capacity eviction is currently recorded. This deliberately does **not** claim complete end-to-end log visibility; reader, parser, upstream syslog and other loss modes are not all represented by this flag.
+- The old `confidence=moderate|reduced` field is removed because it represented only ring-capacity visibility, not evidence strength or calibrated probability.
+
+The rule names, thresholds, counters, matching logic and existing evidence fields are unchanged. `tests/test_ssh_detection.c` adds a log-schema regression that requires all six rule types to emit the classification and one of the two visibility values, and rejects any remaining `confidence=` field (`e37ac1d`). The regression and production build are pending FreeBSD 15.1 operator validation. No daemon/service, production config, PF state or authentication log was touched.
