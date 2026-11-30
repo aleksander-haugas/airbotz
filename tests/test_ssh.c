@@ -407,6 +407,12 @@ int main(void) {
         assert(event.auth_result == SSH_AUTH_RESULT_UNKNOWN);
 
         assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-auth[24200]: fatal: Access denied for user bad account by PAM account configuration [preauth]",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_ACCOUNT_DENIED);
+        assert(!event.has_username);
+
+        assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd-session[24200]: fatal: PAM: pam_open_session(): Permission denied",
             &event) == 0);
         assert(event.type == SSH_EVENT_PAM_SESSION_ERROR);
