@@ -437,3 +437,13 @@ Commit `596e3bd` updates all six SSH finding messages in `src/ssh/ssh_detection.
 - The old `confidence=moderate|reduced` field is removed because it represented only ring-capacity visibility, not evidence strength or calibrated probability.
 
 The rule names, thresholds, counters, matching logic and existing evidence fields are unchanged. `tests/test_ssh_detection.c` adds a log-schema regression that requires all six rule types to emit the classification, rejects any remaining `confidence=` field, and exercises both visibility states including a finding after ring-capacity eviction (`e37ac1d`, `5c2c7ce`). Operator validation passed on FreeBSD 15.1 after pulling through `7572d2d`: `make clean`, warning-free production `make`, `make test` and `sudo make test` all passed. The unprivileged suite had only the expected root-required IPC/STATUS skips; the privileged suite passed both integrations. The schema regression observed all six rule IDs, required the behavioral-indicator classification, rejected legacy confidence output, and exercised both visibility values including a post-eviction finding. This validates the tested code paths, not end-to-end log-pipeline completeness or calibrated evidence strength. No daemon/service, production config, PF state or authentication log was touched.
+
+### 11.9.15 Evidence-token regression
+
+The existing per-rule `evidence` field is now covered by the same finding-log schema test. The regression maps each of the six rule IDs to its expected evidence token:
+
+- Source/account brute force, source password spray, distributed brute force and distributed password spray: `evidence=failed_password_records`.
+- Invalid-account enumeration: `evidence=failed_password_invalid_user_records`.
+- Same-connection success after failures: `evidence=same_connection_failed_password_then_accepted`.
+
+This is a schema/semantics guard, not a confidence score or proof that the underlying log source is complete. It intentionally changes no detection thresholds or matching behavior. Implementation commit: `5df8f67`. FreeBSD operator validation is pending.
