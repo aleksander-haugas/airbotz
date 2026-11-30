@@ -902,6 +902,25 @@ int main(void) {
         assert(event.has_port && event.port == 42738);
         assert(event.hostname[0] == '\0');
 
+        /*
+         * FreeBSD's OpenSSH 10.0p2 split also emits auth records from
+         * sshd-auth; hostname-less syslog envelopes must preserve that
+         * process identity and the normalized authentication fields.
+         */
+        assert(ssh_parse_record(
+            "Nov 30 15:15:42 sshd-auth[19752]: Failed keyboard-interactive/pam for invalid user guest from 2001:db8::66 port 42739 ssh2 [preauth]",
+            &event) == 0);
+        assert(event.process_kind == SSH_PROCESS_SSHD_AUTH);
+        assert(event.hostname[0] == '\0');
+        assert(event.type == SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE);
+        assert(event.auth_result == SSH_AUTH_RESULT_FAILED);
+        assert(event.auth_method == SSH_AUTH_METHOD_KEYBOARD_INTERACTIVE);
+        assert(event.invalid_user && event.has_username);
+        assert(strcmp(event.username, "guest") == 0);
+        assert(event.has_address && strcmp(event.address, "2001:db8::66") == 0);
+        assert(event.has_port && event.port == 42739);
+        assert(event.auth_phase == SSH_AUTH_PHASE_PREAUTH);
+
         /* Valid auth.log records from other services are ignored, not malformed. */
         assert(ssh_parse_record(
             "Nov 30 15:18:11 airzox sudo[22942]: warbotz : COMMAND=/bin/cat /var/log/auth.log",
