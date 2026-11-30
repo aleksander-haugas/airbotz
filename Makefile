@@ -134,4 +134,3 @@ uninstall:
 	-rmdir $(DESTDIR)$(PREFIX)/etc
 	-rmdir $(DESTDIR)$(PREFIX)
 	-rmdir $(DESTDIR)$(RCDIR)
-	-rmdir $(DESTDIR)$(DESTDIR)/usr/local/etc
