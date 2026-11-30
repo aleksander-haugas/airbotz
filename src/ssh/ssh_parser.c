@@ -620,8 +620,9 @@ parse_per_source_penalty_reason(const char *reason)
 }
 
 static int
-parse_per_source_penalty_duration(const char *text, const char **end_out)
+parse_per_source_penalty_duration(const char *text)
 {
+    static const char suffix[] = " seconds for penalty: ";
     const char *p = text;
     unsigned long value = 0;
 
@@ -634,11 +635,9 @@ parse_per_source_penalty_duration(const char *text, const char **end_out)
         value = value * 10UL + digit;
         p++;
     }
-    if (value == 0 || strncmp(p, " seconds for penalty: ",
-                              sizeof(" seconds for penalty: ") - 1) != 0)
+    if (value == 0 || strncmp(p, suffix, sizeof(suffix) - 1) != 0)
         return 0;
-    *end_out = p + sizeof(" seconds for penalty: ") - 1;
-    return parse_per_source_penalty_reason(*end_out);
+    return parse_per_source_penalty_reason(p + sizeof(suffix) - 1);
 }
 
 /*
@@ -658,7 +657,7 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
     static const char ipv6[] = "ipv6";
     static const char new_ipv4[] = "ipv4: new ";
     static const char new_ipv6[] = "ipv6: new ";
-    const char *p, *cidr, *cidr_end, *duration_end;
+    const char *p, *cidr, *cidr_end;
     int family_ipv6, activated;
 
     if (strncmp(body, prefix, sizeof(prefix) - 1) != 0)
@@ -727,9 +726,8 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
         activated = 1;
     }
 
-    if (!parse_per_source_penalty_duration(p, &duration_end))
+    if (!parse_per_source_penalty_duration(p))
         return 0;
-    (void)duration_end;
     event->type = activated ? SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED :
                                SSH_EVENT_PERSOURCE_PENALTY_DEFERRED;
     return 1;
