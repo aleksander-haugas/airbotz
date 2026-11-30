@@ -763,3 +763,10 @@ The operator pulled through `74bfaa2` on FreeBSD 15.1, removed and rebuilt only 
 ## SSH daemon event-name and authentication-outcome integration — 2026-11-30
 
 Source review found that `src/core.c` still mapped only the older SSH parser event types. Newly recognized public-key, keyboard-interactive, GSSAPI and hostbased events, partial/postponed authentication, and PAM account/session events would therefore be logged as `type=unknown` by the daemon despite successful parser classification. Commit `6c1c39b` adds stable names for every current `ssh_event_type` and emits the normalized `auth_method` and `auth_result` fields in each SSH event log record. `AUDIT_TODO.md` records this as pending focused core/STATUS validation. No tests have been claimed, no production service/configuration/PF state was touched, and monitor-only defaults remain unchanged.
+
+
+## SSH daemon event integration validation and conservative uninstall — 2026-11-30
+
+The operator pulled through `b2001f5` on FreeBSD 15.1, rebuilt `tests/test_core_lifecycle` and `tests/test_status` without warnings, and reported both focused checks passing: prior SIGINT/SIGTERM disposition restoration and isolated STATUS with SIGTERM shutdown plus IPC/logger cleanup. This validates the affected core lifecycle/STATUS paths; it does not by itself prove every new event log field is emitted for every parser event.
+
+The install review found no uninstall target. Commits `da9ae92` and `421c4fc` add a conservative `make uninstall` that removes only the package-owned executable, sample configuration and rc.d script, then attempts to remove configured installation directories only if empty. It does not remove the live `airbotz.conf` or other user data. Commit `532b70e` extends the existing disposable-`DESTDIR` install regression to create a synthetic live config, run uninstall, verify managed files are gone, and verify the live config content remains unchanged. This staged uninstall regression is pending operator validation; no live installation or service was touched.
