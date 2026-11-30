@@ -672,6 +672,7 @@ test_ipc_parent_descriptor_cleanup(void)
     char moved[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
+    char moved_lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
     struct stat st;
     int fd, rc = -1;
 
@@ -682,7 +683,9 @@ test_ipc_parent_descriptor_cleanup(void)
         snprintf(path, sizeof(path), "%s/socket", base) >=
             (int)sizeof(path) ||
         snprintf(lock_path, sizeof(lock_path), "%s.lock", path) >=
-            (int)sizeof(lock_path))
+            (int)sizeof(lock_path) ||
+        snprintf(moved_lock_path, sizeof(moved_lock_path), "%s/socket.lock",
+                 moved) >= (int)sizeof(moved_lock_path))
         goto done;
 
     if (ipc_init(path, test_handler, NULL) != 0)
@@ -718,7 +721,7 @@ test_ipc_parent_descriptor_cleanup(void)
         goto cleanup_replacement;
     if (unlink(path) != 0 || rmdir(base) != 0)
         goto cleanup_moved;
-    if (unlink(lock_path) != 0 || rmdir(moved) != 0)
+    if (unlink(moved_lock_path) != 0 || rmdir(moved) != 0)
         goto done;
     rc = 0;
     goto done;
@@ -727,7 +730,7 @@ cleanup_replacement:
     (void)unlink(path);
     (void)rmdir(base);
 cleanup_moved:
-    (void)unlink(lock_path);
+    (void)unlink(moved_lock_path);
     (void)unlink(moved);
     (void)rmdir(moved);
 done:
