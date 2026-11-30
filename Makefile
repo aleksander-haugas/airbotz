@@ -40,6 +40,9 @@ bench-ssh-detection: tests/bench_ssh_detection
 tests/audit_ssh_log: tests/audit_ssh_log.c src/ssh/ssh_parser.c include/ssh_parser.h
 	$(CC) $(CFLAGS) -o $@ tests/audit_ssh_log.c src/ssh/ssh_parser.c
 
+test-ssh-log-audit: tests/audit_ssh_log
+	sh tests/test_ssh_log_audit.sh ./tests/audit_ssh_log
+
 # Opt-in labelled synthetic scenario evaluation; reports confusion matrices, not a pass/fail gate.
 tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
 	$(CC) $(CFLAGS) -o $@ tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
@@ -111,7 +114,7 @@ test-install: airbotz
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-rcd test-install test-pf-live fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install
+.PHONY: all clean test test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install
 
 install: airbotz
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
