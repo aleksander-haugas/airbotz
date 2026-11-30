@@ -251,6 +251,7 @@ ipc_release_instance_lock(void)
         (void)close(instance_lock_fd);
         instance_lock_fd = -1;
     }
+    ipc_release_socket_parent();
 }
 
 /*
