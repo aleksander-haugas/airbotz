@@ -94,7 +94,8 @@ process_record(const unsigned char *record, size_t length,
         type = SSH_EVENT_UNKNOWN;
     increment(&counts->event_records[type]);
 
-    represented = (uint64_t)event.repetition_count + 1U;
+    represented = event.is_repetition_summary ?
+        (uint64_t)event.repetition_count : 1U;
     add_saturated(&counts->event_weighted[type], represented);
     if (event.is_repetition_summary) {
         increment(&counts->repetition_summaries);
