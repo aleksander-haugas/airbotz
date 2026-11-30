@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 26U
+#define SCENARIO_COUNT 27U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -57,7 +57,9 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"benign_repetition_summary_below_bruteforce_threshold", 0},
     {"attack_repetition_summary_at_bruteforce_threshold", RULE_BRUTE_FORCE},
     {"benign_repeated_failures_without_username", 0},
-    {"benign_repeated_failures_without_source_address", 0}
+    {"benign_repeated_failures_without_source_address", 0},
+    {"attack_invalid_enumeration_weighted_summary_exact_threshold",
+        RULE_SOURCE_SPRAY | RULE_INVALID_ENUM}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -374,6 +376,16 @@ run_scenario(unsigned int index)
         event.has_address = 0;
         for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i)
             process_event(&event, i);
+        break;
+    case 26: /* Five invalid names, two represented failures each. */
+        for (i = 0; i < SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD; ++i) {
+            char username[SSH_EVENT_USER_MAX];
+            (void)snprintf(username, sizeof(username), "batch-ghost%u", i);
+            event = failed("192.0.2.29", username, 1);
+            event.is_repetition_summary = 1;
+            event.repetition_count = SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX;
+            process_event(&event, i);
+        }
         break;
     default:
         break;
