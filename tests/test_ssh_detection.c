@@ -172,6 +172,14 @@ assert_finding_log_schema(const char *path)
         "rule=ssh.account.enumeration.invalid",
         "rule=ssh.authentication.success_after_failures"
     };
+    static const char *evidence[] = {
+        "evidence=failed_password_records",
+        "evidence=failed_password_records",
+        "evidence=failed_password_records",
+        "evidence=failed_password_records",
+        "evidence=failed_password_invalid_user_records",
+        "evidence=same_connection_failed_password_then_accepted"
+    };
     unsigned int seen[sizeof(rules) / sizeof(rules[0])] = {0};
     FILE *file = fopen(path, "r");
     char line[2048];
@@ -193,8 +201,10 @@ assert_finding_log_schema(const char *path)
         else
             assert(0);
         for (i = 0; i < sizeof(rules) / sizeof(rules[0]); ++i) {
-            if (strstr(line, rules[i]) != NULL)
+            if (strstr(line, rules[i]) != NULL) {
+                assert(strstr(line, evidence[i]) != NULL);
                 ++seen[i];
+            }
         }
     }
     assert(fclose(file) == 0);
