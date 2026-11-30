@@ -703,14 +703,10 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
         }
     } else {
         cidr = p;
-        while (*p && *p != ':')
-            p++;
+        p = strstr(cidr, activating);
+        if (!p)
+            return 0;
         cidr_end = p;
-        if (strncmp(p, activating, sizeof(activating) - 1) != 0)
-            return 0;
-        if (!parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 0) &&
-            !parse_cidr_token(cidr, (size_t)(cidr_end - cidr), 1))
-            return 0;
         p += sizeof(activating) - 1;
         if (strncmp(p, ipv4, sizeof(ipv4) - 1) == 0 &&
             strncmp(p + sizeof(ipv4) - 1, penalty_of,
