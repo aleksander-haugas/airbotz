@@ -35,11 +35,16 @@ tests/bench_ssh_detection: tests/bench_ssh_detection.c src/ssh/ssh_detection.c s
 bench-ssh-detection: tests/bench_ssh_detection
 	./tests/bench_ssh_detection
 
+
+# Offline, read-only SSH log parser audit; never part of the production binary.
+tests/audit_ssh_log: tests/audit_ssh_log.c src/ssh/ssh_parser.c include/ssh_parser.h
+	$(CC) $(CFLAGS) -o $@ tests/audit_ssh_log.c src/ssh/ssh_parser.c
+
 # Opt-in labelled synthetic scenario evaluation; reports confusion matrices, not a pass/fail gate.
 tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
 	$(CC) $(CFLAGS) -o $@ tests/eval_ssh_detection.c src/ssh/ssh_detection.c src/logger.c
 
-eval-ssh-detection: tests/eval_ssh_detection
+eval-ssh-detection: tests/eval_ssh_detection tests/audit_ssh_log
 	./tests/eval_ssh_detection
 
 tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c
