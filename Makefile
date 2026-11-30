@@ -114,7 +114,7 @@ test-install: airbotz
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install
+.PHONY: all clean test test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
 
 install: airbotz
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
@@ -122,3 +122,16 @@ install: airbotz
 	install -m 0640 config/airbotz.conf $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(RCDIR)/airbotz
 	chmod 0555 $(DESTDIR)$(RCDIR)/airbotz
+
+# Remove only files owned by this package. Preserve live configuration and
+# user data; remove directories only when empty.
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz
+	rm -f $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
+	rm -f $(DESTDIR)$(RCDIR)/airbotz
+	-rmdir $(DESTDIR)$(PREFIX)/sbin
+	-rmdir $(DESTDIR)$(PREFIX)/etc/airbotz
+	-rmdir $(DESTDIR)$(PREFIX)/etc
+	-rmdir $(DESTDIR)$(PREFIX)
+	-rmdir $(DESTDIR)$(RCDIR)
+	-rmdir $(DESTDIR)$(DESTDIR)/usr/local/etc
