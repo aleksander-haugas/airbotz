@@ -21,7 +21,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     /* 0 = SSH record, 1 = valid non-SSH syslog record, -1 = malformed. */
     assert(result == 0 || result == 1 || result == -1);
     assert(event.type >= SSH_EVENT_UNKNOWN &&
-           event.type <= SSH_EVENT_PERSOURCE_PENALTY_SUMMARY);
+           event.type <= SSH_EVENT_PERSOURCE_PENALTY_ACTIVATED);
     assert(event.severity >= SSH_LOG_SEVERITY_UNKNOWN &&
            event.severity <= SSH_LOG_SEVERITY_FATAL);
 
