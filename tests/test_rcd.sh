@@ -192,8 +192,16 @@ if [ -e "$unsafe_pidfile" ]; then
     exit 1
 fi
 
-# Parent symlinks are rejected rather than passed to daemon(8).
+# A pre-existing final-component symlink is rejected.
 mkdir "$base/private-pid-dir"
+ln -s "$config" "$base/private-pid-dir/airbotz.pid"
+write_rcconf "$rcconf_bad_pid" "$config" "$base/private-pid-dir/airbotz.pid"
+if run_rc start "$rcconf_bad_pid" >/dev/null 2>&1; then
+    echo "FAIL: rc.d accepted a symlinked PID file" >&2
+    exit 1
+fi
+
+# Parent symlinks are rejected rather than passed to daemon(8).
 ln -s "$base/private-pid-dir" "$base/pid-dir-link"
 write_rcconf "$rcconf_bad_pid" "$config" "$base/pid-dir-link/airbotz.pid"
 if run_rc start "$rcconf_bad_pid" >/dev/null 2>&1; then
