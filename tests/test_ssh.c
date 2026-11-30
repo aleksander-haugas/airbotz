@@ -844,6 +844,14 @@ int main(void) {
         assert(event.has_port && event.port == 42738);
         assert(event.hostname[0] == '\0');
 
+        /* Valid auth.log records from other services are ignored, not malformed. */
+        assert(ssh_parse_record(
+            "Nov 30 15:18:11 airzox sudo[22942]: warbotz : COMMAND=/bin/cat /var/log/auth.log",
+            &event) == 1);
+        assert(ssh_parse_record(
+            "Nov 30 12:00:00 airzox newsyslog[16119]: logfile turned over due to size>1000K",
+            &event) == 1);
+
         /* Length-aware parsing must reject binary NULs, not ignore suffix bytes. */
         {
             static const char binary_record[] =
