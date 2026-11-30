@@ -28,6 +28,8 @@ struct audit_counts {
     uint64_t represented_additional_events;
     uint64_t event_records[EVENT_TYPE_COUNT];
     uint64_t event_weighted[EVENT_TYPE_COUNT];
+    uint64_t unknown_process[4];
+    uint64_t unknown_severity[3];
 };
 
 static const char *const event_names[EVENT_TYPE_COUNT] = {
@@ -121,10 +123,15 @@ process_record(const unsigned char *record, size_t length,
                       event.repetition_count);
     }
 
-    if (event.type == SSH_EVENT_UNKNOWN)
+    if (event.type == SSH_EVENT_UNKNOWN) {
         increment(&counts->unknown_records);
-    else
+        if ((unsigned int)event.process_kind < 4U)
+            increment(&counts->unknown_process[(unsigned int)event.process_kind]);
+        if ((unsigned int)event.severity < 3U)
+            increment(&counts->unknown_severity[(unsigned int)event.severity]);
+    } else {
         increment(&counts->classified_records);
+    }
 }
 
 static int
@@ -266,7 +273,27 @@ print_report(const struct audit_counts *counts)
                (unsigned long long)counts->event_weighted[i]);
     }
 
-    printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\n");
+    {
+        static const char *const process_names[] = {
+            "unknown", "sshd", "sshd_session", "sshd_auth"
+        };
+        static const char *const severity_names[] = {
+            "unknown", "error", "fatal"
+        };
+        for (i = 0; i < 4U; ++i) {
+            if (counts->unknown_process[i] != 0)
+                printf("unknown.process.%s.records=%llu\\n", process_names[i],
+                       (unsigned long long)counts->unknown_process[i]);
+        }
+        for (i = 0; i < 3U; ++i) {
+            if (counts->unknown_severity[i] != 0)
+                printf("unknown.severity.%s.records=%llu\\n", severity_names[i],
+                       (unsigned long long)counts->unknown_severity[i]);
+        }
+    }
+
+    printf("note=unknown context is aggregate process/severity only; message text and identity fields are never emitted\\n");
+    printf("note=offline snapshot totals; not live reader rotation, availability, or timestamp counters\\n");
     printf("note=trailing partial data is reported separately and is not included in completed_records\n");
 }
 
