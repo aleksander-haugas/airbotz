@@ -23,7 +23,51 @@ grep -q '^completed_records=6$' "$report"
 grep -q '^parsed_records=3$' "$report"
 grep -q '^ignored_records=1$' "$report"
 grep -q '^classified_records=2$' "$report"
-grep -q '^unknown_records=1$' "$report"
+grep -q '^unknown_records=1grep -q '^malformed_records=1$' "$report"
+grep -q '^oversized_records=1$' "$report"
+grep -q '^repetition_summary_records=1$' "$report"
+grep -q '^represented_additional_events=2$' "$report"
+grep -q '^event.failed_password.records=2 weighted_events=3$' "$report"
+grep -q '^file_changed_during_scan=no$' "$report"
+grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
+grep -q '^raw_records_or_fields_emitted=no$' "$report"
+if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, repetition weighting, oversized and partial records"
+ "$report"
+grep -q '^unknown.process.sshd.records=1grep -q '^malformed_records=1$' "$report"
+grep -q '^oversized_records=1$' "$report"
+grep -q '^repetition_summary_records=1$' "$report"
+grep -q '^represented_additional_events=2$' "$report"
+grep -q '^event.failed_password.records=2 weighted_events=3$' "$report"
+grep -q '^file_changed_during_scan=no$' "$report"
+grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
+grep -q '^raw_records_or_fields_emitted=no$' "$report"
+if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, repetition weighting, oversized and partial records"
+ "$report"
+grep -q '^unknown.severity.unknown.records=1grep -q '^malformed_records=1$' "$report"
+grep -q '^oversized_records=1$' "$report"
+grep -q '^repetition_summary_records=1$' "$report"
+grep -q '^represented_additional_events=2$' "$report"
+grep -q '^event.failed_password.records=2 weighted_events=3$' "$report"
+grep -q '^file_changed_during_scan=no$' "$report"
+grep -Eq '^trailing_partial_bytes=[1-9][0-9]*$' "$report"
+grep -q '^raw_records_or_fields_emitted=no$' "$report"
+if grep -Eq 'root|192\.0\.2\.|event\.\(null\)' "$report"; then
+    echo "FAIL: audit report exposed identity data or an unnamed event" >&2
+    exit 1
+fi
+
+echo "PASS: offline SSH log audit tri-state accounting, event names, repetition weighting, oversized and partial records"
+ "$report"
 grep -q '^malformed_records=1$' "$report"
 grep -q '^oversized_records=1$' "$report"
 grep -q '^repetition_summary_records=1$' "$report"
