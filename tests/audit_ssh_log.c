@@ -71,7 +71,9 @@ static const char *const event_names[EVENT_TYPE_COUNT] = {
     "syslogin_logout_error",
     "maxstartups_throttling",
     "maxstartups_drop",
-    "maxstartups_recovered"
+    "maxstartups_recovered",
+    "persource_penalty_drop",
+    "persource_penalty_summary"
 };
 
 static void
