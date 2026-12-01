@@ -42,20 +42,30 @@ load_text_raw(const void *data, size_t length, struct ab_config *cfg)
 /* Legacy partial-setting cases inherit explicit false values for both
  * operational switches; missing-key cases use load_text_raw(). */
 static int
+has_key(const char *input, size_t length, const char *key)
+{
+    size_t i, key_length = strlen(key);
+    for (i = 0; i + key_length <= length; i++) {
+        if ((i == 0 || input[i - 1] == '\\n') &&
+            memcmp(input + i, key, key_length) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int
 load_text(const void *data, size_t length, struct ab_config *cfg)
 {
     const char *input = data;
     char combined[8192];
     size_t used = 0;
 
-    if (!strstr(input, "enable_pf=")) {
+    if (!has_key(input, length, "enable_pf="))
         used += (size_t)snprintf(combined + used, sizeof(combined) - used,
                                  "enable_pf=false\\n");
-    }
-    if (!strstr(input, "automatic_blocking=")) {
+    if (!has_key(input, length, "automatic_blocking="))
         used += (size_t)snprintf(combined + used, sizeof(combined) - used,
                                  "automatic_blocking=false\\n");
-    }
     if (length > sizeof(combined) - used)
         return -2;
     memcpy(combined + used, input, length);
