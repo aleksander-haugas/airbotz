@@ -3,7 +3,7 @@
 Branch: `rebuild/minimal-pf-ssh`  
 Created: 2026-12-01  
 Target platform: FreeBSD 15.1  
-Status: **IN PROGRESS — native BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts, and vertical TCP/UDP scan alerts are implemented. Broader scan classification and complete ARP poisoning detection remain outstanding.**
+Status: **IN PROGRESS — native BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts, and vertical, horizontal and distributed-source TCP/UDP scan correlation are implemented. Host discovery, handshake-aware classification and comprehensive ARP poisoning detection remain outstanding.**
 
 This document defines the next major capability for AirBotz. It supplements `AUDIT_TODO.md`; it does not replace the current SSH/PF implementation inventory. The goal is to extend the existing single AirBotz daemon with passive network observation, network-scan classification and LAN address-spoofing alerts.
 
@@ -27,12 +27,12 @@ The system must report what was actually observed, the evidence supporting a cla
 The current branch includes the existing host-based SSH monitor plus an integrated passive network-capture path. Native FreeBSD BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts and vertical TCP/UDP scan correlation are present. The following capabilities remain incomplete:
 
 - No IPv6/ICMP transport decoding or ICMP/ARP host-discovery sweep detection.
-- No network-wide, slow or distributed scan detection.
+- No full network-block sweep or slow-scan campaign detection; distributed-source correlation is currently limited to a common destination, interface, protocol and TCP-flag signature within one configured window.
 - No TCP connect-handshake scan classification or UDP response correlation.
 - No service/version-probe or vulnerability-probe fingerprinting.
 - ARP conflict detection is basic and first-observation based; trusted baselines, flip-flop, unsolicited-reply and local-IP conflict detection remain outstanding.
 - Actual `wlan0` driver/link-type visibility has not yet been validated on the target host.
-- Per-signature scan counters and richer event/alert inspection remain outstanding; vertical and horizontal finding counters plus bounded-state occupancy/evictions are exposed in STATUS.
+- Per-signature scan counters and richer event/alert inspection remain outstanding; vertical, horizontal and distributed finding counters plus bounded-state occupancy/evictions are exposed in STATUS.
 
 Do not mark any item implemented merely because its design, configuration sample or test fixture exists.
 
@@ -436,6 +436,8 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 ### Phase 3 — Core scan detection
 
 - [ ] Implement host discovery detection (ICMP/ARP/TCP/UDP).
+- [ ] Implement network-block sweep correlation across multiple destination addresses and ports.
+- [ ] Extend distributed-source correlation beyond one common destination/signature and add campaign expiry/episode handling.
 - [x] Implement vertical TCP/UDP scan detection for SYN, FIN, NULL, Xmas and ACK signatures (alert-only; bounded per-source/target state).
 - [x] Implement horizontal TCP/UDP sweep detection (alert-only, per-source/target-set state).
 - [x] Classify SYN-only signatures as SYN-scan-compatible (not proof of Nmap); TCP connect handshake classification remains outstanding.
