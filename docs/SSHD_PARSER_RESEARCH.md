@@ -233,6 +233,9 @@ Authentication log construction in `auth.c` is generic: it formats the method an
 
 This pass is a source comparison against the FreeBSD 15.1 target tree, not a representative runtime corpus. It does not close SSH-01 or the full SSH-02 negative-case/version-compatibility review.
 
+
+A further negative-case review found that two PAM diagnostics were matched too loosely. The previous parser classified any message containing the phrase `authentication failure` as `SSH_EVENT_PAM_AUTH_FAILURE`, even when it was unrelated diagnostic prose. It also accepted a PAM failure-summary phrase without validating that the count token was decimal. The parser now requires the observed `pam_unix(sshd:auth): authentication failure;` prefix and requires a decimal count before `more authentication failures;`. Focused regressions confirm that incidental prose, nonnumeric counts and embedded lookalike prefixes remain unknown (or retain their explicit generic error severity) and do not expose an `rhost` as a PAM event. Changes: `ba0b5d9` and `cd44bf4`. Operator build/test validation is pending. This narrows classification to the existing fixture grammar; it does not claim support for every PAM implementation or module.
+
 ## 8. Staged work plan
 
 - [x] R0. Record research references, initial taxonomy, detection hypotheses, telemetry boundaries, engineering requirements, and current parser gaps. Documentation only; no parser behavior changed.
