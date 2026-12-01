@@ -61,7 +61,10 @@ main(void)
         "poll_interval=2\npoll_interval=3\n",
         "enable_pf=true\nenable_pf=false\n",
         "automatic_blocking=true\nautomatic_blocking=false\n",
-        "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n"
+        "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n",
+        "ssh_block_threshold=8\nssh_block_threshold=9\n",
+        "ssh_block_window_seconds=300\nssh_block_window_seconds=400\n",
+        "ssh_block_temp_seconds=600\nssh_block_temp_seconds=700\n"
     };
     struct ab_config cfg;
     char oversized[1100];
@@ -142,6 +145,8 @@ main(void)
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
     assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
+    assert(cfg.ssh_block_threshold == 8 && cfg.ssh_block_window_seconds == 300 &&
+           cfg.ssh_block_temp_seconds == 600);
 
     /* A complete configuration may end at EOF without a newline. */
     assert(load_text(valid, sizeof(valid) - 1, &cfg) == 0);
@@ -153,6 +158,8 @@ main(void)
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
     assert(cfg.poll_interval == 60 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
+    assert(cfg.ssh_block_threshold == 8 && cfg.ssh_block_window_seconds == 300 &&
+           cfg.ssh_block_temp_seconds == 600);
 
     for (i = 0; i < sizeof(duplicates) / sizeof(duplicates[0]); i++)
         assert(load_text(duplicates[i], strlen(duplicates[i]), &cfg) == -1);
@@ -173,6 +180,10 @@ main(void)
                      sizeof("ssh_block_exempt_addresses=not-an-ip\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_exempt_addresses=192.0.2.1,192.0.2.1\n",
                      sizeof("ssh_block_exempt_addresses=192.0.2.1,192.0.2.1\n") - 1, &cfg) == -1);
+
+    assert(load_text("ssh_block_threshold=0\n", sizeof("ssh_block_threshold=0\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_block_window_seconds=86401\n", sizeof("ssh_block_window_seconds=86401\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_block_temp_seconds=-1\n", sizeof("ssh_block_temp_seconds=-1\n") - 1, &cfg) == -1);
 
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
