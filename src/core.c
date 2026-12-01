@@ -88,6 +88,21 @@ struct network_scan_host_state {
     struct timespec first_seen, last_seen;
 };
 static struct network_scan_host_state network_scan_hosts[NETWORK_SCAN_HOST_STATE_MAX];
+#define NETWORK_DISCOVERY_STATE_MAX 1024
+#define NETWORK_DISCOVERY_HOST_MAX 64
+struct network_discovery_state {
+    int used;
+    char interface_name[16];
+    unsigned char source[4];
+    unsigned char protocol, signature;
+    unsigned char destinations[NETWORK_DISCOVERY_HOST_MAX][4];
+    unsigned host_count, packets;
+    int alerted;
+    struct timespec first_seen, last_seen;
+};
+static struct network_discovery_state network_discoveries[NETWORK_DISCOVERY_STATE_MAX];
+static uint64_t network_discovery_findings, network_discovery_evictions;
+
 #define NETWORK_SCAN_DISTRIBUTED_STATE_MAX 2048
 #define NETWORK_SCAN_SOURCE_MAX 64
 struct network_scan_distributed_state {
@@ -478,6 +493,92 @@ network_scan_observe(const char *interface_name,
 }
 
 static void
+network_discovery_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct network_discovery_state *entry = NULL, *free_slot = NULL;
+    struct network_discovery_state *oldest = NULL;
+    struct timespec now;
+    unsigned char signature;
+    char source[INET_ADDRSTRLEN], first_target[INET_ADDRSTRLEN];
+    const char *method;
+    size_t i;
+    int new_host = 1;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    if (ip->protocol == 1 && ip->has_icmp &&
+        ip->icmp_type == 8 && ip->icmp_code == 0) {
+        signature = 8; method = "icmp_echo";
+    } else if (ip->protocol == 6 && ip->has_ports &&
+               ip->tcp_flags == 0x02) {
+        signature = 2; method = "tcp_syn";
+    } else if (ip->protocol == 17 && ip->has_ports) {
+        signature = 17; method = "udp_probe";
+    } else {
+        return;
+    }
+
+    for (i = 0; i < NETWORK_DISCOVERY_STATE_MAX; i++) {
+        struct network_discovery_state *candidate = &network_discoveries[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            candidate->protocol == ip->protocol &&
+            candidate->signature == signature)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+        } else if (!oldest ||
+                   timespec_is_earlier(&candidate->last_seen, &oldest->last_seen)) {
+            oldest = candidate;
+        }
+    }
+    if (!entry) {
+        entry = free_slot;
+        if (!entry) {
+            entry = oldest;
+            if (!entry) return;
+            network_discovery_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->source, ip->source, 4);
+        entry->protocol = ip->protocol;
+        entry->signature = signature;
+        entry->first_seen = now;
+    }
+    entry->last_seen = now;
+    entry->packets++;
+    for (i = 0; i < entry->host_count; i++)
+        if (memcmp(entry->destinations[i], ip->destination, 4) == 0) {
+            new_host = 0; break;
+        }
+    if (new_host && entry->host_count < NETWORK_DISCOVERY_HOST_MAX)
+        memcpy(entry->destinations[entry->host_count++], ip->destination, 4);
+
+    if (!entry->alerted &&
+        entry->host_count >= cfg.network_scan_unique_hosts_threshold) {
+        (void)inet_ntop(AF_INET, ip->source, source, sizeof(source));
+        (void)inet_ntop(AF_INET, entry->destinations[0], first_target,
+                        sizeof(first_target));
+        logger_log("WARN",
+            "DISCOVERY_ALERT rule=network_host_discovery severity=medium confidence=moderate interface=%s source=%s first_destination=%s method=%s unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
+            interface_name, source, first_target, method, entry->host_count,
+            entry->packets, cfg.network_scan_window_seconds);
+        entry->alerted = 1;
+        network_discovery_findings++;
+    }
+}
+
+static void
 network_packet_received(const char *interface_name,
     const struct net_capture_packet *packet, void *context)
 {
@@ -518,12 +619,14 @@ network_packet_received(const char *interface_name,
     else if (ether_type == 0x0800) {
         struct net_ipv4_observation ipv4;
         slot->ipv4_packets++;
-        if (net_packet_parse_ipv4(packet, &ipv4) == 1 && ipv4.has_ports) {
-            if (ipv4.protocol == 6)
+        if (net_packet_parse_ipv4(packet, &ipv4) == 1) {
+            network_discovery_observe(interface_name, &ipv4);
+            if (ipv4.has_ports && ipv4.protocol == 6)
                 slot->tcp_packets++;
-            else if (ipv4.protocol == 17)
+            else if (ipv4.has_ports && ipv4.protocol == 17)
                 slot->udp_packets++;
-            network_scan_observe(interface_name, &ipv4);
+            if (ipv4.has_ports)
+                network_scan_observe(interface_name, &ipv4);
         }
     }
     else if (ether_type == 0x86dd)
