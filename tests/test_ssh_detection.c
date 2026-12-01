@@ -1097,6 +1097,25 @@ main(void)
         assert(stats.brute_force_findings == 1);
     }
 
+    /* Brute-force expiry is independent from the longer spray/other windows. */
+    {
+        const struct ssh_detection_config custom = {
+            300U, 10U, 30U, 30U, 30U, 30U, 30U,
+            2U, 1000U, 5U, 2U, 1000U, 5U, 2U, 1000U,
+            5U, 5U, 2U, 4U, 1000U, 5U, 2U, 1000U
+        };
+        ssh_detection_reset();
+        assert(ssh_detection_configure(&custom) == 0);
+        event = failure("192.0.2.223", "independent-window");
+        ssh_detection_process_at(&event, 5000U * SECOND);
+        ssh_detection_process_at(&event, 5011U * SECOND);
+        ssh_detection_get_stats_at(&stats, 5011U * SECOND);
+        assert(stats.brute_force_findings == 0);
+        ssh_detection_process_at(&event, 5012U * SECOND);
+        ssh_detection_get_stats_at(&stats, 5012U * SECOND);
+        assert(stats.brute_force_findings == 1);
+    }
+
     puts("PASS: SSH brute-force, password-spray, invalid-account enumeration and success-after-failure correlation, windows, thresholds, expiry, summaries and capacity telemetry");
     return 0;
 }
