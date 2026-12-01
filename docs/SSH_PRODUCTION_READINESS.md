@@ -18,7 +18,7 @@ Included:
 - existing persistence, PF state inspection and address-management functionality.
 
 Excluded from SSH 1.0:
-- automatic PF blocking or deletion;
+- automatic PF blocking or deletion in the SSH 1.0 release target; a separate opt-in response path now exists in code but remains disabled and is not production-approved;
 - automatic sshd configuration changes, account changes, package installation or service enablement;
 - network scanning, packet-capture detection, SMB/CUPS/NFS/DNS/HTTP adapters;
 - BSM/auditpipe collection and session/TTY recording;
@@ -85,7 +85,7 @@ The SSH log reader now applies the same opened-descriptor trust policy: the sour
 
 ## 4. PF response is a separate release
 
-SSH 1.0 does not automatically block. A future PF-response release must not be approved until all of the following are true:
+SSH 1.0 remains monitor-only. The branch contains an opt-in SSH blocking implementation (5 failed-password events / 300 seconds, 600-second temporary block, second threshold promotes to permanent); both `enable_pf` and `automatic_blocking` default to false. This code is not production-approved. A PF-response release must not be approved until all of the following are true:
 
 - AirBotz has a provable ownership model for its PF tables, or uses an atomic mechanism that cannot delete another administrator's entries.
 - Table updates, expiry, restart reconciliation, rollback and concurrent external PF writers are tested.
