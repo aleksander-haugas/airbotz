@@ -10,6 +10,7 @@
 #include "net_capture.h"
 #include "net_packet.h"
 
+#include <sys/socket.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
