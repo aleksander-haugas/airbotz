@@ -26,13 +26,13 @@ The system must report what was actually observed, the evidence supporting a cla
 
 The current branch includes the existing host-based SSH monitor plus an integrated passive network-capture path. Native FreeBSD BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts and vertical TCP/UDP scan correlation are present. The following capabilities remain incomplete:
 
-- No IPv6/ICMP transport decoding or host-discovery detection.
-- No horizontal, network-wide, slow or distributed scan detection.
+- No IPv6/ICMP transport decoding or ICMP/ARP host-discovery sweep detection.
+- No network-wide, slow or distributed scan detection.
 - No TCP connect-handshake scan classification or UDP response correlation.
 - No service/version-probe or vulnerability-probe fingerprinting.
 - ARP conflict detection is basic and first-observation based; trusted baselines, flip-flop, unsolicited-reply and local-IP conflict detection remain outstanding.
 - Actual `wlan0` driver/link-type visibility has not yet been validated on the target host.
-- Per-signature scan counters and richer event/alert inspection remain outstanding; basic scan counters are now exposed in STATUS.
+- Per-signature scan counters and richer event/alert inspection remain outstanding; vertical and horizontal finding counters plus bounded-state occupancy/evictions are exposed in STATUS.
 
 Do not mark any item implemented merely because its design, configuration sample or test fixture exists.
 
