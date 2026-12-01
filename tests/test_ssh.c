@@ -454,6 +454,14 @@ int main(void) {
         assert(event.type == SSH_EVENT_REVERSE_DNS_WARNING);
         assert(strcmp(event.address, "198.51.100.45") == 0);
 
+        /* FreeBSD 15.1 OpenSSH 10.0p2 source emits the shorter exact suffix. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner.example [198.51.100.45] failed.",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_REVERSE_DNS_WARNING);
+        assert(event.has_address &&
+               strcmp(event.address, "198.51.100.45") == 0);
+
         /* The complete reverse-mapping warning grammar is required. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: reverse mapping checking getaddrinfo for scanner.example [198.51.100.45]",
@@ -727,6 +735,20 @@ int main(void) {
         assert(event.type == SSH_EVENT_BAD_PROTOCOL_VERSION);
         assert(event.has_protocol_identification && event.protocol_identification[0] == '\0');
         assert(event.has_address && strcmp(event.address, "2001:db8::8") == 0);
+
+        /* FreeBSD 15.1 OpenSSH 10.0p2 kex.c source wording. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-session[24200]: error: Bad remote protocol version identification: 'not-ssh'",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_BAD_PROTOCOL_VERSION);
+        assert(event.has_protocol_identification);
+        assert(strcmp(event.protocol_identification, "not-ssh") == 0);
+        assert(!event.has_address && !event.has_port);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd-session[24200]: error: Bad remote protocol version identification: 'unterminated",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
 
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: Bad protocol version identification 'unterminated from 203.0.113.8 port 22",
