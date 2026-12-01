@@ -22,7 +22,7 @@ The system must report what was actually observed, the evidence supporting a cla
 
 **Initial scope is passive detection and alerting.** Do not automatically block scan sources or alter ARP/network configuration as part of this feature. Blocking, quarantine or active countermeasures require a separate explicit policy and design.
 
-## 2. Current baseline — NOT IMPLEMENTED
+## 2. Current baseline — PARTIALLY IMPLEMENTED
 
 The current branch includes the existing host-based SSH monitor plus an integrated passive network-capture path. Native FreeBSD BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts and vertical TCP/UDP scan correlation are present. The following capabilities remain incomplete:
 
