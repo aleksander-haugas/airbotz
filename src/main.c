@@ -12,9 +12,17 @@ run_client(int argc, char **argv, const char *config_path)
     struct ab_config cfg;
     int n, first = 1;
 
+    /*
+     * STATUS is a read-only IPC query. Keep it available even when an
+     * unrelated configuration option is invalid; use the standard socket
+     * path in that case. When the config parses, honor its configured socket.
+     */
     if (config_load(config_path, &cfg) != 0) {
-        fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
-        return 1;
+        if (!(argc > 1 && strcmp(argv[1], "status") == 0)) {
+            fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
+            return 1;
+        }
+        snprintf(cfg.socket_path, sizeof(cfg.socket_path), "/var/run/airbotz.sock");
     }
     if (argc > 1 && strcmp(argv[1], "-c") == 0)
         first = 3;
