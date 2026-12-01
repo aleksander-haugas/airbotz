@@ -1213,13 +1213,19 @@ classify_message(struct ssh_event *event, const char *message)
         if (ssh_extract_address(body, event->address,
                                 sizeof(event->address)))
             event->has_address = 1;
-    } else if ((p = strstr(body, "session opened for user ")) != NULL ||
-               (p = strstr(body, "session closed for user ")) != NULL) {
-        const char *u = p + 24;
+    } else if (strncmp(body,
+                       "pam_unix(sshd:session): session opened for user ",
+                       sizeof("pam_unix(sshd:session): session opened for user ") - 1) == 0 ||
+               strncmp(body,
+                       "pam_unix(sshd:session): session closed for user ",
+                       sizeof("pam_unix(sshd:session): session closed for user ") - 1) == 0) {
+        static const char session_prefix[] = "pam_unix(sshd:session): ";
+        const char *session = body + sizeof(session_prefix) - 1;
+        const char *u = session + 24;
         const char *e = u;
         const char *suffix;
         int valid_suffix = 0;
-        event->type = strstr(p, "session opened for user ") == p ?
+        event->type = strncmp(session, "session opened for user ", 24) == 0 ?
             SSH_EVENT_SESSION_OPENED : SSH_EVENT_SESSION_CLOSED;
         while (*e && !isspace((unsigned char)*e))
             e++;
