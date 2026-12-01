@@ -803,7 +803,9 @@ process_success_after_failures(const struct ssh_event *event,
         unsigned int index = (head + i) % SSH_DETECTION_CAPACITY;
         struct auth_observation *observation = &observations[index];
 
-        if (observation->success_reported || !observation->has_port ||
+        if (observation->observed_ns < cutoff_for_window(now_ns,
+                detection_config.success_after_failures_window_seconds) ||
+            observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
