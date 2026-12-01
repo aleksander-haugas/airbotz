@@ -48,6 +48,7 @@ struct ab_config {
     unsigned network_scan_window_seconds;
     unsigned network_scan_unique_ports_threshold;
     unsigned network_scan_unique_hosts_threshold;
+    unsigned network_scan_unique_sources_threshold;
     unsigned ssh_block_exempt_count;
     char ssh_block_exempt_addresses[16][46];
 };
