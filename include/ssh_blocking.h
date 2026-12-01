@@ -19,7 +19,7 @@ enum ssh_blocking_action {
     SSH_BLOCKING_ERROR
 };
 
-/* Only explicit failed-password events with a validated source address count. */
+/* Explicit failed authentication methods with a validated source address count. */
 enum ssh_blocking_action ssh_blocking_process_at(
     struct address_manager *manager, const struct ssh_event *event,
     uint64_t monotonic_ns, time_t wall_time);
