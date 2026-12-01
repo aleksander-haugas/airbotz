@@ -467,6 +467,31 @@ network_scan_distributed_observe(const char *interface_name,
     }
 }
 
+static int
+network_tcp_ack_is_established(const char *interface_name,
+    const struct net_ipv4_observation *ip, const struct timespec *now)
+{
+    size_t i;
+    for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
+        const struct network_tcp_flow *flow = &network_tcp_flows[i];
+        if (!flow->used || flow->stage != 3 ||
+            now->tv_sec - flow->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(flow->interface_name, interface_name) != 0)
+            continue;
+        if ((memcmp(flow->source, ip->source, 4) == 0 &&
+             memcmp(flow->destination, ip->destination, 4) == 0 &&
+             flow->source_port == ip->source_port &&
+             flow->destination_port == ip->destination_port) ||
+            (memcmp(flow->source, ip->destination, 4) == 0 &&
+             memcmp(flow->destination, ip->source, 4) == 0 &&
+             flow->source_port == ip->destination_port &&
+             flow->destination_port == ip->source_port))
+            return 1;
+    }
+    return 0;
+}
+
 static void
 network_scan_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -484,6 +509,9 @@ network_scan_observe(const char *interface_name,
         return;
     signature = network_scan_signature(ip);
     if (!signature)
+        return;
+    if (ip->protocol == 6 && ip->tcp_flags == 0x10 &&
+        network_tcp_ack_is_established(interface_name, ip, &now))
         return;
     /*
      * Pure ACK packets are common in established TCP sessions. They can
@@ -652,8 +680,9 @@ network_tcp_connect_observe(const char *interface_name,
         ip->tcp_acknowledgment != flow->server_sequence + 1U)
         return;
 
-    /* A completed three-way handshake is strong evidence of TCP connect(). */
-    flow->used = 0;
+    /* Keep completed flows briefly so ordinary ACK traffic is not called a scan. */
+    flow->stage = 3;
+    flow->last_seen = now;
     for (i = 0; i < NETWORK_TCP_CONNECT_STATE_MAX; i++) {
         struct network_tcp_connect_state *candidate = &network_tcp_connects[i];
         if (candidate->used &&
