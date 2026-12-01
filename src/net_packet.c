@@ -65,6 +65,12 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
         observation->destination_port = read_be16(transport + 2);
         observation->tcp_flags = transport[13];
         observation->has_ports = 1;
+    } else if (observation->protocol == 1) {
+        if (transport_length < 2)
+            return 1;
+        observation->icmp_type = transport[0];
+        observation->icmp_code = transport[1];
+        observation->has_icmp = 1;
     } else if (observation->protocol == 17) {
         uint16_t udp_length;
         if (transport_length < 8)
