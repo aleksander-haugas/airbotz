@@ -971,13 +971,13 @@ main(void)
     assert(stats.capacity_evictions == 1);
     assert(stats.partial_visibility == 1);
     ssh_detection_get_stats_at(&stats, 1000 * SECOND +
-                               SSH_DETECTION_CAPACITY +
-                               300 * SECOND);
+                               SSH_DETECTION_CAPACITY + 1U +
+                               1800 * SECOND);
     assert(stats.partial_visibility == 0);
     assert(stats.active_observations == 1);
     ssh_detection_get_stats_at(&stats, 1000 * SECOND +
                                SSH_DETECTION_CAPACITY + 1U +
-                               300 * SECOND);
+                               1800 * SECOND + 1U);
     assert(stats.active_observations == 0);
 
     /*
@@ -1003,17 +1003,17 @@ main(void)
     assert(stats.partial_visibility == 1);
     ssh_detection_get_stats_at(&stats, 2000 * SECOND +
                                SSH_DETECTION_CAPACITY +
-                               300 * SECOND);
+                               1800 * SECOND);
     assert(stats.partial_visibility == 1);
-    assert(stats.active_observations == 2);
+    assert(stats.active_observations == SSH_DETECTION_CAPACITY);
     ssh_detection_get_stats_at(&stats, 2000 * SECOND +
                                SSH_DETECTION_CAPACITY + 1U +
-                               300 * SECOND);
+                               1800 * SECOND);
     assert(stats.partial_visibility == 0);
     assert(stats.active_observations == 1);
     ssh_detection_get_stats_at(&stats, 2000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 2U +
-                               300 * SECOND);
+                               SSH_DETECTION_CAPACITY + 1U +
+                               1800 * SECOND + 1U);
     assert(stats.active_observations == 0);
 
     /*
