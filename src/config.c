@@ -233,8 +233,11 @@ int config_load(const char *path, struct ab_config *c) {
             seen |= bit;
             for (digit = v; *digit; digit++) {
                 if (*digit < '0' || *digit > '9') { fclose(f); return -1; }
+                if (x > (maximum - (unsigned long)(*digit - '0')) / 10UL) {
+                    fclose(f);
+                    return -1;
+                }
                 x = x * 10 + (unsigned long)(*digit - '0');
-                if (x > maximum) { fclose(f); return -1; }
             }
             if (x == 0) { fclose(f); return -1; }
             if (!strcmp(k, "ssh_block_threshold"))
