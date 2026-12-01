@@ -89,6 +89,10 @@ int config_load(const char *path, struct ab_config *c) {
     c->ssh_block_threshold = 8;
     c->ssh_block_window_seconds = 300;
     c->ssh_block_temp_seconds = 600;
+    c->ssh_block_temp_level2_seconds = 3600;
+    c->ssh_block_temp_level3_seconds = 86400;
+    c->ssh_block_promotion_window_seconds = 604800;
+    c->ssh_block_permanent_after = 4;
     /* PF integration is opt-in; the safe default is monitor-only. */
     c->enable_pf = 0;
     c->automatic_blocking = 0;
@@ -222,13 +226,23 @@ int config_load(const char *path, struct ab_config *c) {
             else { fclose(f); return -1; }
         } else if (!strcmp(k, "ssh_block_threshold") ||
                    !strcmp(k, "ssh_block_window_seconds") ||
-                   !strcmp(k, "ssh_block_temp_seconds")) {
+                   !strcmp(k, "ssh_block_temp_seconds") ||
+                   !strcmp(k, "ssh_block_temp_level2_seconds") ||
+                   !strcmp(k, "ssh_block_temp_level3_seconds") ||
+                   !strcmp(k, "ssh_block_promotion_window_seconds") ||
+                   !strcmp(k, "ssh_block_permanent_after")) {
             const char *digit;
             unsigned long x = 0;
             unsigned long maximum = !strcmp(k, "ssh_block_threshold") ? 1000UL :
-                (!strcmp(k, "ssh_block_window_seconds") ? 86400UL : 31536000UL);
+                (!strcmp(k, "ssh_block_window_seconds") ? 86400UL :
+                (!strcmp(k, "ssh_block_permanent_after") ? 16UL : 31536000UL));
             bit = !strcmp(k, "ssh_block_threshold") ? (1u << 10) :
-                (!strcmp(k, "ssh_block_window_seconds") ? (1u << 11) : (1u << 12));
+                (!strcmp(k, "ssh_block_window_seconds") ? (1u << 11) :
+                (!strcmp(k, "ssh_block_temp_seconds") ? (1u << 12) :
+                (!strcmp(k, "ssh_block_temp_level2_seconds") ? (1u << 13) :
+                (!strcmp(k, "ssh_block_temp_level3_seconds") ? (1u << 14) :
+                (!strcmp(k, "ssh_block_promotion_window_seconds") ? (1u << 15) :
+                (1u << 16))))));
             if (seen & bit || !*v) { fclose(f); return -1; }
             seen |= bit;
             for (digit = v; *digit; digit++) {
@@ -244,8 +258,16 @@ int config_load(const char *path, struct ab_config *c) {
                 c->ssh_block_threshold = (unsigned)x;
             else if (!strcmp(k, "ssh_block_window_seconds"))
                 c->ssh_block_window_seconds = (unsigned)x;
-            else
+            else if (!strcmp(k, "ssh_block_temp_seconds"))
                 c->ssh_block_temp_seconds = (unsigned)x;
+            else if (!strcmp(k, "ssh_block_temp_level2_seconds"))
+                c->ssh_block_temp_level2_seconds = (unsigned)x;
+            else if (!strcmp(k, "ssh_block_temp_level3_seconds"))
+                c->ssh_block_temp_level3_seconds = (unsigned)x;
+            else if (!strcmp(k, "ssh_block_promotion_window_seconds"))
+                c->ssh_block_promotion_window_seconds = (unsigned)x;
+            else
+                c->ssh_block_permanent_after = (unsigned)x;
         } else if (!strcmp(k, "ssh_block_exempt_addresses")) {
             bit = 1u << 9;
             if (seen & bit) { fclose(f); return -1; }
