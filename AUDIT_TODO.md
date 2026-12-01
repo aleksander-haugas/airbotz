@@ -194,7 +194,7 @@ This is a separate path from the six behaviour-correlation rules.
 - Restricts socket access to root and checks peer credentials.
 - Uses bounded request/response framing, input-size limits and operation deadlines.
 - Exposes:
-  - `STATUS`: daemon state, managed IP counts, PF state/table counts, SSH reader/detection counters, network capture health/packet counters and initial ARP neighbour/conflict counters;
+  - `STATUS`: daemon state, managed IP counts, PF state/table counts, SSH reader/detection counters, network capture health/packet counters, packet-based ARP conflict counters, and gateway monitor state/current IPv4/MAC/change count;
   - `LIST`: managed permanent addresses and temporary addresses with expiry;
   - `ADD_PERM <IP> permanent`;
   - `DEL_PERM <IP> permanent`;
@@ -230,6 +230,7 @@ This is a separate path from the six behaviour-correlation rules.
 - SSH blocking: `ssh_block_threshold`, `ssh_block_window_seconds`, `ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`, `ssh_block_promotion_window_seconds`, `ssh_block_permanent_after`, `ssh_block_exempt_addresses`.
 - SSH detection: `ssh_detection_window_seconds`; per-rule windows and thresholds/caps for brute force, spraying, distributed brute force, distributed spraying, invalid-account enumeration and success-after-failures.
 - Network capture: `network_capture_enabled`, `network_interfaces`, `network_capture_buffer_bytes`.
+- ARP gateway monitoring: `arp_gateway_monitor_enabled` (explicit true/false; shipped sample enables it, existing active configs must add it to enable monitoring).
 
 **What it does not do**
 - It does not reload configuration dynamically; a daemon restart is required for changes to take effect.
@@ -258,12 +259,16 @@ This is a separate path from the six behaviour-correlation rules.
 
 **What it does**
 - Uses the native FreeBSD BPF cloning device (/dev/bpf) without adding a libpcap dependency.
+- Independently, when `arp_gateway_monitor_enabled=true`, queries the FreeBSD default IPv4 route and system ARP neighbour cache every five seconds; this gateway monitor does not depend on BPF capture.
 - Opens only explicitly configured interfaces and does not request promiscuous mode.
 - Keeps capture disabled unless network_capture_enabled=true is set in the active configuration.
 - Supports Ethernet link-layer capture and parses Ethernet/VLAN IPv4 ARP request/reply frames with strict length checks.
 - Maintains a bounded, per-interface IPv4-to-MAC observation table (256 entries total).
 - Uses the first observed sender mapping as a temporary in-memory baseline and emits ARP_ALERT records when a different MAC later claims that IPv4 address.
 - Separately labels a conflicting gratuitous ARP mapping.
+- Persists the first resolved default gateway/interface/IPv4/MAC tuple atomically under the existing private storage directory, explicitly marked `learned_unconfirmed`.
+- Emits alert-only `ARP_GATEWAY_CHANGE` records when the default route interface, gateway IP or observed gateway MAC differs from the persisted baseline; it never silently replaces that baseline.
+- Reports gateway monitor state, current gateway IP/MAC and change count in STATUS, separately from BPF capture counters.
 - Reports capture state, configured/active interfaces, packet/protocol counts, BPF receive/drop counters, malformed/truncated records, ARP observations, neighbour count, conflicts and evictions through STATUS.
 - Retires a BPF descriptor after a read failure without stopping SSH, PF or IPC processing.
 
