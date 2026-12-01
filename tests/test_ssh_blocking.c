@@ -89,7 +89,7 @@ main(void)
         now_ns += UINT64_C(1000000000);
     }
 
-    /* Four failures do not block; the fifth creates a 600-second ban. */
+    /* Threshold minus one failures do not block; the next creates a temporary ban. */
     for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
                SSH_BLOCKING_NONE);
@@ -102,7 +102,7 @@ main(void)
     assert(manager.temporary[0].expires_at == now + SSH_BLOCKING_TEMP_SECONDS);
     assert(contains(pf_temp, pf_temp_count, event.address));
 
-    /* A second five-failure crossing during the temporary ban promotes it. */
+    /* A second threshold crossing within the retention period promotes it. */
     for (i = 0; i < 4; i++) {
         now_ns += UINT64_C(1000000000);
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
