@@ -339,7 +339,7 @@ Proposed configuration groups (final key names to be fixed during implementation
 
 ### 7.3 ARP
 
-- `arp_detection_enabled`.
+- `arp_gateway_monitor_enabled` (implemented; explicit true/false; shipped sample enables it).
 - `arp_interfaces` or reuse the network interface selection with independent ARP enablement.
 - `arp_gateway_ipv4` (optional explicit gateway per interface).
 - `arp_trusted_gateways` (interface + IPv4 + MAC mappings).
@@ -420,8 +420,11 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [x] Add bounded per-interface IPv4/MAC observations (256 neighbour entries total).
 - [x] Add alert-only IP-to-MAC conflict detection against the first observed mapping.
 - [x] Add gratuitous ARP mapping-conflict classification.
-- [ ] Identify or configure gateway IPv4/MAC baseline per interface.
-- [ ] Add gateway-specific MAC change alert and trusted baseline source.
+- [x] Identify the active default IPv4 gateway and interface through FreeBSD routing information.
+- [x] Read the gateway MAC from the FreeBSD ARP neighbour cache without packet capture.
+- [x] Persist the first observed gateway/interface/IP/MAC tuple atomically under the existing storage directory, explicitly marked unconfirmed.
+- [x] Alert-only on gateway route/interface/MAC changes; never overwrite the saved baseline automatically.
+- [ ] Add an explicit operator trust/confirm and controlled baseline replacement command.
 - [ ] Add unsolicited reply indicators and ARP request/reply correlation.
 - [ ] Add mapping flip-flop and local-IP conflict detection.
 - [ ] Add ARP sweep detection as a separate reconnaissance finding.
@@ -431,7 +434,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Add `wlan0` visibility/degraded-state reporting and document Wi-Fi limitations.
 - [ ] Ensure all ARP findings are alert-only.
 
-**Current state:** basic IP/MAC conflict and gratuitous-mapping-conflict alerts are emitted as `ARP_ALERT` log records. The baseline is the first observed sender mapping, is memory-only, and is not yet a confirmed gateway trust anchor. VLAN-specific neighbour separation, gateway identification, persistence and actual `wlan0` link-type validation remain outstanding.
+**Current state:** packet-based ARP observations remain available only when BPF capture is enabled. Independently, the optional `arp_gateway_monitor_enabled` feature polls the FreeBSD default IPv4 route and ARP cache, persists the first resolved gateway tuple as an unconfirmed baseline, and emits alert-only changes. It does not silently replace the baseline. Operator confirmation/relearn commands, multiple simultaneous gateway baselines and `wlan0` target-host validation remain outstanding.
 
 ### Phase 3 — Core scan detection
 
