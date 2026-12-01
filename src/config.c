@@ -73,6 +73,31 @@ static char *trim(char *s) {
     return s;
 }
 
+static int
+valid_interface_list(const char *value)
+{
+    char copy[256], *save = NULL, *name;
+    unsigned count = 0;
+
+    if (!value || !*value || strlen(value) >= sizeof(copy))
+        return 0;
+    snprintf(copy, sizeof(copy), "%s", value);
+    for (name = strtok_r(copy, ",", &save); name;
+         name = strtok_r(NULL, ",", &save)) {
+        size_t i, n;
+        name = trim(name);
+        n = strlen(name);
+        if (!n || n >= 16 || ++count > 16)
+            return 0;
+        for (i = 0; i < n; i++) {
+            unsigned char ch = (unsigned char)name[i];
+            if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+                return 0;
+        }
+    }
+    return count != 0;
+}
+
 int config_load(const char *path, struct ab_config *c) {
     FILE *f;
     struct stat st;
@@ -89,6 +114,8 @@ int config_load(const char *path, struct ab_config *c) {
     snprintf(c->pf_temp_table, sizeof(c->pf_temp_table), "airbotz_temp");
     snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "airbotz_perm");
     c->poll_interval = 1;
+    c->network_capture_enabled = 0;
+    c->network_capture_buffer_bytes = 65535;
     c->ssh_block_threshold = 8;
     c->ssh_block_window_seconds = 300;
     c->ssh_block_temp_seconds = 600;
@@ -141,7 +168,7 @@ int config_load(const char *path, struct ab_config *c) {
 
     for (;;) {
         char *p, *eq, *k, *v;
-        unsigned bit;
+        uint64_t bit;
         size_t length = 0;
         int ch;
 
@@ -343,6 +370,37 @@ int config_load(const char *path, struct ab_config *c) {
                 fclose(f);
                 return -1;
             }
+        } else if (!strcmp(k, "network_capture_enabled")) {
+            bit = UINT64_C(1) << 40;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (!strcmp(v, "true")) c->network_capture_enabled = 1;
+            else if (!strcmp(v, "false")) c->network_capture_enabled = 0;
+            else { fclose(f); return -1; }
+        } else if (!strcmp(k, "network_interfaces")) {
+            bit = UINT64_C(1) << 41;
+            if ((seen & bit) || !valid_interface_list(v)) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
+            snprintf(c->network_interfaces, sizeof(c->network_interfaces), "%s", v);
+        } else if (!strcmp(k, "network_capture_buffer_bytes")) {
+            const char *digit;
+            unsigned long x = 0;
+            bit = UINT64_C(1) << 42;
+            if ((seen & bit) || !*v) { fclose(f); return -1; }
+            seen |= bit;
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9' ||
+                    x > (65535UL - (unsigned long)(*digit - '0')) / 10UL) {
+                    fclose(f);
+                    return -1;
+                }
+                x = x * 10UL + (unsigned long)(*digit - '0');
+            }
+            if (x < 4096 || x > 65535) { fclose(f); return -1; }
+            c->network_capture_buffer_bytes = (unsigned)x;
         } else {
             fclose(f);
             return -1;
@@ -361,6 +419,10 @@ int config_load(const char *path, struct ab_config *c) {
         if (!(seen & (UINT64_C(1) << 38))) c->ssh_invalid_account_window_seconds = global_window;
         if (!(seen & (UINT64_C(1) << 39))) c->ssh_success_after_failures_window_seconds = global_window;
     }
+
+    if (c->network_capture_enabled &&
+        (!(seen & (UINT64_C(1) << 41)) || !c->network_interfaces[0]))
+        return -1;
 
     /* These operational switches must come from the active config file. */
     if ((seen & ((UINT64_C(1) << 7) | (UINT64_C(1) << 8))) !=
