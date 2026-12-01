@@ -406,6 +406,21 @@ int main(void) {
         assert(event.type == SSH_EVENT_PAM_AUTH_FAILURE);
         assert(strcmp(event.address, "192.0.2.44") == 0);
 
+        /* rhost= must be a complete PAM field, not part of another value. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser=alice_rhost=192.0.2.77",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_AUTH_FAILURE);
+        assert(!event.has_address);
+
+        /* A later, properly delimited rhost field must still be found. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser=alice_rhost=192.0.2.77 rhost=192.0.2.44",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_PAM_AUTH_FAILURE);
+        assert(event.has_address);
+        assert(strcmp(event.address, "192.0.2.44") == 0);
+
         /*
          * OpenSSH may emit a successful method result before PAM account
          * policy denies the login. This is not a failed password attempt.
