@@ -430,7 +430,13 @@ core_init(const char *path)
     }
     {
         const struct ssh_detection_config detection_cfg = {
-            cfg.ssh_detection_window_seconds, cfg.ssh_bruteforce_threshold,
+            cfg.ssh_detection_window_seconds,
+            cfg.ssh_bruteforce_window_seconds, cfg.ssh_spray_window_seconds,
+            cfg.ssh_distributed_bruteforce_window_seconds,
+            cfg.ssh_distributed_spray_window_seconds,
+            cfg.ssh_invalid_account_window_seconds,
+            cfg.ssh_success_after_failures_window_seconds,
+            cfg.ssh_bruteforce_threshold,
             cfg.ssh_spray_attempt_threshold, cfg.ssh_spray_account_threshold,
             cfg.ssh_spray_per_account_max, cfg.ssh_distributed_bruteforce_attempt_threshold,
             cfg.ssh_distributed_bruteforce_source_threshold,
