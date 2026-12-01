@@ -426,7 +426,11 @@ core_init(const char *path)
         return -1;
     }
     if (ssh_blocking_configure(cfg.ssh_block_threshold,
-            cfg.ssh_block_window_seconds, cfg.ssh_block_temp_seconds) != 0 ||
+            cfg.ssh_block_window_seconds, cfg.ssh_block_temp_seconds,
+            cfg.ssh_block_temp_level2_seconds,
+            cfg.ssh_block_temp_level3_seconds,
+            cfg.ssh_block_promotion_window_seconds,
+            cfg.ssh_block_permanent_after) != 0 ||
         ssh_blocking_set_exemptions(
             (const char (*)[46])cfg.ssh_block_exempt_addresses,
             cfg.ssh_block_exempt_count) != 0) {
