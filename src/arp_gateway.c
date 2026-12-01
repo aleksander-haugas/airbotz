@@ -4,6 +4,7 @@
 #include "logger.h"
 
 #include <arpa/inet.h>
+#include <sys/socket.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
