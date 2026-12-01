@@ -123,6 +123,7 @@ int config_load(const char *path, struct ab_config *c) {
     snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "airbotz_perm");
     c->poll_interval = 1;
     c->network_capture_enabled = 0;
+    c->arp_gateway_monitor_enabled = 0;
     c->network_capture_buffer_bytes = 65535;
     c->ssh_block_threshold = 8;
     c->ssh_block_window_seconds = 300;
@@ -384,6 +385,13 @@ int config_load(const char *path, struct ab_config *c) {
             seen |= bit;
             if (!strcmp(v, "true")) c->network_capture_enabled = 1;
             else if (!strcmp(v, "false")) c->network_capture_enabled = 0;
+            else { fclose(f); return -1; }
+        } else if (!strcmp(k, "arp_gateway_monitor_enabled")) {
+            bit = UINT64_C(1) << 43;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (!strcmp(v, "true")) c->arp_gateway_monitor_enabled = 1;
+            else if (!strcmp(v, "false")) c->arp_gateway_monitor_enabled = 0;
             else { fclose(f); return -1; }
         } else if (!strcmp(k, "network_interfaces")) {
             bit = UINT64_C(1) << 41;
