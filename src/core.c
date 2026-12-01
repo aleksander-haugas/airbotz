@@ -341,7 +341,7 @@ handle_ssh_event(const struct ssh_event *event, void *context)
                        event->address, cfg.ssh_block_threshold,
                        cfg.ssh_block_window_seconds);
         else if (action == SSH_BLOCKING_ERROR)
-            logger_log("ERROR", "SSH automatic block operation failed for validated source address %s",
+            logger_log("ERROR", "SSH automatic block or escalation persistence failed for source address %s",
                        event->address);
     }
     if (event->type == SSH_EVENT_UNKNOWN)
