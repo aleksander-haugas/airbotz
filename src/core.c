@@ -335,8 +335,8 @@ handle_ssh_event(const struct ssh_event *event, void *context)
                        SSH_BLOCKING_THRESHOLD, SSH_BLOCKING_WINDOW_SECONDS);
         else if (action == SSH_BLOCKING_PERMANENT)
             logger_log("SSH_BLOCK", "action=permanent address=%s reason=repeated_threshold threshold=%u window_seconds=%u",
-                       event->address, SSH_BLOCKING_THRESHOLD,
-                       SSH_BLOCKING_WINDOW_SECONDS);
+                       event->address, cfg.ssh_block_threshold,
+                       cfg.ssh_block_window_seconds);
         else if (action == SSH_BLOCKING_ERROR)
             logger_log("ERROR", "SSH automatic block operation failed for validated source address %s",
                        event->address);
@@ -425,7 +425,9 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
-    if (ssh_blocking_set_exemptions(
+    if (ssh_blocking_configure(cfg.ssh_block_threshold,
+            cfg.ssh_block_window_seconds, cfg.ssh_block_temp_seconds) != 0 ||
+        ssh_blocking_set_exemptions(
             (const char (*)[46])cfg.ssh_block_exempt_addresses,
             cfg.ssh_block_exempt_count) != 0) {
         core_shutdown();
