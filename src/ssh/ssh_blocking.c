@@ -125,7 +125,6 @@ ssh_blocking_process_at(struct address_manager *manager,
         return rc == 0 || rc == -3 ?
             SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_ERROR;
     }
-    return SSH_BLOCKING_NONE;
 }
 
 enum ssh_blocking_action
