@@ -76,6 +76,19 @@ main(void)
     event.has_address = 1;
     snprintf(event.address, sizeof(event.address), "192.0.2.44");
 
+    {
+        const char trusted[][46] = {"192.0.2.44"};
+        assert(ssh_blocking_set_exemptions(trusted, 1) == 0);
+        for (i = 0; i < 10; i++) {
+            assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+                   SSH_BLOCKING_NONE);
+            now_ns += UINT64_C(1000000000);
+        }
+        assert(manager.temporary_count == 0 && manager.permanent_count == 0);
+        assert(ssh_blocking_set_exemptions(NULL, 0) == 0);
+        now_ns += UINT64_C(1000000000);
+    }
+
     /* Four failures do not block; the fifth creates a 600-second ban. */
     for (i = 0; i < 4; i++) {
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
