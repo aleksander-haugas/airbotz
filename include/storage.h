@@ -12,6 +12,12 @@ struct storage_temporary {
     time_t expires_at;
 };
 
+struct storage_blocking_state {
+    char ip[STORAGE_IP_LEN];
+    unsigned escalation_level;
+    time_t last_seen;
+};
+
 /* Creates/validates a private, owner-only persistence directory. */
 int storage_init(const char *directory);
 /* Releases the process-global validated directory descriptor; safe to repeat. */
@@ -23,6 +29,8 @@ int storage_shutdown(void);
  * access if using these functions from multiple threads or processes. */
 int storage_load_permanent(char ips[][STORAGE_IP_LEN], size_t capacity, size_t *count);
 int storage_load_temporary(struct storage_temporary *entries, size_t capacity, size_t *count);
+int storage_load_blocking_state(struct storage_blocking_state *entries,
+                                size_t capacity, size_t *count);
 
 /* Save functions replace the complete corresponding list atomically.
  * Return 0 when the file and directory entry are durable; -1 if the
@@ -31,6 +39,8 @@ int storage_load_temporary(struct storage_temporary *entries, size_t capacity, s
  * uncertain. Callers must treat -2 as committed-but-uncertain, not rollback. */
 int storage_save_permanent(const char ips[][STORAGE_IP_LEN], size_t count);
 int storage_save_temporary(const struct storage_temporary *entries, size_t count);
+int storage_save_blocking_state(const struct storage_blocking_state *entries,
+                                size_t count);
 
 /* Internal stage identifiers are harmless in production builds; the
  * setter that activates fault injection exists only in test builds. */
