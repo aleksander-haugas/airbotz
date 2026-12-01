@@ -40,6 +40,8 @@ struct network_capture_slot {
     uint64_t arp_malformed_packets;
     uint64_t ipv4_packets;
     uint64_t ipv6_packets;
+    uint64_t tcp_packets;
+    uint64_t udp_packets;
 };
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
 static size_t network_slot_count;
@@ -213,8 +215,16 @@ network_packet_received(const char *interface_name,
         } else
             slot->arp_malformed_packets++;
     }
-    else if (ether_type == 0x0800)
+    else if (ether_type == 0x0800) {
+        struct net_ipv4_observation ipv4;
         slot->ipv4_packets++;
+        if (net_packet_parse_ipv4(packet, &ipv4) == 1 && ipv4.has_ports) {
+            if (ipv4.protocol == 6)
+                slot->tcp_packets++;
+            else if (ipv4.protocol == 17)
+                slot->udp_packets++;
+        }
+    }
     else if (ether_type == 0x86dd)
         slot->ipv6_packets++;
 }
@@ -374,7 +384,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             struct ssh_reader_stats ss;
             struct ssh_detection_stats ds;
             uint64_t net_packets = 0, net_bytes = 0, net_arp = 0;
-            uint64_t net_ipv4 = 0, net_ipv6 = 0, net_errors = 0, net_malformed = 0;
+            uint64_t net_ipv4 = 0, net_ipv6 = 0, net_tcp = 0, net_udp = 0;
+            uint64_t net_errors = 0, net_malformed = 0;
             uint64_t net_arp_malformed = 0;
             uint64_t net_kernel_received = 0, net_kernel_dropped = 0, net_truncated = 0;
             const char *net_state = "disabled";
@@ -398,6 +409,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 net_arp_malformed += network_slots[ni].arp_malformed_packets;
                 net_ipv4 += network_slots[ni].ipv4_packets;
                 net_ipv6 += network_slots[ni].ipv6_packets;
+                net_tcp += network_slots[ni].tcp_packets;
+                net_udp += network_slots[ni].udp_packets;
             }
             for (ni = 0; ni < NETWORK_ARP_NEIGHBOR_MAX; ni++)
                 if (arp_neighbors[ni].used)
@@ -405,7 +418,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -423,6 +436,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)net_bytes, (unsigned long long)net_arp,
                 (unsigned long long)net_arp_malformed,
                 (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,
+                (unsigned long long)net_tcp, (unsigned long long)net_udp,
                 (unsigned long long)net_errors, (unsigned long long)net_malformed,
                 (unsigned long long)net_kernel_received,
                 (unsigned long long)net_kernel_dropped,
