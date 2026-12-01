@@ -454,3 +454,17 @@ This is a schema/semantics guard, not a confidence score or proof that the under
 ### 11.9.16 Cross-method failed-authentication accounting (operator validation pending)
 
 Target-host FreeBSD evidence on 2026-11-30 showed that explicit `Failed keyboard-interactive/pam` records were parsed and emitted by the daemon, but the detection telemetry remained at zero. The detector's admission gate accepted only `SSH_EVENT_FAILED_PASSWORD`, despite the parser already assigning `SSH_AUTH_RESULT_FAILED` to keyboard-interactive/PAM, public-key, GSSAPI and hostbased failures. The admission gate now uses the explicit failed outcome, preserving the exclusion of postponed/partial results, standalone invalid-user diagnostics, PAM summaries and transport errors. Finding evidence tokens are now method-neutral (`failed_authentication_records`, `failed_authentication_invalid_user_records`, and `same_connection_failed_authentication_then_accepted`). A deterministic keyboard-interactive threshold regression was added. This is a semantics correction, not a threshold change; FreeBSD build and test validation is pending.
+
+
+## Runtime configuration of detection thresholds
+
+The six implemented correlation patterns now read their thresholds from `airbotz.conf`. They share `ssh_detection_window_seconds`; each pattern has separate attempt, cardinality and per-account/per-source caps where applicable. The window accepts 1–86400 seconds; thresholds and caps accept 1–1000. Distinct-account/source minimums must be at least 2.
+
+- `ssh_bruteforce_threshold`: source/account brute force.
+- `ssh_spray_*`: source password spraying.
+- `ssh_distributed_bruteforce_*`: distributed brute force.
+- `ssh_distributed_spray_*`: distributed password spraying.
+- `ssh_invalid_account_*`: invalid-account enumeration.
+- `ssh_success_after_failures_threshold`: successful authentication following failures on the exact connection tuple.
+
+Distributed findings and success-after-failures remain alert-only. Source-attributable automatic blocking and temporary/permanent escalation durations remain governed by the separate `ssh_block_*` settings. PF and automatic blocking remain opt-in.
