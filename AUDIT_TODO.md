@@ -21,7 +21,7 @@ This file contains only current status and actionable work. Each task appears on
 | IPC | Validated baseline | Framing, bounds, timeout, disconnect and root-only socket integration tests passed. |
 | PF state and status | Implemented, limited | Status and snapshots exist. Safe concurrent reconciliation/ownership is not proven. |
 | SSH parser and reader | Implemented, audit ongoing | Bounded parser, six observe-only rules, rotation/recovery and exact 4096/4097-byte boundary tests. |
-| SSH detections | Implemented, calibration open | Six observe-only rules; thresholds remain provisional pending labelled data. Separate SSH auto-block path now implements the historical 5/300, temp-600, repeat-to-permanent rule behind `automatic_blocking=true` + `enable_pf=true`; both default off; exact-address exemptions (up to 16) are required to enable it, and FreeBSD validation of this exemption tranche is pending. |
+| SSH detections | Implemented, calibration open | Six observe-only rules; thresholds remain provisional pending labelled data. Separate SSH auto-block path retains a global threshold/window and temporary escalation policy behind `automatic_blocking=true` + `enable_pf=true`; both default off. Exact-address exemptions (up to 16) are optional, not a prerequisite; an empty list leaves every source eligible. PF enforcement remains a separate release and is not approved. |
 | Daemon/configuration | Not release-approved | Configuration, lifecycle, path permissions and recovery review remain open. |
 | SSH production pilot | Not approved | Requires all applicable gates below and explicit operator approval. |
 
