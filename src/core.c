@@ -330,9 +330,12 @@ handle_ssh_event(const struct ssh_event *event, void *context)
         enum ssh_blocking_action action =
             ssh_blocking_handle(&addresses, event);
         if (action == SSH_BLOCKING_TEMPORARY)
-            logger_log("SSH_BLOCK", "action=temporary address=%s duration_seconds=%u threshold=%u window_seconds=%u",
-                       event->address, SSH_BLOCKING_TEMP_SECONDS,
-                       cfg.ssh_block_threshold, cfg.ssh_block_window_seconds);
+            logger_log("SSH_BLOCK", "action=temporary address=%s levels_seconds=%u,%u,%u threshold=%u window_seconds=%u promotion_window_seconds=%u",
+                       event->address, cfg.ssh_block_temp_seconds,
+                       cfg.ssh_block_temp_level2_seconds,
+                       cfg.ssh_block_temp_level3_seconds,
+                       cfg.ssh_block_threshold, cfg.ssh_block_window_seconds,
+                       cfg.ssh_block_promotion_window_seconds);
         else if (action == SSH_BLOCKING_PERMANENT)
             logger_log("SSH_BLOCK", "action=permanent address=%s reason=repeated_threshold threshold=%u window_seconds=%u",
                        event->address, cfg.ssh_block_threshold,
