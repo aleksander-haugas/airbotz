@@ -388,16 +388,20 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 
 ### Phase 0 — Build/runtime decision
 
-- [ ] Verify FreeBSD 15.1 BPF/libpcap availability, headers, libraries and supported link types on the target.
-- [ ] Choose native BPF or libpcap and document the reason/dependency/install impact.
-- [ ] Define interface discovery and `wlan0` behaviour on FreeBSD.
-- [ ] Define normalized packet/event structures and hard resource limits.
-- [ ] Define how the subsystem is integrated into the existing daemon loop without blocking SSH/IPC/expiry.
+- [x] Select native FreeBSD BPF (`/dev/bpf`) rather than adding a `libpcap` dependency. This keeps installation self-contained and uses the kernel capture interface directly.
+- [x] Define the first supported link type as Ethernet (`DLT_EN10MB`), including VLAN-tagged Ethernet frames. Other link types must be reported unsupported rather than decoded incorrectly.
+- [x] Define bounded capture reads, per-interface descriptors and packet callback lifetime.
+- [ ] Confirm the implementation against the target host's FreeBSD 15.1 headers, BPF device permissions and actual `wlan0` driver/link type.
+- [ ] Complete interface selection and daemon-loop integration.
 
-**Complete when:** there is one documented capture design that can be built and operated on the target FreeBSD release without Linux-specific assumptions or a second service.
+**Decision:** native BPF is the capture backend. No promiscuous mode is enabled by the capture opener. The module refuses unsupported link types and does not silently reinterpret them as Ethernet.
+
+**Phase 0 is design-selected; target-host validation remains outstanding.**
 
 ### Phase 1 — Capture engine
 
+- [x] Add the native BPF capture API and bounded BPF record walker (`include/net_capture.h`, `src/net_capture.c`).
+- [x] Add the capture module to the production build.
 - [ ] Implement configured interface selection, including `wlan0`.
 - [ ] Implement bounded capture reads and safe descriptor lifecycle.
 - [ ] Decode Ethernet/VLAN and supported link types.
