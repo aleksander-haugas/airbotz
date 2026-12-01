@@ -31,6 +31,7 @@ contains_all_status_fields(const char *response)
 {
     static const char *const fields[] = {
         "OK running permanent=0 temporary=0 pf=not-configured",
+        "ssh_auto_blocking=disabled",
         "pf_temp_entries=unavailable pf_perm_entries=unavailable",
         "ssh_source=available",
         "ssh_seen=0 ssh_parsed=0 ssh_classified=0 ssh_unknown=0 ssh_ignored=0",
