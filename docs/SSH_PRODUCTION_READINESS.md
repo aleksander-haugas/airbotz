@@ -18,7 +18,7 @@ Included:
 - existing persistence, PF state inspection and address-management functionality.
 
 Excluded from SSH 1.0:
-- automatic PF blocking or deletion in the SSH 1.0 release target; a separate opt-in response path now exists in code but remains disabled and is not production-approved;
+- automatic PF blocking or deletion in the SSH 1.0 release target; a separate opt-in response path exists but remains disabled and is not production-approved. It requires up to 16 exact trusted SSH source addresses (`ssh_block_exempt_addresses`) before it can be enabled; CIDR is not supported, and NAT/dynamic addresses must be accounted for;
 - automatic sshd configuration changes, account changes, package installation or service enablement;
 - network scanning, packet-capture detection, SMB/CUPS/NFS/DNS/HTTP adapters;
 - BSM/auditpipe collection and session/TTY recording;
