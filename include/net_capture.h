@@ -6,6 +6,7 @@
 
 #define NET_CAPTURE_INTERFACE_MAX 16
 #define NET_CAPTURE_PACKET_MAX 65535
+#define NET_CAPTURE_READ_MAX 131072
 
 struct net_capture_stats {
     uint64_t packets;
