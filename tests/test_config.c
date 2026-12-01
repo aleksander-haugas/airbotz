@@ -217,9 +217,16 @@ main(void)
 
     assert(load_text("automatic_blocking=true\n",
                      sizeof("automatic_blocking=true\n") - 1, &cfg) == -1);
+    /* Automatic blocking requires PF, but trusted-source exemptions are optional. */
     assert(load_text("enable_pf=true\nautomatic_blocking=true\n",
                      sizeof("enable_pf=true\nautomatic_blocking=true\n") - 1,
-                     &cfg) == -1);
+                     &cfg) == 0);
+    assert(cfg.enable_pf == 1 && cfg.automatic_blocking == 1 &&
+           cfg.ssh_block_exempt_count == 0);
+    assert(load_text("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=\n",
+                     sizeof("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.ssh_block_exempt_count == 0);
     assert(load_text("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=198.51.100.10,2001:db8::10\n",
                      sizeof("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=198.51.100.10,2001:db8::10\n") - 1,
                      &cfg) == 0);
