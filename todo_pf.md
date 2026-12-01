@@ -503,5 +503,5 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - Update this TODO as phases are delivered; update `AUDIT_TODO.md` only when actual code changes alter the product inventory.
 
 - [x] Reducir falsos positivos evidentes en clasificación de escaneos: ignorar destinos IPv4 multicast/broadcast, no clasificar ACK puros por geometría horizontal/distribuida y excluir respuestas UDP comunes (DNS, DHCP, NTP, QUIC, SSDP y mDNS) como firmas de escaneo.
-- [ ] Mejorar correlación de dirección/flujo TCP para distinguir ACK de escaneo frente a ACK de conexiones establecidas.
+- [x] Correlacionar ACK con flujos TCP cuyo three-way handshake se observó durante la captura y suprimirlos como escaneo; los flujos ya establecidos antes de iniciar la captura siguen siendo ambiguos.
 - [ ] Afinar barridos ARP para distinguir actividad legítima del gateway de reconocimiento ARP.
