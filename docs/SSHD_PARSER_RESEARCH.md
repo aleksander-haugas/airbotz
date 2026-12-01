@@ -215,6 +215,24 @@ Provenance record:
 
 This closes only the provenance description for the repository's own fixture set. SSH-01 remains open until any external/reference corpus has individually recorded provenance, version, date/time coverage, and permission for use, and until supported target-version message shapes are independently confirmed. Do not manufacture a corpus or promote synthetic fixtures into empirical evidence.
 
+
+### 7.5 FreeBSD 15.1 / OpenSSH 10.0p2 source-to-parser cross-check
+
+The parser grammar was compared directly with the source shipped on the FreeBSD `releng/15.1` branch. Relevant files include `crypto/openssh/auth.c`, `auth2.c`, `auth-pam.c`, `kex.c`, `packet.c`, `serverloop.c`, `sshd.c`, and `srclimit.c`.
+
+Two exact target-version message mismatches were confirmed and corrected:
+
+- **Reverse-DNS lookup failure:** FreeBSD 15.1's `packet.c` emits `reverse mapping checking getaddrinfo for HOST [ADDRESS] failed.`. The parser previously required a different, longer `failed - POSSIBLE BREAK-IN ATTEMPT!` suffix. It now accepts the exact target-source suffix while retaining the previously tested legacy form and strict hostname/IP validation.
+- **Invalid protocol banner:** FreeBSD 15.1's `kex.c` emits `Bad remote protocol version identification: '...'`. The parser previously recognized only the alternate `Bad protocol version identification '...' from ADDRESS port PORT` form. It now recognizes the source-defined target form, preserves the quoted identification when it fits the bounded field, and rejects an unterminated quote or trailing junk.
+
+Regression fixtures for both exact source strings were added to `tests/test_ssh.c`. Parser commit: `f5f2a81`; regression commit: `ee1492c`. These commits have not yet received operator build/test validation.
+
+The same source review identified additional messages that are not currently represented by dedicated event types. Examples include `probed from ...` and `scanned from ...` in `kex.c`, `Read error from remote host ...` and `Timeout, client not responding from ...` in `serverloop.c`, authentication-attempt-limit and root-login-refusal diagnostics in `auth.c`, and verbose source-penalty table diagnostics in `srclimit.c`. These are catalogue gaps, not automatically treated as attacks or parser defects: their logging level, operational value, privacy implications, and required event semantics need review before adding grammar.
+
+Authentication log construction in `auth.c` is generic: it formats the method and optional submethod supplied by the selected authentication module. AirBotz deliberately recognizes a finite set of methods currently represented in its event model (password, none, publickey, keyboard-interactive/PAM, GSSAPI-with-MIC and hostbased). This is not a promise to recognize every optional method, platform-specific submethod, or locally compiled authentication module. Unknown method variants must remain non-detection evidence until separately sourced and modelled.
+
+This pass is a source comparison against the FreeBSD 15.1 target tree, not a representative runtime corpus. It does not close SSH-01 or the full SSH-02 negative-case/version-compatibility review.
+
 ## 8. Staged work plan
 
 - [x] R0. Record research references, initial taxonomy, detection hypotheses, telemetry boundaries, engineering requirements, and current parser gaps. Documentation only; no parser behavior changed.
