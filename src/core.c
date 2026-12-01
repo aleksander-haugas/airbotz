@@ -29,6 +29,7 @@ static int ipc_ready;
 
 struct network_capture_slot {
     int descriptor;
+    size_t read_buffer_size;
     char name[16];
     struct net_capture_stats stats;
     uint64_t arp_packets;
@@ -104,11 +105,13 @@ network_capture_init(void)
         struct network_capture_slot *slot;
         network_configured_count++;
         int descriptor;
+        size_t read_buffer_size = 0;
         while (*name == ' ' || *name == '\t')
             name++;
         if (!*name || network_slot_count >= NET_CAPTURE_INTERFACE_MAX)
             continue;
-        descriptor = net_capture_open(name, cfg.network_capture_buffer_bytes);
+        descriptor = net_capture_open(name, cfg.network_capture_buffer_bytes,
+                                      &read_buffer_size);
         if (descriptor < 0) {
             logger_log("WARN", "Network capture unavailable interface=%s errno=%d",
                        name, errno);
@@ -117,6 +120,7 @@ network_capture_init(void)
         slot = &network_slots[network_slot_count++];
         memset(slot, 0, sizeof(*slot));
         slot->descriptor = descriptor;
+        slot->read_buffer_size = read_buffer_size;
         snprintf(slot->name, sizeof(slot->name), "%s", name);
         logger_log("INFO", "Network capture active interface=%s backend=bpf link_type=ethernet",
                    slot->name);
@@ -133,7 +137,7 @@ network_capture_process(void)
         struct network_capture_slot *slot = &network_slots[i];
         if (slot->descriptor >= 0 &&
             net_capture_process(slot->descriptor, slot->name,
-                network_packet_received, NULL, &slot->stats) != 0) {
+                slot->read_buffer_size, network_packet_received, NULL, &slot->stats) != 0) {
             logger_log("WARN", "Network capture read failed interface=%s errno=%d",
                        slot->name, errno);
             net_capture_close(slot->descriptor);
