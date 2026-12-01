@@ -25,7 +25,8 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
 {
     struct ifreq ifr;
     int fd;
-    u_int immediate = 1, dlt, requested, actual_buffer;
+    u_int immediate = 1, timestamp = BPF_T_MICROTIME;
+    u_int dlt, requested, actual_buffer;
 
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
@@ -44,6 +45,8 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
     if (ioctl(fd, BIOCSBLEN, &requested) < 0 ||
         ioctl(fd, BIOCGBLEN, &actual_buffer) < 0 ||
         actual_buffer < 4096 || actual_buffer > NET_CAPTURE_READ_MAX ||
+        /* Keep the legacy timeval header layout used by struct bpf_hdr. */
+        ioctl(fd, BIOCSTSTAMP, &timestamp) < 0 ||
         ioctl(fd, BIOCSETIF, &ifr) < 0 ||
         ioctl(fd, BIOCIMMEDIATE, &immediate) < 0 ||
         ioctl(fd, BIOCGDLT, &dlt) < 0) {
@@ -65,19 +68,22 @@ net_capture_process(int descriptor, const char *interface_name,
     size_t read_buffer_size, net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
-    unsigned char buffer[NET_CAPTURE_READ_MAX];
+    union {
+        max_align_t alignment;
+        unsigned char bytes[NET_CAPTURE_READ_MAX];
+    } buffer;
     struct bpf_stat kernel_stats;
     unsigned batch;
 
     if (descriptor < 0 || !interface_name || !callback || !stats ||
-        read_buffer_size < 4096 || read_buffer_size > sizeof(buffer))
+        read_buffer_size < 4096 || read_buffer_size > sizeof(buffer.bytes))
         return -1;
 
     for (batch = 0; batch < 16; batch++) {
         ssize_t received;
         size_t offset = 0;
 
-        received = read(descriptor, buffer, read_buffer_size);
+        received = read(descriptor, buffer.bytes, read_buffer_size);
         if (received < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
                 break;
@@ -92,16 +98,23 @@ net_capture_process(int descriptor, const char *interface_name,
             size_t record_length, aligned_length;
             struct net_capture_packet packet;
 
-            if ((size_t)received - offset < sizeof(header)) {
-                stats->malformed_records++;
-                break;
-            }
-            memcpy(&header, buffer + offset, sizeof(header));
-            if (header.bh_hdrlen < sizeof(header) ||
+            /* bh_hdrlen is authoritative: it may be smaller than sizeof(struct bpf_hdr)
+             * because the kernel ABI permits header layouts without trailing padding. */
+            {
+                const size_t minimum_header_length =
+                    offsetof(struct bpf_hdr, bh_hdrlen) + sizeof(header.bh_hdrlen);
+                if ((size_t)received - offset < minimum_header_length) {
+                    stats->malformed_records++;
+                    break;
+                }
+                memset(&header, 0, sizeof(header));
+                memcpy(&header, buffer.bytes + offset, minimum_header_length);
+                if (header.bh_hdrlen < minimum_header_length ||
                 header.bh_hdrlen > (size_t)received - offset ||
-                header.bh_caplen > (size_t)received - offset - header.bh_hdrlen) {
-                stats->malformed_records++;
-                break;
+                    header.bh_caplen > (size_t)received - offset - header.bh_hdrlen) {
+                    stats->malformed_records++;
+                    break;
+                }
             }
             record_length = (size_t)header.bh_hdrlen + header.bh_caplen;
             aligned_length = BPF_WORDALIGN(record_length);
@@ -114,7 +127,7 @@ net_capture_process(int descriptor, const char *interface_name,
                 aligned_length = record_length;
             }
 
-            packet.data = buffer + offset + header.bh_hdrlen;
+            packet.data = buffer.bytes + offset + header.bh_hdrlen;
             packet.captured_length = header.bh_caplen;
             packet.wire_length = header.bh_datalen;
             packet.link_type = DLT_EN10MB;
