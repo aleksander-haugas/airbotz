@@ -56,70 +56,75 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
 
 int
 net_capture_process(int descriptor, const char *interface_name,
-    size_t read_buffer_size,
-    net_capture_packet_fn callback, void *context,
+    size_t read_buffer_size, net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
     unsigned char buffer[NET_CAPTURE_READ_MAX];
-    ssize_t received;
-    size_t offset = 0;
-
     struct bpf_stat kernel_stats;
+    unsigned batch;
 
     if (descriptor < 0 || !interface_name || !callback || !stats ||
         read_buffer_size < 4096 || read_buffer_size > sizeof(buffer))
         return -1;
-    if (ioctl(descriptor, BIOCGSTATS, &kernel_stats) == 0) {
-        stats->kernel_received = kernel_stats.bs_recv;
-        stats->kernel_dropped = kernel_stats.bs_drop;
-    }
-    received = read(descriptor, buffer, read_buffer_size);
-    if (received < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-            return 0;
-        stats->read_errors++;
-        return -1;
-    }
-    if (received == 0)
-        return 0;
 
-    while (offset < (size_t)received) {
-        struct bpf_hdr header;
-        size_t record_length, aligned_length;
-        struct net_capture_packet packet;
+    for (batch = 0; batch < 16; batch++) {
+        ssize_t received;
+        size_t offset = 0;
 
-        if ((size_t)received - offset < sizeof(header)) {
-            stats->malformed_records++;
-            break;
+        received = read(descriptor, buffer, read_buffer_size);
+        if (received < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+                break;
+            stats->read_errors++;
+            return -1;
         }
-        memcpy(&header, buffer + offset, sizeof(header));
-        if (header.bh_hdrlen < sizeof(header) ||
-            header.bh_hdrlen > (size_t)received - offset ||
-            header.bh_caplen > (size_t)received - offset - header.bh_hdrlen) {
-            stats->malformed_records++;
+        if (received == 0)
             break;
-        }
-        record_length = (size_t)header.bh_hdrlen + header.bh_caplen;
-        aligned_length = BPF_WORDALIGN(record_length);
-        if (aligned_length > (size_t)received - offset) {
-            /* The final record may omit trailing alignment padding. */
-            if (record_length != (size_t)received - offset) {
+
+        while (offset < (size_t)received) {
+            struct bpf_hdr header;
+            size_t record_length, aligned_length;
+            struct net_capture_packet packet;
+
+            if ((size_t)received - offset < sizeof(header)) {
                 stats->malformed_records++;
                 break;
             }
-            aligned_length = record_length;
-        }
+            memcpy(&header, buffer + offset, sizeof(header));
+            if (header.bh_hdrlen < sizeof(header) ||
+                header.bh_hdrlen > (size_t)received - offset ||
+                header.bh_caplen > (size_t)received - offset - header.bh_hdrlen) {
+                stats->malformed_records++;
+                break;
+            }
+            record_length = (size_t)header.bh_hdrlen + header.bh_caplen;
+            aligned_length = BPF_WORDALIGN(record_length);
+            if (aligned_length > (size_t)received - offset) {
+                /* The final record may omit trailing alignment padding. */
+                if (record_length != (size_t)received - offset) {
+                    stats->malformed_records++;
+                    break;
+                }
+                aligned_length = record_length;
+            }
 
-        packet.data = buffer + offset + header.bh_hdrlen;
-        packet.captured_length = header.bh_caplen;
-        packet.wire_length = header.bh_datalen;
-        packet.link_type = DLT_EN10MB;
-        if (packet.captured_length < packet.wire_length)
-            stats->truncated_packets++;
-        callback(interface_name, &packet, context);
-        stats->packets++;
-        stats->bytes += packet.wire_length;
-        offset += aligned_length;
+            packet.data = buffer + offset + header.bh_hdrlen;
+            packet.captured_length = header.bh_caplen;
+            packet.wire_length = header.bh_datalen;
+            packet.link_type = DLT_EN10MB;
+            if (packet.captured_length < packet.wire_length)
+                stats->truncated_packets++;
+            callback(interface_name, &packet, context);
+            stats->packets++;
+            stats->bytes += packet.wire_length;
+            offset += aligned_length;
+        }
+    }
+
+    /* These are cumulative kernel counters, not per-read increments. */
+    if (ioctl(descriptor, BIOCGSTATS, &kernel_stats) == 0) {
+        stats->kernel_received = kernel_stats.bs_recv;
+        stats->kernel_dropped = kernel_stats.bs_drop;
     }
     return 0;
 }
