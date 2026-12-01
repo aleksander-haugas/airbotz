@@ -17,7 +17,7 @@ int
 net_capture_open(const char *interface_name, size_t buffer_bytes)
 {
     struct ifreq ifr;
-    int fd = -1, i, immediate = 1, dlt, requested;
+    int fd, immediate = 1, dlt, requested;
 
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
@@ -25,15 +25,8 @@ net_capture_open(const char *interface_name, size_t buffer_bytes)
         return -1;
 
     requested = (int)buffer_bytes;
-    for (i = 0; i < 256; i++) {
-        char device[32];
-        (void)snprintf(device, sizeof(device), "/dev/bpf%d", i);
-        fd = open(device, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-        if (fd >= 0)
-            break;
-        if (errno != EBUSY && errno != EACCES && errno != EEXIST)
-            return -1;
-    }
+    /* FreeBSD exposes BPF through its cloning device, /dev/bpf. */
+    fd = open("/dev/bpf", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
         return -1;
 
