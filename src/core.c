@@ -248,11 +248,35 @@ network_arp_observed(const char *interface_name,
     }
 }
 
+static int
+network_ipv4_is_multicast_or_broadcast(const unsigned char address[4])
+{
+    return (address[0] >= 224 && address[0] <= 239) ||
+        (address[0] == 255 && address[1] == 255 &&
+         address[2] == 255 && address[3] == 255);
+}
+
 static const char *
 network_scan_signature(const struct net_ipv4_observation *ip)
 {
-    if (ip->protocol == 17)
-        return "udp_scan_compatible";
+    if (ip->protocol == 17) {
+        /*
+         * These are common service response source ports, not reliable
+         * evidence of a UDP scanner. Outbound Nmap probes use an ephemeral
+         * source port, so retain the scan signature for those probes.
+         */
+        switch (ip->source_port) {
+        case 53:    /* DNS */
+        case 67:    /* DHCP server */
+        case 123:   /* NTP */
+        case 443:   /* QUIC */
+        case 1900:  /* SSDP */
+        case 5353:  /* mDNS */
+            return NULL;
+        default:
+            return "udp_scan_compatible";
+        }
+    }
     if (ip->protocol != 6)
         return NULL;
     switch (ip->tcp_flags) {
@@ -429,13 +453,22 @@ network_scan_observe(const char *interface_name,
     int new_port = 1;
 
     if (!cfg.network_scan_detection_enabled || !ip || !ip->has_ports ||
+        network_ipv4_is_multicast_or_broadcast(ip->destination) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
     signature = network_scan_signature(ip);
     if (!signature)
         return;
-    network_scan_horizontal_observe(interface_name, ip, signature, &now);
-    network_scan_distributed_observe(interface_name, ip, signature, &now);
+    /*
+     * Pure ACK packets are common in established TCP sessions. They can
+     * still indicate an ACK probe across many ports on one destination,
+     * but host geometry alone is too weak to call them horizontal or
+     * distributed scans.
+     */
+    if (ip->protocol != 6 || ip->tcp_flags != 0x10) {
+        network_scan_horizontal_observe(interface_name, ip, signature, &now);
+        network_scan_distributed_observe(interface_name, ip, signature, &now);
+    }
 
     for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
         struct network_scan_state *candidate = &network_scans[i];
@@ -519,6 +552,7 @@ network_discovery_observe(const char *interface_name,
     int new_host = 1;
 
     if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        network_ipv4_is_multicast_or_broadcast(ip->destination) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
     if (ip->protocol == 1 && ip->has_icmp &&
