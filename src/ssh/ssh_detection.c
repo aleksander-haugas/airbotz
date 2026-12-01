@@ -983,7 +983,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             "rule=ssh.password_spray.distributed failures=%llu distinct_accounts=%u distinct_sources=%u max_per_account=%u max_per_source=%u window_seconds=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
             distributed_spray_after.total_attempts, distributed_spray_after.distinct_accounts,
             distributed_spray_after.distinct_sources, distributed_spray_after.maximum_account_attempts,
-            distributed_spray_after.maximum_source_attempts, SSH_DETECTION_WINDOW_SECONDS,
+            distributed_spray_after.maximum_source_attempts, detection_config.distributed_spray_window_seconds,
             detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
