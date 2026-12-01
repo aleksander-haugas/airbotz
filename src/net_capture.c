@@ -60,7 +60,7 @@ net_capture_process(int descriptor, const char *interface_name,
     net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
-    unsigned char buffer[NET_CAPTURE_PACKET_MAX];
+    unsigned char buffer[NET_CAPTURE_READ_MAX];
     ssize_t received;
     size_t offset = 0;
 
