@@ -298,11 +298,6 @@ int storage_init(const char *directory)
     if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
         return -1;
 
-    fd = secure_file(blocking_name, 1);
-    if (fd < 0)
-        return -1;
-    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
-        return -1;
     return 0;
 }
 
@@ -456,6 +451,10 @@ storage_load_blocking_state(struct storage_blocking_state *entries,
     if (!count || (!entries && capacity))
         return -1;
     fd = secure_file(blocking_name, 0);
+    if (fd < 0 && errno == ENOENT) {
+        *count = 0;
+        return 0;
+    }
     if (fd < 0)
         return -1;
     f = fdopen(fd, "r");
