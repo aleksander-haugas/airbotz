@@ -1028,7 +1028,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 int
 ssh_detection_configure(const struct ssh_detection_config *config)
 {
-    if (!config ||
+    if (!config || config->window_seconds < 1U || config->window_seconds > 86400U ||
         config->brute_force_window_seconds < 1U || config->brute_force_window_seconds > 86400U ||
         config->spray_window_seconds < 1U || config->spray_window_seconds > 86400U ||
         config->distributed_brute_force_window_seconds < 1U || config->distributed_brute_force_window_seconds > 86400U ||
