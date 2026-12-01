@@ -124,6 +124,7 @@ arp_gateway_init(void)
         logger_log("INFO", "ARP gateway baseline not present; first resolved gateway will be learned as unconfirmed");
     } else {
         logger_log("ERROR", "ARP gateway baseline is invalid or unreadable; monitoring will not replace it");
+        baseline_loaded = -1;
         snprintf(state, sizeof(state), "baseline_error");
         return -1;
     }
@@ -138,6 +139,8 @@ arp_gateway_poll(void)
     struct storage_arp_gateway candidate;
     int rc;
 
+    if (baseline_loaded < 0)
+        return;
     if (last_poll && now >= last_poll && now - last_poll < 5)
         return;
     last_poll = now;
@@ -189,7 +192,7 @@ arp_gateway_poll(void)
                 baseline.ipv4, baseline.mac, mac,
                 baseline.confirmed ? "confirmed" : "learned_unconfirmed");
         }
-        snprintf(state, sizeof(state), "mac_changed");
+        snprintf(state, sizeof(state), "gateway_changed");
     } else {
         last_alert[0] = '\0';
     }
