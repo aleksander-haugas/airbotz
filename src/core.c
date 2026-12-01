@@ -37,6 +37,7 @@ struct network_capture_slot {
 };
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
 static size_t network_slot_count;
+static size_t network_configured_count;
 static struct sigaction previous_sigint;
 static struct sigaction previous_sigterm;
 static int sigint_handler_ready;
@@ -94,12 +95,14 @@ network_capture_init(void)
     char list[sizeof(cfg.network_interfaces)], *save = NULL, *name;
 
     network_slot_count = 0;
+    network_configured_count = 0;
     if (!cfg.network_capture_enabled)
         return;
     snprintf(list, sizeof(list), "%s", cfg.network_interfaces);
     for (name = strtok_r(list, ",", &save); name;
          name = strtok_r(NULL, ",", &save)) {
         struct network_capture_slot *slot;
+        network_configured_count++;
         int descriptor;
         while (*name == ' ' || *name == '\t')
             name++;
@@ -128,10 +131,13 @@ network_capture_process(void)
     size_t i;
     for (i = 0; i < network_slot_count; i++) {
         struct network_capture_slot *slot = &network_slots[i];
-        if (net_capture_process(slot->descriptor, slot->name,
+        if (slot->descriptor >= 0 &&
+            net_capture_process(slot->descriptor, slot->name,
                 network_packet_received, NULL, &slot->stats) != 0) {
             logger_log("WARN", "Network capture read failed interface=%s errno=%d",
                        slot->name, errno);
+            net_capture_close(slot->descriptor);
+            slot->descriptor = -1;
         }
     }
 }
@@ -141,8 +147,10 @@ network_capture_shutdown(void)
 {
     size_t i;
     for (i = 0; i < network_slot_count; i++)
-        net_capture_close(network_slots[i].descriptor);
+        if (network_slots[i].descriptor >= 0)
+            net_capture_close(network_slots[i].descriptor);
     network_slot_count = 0;
+    network_configured_count = 0;
 }
 
 static void
@@ -225,9 +233,15 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             struct ssh_detection_stats ds;
             uint64_t net_packets = 0, net_bytes = 0, net_arp = 0;
             uint64_t net_ipv4 = 0, net_ipv6 = 0, net_errors = 0, net_malformed = 0;
-            const char *net_state = cfg.network_capture_enabled ?
-                (network_slot_count ? "active" : "unavailable") : "disabled";
-            size_t ni;
+            const char *net_state = "disabled";
+            size_t ni, net_active = 0;
+            if (cfg.network_capture_enabled) {
+                for (ni = 0; ni < network_slot_count; ni++)
+                    if (network_slots[ni].descriptor >= 0)
+                        net_active++;
+                net_state = net_active == 0 ? "unavailable" :
+                    (net_active < network_configured_count ? "degraded" : "active");
+            }
             for (ni = 0; ni < network_slot_count; ni++) {
                 net_packets += network_slots[ni].stats.packets;
                 net_bytes += network_slots[ni].stats.bytes;
@@ -240,7 +254,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -254,7 +268,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 ds.password_spray_findings, ds.distributed_brute_force_findings,
                 ds.distributed_password_spray_findings, ds.invalid_account_enumeration_findings,
                 ds.success_after_failure_findings, ds.active_observations, ds.capacity_evictions, ds.partial_visibility,
-                net_state, network_slot_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed);
+                net_state, net_active, network_configured_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed);
         }
         return 0;
     }
