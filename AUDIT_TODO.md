@@ -8,9 +8,9 @@ Target platform: FreeBSD 15.1 (current operator environment)
 
 ## 1. Product scope today
 
-AirBotz is currently a **FreeBSD host-based SSH security monitor with configurable SSH-triggered PF blocking and persistent IP management**.
+AirBotz is currently a **FreeBSD host-based SSH security monitor with configurable SSH-triggered PF blocking, persistent IP management, and opt-in passive BPF packet capture with initial ARP conflict alerts**.
 
-It is not yet a general-purpose network intrusion detection system, vulnerability scanner, endpoint detection and response platform, or complete host security auditor.
+It is not yet a general-purpose network intrusion detection system, port-scan classifier, vulnerability scanner, endpoint detection and response platform, or complete host security auditor.
 
 The current working path is:
 
@@ -163,8 +163,8 @@ This is a separate path from the six behaviour-correlation rules.
 **What it does not do**
 - It does not enable or disable PF.
 - It does not create, rewrite or audit the host's overall PF ruleset.
-- It does not inspect packet payloads, connection states, interfaces or pflog traffic.
-- It does not detect port scans or network sweeps.
+- The PF integration itself does not inspect packet payloads, connection states or pflog traffic; the separate opt-in BPF capture path currently observes Ethernet packet headers only.
+- It does not yet detect port scans or network sweeps.
 - It does not automatically remove unrecognized PF table entries.
 - It does not provide race-free reconciliation with independent PF writers.
 - PF status being enabled does not by itself prove that the host's ruleset references the AirBotz tables or blocks traffic as intended; that depends on the operator's PF ruleset.
@@ -194,7 +194,7 @@ This is a separate path from the six behaviour-correlation rules.
 - Restricts socket access to root and checks peer credentials.
 - Uses bounded request/response framing, input-size limits and operation deadlines.
 - Exposes:
-  - `STATUS`: daemon state, managed IP counts, PF state/table counts and SSH reader/detection counters;
+  - `STATUS`: daemon state, managed IP counts, PF state/table counts, SSH reader/detection counters, network capture health/packet counters and initial ARP neighbour/conflict counters;
   - `LIST`: managed permanent addresses and temporary addresses with expiry;
   - `ADD_PERM <IP> permanent`;
   - `DEL_PERM <IP> permanent`;
@@ -220,8 +220,8 @@ This is a separate path from the six behaviour-correlation rules.
 - Loads one explicit configuration file; duplicate keys, malformed values, invalid ranges, unknown keys and invalid booleans are rejected.
 - Requires explicit `enable_pf=true|false` and `automatic_blocking=true|false`; these are not silently enabled by defaults.
 - Validates the opened configuration file as a regular file owned by the daemon effective UID and rejects group/other write permissions.
-- Reads paths, table names, polling interval, SSH block policy, exact-address exemptions and six SSH detection policies from configuration.
-- Applies the parsed values to the runtime detector and blocker during initialization.
+- Reads paths, table names, polling interval, SSH block policy, exact-address exemptions, six SSH detection policies and opt-in BPF capture settings from configuration.
+- Applies the parsed values to the runtime detector, blocker and capture subsystem during initialization.
 
 **Configuration groups**
 - Paths: `ssh_log`, `log_file`, `storage_dir`, `socket_path`.
@@ -229,6 +229,7 @@ This is a separate path from the six behaviour-correlation rules.
 - Polling: `poll_interval`.
 - SSH blocking: `ssh_block_threshold`, `ssh_block_window_seconds`, `ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`, `ssh_block_promotion_window_seconds`, `ssh_block_permanent_after`, `ssh_block_exempt_addresses`.
 - SSH detection: `ssh_detection_window_seconds`; per-rule windows and thresholds/caps for brute force, spraying, distributed brute force, distributed spraying, invalid-account enumeration and success-after-failures.
+- Network capture: `network_capture_enabled`, `network_interfaces`, `network_capture_buffer_bytes`.
 
 **What it does not do**
 - It does not reload configuration dynamically; a daemon restart is required for changes to take effect.
@@ -253,6 +254,30 @@ This is a separate path from the six behaviour-correlation rules.
 - It does not dynamically reload configuration.
 - A successful build or staged install does not by itself prove every deployment path and host-specific rc.conf override is correct.
 
+### 2.11 Passive network capture and initial ARP conflict alerts — PARTIAL
+
+**What it does**
+- Uses the native FreeBSD BPF cloning device (/dev/bpf) without adding a libpcap dependency.
+- Opens only explicitly configured interfaces and does not request promiscuous mode.
+- Keeps capture disabled unless network_capture_enabled=true is set in the active configuration.
+- Supports Ethernet link-layer capture and parses Ethernet/VLAN IPv4 ARP request/reply frames with strict length checks.
+- Maintains a bounded, per-interface IPv4-to-MAC observation table (256 entries total).
+- Uses the first observed sender mapping as a temporary in-memory baseline and emits ARP_ALERT records when a different MAC later claims that IPv4 address.
+- Separately labels a conflicting gratuitous ARP mapping.
+- Reports capture state, configured/active interfaces, packet/protocol counts, BPF receive/drop counters, malformed/truncated records, ARP observations, neighbour count, conflicts and evictions through STATUS.
+- Retires a BPF descriptor after a read failure without stopping SSH, PF or IPC processing.
+
+**What it does not do**
+- It does not yet identify the default gateway or maintain a confirmed/trusted gateway MAC baseline.
+- It does not persist neighbour baselines; the first-seen mapping is lost on daemon restart.
+- It does not yet separate neighbour tables by VLAN ID when multiple VLANs share one interface.
+- It does not yet detect unsolicited ARP replies, ARP sweeps, local-IP conflicts or timed mapping flip-flops.
+- It does not yet parse IPv4/TCP/UDP/ICMP/IPv6 packet headers or classify Nmap-compatible scan types.
+- It supports Ethernet DLT only at this stage. A WLAN interface is usable only if its BPF link type is Ethernet; unsupported link types are reported as capture unavailable. The actual FreeBSD 15.1 wlan0 driver/link type has not yet been validated on the operator host.
+- It cannot guarantee visibility into unicast traffic between other Wi-Fi clients, isolated stations or other VLANs.
+- The learned first-seen mapping is not proof that the original MAC was legitimate. Alerts are indicators, not proof of poisoning.
+- ARP findings are alert-only; they do not change PF, routes, neighbour caches or interface state.
+
 ## 3. Current runtime configuration and effective behaviour
 
 The active operator configuration reported for the current FreeBSD 15.1 host has:
@@ -274,11 +299,12 @@ The values above describe the operator's reported active configuration at this c
 
 These are future components, not existing AirBotz capabilities. Do not describe them as implemented until code, runtime integration and appropriate operator validation exist.
 
-### 4.1 Network reconnaissance and packet telemetry — NOT IMPLEMENTED
-- No libpcap/tcpdump collector.
+### 4.1 Network reconnaissance and packet telemetry — PARTIAL
+- Opt-in native BPF capture and basic Ethernet/VLAN ARP parsing are implemented as described in section 2.11.
 - No PF pflog reader.
-- No SYN scan, TCP/UDP port scan, horizontal sweep or vertical sweep detection.
+- No SYN/FIN/NULL/Xmas/ACK/connect scan, UDP/SCTP scan, host discovery, horizontal/vertical sweep or slow/distributed scan detection.
 - No connection fan-out or packet-rate correlation.
+- No Nmap-compatible technique classification.
 - No network detection-driven blocking policy.
 
 ### 4.2 Service discovery and host inventory — NOT IMPLEMENTED
