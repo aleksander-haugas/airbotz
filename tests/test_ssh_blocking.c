@@ -102,6 +102,25 @@ main(void)
     assert(contains(pf_perm, pf_perm_count, event.address));
     assert(!contains(pf_temp, pf_temp_count, event.address));
 
+    /* A repetition summary contributes only its additional copies. */
+    memset(&event, 0, sizeof(event));
+    event.type = SSH_EVENT_FAILED_PASSWORD;
+    event.has_address = 1;
+    snprintf(event.address, sizeof(event.address), "198.51.100.77");
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+           SSH_BLOCKING_NONE);
+    event.is_repetition_summary = 1;
+    event.repetition_count = 3;
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+           SSH_BLOCKING_NONE);
+    event.is_repetition_summary = 0;
+    event.repetition_count = 0;
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+           SSH_BLOCKING_TEMPORARY);
+
     /* Permanent entries are never downgraded by subsequent failures. */
     for (i = 0; i < 10; i++) {
         now_ns += UINT64_C(1000000000);
