@@ -253,7 +253,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 ds.brute_force_findings,
                 ds.password_spray_findings, ds.distributed_brute_force_findings,
                 ds.distributed_password_spray_findings, ds.invalid_account_enumeration_findings,
-                ds.success_after_failure_findings, ds.active_observations, ds.capacity_evictions, ds.partial_visibility,\n                net_state, network_slot_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed);
+                ds.success_after_failure_findings, ds.active_observations, ds.capacity_evictions, ds.partial_visibility,
+                net_state, network_slot_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed);
         }
         return 0;
     }
