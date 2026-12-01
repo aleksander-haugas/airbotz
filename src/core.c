@@ -108,6 +108,12 @@ network_capture_init(void)
         size_t read_buffer_size = 0;
         while (*name == ' ' || *name == '\t')
             name++;
+        {
+            size_t name_length = strlen(name);
+            while (name_length > 0 &&
+                   (name[name_length - 1] == ' ' || name[name_length - 1] == '\t'))
+                name[--name_length] = '\0';
+        }
         if (!*name || network_slot_count >= NET_CAPTURE_INTERFACE_MAX)
             continue;
         descriptor = net_capture_open(name, cfg.network_capture_buffer_bytes,
