@@ -332,7 +332,7 @@ handle_ssh_event(const struct ssh_event *event, void *context)
         if (action == SSH_BLOCKING_TEMPORARY)
             logger_log("SSH_BLOCK", "action=temporary address=%s duration_seconds=%u threshold=%u window_seconds=%u",
                        event->address, SSH_BLOCKING_TEMP_SECONDS,
-                       SSH_BLOCKING_THRESHOLD, SSH_BLOCKING_WINDOW_SECONDS);
+                       cfg.ssh_block_threshold, cfg.ssh_block_window_seconds);
         else if (action == SSH_BLOCKING_PERMANENT)
             logger_log("SSH_BLOCK", "action=permanent address=%s reason=repeated_threshold threshold=%u window_seconds=%u",
                        event->address, cfg.ssh_block_threshold,
