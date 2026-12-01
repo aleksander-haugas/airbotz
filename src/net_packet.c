@@ -2,6 +2,82 @@
 
 #include <string.h>
 
+static uint16_t
+read_be16(const unsigned char *p)
+{
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+int
+net_packet_parse_ipv4(const struct net_capture_packet *packet,
+    struct net_ipv4_observation *observation)
+{
+    size_t offset = 14, available, ihl, total, transport_offset, transport_length;
+    uint16_t ether_type, fragment;
+    const unsigned char *ip, *transport;
+
+    if (!packet || !observation || !packet->data || packet->link_type != 1U ||
+        packet->captured_length < 14)
+        return -1;
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 || ether_type == 0x9100) {
+        if (packet->captured_length < offset + 4)
+            return -1;
+        ether_type = read_be16(packet->data + offset + 2);
+        offset += 4;
+    }
+    if (ether_type != 0x0800)
+        return 0;
+    available = packet->captured_length - offset;
+    if (available < 20)
+        return -1;
+    ip = packet->data + offset;
+    if ((ip[0] >> 4) != 4)
+        return -1;
+    ihl = (size_t)(ip[0] & 0x0fU) * 4U;
+    total = read_be16(ip + 2);
+    if (ihl < 20 || ihl > available || total < ihl)
+        return -1;
+
+    memset(observation, 0, sizeof(*observation));
+    memcpy(observation->source, ip + 12, 4);
+    memcpy(observation->destination, ip + 16, 4);
+    observation->protocol = ip[9];
+    observation->ttl = ip[8];
+    fragment = read_be16(ip + 6);
+    observation->fragmented = (fragment & 0x3fffU) != 0;
+    if ((fragment & 0x1fffU) != 0 || available < total)
+        return 1;
+
+    transport_offset = offset + ihl;
+    transport_length = total - ihl;
+    transport = packet->data + transport_offset;
+    if (observation->protocol == 6) {
+        size_t tcp_header_length;
+        if (transport_length < 20)
+            return 1;
+        tcp_header_length = (size_t)(transport[12] >> 4) * 4U;
+        if (tcp_header_length < 20 || tcp_header_length > transport_length)
+            return -1;
+        observation->source_port = read_be16(transport);
+        observation->destination_port = read_be16(transport + 2);
+        observation->tcp_flags = transport[13];
+        observation->has_ports = 1;
+    } else if (observation->protocol == 17) {
+        uint16_t udp_length;
+        if (transport_length < 8)
+            return 1;
+        udp_length = read_be16(transport + 4);
+        if (udp_length < 8)
+            return -1;
+        observation->source_port = read_be16(transport);
+        observation->destination_port = read_be16(transport + 2);
+        observation->has_ports = 1;
+    }
+    return 1;
+}
+
+
 int
 net_packet_parse_arp(const struct net_capture_packet *packet,
     struct net_arp_observation *observation)
