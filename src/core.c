@@ -721,17 +721,43 @@ network_tcp_connect_observe(const char *interface_name,
         campaign->port_count < NETWORK_SCAN_PORT_MAX)
         campaign->ports[campaign->port_count++] = ip->destination_port;
 
-    if (!campaign->alerted &&
-        campaign->port_count >= cfg.network_scan_unique_ports_threshold) {
-        char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
-        (void)inet_ntop(AF_INET, campaign->source, source, sizeof(source));
-        (void)inet_ntop(AF_INET, campaign->destination, destination,
-                        sizeof(destination));
-        logger_log("WARN",
-            "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s destination=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshakes unique_ports=%u handshakes=%u window_seconds=%u action=alert_only",
-            interface_name, source, destination, campaign->port_count,
-            campaign->handshakes, cfg.network_scan_window_seconds);
-        campaign->alerted = 1;
+    /*
+     * A connect scan can probe many closed ports but complete handshakes
+     * only on the few open ports. Correlate any completed handshake with
+     * the same source/target SYN campaign instead of requiring the handshake
+     * threshold itself to be reached. Closed-port SYN/RST exchanges remain
+     * indistinguishable from raw SYN probes at the target's packet boundary.
+     */
+    {
+        struct network_scan_state *syn_scan = NULL;
+        for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
+            struct network_scan_state *candidate = &network_scans[i];
+            if (candidate->used &&
+                now.tv_sec - candidate->last_seen.tv_sec >
+                    (time_t)cfg.network_scan_window_seconds)
+                memset(candidate, 0, sizeof(*candidate));
+            if (candidate->used &&
+                strcmp(candidate->interface_name, interface_name) == 0 &&
+                memcmp(candidate->source, campaign->source, 4) == 0 &&
+                memcmp(candidate->destination, campaign->destination, 4) == 0 &&
+                candidate->protocol == 6 && candidate->signature == 0x02 &&
+                candidate->port_count >= cfg.network_scan_unique_ports_threshold) {
+                syn_scan = candidate;
+                break;
+            }
+        }
+        if (!campaign->alerted && campaign->port_count > 0 && syn_scan) {
+            char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+            (void)inet_ntop(AF_INET, campaign->source, source, sizeof(source));
+            (void)inet_ntop(AF_INET, campaign->destination, destination,
+                            sizeof(destination));
+            logger_log("WARN",
+                "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s destination=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshake unique_syn_ports=%u completed_handshake_ports=%u handshakes=%u window_seconds=%u action=alert_only",
+                interface_name, source, destination, syn_scan->port_count,
+                campaign->port_count, campaign->handshakes,
+                cfg.network_scan_window_seconds);
+            campaign->alerted = 1;
+        }
     }
 }
 
