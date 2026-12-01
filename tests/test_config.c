@@ -190,6 +190,11 @@ main(void)
            cfg.ssh_success_after_failures_window_seconds == 75);
     assert(load_text("ssh_detection_window_seconds=0\n",
                      sizeof("ssh_detection_window_seconds=0\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_spray_window_seconds=0\n",
+                     sizeof("ssh_spray_window_seconds=0\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_success_after_failures_window_seconds=86401\n",
+                     sizeof("ssh_success_after_failures_window_seconds=86401\n") - 1,
+                     &cfg) == -1);
     assert(load_text("ssh_bruteforce_threshold=4\nssh_bruteforce_threshold=5\n",
                      sizeof("ssh_bruteforce_threshold=4\nssh_bruteforce_threshold=5\n") - 1,
                      &cfg) == -1);
