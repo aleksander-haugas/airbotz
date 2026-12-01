@@ -16,6 +16,12 @@ struct ab_config {
     unsigned ssh_block_promotion_window_seconds;
     unsigned ssh_block_permanent_after;
     unsigned ssh_detection_window_seconds;
+    unsigned ssh_bruteforce_window_seconds;
+    unsigned ssh_spray_window_seconds;
+    unsigned ssh_distributed_bruteforce_window_seconds;
+    unsigned ssh_distributed_spray_window_seconds;
+    unsigned ssh_invalid_account_window_seconds;
+    unsigned ssh_success_after_failures_window_seconds;
     unsigned ssh_bruteforce_threshold;
     unsigned ssh_spray_attempt_threshold;
     unsigned ssh_spray_account_threshold;
