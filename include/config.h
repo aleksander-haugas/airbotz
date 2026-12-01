@@ -40,6 +40,9 @@ struct ab_config {
     unsigned ssh_success_after_failures_threshold;
     int enable_pf;
     int automatic_blocking;
+    int network_capture_enabled;
+    char network_interfaces[256];
+    unsigned network_capture_buffer_bytes;
     unsigned ssh_block_exempt_count;
     char ssh_block_exempt_addresses[16][46];
 };
