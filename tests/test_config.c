@@ -139,7 +139,8 @@ main(void)
     assert(strcmp(cfg.socket_path, "/var/run/airbotz.sock") == 0);
     assert(strcmp(cfg.pf_temp_table, "airbotz_temp") == 0);
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
-    assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&\n           cfg.automatic_blocking == 0);
+    assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
+           cfg.automatic_blocking == 0);
 
     /* A complete configuration may end at EOF without a newline. */
     assert(load_text(valid, sizeof(valid) - 1, &cfg) == 0);
@@ -149,15 +150,16 @@ main(void)
     assert(strcmp(cfg.socket_path, "/tmp/airbotz.sock") == 0);
     assert(strcmp(cfg.pf_temp_table, "airbotz_temp") == 0);
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
-    assert(cfg.poll_interval == 60 && cfg.enable_pf == 0 &&\n           cfg.automatic_blocking == 0);
+    assert(cfg.poll_interval == 60 && cfg.enable_pf == 0 &&
+           cfg.automatic_blocking == 0);
 
     for (i = 0; i < sizeof(duplicates) / sizeof(duplicates[0]); i++)
         assert(load_text(duplicates[i], strlen(duplicates[i]), &cfg) == -1);
 
-    assert(load_text("automatic_blocking=true\\n",
-                     sizeof("automatic_blocking=true\\n") - 1, &cfg) == -1);
-    assert(load_text("enable_pf=true\\nautomatic_blocking=true\\n",
-                     sizeof("enable_pf=true\\nautomatic_blocking=true\\n") - 1,
+    assert(load_text("automatic_blocking=true\n",
+                     sizeof("automatic_blocking=true\n") - 1, &cfg) == -1);
+    assert(load_text("enable_pf=true\nautomatic_blocking=true\n",
+                     sizeof("enable_pf=true\nautomatic_blocking=true\n") - 1,
                      &cfg) == 0);
     assert(cfg.enable_pf == 1 && cfg.automatic_blocking == 1);
 
