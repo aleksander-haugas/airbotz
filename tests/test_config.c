@@ -165,6 +165,19 @@ main(void)
            cfg.ssh_block_promotion_window_seconds == 604800 &&
            cfg.ssh_block_permanent_after == 4);
 
+    /* Detection policy values are parsed independently and reject duplicates/range errors. */
+    assert(load_text("ssh_detection_window_seconds=120\\nssh_bruteforce_threshold=4\\nssh_spray_account_threshold=3\\n",
+                     sizeof("ssh_detection_window_seconds=120\\nssh_bruteforce_threshold=4\\nssh_spray_account_threshold=3\\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.ssh_detection_window_seconds == 120 &&
+           cfg.ssh_bruteforce_threshold == 4 &&
+           cfg.ssh_spray_account_threshold == 3);
+    assert(load_text("ssh_detection_window_seconds=0\\n",
+                     sizeof("ssh_detection_window_seconds=0\\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_bruteforce_threshold=4\\nssh_bruteforce_threshold=5\\n",
+                     sizeof("ssh_bruteforce_threshold=4\\nssh_bruteforce_threshold=5\\n") - 1,
+                     &cfg) == -1);
+
     /* A complete configuration may end at EOF without a newline. */
     assert(load_text(valid, sizeof(valid) - 1, &cfg) == 0);
     assert(strcmp(cfg.ssh_log, "/tmp/auth.log") == 0);
