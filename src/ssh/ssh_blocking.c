@@ -1,6 +1,7 @@
 #include "ssh_blocking.h"
 #include "pf.h"
 
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -76,7 +77,8 @@ ssh_blocking_process_at(struct address_manager *manager,
                         uint64_t monotonic_ns, time_t wall_time)
 {
     struct source_state *source;
-    unsigned weight, i;
+    unsigned weight;
+    uint64_t total, crossings;
 
     if (!manager || !event || !manager->pf_enabled ||
         event->type != SSH_EVENT_FAILED_PASSWORD ||
@@ -98,31 +100,30 @@ ssh_blocking_process_at(struct address_manager *manager,
     /* Syslog's repeat count represents additional copies; the original
      * record was already delivered separately and must not be counted twice. */
     weight = event->is_repetition_summary ? event->repetition_count : 1U;
-    for (i = 0; i < weight; i++) {
-        source->failures++;
-        if (source->failures < SSH_BLOCKING_THRESHOLD)
-            continue;
+    total = (uint64_t)source->failures + weight;
+    crossings = total / SSH_BLOCKING_THRESHOLD;
+    source->failures = (unsigned)(total % SSH_BLOCKING_THRESHOLD);
+    if (crossings == 0)
+        return SSH_BLOCKING_NONE;
 
-        source->failures = 0;
-        source->window_start_ns = monotonic_ns;
+    if (has_live_temporary(manager, event->address, wall_time) ||
+        crossings >= 2) {
+        int rc = address_manager_add_permanent(manager, event->address);
+        if (rc != 0 && rc != -3)
+            return SSH_BLOCKING_ERROR;
+        /* Permanent is committed first. If temporary cleanup fails,
+         * both records remain and expiry can only remove the temp copy. */
+        rc = address_manager_delete_temporary(manager, event->address);
+        return rc == 0 || rc == -3 ?
+            SSH_BLOCKING_PERMANENT : SSH_BLOCKING_ERROR;
+    }
 
-        if (has_live_temporary(manager, event->address, wall_time)) {
-            int rc = address_manager_add_permanent(manager, event->address);
-            if (rc != 0 && rc != -3)
-                return SSH_BLOCKING_ERROR;
-            /* Permanent is committed first. If temporary cleanup fails,
-             * both records remain and expiry can only remove the temp copy. */
-            rc = address_manager_delete_temporary(manager, event->address);
-            return rc == 0 || rc == -3 ?
-                SSH_BLOCKING_PERMANENT : SSH_BLOCKING_ERROR;
-        } else {
-            int rc = address_manager_add_temporary(
-                manager, event->address,
-                wall_time + (time_t)SSH_BLOCKING_TEMP_SECONDS);
-            if (rc != 0 && rc != -3)
-                return SSH_BLOCKING_ERROR;
-            return SSH_BLOCKING_TEMPORARY;
-        }
+    {
+        int rc = address_manager_add_temporary(
+            manager, event->address,
+            wall_time + (time_t)SSH_BLOCKING_TEMP_SECONDS);
+        return rc == 0 || rc == -3 ?
+            SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_ERROR;
     }
     return SSH_BLOCKING_NONE;
 }
