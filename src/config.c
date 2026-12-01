@@ -48,6 +48,7 @@ int config_load(const char *path, struct ab_config *c) {
     c->poll_interval = 1;
     /* PF integration is opt-in; the safe default is monitor-only. */
     c->enable_pf = 0;
+    c->automatic_blocking = 0;
 
     /*
      * Open the final path component without following a symlink, then
@@ -169,6 +170,13 @@ int config_load(const char *path, struct ab_config *c) {
             if (!strcmp(v, "true")) c->enable_pf = 1;
             else if (!strcmp(v, "false")) c->enable_pf = 0;
             else { fclose(f); return -1; }
+        } else if (!strcmp(k, "automatic_blocking")) {
+            bit = 1u << 8;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (!strcmp(v, "true")) c->automatic_blocking = 1;
+            else if (!strcmp(v, "false")) c->automatic_blocking = 0;
+            else { fclose(f); return -1; }
         } else {
             fclose(f);
             return -1;
@@ -181,5 +189,6 @@ int config_load(const char *path, struct ab_config *c) {
     return c->ssh_log[0] && c->log_file[0] && c->storage_dir[0] &&
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
            valid_pf_table(c->pf_perm_table) &&
-           strcmp(c->pf_temp_table, c->pf_perm_table) != 0 ? 0 : -1;
+           strcmp(c->pf_temp_table, c->pf_perm_table) != 0 &&
+           (!c->automatic_blocking || c->enable_pf) ? 0 : -1;
 }
