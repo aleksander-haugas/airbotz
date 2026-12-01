@@ -733,6 +733,11 @@ valid_arp_gateway_entry(const struct storage_arp_gateway *entry)
                &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
                &extra) != 6)
         return 0;
+    if (strlen(entry->mac) != 17 ||
+        entry->mac[2] != ':' || entry->mac[5] != ':' ||
+        entry->mac[8] != ':' || entry->mac[11] != ':' ||
+        entry->mac[14] != ':')
+        return 0;
     n = strlen(entry->interface_name);
     if (n >= sizeof(entry->interface_name))
         return 0;
