@@ -62,7 +62,7 @@ struct network_arp_neighbor {
 static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
 static uint64_t arp_neighbor_evictions;
-#define NETWORK_SCAN_STATE_MAX 256
+#define NETWORK_SCAN_STATE_MAX 4096
 #define NETWORK_SCAN_PORT_MAX 64
 struct network_scan_state {
     int used;
