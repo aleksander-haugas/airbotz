@@ -10,7 +10,7 @@
 #include <arpa/inet.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
-static struct ssh_detection_config detection_config = { 300U, 300U, 300U, 300U, 300U, 300U, 300U, 8U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U };
+static struct ssh_detection_config detection_config = { 300U, 300U, 600U, 900U, 1800U, 600U, 300U, 8U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U };
 
 #undef SSH_DETECTION_WINDOW_SECONDS
 #define SSH_DETECTION_WINDOW_SECONDS (detection_config.window_seconds)
