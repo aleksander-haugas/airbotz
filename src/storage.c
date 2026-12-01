@@ -773,11 +773,16 @@ storage_load_arp_gateway(struct storage_arp_gateway *entry)
         errno = EINVAL;
         return -1;
     }
-    if (read_record(f, line, sizeof(line)) != 0 ||
-        storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) {
-        errno = EINVAL;
-        return -1;
+    {
+        int trailing = read_record(f, line, sizeof(line));
+        if (trailing != 0) {
+            storage_cleanup_stream(f);
+            errno = EINVAL;
+            return -1;
+        }
     }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0)
+        return -1;
     entry->confirmed = confirmed;
     if (!valid_arp_gateway_entry(entry)) {
         errno = EINVAL;
