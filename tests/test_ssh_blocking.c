@@ -165,6 +165,40 @@ main(void)
     now_ns += UINT64_C(1000000000);
     assert(ssh_blocking_process_at(&manager, &event, now_ns, now) == SSH_BLOCKING_TEMPORARY);
 
+    /* Escalation history survives a daemon restart. */
+    memset(&event, 0, sizeof(event));
+    event.type = SSH_EVENT_FAILED_PASSWORD;
+    event.has_address = 1;
+    snprintf(event.address, sizeof(event.address), "203.0.113.92");
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD; i++) {
+        now_ns += UINT64_C(1000000000);
+        enum ssh_blocking_action expected =
+            i + 1 == SSH_BLOCKING_THRESHOLD ?
+            SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_NONE;
+        assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+               expected);
+    }
+    ssh_blocking_reset();
+    assert(ssh_blocking_configure(SSH_BLOCKING_THRESHOLD,
+        SSH_BLOCKING_WINDOW_SECONDS, SSH_BLOCKING_TEMP_SECONDS,
+        3600, 86400, 604800, 4) == 0);
+    assert(ssh_blocking_restore(now) == 0);
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD; i++) {
+        now_ns += UINT64_C(1000000000);
+        enum ssh_blocking_action expected =
+            i + 1 == SSH_BLOCKING_THRESHOLD ?
+            SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_NONE;
+        assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+               expected);
+    }
+    assert(manager.temporary_count == 3);
+    {
+        size_t j;
+        for (j = 0; j < manager.temporary_count; j++)
+            if (strcmp(manager.temporary[j].ip, event.address) == 0)
+                assert(manager.temporary[j].expires_at == now + 3600);
+    }
+
     /* Permanent entries are never downgraded by subsequent failures. */
     snprintf(event.address, sizeof(event.address), "192.0.2.44");
     for (i = 0; i < 10; i++) {
@@ -180,6 +214,8 @@ main(void)
         snprintf(path, sizeof(path), "%s/permanent.list", directory);
         assert(unlink(path) == 0);
         snprintf(path, sizeof(path), "%s/temporary.list", directory);
+        assert(unlink(path) == 0);
+        snprintf(path, sizeof(path), "%s/ssh_blocking.list", directory);
         assert(unlink(path) == 0);
     }
     assert(rmdir(directory) == 0);
