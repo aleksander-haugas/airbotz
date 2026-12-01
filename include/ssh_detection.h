@@ -24,6 +24,26 @@
 #define SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD 3U
 #define SSH_DETECTION_CAPACITY 4096U
 
+struct ssh_detection_config {
+    unsigned window_seconds;
+    unsigned brute_force_threshold;
+    unsigned spray_attempt_threshold;
+    unsigned spray_account_threshold;
+    unsigned spray_per_account_max;
+    unsigned distributed_brute_force_attempt_threshold;
+    unsigned distributed_brute_force_source_threshold;
+    unsigned distributed_brute_force_per_source_max;
+    unsigned distributed_spray_attempt_threshold;
+    unsigned distributed_spray_account_threshold;
+    unsigned distributed_spray_source_threshold;
+    unsigned distributed_spray_per_account_max;
+    unsigned distributed_spray_per_source_max;
+    unsigned invalid_account_attempt_threshold;
+    unsigned invalid_account_threshold;
+    unsigned invalid_account_per_account_max;
+    unsigned success_after_failures_threshold;
+};
+
 struct ssh_detection_stats {
     unsigned long long auth_failures_observed;
     unsigned long long auth_failures_represented;
@@ -39,6 +59,7 @@ struct ssh_detection_stats {
 };
 
 /* Production entry point: timestamps observations with CLOCK_MONOTONIC. */
+int ssh_detection_configure(const struct ssh_detection_config *config);
 void ssh_detection_handle(const struct ssh_event *event);
 /* Deterministic entry point for tests; now_ns is monotonic nanoseconds. */
 void ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns);
