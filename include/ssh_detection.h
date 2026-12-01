@@ -26,6 +26,12 @@
 
 struct ssh_detection_config {
     unsigned window_seconds;
+    unsigned brute_force_window_seconds;
+    unsigned spray_window_seconds;
+    unsigned distributed_brute_force_window_seconds;
+    unsigned distributed_spray_window_seconds;
+    unsigned invalid_account_window_seconds;
+    unsigned success_after_failures_window_seconds;
     unsigned brute_force_threshold;
     unsigned spray_attempt_threshold;
     unsigned spray_account_threshold;
