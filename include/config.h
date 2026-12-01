@@ -8,6 +8,9 @@ struct ab_config {
     char pf_temp_table[64];
     char pf_perm_table[64];
     unsigned poll_interval;
+    unsigned ssh_block_threshold;
+    unsigned ssh_block_window_seconds;
+    unsigned ssh_block_temp_seconds;
     int enable_pf;
     int automatic_blocking;
     unsigned ssh_block_exempt_count;
