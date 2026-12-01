@@ -7,7 +7,11 @@
 #include <limits.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
-#define STATE_RETENTION_SECONDS 600U
+#define STATE_RETENTION_SECONDS 604800U
+
+static unsigned blocking_threshold = SSH_BLOCKING_THRESHOLD;
+static unsigned blocking_window_seconds = SSH_BLOCKING_WINDOW_SECONDS;
+static unsigned blocking_temp_seconds = SSH_BLOCKING_TEMP_SECONDS;
 
 struct source_state {
     char address[STORAGE_IP_LEN];
@@ -121,7 +125,12 @@ ssh_blocking_process_at(struct address_manager *manager,
     uint64_t total, crossings;
 
     if (!manager || !event || !manager->pf_enabled ||
-        event->type != SSH_EVENT_FAILED_PASSWORD ||
+        !(event->type == SSH_EVENT_FAILED_PASSWORD ||
+          event->type == SSH_EVENT_FAILED_NONE ||
+          event->type == SSH_EVENT_FAILED_PUBLICKEY ||
+          event->type == SSH_EVENT_FAILED_KEYBOARD_INTERACTIVE ||
+          event->type == SSH_EVENT_FAILED_GSSAPI ||
+          event->type == SSH_EVENT_FAILED_HOSTBASED) ||
         !event->has_address || !pf_valid_address(event->address))
         return SSH_BLOCKING_NONE;
 
@@ -132,7 +141,7 @@ ssh_blocking_process_at(struct address_manager *manager,
     source = find_source(event->address, monotonic_ns, manager, wall_time);
     if (monotonic_ns < source->window_start_ns ||
         monotonic_ns - source->window_start_ns >
-            (uint64_t)SSH_BLOCKING_WINDOW_SECONDS * NS_PER_SECOND) {
+            (uint64_t)blocking_window_seconds * NS_PER_SECOND) {
         source->failures = 0;
         source->window_start_ns = monotonic_ns;
     }
@@ -142,8 +151,8 @@ ssh_blocking_process_at(struct address_manager *manager,
      * record was already delivered separately and must not be counted twice. */
     weight = event->is_repetition_summary ? event->repetition_count : 1U;
     total = (uint64_t)source->failures + weight;
-    crossings = total / SSH_BLOCKING_THRESHOLD;
-    source->failures = (unsigned)(total % SSH_BLOCKING_THRESHOLD);
+    crossings = total / blocking_threshold;
+    source->failures = (unsigned)(total % blocking_threshold);
     if (crossings == 0)
         return SSH_BLOCKING_NONE;
 
@@ -162,7 +171,7 @@ ssh_blocking_process_at(struct address_manager *manager,
     {
         int rc = address_manager_add_temporary(
             manager, event->address,
-            wall_time + (time_t)SSH_BLOCKING_TEMP_SECONDS);
+            wall_time + (time_t)blocking_temp_seconds);
         return rc == 0 || rc == -3 ?
             SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_ERROR;
     }
@@ -181,10 +190,28 @@ ssh_blocking_handle(struct address_manager *manager,
         time(NULL));
 }
 
+int
+ssh_blocking_configure(unsigned threshold, unsigned window_seconds,
+                       unsigned temporary_seconds)
+{
+    if (threshold == 0 || threshold > 1000 || window_seconds == 0 ||
+        window_seconds > 86400 || temporary_seconds == 0 ||
+        temporary_seconds > 31536000)
+        return -1;
+    blocking_threshold = threshold;
+    blocking_window_seconds = window_seconds;
+    blocking_temp_seconds = temporary_seconds;
+    memset(sources, 0, sizeof(sources));
+    return 0;
+}
+
 void
 ssh_blocking_reset(void)
 {
     memset(sources, 0, sizeof(sources));
+    blocking_threshold = SSH_BLOCKING_THRESHOLD;
+    blocking_window_seconds = SSH_BLOCKING_WINDOW_SECONDS;
+    blocking_temp_seconds = SSH_BLOCKING_TEMP_SECONDS;
     memset(exempt_addresses, 0, sizeof(exempt_addresses));
     exempt_count = 0;
 }
