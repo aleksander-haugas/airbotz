@@ -802,6 +802,28 @@ classify_message(struct ssh_event *event, const char *message)
     if (parse_maxstartups_drop(event, body))
         return;
 
+    if (strncmp(body, "Bad remote protocol version identification: ",
+                sizeof("Bad remote protocol version identification: ") - 1) == 0) {
+        const char *quoted = body +
+            sizeof("Bad remote protocol version identification: ") - 1;
+        const char *close;
+        event->type = SSH_EVENT_BAD_PROTOCOL_VERSION;
+        if (*quoted != '\'') { event->type = SSH_EVENT_UNKNOWN; return; }
+        close = strrchr(quoted + 1, '\'');
+        if (!close || close[1] != '\0') {
+            event->type = SSH_EVENT_UNKNOWN;
+            return;
+        }
+        {
+            size_t n = (size_t)(close - (quoted + 1));
+            if (n < sizeof(event->protocol_identification)) {
+                copy_span(event->protocol_identification,
+                          sizeof(event->protocol_identification), quoted + 1, n);
+                event->has_protocol_identification = 1;
+            }
+        }
+        return;
+    }
     if (strncmp(body, "Bad protocol version identification ",
                 sizeof("Bad protocol version identification ") - 1) == 0) {
         const char *quoted = body + sizeof("Bad protocol version identification ") - 1;
@@ -1098,7 +1120,9 @@ classify_message(struct ssh_event *event, const char *message)
         }
     } else if (strncmp(body, "reverse mapping checking getaddrinfo for ",
                        sizeof("reverse mapping checking getaddrinfo for ") - 1) == 0) {
-        static const char suffix[] = " failed - POSSIBLE BREAK-IN ATTEMPT!";
+        static const char source_suffix[] = " failed.";
+        static const char legacy_suffix[] =
+            " failed - POSSIBLE BREAK-IN ATTEMPT!";
         const char *hostname = body +
             sizeof("reverse mapping checking getaddrinfo for ") - 1;
         const char *open_bracket = strchr(hostname, '[');
@@ -1113,7 +1137,8 @@ classify_message(struct ssh_event *event, const char *message)
                 valid_hostname = 0;
         }
         if (valid_hostname && close_bracket &&
-            strcmp(close_bracket + 1, suffix) == 0 &&
+            (strcmp(close_bracket + 1, source_suffix) == 0 ||
+             strcmp(close_bracket + 1, legacy_suffix) == 0) &&
             is_ip_address(open_bracket + 1,
                           (size_t)(close_bracket - open_bracket - 1),
                           event->address, sizeof(event->address))) {
