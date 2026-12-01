@@ -3,7 +3,7 @@ RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
+SRC=src/main.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz
@@ -25,6 +25,9 @@ tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_secur
 
 tests/test_ssh_rotation: tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_SSH_TESTING -o $@ tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
+
+tests/test_ssh_blocking: tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
 
 tests/test_ssh_detection: tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
@@ -65,10 +68,10 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
+tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c
 	$(CC) $(CFLAGS) -o $@ tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
 
-tests/test_status: tests/test_status.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
+tests/test_status: tests/test_status.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c
 	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c
 
 # Optional Clang/libFuzzer target; never part of the production build.
@@ -88,10 +91,11 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
+	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
-test: airbotz tests/test_ssh tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status test-rcd test-install
+test: airbotz tests/test_ssh tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status test-rcd test-install
 	./tests/test_ssh
+	./tests/test_ssh_blocking
 	./tests/test_pf
 	./tests/test_ssh_rotation
 	./tests/test_ssh_detection
