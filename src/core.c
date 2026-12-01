@@ -5,6 +5,7 @@
 #include "pf.h"
 #include "ssh.h"
 #include "ssh_detection.h"
+#include "ssh_blocking.h"
 #include "storage.h"
 
 #include <signal.h>
@@ -324,6 +325,21 @@ handle_ssh_event(const struct ssh_event *event, void *context)
     if (!event)
         return;
     ssh_detection_handle(event);
+    if (cfg.automatic_blocking) {
+        enum ssh_blocking_action action =
+            ssh_blocking_handle(&addresses, event);
+        if (action == SSH_BLOCKING_TEMPORARY)
+            logger_log("SSH_BLOCK", "action=temporary address=%s duration_seconds=%u threshold=%u window_seconds=%u",
+                       event->address, SSH_BLOCKING_TEMP_SECONDS,
+                       SSH_BLOCKING_THRESHOLD, SSH_BLOCKING_WINDOW_SECONDS);
+        else if (action == SSH_BLOCKING_PERMANENT)
+            logger_log("SSH_BLOCK", "action=permanent address=%s reason=repeated_threshold threshold=%u window_seconds=%u",
+                       event->address, SSH_BLOCKING_THRESHOLD,
+                       SSH_BLOCKING_WINDOW_SECONDS);
+        else if (action == SSH_BLOCKING_ERROR)
+            logger_log("ERROR", "SSH automatic block operation failed for validated source address %s",
+                       event->address);
+    }
     if (event->type == SSH_EVENT_UNKNOWN)
         return;
 
@@ -383,6 +399,7 @@ core_init(const char *path)
     ssh_ready = 0;
     ipc_ready = 0;
     ssh_detection_reset();
+    ssh_blocking_reset();
 
     /*
      * Install termination handlers before touching configuration or runtime
@@ -482,8 +499,8 @@ core_init(const char *path)
         "Persistence restored: %zu permanent, %zu temporary IPs",
         addresses.permanent_count, addresses.temporary_count);
     logger_log("INFO",
-        "Control socket ready at %s; automatic blocking is disabled",
-        cfg.socket_path);
+        "Control socket ready at %s; automatic SSH blocking %s",
+        cfg.socket_path, cfg.automatic_blocking ? "enabled" : "disabled");
     return 0;
 }
 
