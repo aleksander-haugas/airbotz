@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 #define NET_CAPTURE_INTERFACE_MAX 16
-#define NET_CAPTURE_PACKET_MAX 65535
-#define NET_CAPTURE_READ_MAX 131072
+#define NET_CAPTURE_PACKET_MAX 1048576
+#define NET_CAPTURE_READ_MAX 1048576
 
 struct net_capture_stats {
     uint64_t packets;
