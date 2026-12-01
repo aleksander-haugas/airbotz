@@ -1085,8 +1085,8 @@ main(void)
     /* Runtime policy values supplied by the configuration change detection thresholds. */
     {
         const struct ssh_detection_config custom = {
-            300U, 2U, 8U, 5U, 2U, 8U, 5U, 2U, 8U,
-            5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U
+            300U, 300U, 300U, 300U, 300U, 300U, 300U,
+            2U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U
         };
         ssh_detection_reset();
         assert(ssh_detection_configure(&custom) == 0);
