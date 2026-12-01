@@ -15,6 +15,9 @@ struct net_ipv4_observation {
     int has_icmp;
     uint16_t source_port;
     uint16_t destination_port;
+    uint32_t tcp_sequence;
+    uint32_t tcp_acknowledgment;
+    int has_tcp_sequence;
     int has_ports;
     int fragmented;
 };
