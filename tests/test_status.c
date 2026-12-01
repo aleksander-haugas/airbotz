@@ -147,7 +147,8 @@ main(void)
             "pf_temp_table=airbotz_test_temp\n"
             "pf_perm_table=airbotz_test_perm\n"
             "poll_interval=1\n"
-            "enable_pf=false\n",
+            "enable_pf=false\n"
+            "automatic_blocking=false\n",
             ssh_log, log_file, storage, socket_path) >=
             (int)sizeof(config_text) ||
         write_text_file(config, config_text) != 0)
