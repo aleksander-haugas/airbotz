@@ -18,8 +18,12 @@ run_client(int argc, char **argv, const char *config_path)
      * path in that case. When the config parses, honor its configured socket.
      */
     if (config_load(config_path, &cfg) != 0) {
-        if (!(argc > 1 && strcmp(argv[1], "status") == 0)) {
-            fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
+        int readonly_query =
+            (argc == 2 && strcmp(argv[1], "status") == 0) ||
+            (argc == 3 && strcmp(argv[1], "ip") == 0 &&
+             strcmp(argv[2], "list") == 0);
+        if (!readonly_query) {
+            fprintf(stderr, "Cannot read AirBotz configuration: %s\\n", config_path);
             return 1;
         }
         snprintf(cfg.socket_path, sizeof(cfg.socket_path), "/var/run/airbotz.sock");
