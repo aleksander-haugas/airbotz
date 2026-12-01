@@ -9,6 +9,7 @@ struct ab_config {
     char pf_perm_table[64];
     unsigned poll_interval;
     int enable_pf;
+    int automatic_blocking;
 };
 int config_load(const char *path, struct ab_config *cfg);
 #endif
