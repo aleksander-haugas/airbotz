@@ -10,7 +10,7 @@
 #include <arpa/inet.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
-static struct ssh_detection_config detection_config = { 300U, 8U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U };
+static struct ssh_detection_config detection_config = { 300U, 300U, 300U, 600U, 600U, 300U, 300U, 8U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U };
 
 #undef SSH_DETECTION_WINDOW_SECONDS
 #define SSH_DETECTION_WINDOW_SECONDS (detection_config.window_seconds)
@@ -46,7 +46,30 @@ static struct ssh_detection_config detection_config = { 300U, 8U, 8U, 5U, 2U, 8U
 #define SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX (detection_config.invalid_account_per_account_max)
 #undef SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD
 #define SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD (detection_config.success_after_failures_threshold)
-#define WINDOW_NS ((uint64_t)SSH_DETECTION_WINDOW_SECONDS * NS_PER_SECOND)
+#define WINDOW_NS ((uint64_t)max_window_seconds() * NS_PER_SECOND)
+
+static uint64_t metric_cutoff_ns;
+
+static uint64_t
+cutoff_for_window(uint64_t now_ns, unsigned seconds)
+{
+    uint64_t span = (uint64_t)seconds * NS_PER_SECOND;
+    return now_ns > span ? now_ns - span : 0;
+}
+
+static unsigned
+max_window_seconds(void)
+{
+    unsigned value = detection_config.brute_force_window_seconds;
+#define TAKE_MAX(v) do { if ((v) > value) value = (v); } while (0)
+    TAKE_MAX(detection_config.spray_window_seconds);
+    TAKE_MAX(detection_config.distributed_brute_force_window_seconds);
+    TAKE_MAX(detection_config.distributed_spray_window_seconds);
+    TAKE_MAX(detection_config.invalid_account_window_seconds);
+    TAKE_MAX(detection_config.success_after_failures_window_seconds);
+#undef TAKE_MAX
+    return value;
+}
 
 struct auth_observation {
     uint64_t observed_ns;
@@ -87,7 +110,7 @@ add_saturated(unsigned long long *value, unsigned int amount)
 static uint64_t
 window_start(uint64_t now_ns)
 {
-    return now_ns > WINDOW_NS ? now_ns - WINDOW_NS : 0;
+    return cutoff_for_window(now_ns, max_window_seconds());
 }
 
 static void
@@ -209,7 +232,8 @@ get_spray_metrics(const char *address, const char *target_username)
         unsigned int slot;
         unsigned int probes;
 
-        if (strcmp(item->address, address) != 0 ||
+        if (item->observed_ns < metric_cutoff_ns ||
+            strcmp(item->address, address) != 0 ||
             item->username[0] == '\0')
             continue;
         if (ULLONG_MAX - metrics.total_attempts < item->weight)
@@ -335,7 +359,8 @@ get_invalid_user_metrics(const char *address,
             &observations[(head + i) % SSH_DETECTION_CAPACITY];
         unsigned int slot, probes;
 
-        if (!item->invalid_user || strcmp(item->address, address) != 0 ||
+        if (item->observed_ns < metric_cutoff_ns ||
+            !item->invalid_user || strcmp(item->address, address) != 0 ||
             item->username[0] == '\0')
             continue;
         if (ULLONG_MAX - metrics.total_attempts < item->weight)
@@ -422,7 +447,8 @@ get_distributed_metrics(const char *username)
         unsigned int slot;
         unsigned int probes;
 
-        if (item->username[0] == '\0' ||
+        if (item->observed_ns < metric_cutoff_ns ||
+            item->username[0] == '\0' ||
             strcmp(item->username, username) != 0)
             continue;
 
@@ -541,7 +567,8 @@ get_distributed_spray_metrics(void)
             &observations[(head + i) % SSH_DETECTION_CAPACITY];
         unsigned int slot, probes;
 
-        if (item->username[0] == '\0')
+        if (item->observed_ns < metric_cutoff_ns ||
+            item->username[0] == '\0')
             continue;
         if (ULLONG_MAX - metrics.total_attempts < item->weight)
             metrics.total_attempts = ULLONG_MAX;
@@ -732,7 +759,7 @@ is_failed_authentication(enum ssh_event_type type)
 
 static void
 process_success_after_failures(const struct ssh_event *event,
-                               const char *address)
+                               const char *address, uint64_t now_ns)
 {
     unsigned long long failures = 0;
     unsigned int i;
@@ -750,7 +777,9 @@ process_success_after_failures(const struct ssh_event *event,
         unsigned int index = (head + i) % SSH_DETECTION_CAPACITY;
         struct auth_observation *observation = &observations[index];
 
-        if (observation->success_reported || !observation->has_port ||
+        if (observation->observed_ns < cutoff_for_window(now_ns,
+                detection_config.success_after_failures_window_seconds) ||
+            observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
@@ -791,7 +820,7 @@ process_success_after_failures(const struct ssh_event *event,
     logger_log("SSH_DETECTION",
         "rule=ssh.authentication.success_after_failures address=%s port=%u pid=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=same_connection_failed_authentication_then_accepted",
         address, event->port, event->pid, safe_account, failures,
-        SSH_DETECTION_WINDOW_SECONDS,
+        detection_config.success_after_failures_window_seconds,
         SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD,
         detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
 }
@@ -800,7 +829,7 @@ void
 ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 {
     unsigned long long previous, current;
-    struct spray_metrics spray_after;
+    struct spray_metrics spray_after, brute_force_after;
     struct distributed_metrics distributed_before, distributed_after;
     struct distributed_spray_metrics distributed_spray_before, distributed_spray_after;
     struct spray_metrics invalid_enum_after = {0, 0, 0, 0};
@@ -832,7 +861,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         return;
 
     if (is_accepted_authentication(event->type)) {
-        process_success_after_failures(event, normalized_address);
+        process_success_after_failures(event, normalized_address, now_ns);
         return;
     }
     if (event->auth_result != SSH_AUTH_RESULT_FAILED ||
@@ -868,7 +897,11 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
      */
     if (normalized_username[0] != '\0') {
         /* Evaluate the pre-event state after any capacity eviction. */
+        metric_cutoff_ns = cutoff_for_window(now_ns,
+            detection_config.distributed_brute_force_window_seconds);
         distributed_before = get_distributed_metrics(normalized_username);
+        metric_cutoff_ns = cutoff_for_window(now_ns,
+            detection_config.distributed_spray_window_seconds);
         distributed_spray_before = get_distributed_spray_metrics();
     } else {
         previous = 0;
@@ -899,8 +932,10 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         return;
 
     if (normalized_username[0] != '\0') {
-        spray_after = get_spray_metrics(normalized_address, normalized_username);
-        current = spray_after.target_account_attempts;
+        metric_cutoff_ns = cutoff_for_window(now_ns,
+            detection_config.brute_force_window_seconds);
+        brute_force_after = get_spray_metrics(normalized_address, normalized_username);
+        current = brute_force_after.target_account_attempts;
         previous = current - weight;
         if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
             current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
@@ -910,12 +945,14 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             logger_log("SSH_DETECTION",
                 "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
                 normalized_address, safe_account, current,
-                SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
+                detection_config.brute_force_window_seconds, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
                 detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
 
     if (event->invalid_user) {
+        metric_cutoff_ns = cutoff_for_window(now_ns,
+            detection_config.invalid_account_window_seconds);
         invalid_enum_after = get_invalid_user_metrics(normalized_address,
                                                        normalized_username);
         if (crossed_invalid_account_enumeration_threshold(&invalid_enum_after,
@@ -925,13 +962,16 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                 "rule=ssh.account.enumeration.invalid address=%s failures=%llu distinct_invalid_accounts=%u max_per_account=%u window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_invalid_user_records",
                 normalized_address, invalid_enum_after.total_attempts,
                 invalid_enum_after.distinct_accounts, invalid_enum_after.maximum_account_attempts,
-                SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD,
+                detection_config.invalid_account_window_seconds,
+                SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD,
                 SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD,
                 SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX,
                 detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
 
+    metric_cutoff_ns = cutoff_for_window(now_ns,
+        detection_config.distributed_spray_window_seconds);
     distributed_spray_after = normalized_username[0] != '\0' ?
         get_distributed_spray_metrics() :
         (struct distributed_spray_metrics){0, 0, 0, 0, 0};
@@ -947,19 +987,23 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
+    metric_cutoff_ns = cutoff_for_window(now_ns, detection_config.spray_window_seconds);
+    spray_after = get_spray_metrics(normalized_address, normalized_username);
     if (crossed_password_spray_threshold(&spray_after, weight)) {
         increment_saturated(&detection_stats.password_spray_findings);
         logger_log("SSH_DETECTION",
             "rule=ssh.password_spray.source address=%s failures=%llu distinct_accounts=%u max_per_account=%llu window_seconds=%u attempt_threshold=%u account_threshold=%u per_account_max=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
             normalized_address, spray_after.total_attempts,
             spray_after.distinct_accounts, spray_after.maximum_account_attempts,
-            SSH_DETECTION_WINDOW_SECONDS, SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD,
+            detection_config.spray_window_seconds, SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD,
             SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD,
             SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX,
             detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
     if (normalized_username[0] != '\0') {
+        metric_cutoff_ns = cutoff_for_window(now_ns,
+            detection_config.distributed_brute_force_window_seconds);
         distributed_after = get_distributed_metrics(normalized_username);
         if (!is_distributed_brute_force(&distributed_before) &&
             is_distributed_brute_force(&distributed_after)) {
@@ -972,7 +1016,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                 safe_account, distributed_after.total_attempts,
                 distributed_after.distinct_sources,
                 distributed_after.maximum_source_attempts,
-                SSH_DETECTION_WINDOW_SECONDS,
+                detection_config.distributed_brute_force_window_seconds,
                 SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
                 SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
                 SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
@@ -984,7 +1028,13 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 int
 ssh_detection_configure(const struct ssh_detection_config *config)
 {
-    if (!config || config->window_seconds < 1U || config->window_seconds > 86400U ||
+    if (!config ||
+        config->brute_force_window_seconds < 1U || config->brute_force_window_seconds > 86400U ||
+        config->spray_window_seconds < 1U || config->spray_window_seconds > 86400U ||
+        config->distributed_brute_force_window_seconds < 1U || config->distributed_brute_force_window_seconds > 86400U ||
+        config->distributed_spray_window_seconds < 1U || config->distributed_spray_window_seconds > 86400U ||
+        config->invalid_account_window_seconds < 1U || config->invalid_account_window_seconds > 86400U ||
+        config->success_after_failures_window_seconds < 1U || config->success_after_failures_window_seconds > 86400U ||
         config->brute_force_threshold < 1U || config->brute_force_threshold > 1000U ||
         config->spray_attempt_threshold < 1U || config->spray_attempt_threshold > 1000U ||
         config->spray_account_threshold < 2U || config->spray_account_threshold > 1000U ||
