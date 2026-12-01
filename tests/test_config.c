@@ -64,7 +64,11 @@ main(void)
         "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n",
         "ssh_block_threshold=8\nssh_block_threshold=9\n",
         "ssh_block_window_seconds=300\nssh_block_window_seconds=400\n",
-        "ssh_block_temp_seconds=600\nssh_block_temp_seconds=700\n"
+        "ssh_block_temp_seconds=600\nssh_block_temp_seconds=700\n",
+        "ssh_block_temp_level2_seconds=3600\nssh_block_temp_level2_seconds=3601\n",
+        "ssh_block_temp_level3_seconds=86400\nssh_block_temp_level3_seconds=86401\n",
+        "ssh_block_promotion_window_seconds=604800\nssh_block_promotion_window_seconds=604801\n",
+        "ssh_block_permanent_after=4\nssh_block_permanent_after=5\n"
     };
     struct ab_config cfg;
     char oversized[1100];
@@ -146,7 +150,11 @@ main(void)
     assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
     assert(cfg.ssh_block_threshold == 8 && cfg.ssh_block_window_seconds == 300 &&
-           cfg.ssh_block_temp_seconds == 600);
+           cfg.ssh_block_temp_seconds == 600 &&
+           cfg.ssh_block_temp_level2_seconds == 3600 &&
+           cfg.ssh_block_temp_level3_seconds == 86400 &&
+           cfg.ssh_block_promotion_window_seconds == 604800 &&
+           cfg.ssh_block_permanent_after == 4);
 
     /* A complete configuration may end at EOF without a newline. */
     assert(load_text(valid, sizeof(valid) - 1, &cfg) == 0);
@@ -184,6 +192,7 @@ main(void)
     assert(load_text("ssh_block_threshold=0\n", sizeof("ssh_block_threshold=0\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_window_seconds=86401\n", sizeof("ssh_block_window_seconds=86401\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_temp_seconds=-1\n", sizeof("ssh_block_temp_seconds=-1\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_block_permanent_after=1\n", sizeof("ssh_block_permanent_after=1\n") - 1, &cfg) == 0);
 
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
