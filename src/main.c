@@ -72,7 +72,7 @@ run_client(int argc, char **argv, const char *config_path)
 int
 main(int argc, char **argv)
 {
-    const char *config = "config/airbotz.conf";
+    const char *config = "/usr/local/etc/airbotz/airbotz.conf";
     if (argc > 1 && argv[1][0] != '-')
         return run_client(argc, argv, config);
     if (argc >= 4 && strcmp(argv[1], "-c") == 0)
