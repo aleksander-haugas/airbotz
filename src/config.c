@@ -118,9 +118,6 @@ int config_load(const char *path, struct ab_config *c) {
     c->ssh_invalid_account_threshold=5;
     c->ssh_invalid_account_per_account_max=2;
     c->ssh_success_after_failures_threshold=3;
-    /* PF integration is opt-in; the safe default is monitor-only. */
-    c->enable_pf = 0;
-    c->automatic_blocking = 0;
 
     /*
      * Open the final path component without following a symlink, then
@@ -364,6 +361,11 @@ int config_load(const char *path, struct ab_config *c) {
         if (!(seen & (UINT64_C(1) << 38))) c->ssh_invalid_account_window_seconds = global_window;
         if (!(seen & (UINT64_C(1) << 39))) c->ssh_success_after_failures_window_seconds = global_window;
     }
+
+    /* These operational switches must come from the active config file. */
+    if ((seen & ((UINT64_C(1) << 7) | (UINT64_C(1) << 8))) !=
+        ((UINT64_C(1) << 7) | (UINT64_C(1) << 8)))
+        return -1;
 
     return c->ssh_log[0] && c->log_file[0] && c->storage_dir[0] &&
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
