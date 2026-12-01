@@ -63,6 +63,13 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
             return -1;
         observation->source_port = read_be16(transport);
         observation->destination_port = read_be16(transport + 2);
+        observation->tcp_sequence = ((uint32_t)transport[4] << 24) |
+            ((uint32_t)transport[5] << 16) |
+            ((uint32_t)transport[6] << 8) | transport[7];
+        observation->tcp_acknowledgment = ((uint32_t)transport[8] << 24) |
+            ((uint32_t)transport[9] << 16) |
+            ((uint32_t)transport[10] << 8) | transport[11];
+        observation->has_tcp_sequence = 1;
         observation->tcp_flags = transport[13];
         observation->has_ports = 1;
     } else if (observation->protocol == 1) {
