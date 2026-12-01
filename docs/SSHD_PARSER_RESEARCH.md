@@ -1082,3 +1082,24 @@ References:
   https://cgit.freebsd.org/src/tree/crypto/openssh/sshd.c?id=bb5c77e9d281d6def6835d48249898764bc6a5fe
 - FreeBSD OpenSSH `srclimit.c` penalty reason vocabulary and activation logic:
   https://cgit.freebsd.org/src/tree/srclimit.c?id=2137aa9d9fd3f2a3ebc1aa12c6e56ece99fa067c
+
+
+### PAM authentication-failure source-address field boundary
+
+The PAM authentication-failure envelope is already anchored to the exact
+`pam_unix(sshd:auth): authentication failure;` prefix. A follow-up review
+found that its optional `rhost=` extraction still searched for that substring
+without checking the beginning of a PAM field. A value such as
+`ruser=alice_rhost=192.0.2.77` could therefore be mistaken for the source
+address.
+
+The parser now accepts `rhost=` only at the start of the message or after
+whitespace/a semicolon, and continues searching if an incidental embedded
+substring is found. The value is still accepted only as a complete valid IP
+token. Regressions cover an embedded substring with no actual `rhost` field
+and an embedded substring followed by a correctly delimited field.
+
+Implementation: `bc04488`; tests: `950ee14`. FreeBSD operator validation
+is pending. This change only hardens optional address extraction from PAM
+diagnostic records; it does not change event classification, detector inputs,
+thresholds or enforcement behavior.
