@@ -10,6 +10,42 @@
 #include <arpa/inet.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
+static struct ssh_detection_config detection_config = { 300U, 8U, 8U, 5U, 2U, 8U, 5U, 2U, 8U, 5U, 5U, 2U, 4U, 8U, 5U, 2U, 3U };
+
+#undef SSH_DETECTION_WINDOW_SECONDS
+#define SSH_DETECTION_WINDOW_SECONDS (detection_config.window_seconds)
+#undef SSH_DETECTION_BRUTE_FORCE_THRESHOLD
+#define SSH_DETECTION_BRUTE_FORCE_THRESHOLD (detection_config.brute_force_threshold)
+#undef SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD
+#define SSH_DETECTION_SPRAY_ATTEMPT_THRESHOLD (detection_config.spray_attempt_threshold)
+#undef SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD
+#define SSH_DETECTION_SPRAY_ACCOUNT_THRESHOLD (detection_config.spray_account_threshold)
+#undef SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX
+#define SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX (detection_config.spray_per_account_max)
+#undef SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD
+#define SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD (detection_config.distributed_brute_force_attempt_threshold)
+#undef SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD
+#define SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD (detection_config.distributed_brute_force_source_threshold)
+#undef SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX
+#define SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX (detection_config.distributed_brute_force_per_source_max)
+#undef SSH_DETECTION_DISTRIBUTED_SPRAY_ATTEMPT_THRESHOLD
+#define SSH_DETECTION_DISTRIBUTED_SPRAY_ATTEMPT_THRESHOLD (detection_config.distributed_spray_attempt_threshold)
+#undef SSH_DETECTION_DISTRIBUTED_SPRAY_ACCOUNT_THRESHOLD
+#define SSH_DETECTION_DISTRIBUTED_SPRAY_ACCOUNT_THRESHOLD (detection_config.distributed_spray_account_threshold)
+#undef SSH_DETECTION_DISTRIBUTED_SPRAY_SOURCE_THRESHOLD
+#define SSH_DETECTION_DISTRIBUTED_SPRAY_SOURCE_THRESHOLD (detection_config.distributed_spray_source_threshold)
+#undef SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX
+#define SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX (detection_config.distributed_spray_per_account_max)
+#undef SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX
+#define SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX (detection_config.distributed_spray_per_source_max)
+#undef SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD
+#define SSH_DETECTION_INVALID_ENUM_ATTEMPT_THRESHOLD (detection_config.invalid_account_attempt_threshold)
+#undef SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD
+#define SSH_DETECTION_INVALID_ENUM_ACCOUNT_THRESHOLD (detection_config.invalid_account_threshold)
+#undef SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX
+#define SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX (detection_config.invalid_account_per_account_max)
+#undef SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD
+#define SSH_DETECTION_SUCCESS_AFTER_FAILURE_THRESHOLD (detection_config.success_after_failures_threshold)
 #define WINDOW_NS ((uint64_t)SSH_DETECTION_WINDOW_SECONDS * NS_PER_SECOND)
 
 struct auth_observation {
@@ -943,6 +979,31 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
                 detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
         }
     }
+}
+
+int
+ssh_detection_configure(const struct ssh_detection_config *config)
+{
+    if (!config || config->window_seconds < 1U || config->window_seconds > 86400U ||
+        config->brute_force_threshold < 1U || config->brute_force_threshold > 1000U ||
+        config->spray_attempt_threshold < 1U || config->spray_attempt_threshold > 1000U ||
+        config->spray_account_threshold < 2U || config->spray_account_threshold > 1000U ||
+        config->spray_per_account_max < 1U || config->spray_per_account_max > 1000U ||
+        config->distributed_brute_force_attempt_threshold < 1U || config->distributed_brute_force_attempt_threshold > 1000U ||
+        config->distributed_brute_force_source_threshold < 2U || config->distributed_brute_force_source_threshold > 1000U ||
+        config->distributed_brute_force_per_source_max < 1U || config->distributed_brute_force_per_source_max > 1000U ||
+        config->distributed_spray_attempt_threshold < 1U || config->distributed_spray_attempt_threshold > 1000U ||
+        config->distributed_spray_account_threshold < 2U || config->distributed_spray_account_threshold > 1000U ||
+        config->distributed_spray_source_threshold < 2U || config->distributed_spray_source_threshold > 1000U ||
+        config->distributed_spray_per_account_max < 1U || config->distributed_spray_per_account_max > 1000U ||
+        config->distributed_spray_per_source_max < 1U || config->distributed_spray_per_source_max > 1000U ||
+        config->invalid_account_attempt_threshold < 1U || config->invalid_account_attempt_threshold > 1000U ||
+        config->invalid_account_threshold < 2U || config->invalid_account_threshold > 1000U ||
+        config->invalid_account_per_account_max < 1U || config->invalid_account_per_account_max > 1000U ||
+        config->success_after_failures_threshold < 1U || config->success_after_failures_threshold > 1000U)
+        return -1;
+    detection_config = *config;
+    return 0;
 }
 
 void
