@@ -9,7 +9,7 @@ Branch under development: `rebuild/minimal-pf-ssh`.
 SSH 1.0 is a host-local monitor. It reads the configured SSH authentication log, parses supported records, updates bounded observe-only detections, and exposes status through the root-only local IPC socket.
 
 Included:
-- monitor-only default: omitted enable_pf means PF integration is disabled, and the sample configuration explicitly sets enable_pf=false;
+- compiled monitor-only fallback: omitted enable_pf means PF integration is disabled; the distributed sample explicitly enables PF and automatic SSH blocking;
 - while PF integration is disabled, IPC address ADD/DEL commands are rejected (STATUS and LIST remain read-only);
 - bounded SSH/syslog parsing and explicit event classification;
 - incremental log reading, partial-record handling, oversized-record discard, rotation and copytruncate recovery;
@@ -18,7 +18,7 @@ Included:
 - existing persistence, PF state inspection and address-management functionality.
 
 Excluded from SSH 1.0:
-- automatic PF blocking or deletion in the SSH 1.0 release target; a separate opt-in response path exists but remains disabled and is not production-approved. It requires up to 16 exact trusted SSH source addresses (`ssh_block_exempt_addresses`) before it can be enabled; CIDR is not supported, and NAT/dynamic addresses must be accounted for;
+- automatic PF blocking is not approved for production use in the SSH 1.0 release target. The separate opt-in response path is enabled in the sample configuration but remains subject to the release gates below. Trusted SSH source exemptions (`ssh_block_exempt_addresses`) are optional (up to 16 exact IPv4/IPv6 addresses); with no exemptions, any source—including the administrator's current address—can be blocked. CIDR is not supported; NAT/dynamic addresses must be accounted for;
 - automatic sshd configuration changes, account changes, package installation or service enablement;
 - network scanning, packet-capture detection, SMB/CUPS/NFS/DNS/HTTP adapters;
 - BSM/auditpipe collection and session/TTY recording;
@@ -85,7 +85,7 @@ The SSH log reader now applies the same opened-descriptor trust policy: the sour
 
 ## 4. PF response is a separate release
 
-SSH 1.0 remains monitor-only. The branch contains an opt-in SSH blocking implementation (5 failed-password events / 300 seconds, 600-second temporary block, second threshold promotes to permanent); both `enable_pf` and `automatic_blocking` default to false. This code is not production-approved. A PF-response release must not be approved until all of the following are true:
+SSH 1.0 remains monitor-only. The branch contains an opt-in SSH blocking implementation (configured threshold/window, temporary escalation levels and permanent promotion). The compiled defaults for both `enable_pf` and `automatic_blocking` remain false, while the distributed sample sets both to true. This code is not production-approved. Trusted-source exemptions are optional; without them, the administrator's own SSH source may be blocked. A PF-response release must not be approved until all of the following are true:
 
 - AirBotz has a provable ownership model for its PF tables, or uses an atomic mechanism that cannot delete another administrator's entries.
 - Table updates, expiry, restart reconciliation, rollback and concurrent external PF writers are tested.
