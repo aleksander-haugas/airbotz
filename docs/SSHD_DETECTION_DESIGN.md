@@ -458,13 +458,13 @@ Target-host FreeBSD evidence on 2026-11-30 showed that explicit `Failed keyboard
 
 ## Runtime configuration of detection thresholds
 
-The six implemented correlation patterns now read their thresholds from `airbotz.conf`. They share `ssh_detection_window_seconds`; each pattern has separate attempt, cardinality and per-account/per-source caps where applicable. The window accepts 1–86400 seconds; thresholds and caps accept 1–1000. Distinct-account/source minimums must be at least 2.
+The six implemented correlation patterns read their thresholds, caps and independent rolling windows from `airbotz.conf`. Each per-pattern window accepts 1–86400 seconds; thresholds and caps accept 1–1000. Distinct-account/source minimums must be at least 2. The legacy `ssh_detection_window_seconds` value is a fallback applied only to per-pattern windows that are not explicitly configured. The shipped starting windows are 300 seconds for source/account brute force, 600 for source spraying, 900 for distributed brute force, 1800 for distributed spraying, 600 for invalid-account enumeration, and 300 for success-after-failures. These are configurable operational starting points, not statistically calibrated values.
 
-- `ssh_bruteforce_threshold`: source/account brute force.
-- `ssh_spray_*`: source password spraying.
-- `ssh_distributed_bruteforce_*`: distributed brute force.
-- `ssh_distributed_spray_*`: distributed password spraying.
-- `ssh_invalid_account_*`: invalid-account enumeration.
-- `ssh_success_after_failures_threshold`: successful authentication following failures on the exact connection tuple.
+- `ssh_bruteforce_window_seconds` and `ssh_bruteforce_threshold`: source/account brute force.
+- `ssh_spray_window_seconds` and `ssh_spray_*`: source password spraying.
+- `ssh_distributed_bruteforce_window_seconds` and `ssh_distributed_bruteforce_*`: distributed brute force.
+- `ssh_distributed_spray_window_seconds` and `ssh_distributed_spray_*`: distributed password spraying.
+- `ssh_invalid_account_window_seconds` and `ssh_invalid_account_*`: invalid-account enumeration.
+- `ssh_success_after_failures_window_seconds` and `ssh_success_after_failures_threshold`: successful authentication following failures on the exact connection tuple.
 
-Distributed findings and success-after-failures remain alert-only. Source-attributable automatic blocking and temporary/permanent escalation durations remain governed by the separate `ssh_block_*` settings. PF and automatic blocking remain opt-in.
+All six correlation findings remain observe-only; distributed findings and success-after-failures are never attributed to one source for blocking. The separate legacy automatic-blocking path counts explicit failed-authentication events per source and, if explicitly enabled, uses `ssh_block_threshold`/`ssh_block_window_seconds` followed by temporary levels (`ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`) and permanent promotion after `ssh_block_permanent_after` recurrences within `ssh_block_promotion_window_seconds`. That escalation is not yet driven by individual detection-rule findings. PF and automatic blocking remain opt-in and are not enabled by these detection settings.
