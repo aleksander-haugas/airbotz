@@ -109,13 +109,14 @@ A parser event is not a finding. Severity from OpenSSH is not AirBotz confidence
 
 ## 8. Response boundary
 
-Initial SSHD release is observe-and-report only:
-- no automatic PF additions;
-- no automatic changes to sshd_config, firewall rules or accounts;
-- no service restart or configuration rewrite;
-- alerts and recommendations only.
+The SSH 1.0 release target remains monitor-only. The branch now also contains a separate, opt-in SSH response path:
+- only explicit `SSH_EVENT_FAILED_PASSWORD` records with a validated source address are counted;
+- the historical SSH rule is 5 failures in 300 seconds, a 600-second temporary block on the first threshold, and permanent promotion on the second threshold while the recurrence state is retained (600 seconds of inactivity resets that state);
+- repeat-summary records contribute only their additional-copy count;
+- `automatic_blocking=true` is rejected unless `enable_pf=true`; both options default to false;
+- permanent entries are added before temporary entries are removed, so a failed temporary cleanup cannot undo the permanent block.
 
-A later response stage must require explicit policy, dry-run preview, allowlists for management/trusted addresses, protected recovery paths, AirBotz-owned PF tables, expiry, audit trail, operator override and rollback tests. It must remain default-off.
+This implementation is not production-approved or enabled by the sample configuration. It does not change PF rules or reload PF. Management/trusted-address allowlists, protected recovery paths, full response audit/override and the PF ownership/concurrency release gates remain outstanding. Keep both options disabled until the separate PF-response approval is complete.
 
 ## 9. Required validation before SSHD detection is production-usable
 
