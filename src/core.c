@@ -154,10 +154,11 @@ network_arp_observed(const char *interface_name,
             break;
         }
         if (!candidate->used) {
-            if (!free_slot)
-                free_slot = candidate;
-        } else if (!oldest || timespec_is_earlier(&candidate->last_seen,
-                                                  &oldest->last_seen)) {
+            if (!oldest)
+                oldest = candidate;
+        } else if (!oldest || (oldest->used &&
+                   timespec_is_earlier(&candidate->last_seen,
+                                       &oldest->last_seen))) {
             oldest = candidate;
         }
     }
@@ -424,11 +425,10 @@ network_scan_observe(const char *interface_name,
             entry = candidate;
         }
         if (!candidate->used) {
-            if (!oldest)
-                oldest = candidate;
-        } else if (!oldest || (oldest->used &&
-                   timespec_is_earlier(&candidate->last_seen,
-                                       &oldest->last_seen))) {
+            if (!free_slot)
+                free_slot = candidate;
+        } else if (!oldest || timespec_is_earlier(&candidate->last_seen,
+                                                  &oldest->last_seen)) {
             oldest = candidate;
         }
     }
