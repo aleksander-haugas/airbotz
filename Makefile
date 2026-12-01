@@ -3,7 +3,7 @@ RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c
+SRC=src/main.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz
@@ -68,7 +68,7 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c
+tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c
 	$(CC) $(CFLAGS) -o $@ tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c
 
 tests/test_status: tests/test_status.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c
