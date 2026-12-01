@@ -9,6 +9,7 @@
 #include "storage.h"
 #include "net_capture.h"
 #include "net_packet.h"
+#include "arp_gateway.h"
 
 #include <sys/socket.h>
 #include <signal.h>
@@ -404,7 +405,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -427,7 +428,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)net_kernel_dropped,
                 (unsigned long long)net_truncated,
                 (unsigned long long)arp_conflict_findings, arp_neighbor_count,
-                (unsigned long long)arp_neighbor_evictions);
+                (unsigned long long)arp_neighbor_evictions,
+                cfg.arp_gateway_monitor_enabled ? "enabled" : "disabled",
+                cfg.arp_gateway_monitor_enabled ? arp_gateway_state() : "disabled",
+                cfg.arp_gateway_monitor_enabled ? arp_gateway_ip() : "-",
+                cfg.arp_gateway_monitor_enabled ? arp_gateway_mac() : "-",
+                (unsigned long long)arp_gateway_changes());
         }
         return 0;
     }
@@ -829,6 +835,9 @@ core_init(const char *path)
     }
 
     network_capture_init();
+    if (cfg.arp_gateway_monitor_enabled && arp_gateway_init() != 0) {
+        logger_log("ERROR", "ARP gateway monitor initialization failed; baseline was not replaced");
+    }
     if (ipc_init(cfg.socket_path, handle_ipc_request, &addresses) != 0) {
         logger_log("ERROR", "Cannot create root-only control socket %s",
                    cfg.socket_path);
@@ -853,6 +862,8 @@ core_run(void)
         size_t expired = 0;
         ssh_process();
         network_capture_process();
+        if (cfg.arp_gateway_monitor_enabled)
+            arp_gateway_poll();
         if (ipc_process() != 0)
             logger_log("ERROR", "Control socket processing failed");
         {
@@ -874,6 +885,7 @@ void
 core_shutdown(void)
 {
     network_capture_shutdown();
+    arp_gateway_shutdown();
     if (ipc_ready) {
         ipc_shutdown();
         ipc_ready = 0;
