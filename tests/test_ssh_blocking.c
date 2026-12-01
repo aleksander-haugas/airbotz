@@ -122,6 +122,7 @@ main(void)
            SSH_BLOCKING_TEMPORARY);
 
     /* Permanent entries are never downgraded by subsequent failures. */
+    snprintf(event.address, sizeof(event.address), "192.0.2.44");
     for (i = 0; i < 10; i++) {
         now_ns += UINT64_C(1000000000);
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
