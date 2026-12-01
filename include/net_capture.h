@@ -28,9 +28,10 @@ typedef void (*net_capture_packet_fn)(const char *interface_name,
     const struct net_capture_packet *packet, void *context);
 
 /* Native FreeBSD BPF capture. No promiscuous mode is enabled. */
-int net_capture_open(const char *interface_name, size_t buffer_bytes);
+int net_capture_open(const char *interface_name, size_t buffer_bytes,
+    size_t *read_buffer_size);
 int net_capture_process(int descriptor, const char *interface_name,
-    net_capture_packet_fn callback, void *context,
+    size_t read_buffer_size, net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats);
 void net_capture_close(int descriptor);
 
