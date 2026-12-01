@@ -88,6 +88,7 @@ int main(void) {
     const char status_duplicate[] = "Status: Enabled\nStatus: Disabled\n";
     const char valid[] = "192.0.2.10\n2001:db8::10\n";
     const char crlf[] = "192.0.2.11\r\n";
+    const char pfctl_indented[] = "   10.26.48.62\\n\\t2001:db8::10 \\r\\n";
     const char duplicate[] = "192.0.2.10\n192.0.2.10\n";
     const char malformed[] = "192.0.2.999\n";
     const char unterminated[] = "192.0.2.12";
@@ -130,6 +131,12 @@ int main(void) {
     assert(pf_parse_table_output(crlf, sizeof(crlf) - 1,
                                  entries, 4, &count) == 0);
     assert(count == 1 && strcmp(entries[0], "192.0.2.11") == 0);
+    assert(pf_parse_table_output(pfctl_indented,
+                                 sizeof(pfctl_indented) - 1,
+                                 entries, 4, &count) == 0);
+    assert(count == 2);
+    assert(strcmp(entries[0], "10.26.48.62") == 0);
+    assert(strcmp(entries[1], "2001:db8::10") == 0);
     assert(pf_parse_table_output(duplicate, sizeof(duplicate) - 1,
                                  entries, 4, &count) == -1);
     assert(pf_parse_table_output(malformed, sizeof(malformed) - 1,
