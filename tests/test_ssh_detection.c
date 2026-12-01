@@ -1047,11 +1047,11 @@ main(void)
         event = failure("192.0.2.60", "clock-regression");
         ssh_detection_process_at(&event, 2000 * SECOND);
     }
-    ssh_detection_get_stats_at(&stats, 2301 * SECOND);
+    ssh_detection_get_stats_at(&stats, 3801 * SECOND);
     assert(stats.active_observations == 0);
     event = failure("192.0.2.60", "clock-regression");
     ssh_detection_process_at(&event, 2200 * SECOND);
-    ssh_detection_get_stats_at(&stats, 2301 * SECOND);
+    ssh_detection_get_stats_at(&stats, 3801 * SECOND);
     assert(stats.active_observations == 1);
     assert(stats.auth_failures_observed == SSH_DETECTION_BRUTE_FORCE_THRESHOLD);
     assert(stats.brute_force_findings == 0);
