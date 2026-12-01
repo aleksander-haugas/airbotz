@@ -103,6 +103,19 @@ struct network_discovery_state {
 static struct network_discovery_state network_discoveries[NETWORK_DISCOVERY_STATE_MAX];
 static uint64_t network_discovery_findings, network_discovery_evictions;
 
+#define NETWORK_ARP_SWEEP_STATE_MAX 512
+struct network_arp_sweep_state {
+    int used;
+    char interface_name[16];
+    unsigned char source_mac[6];
+    unsigned char targets[NETWORK_DISCOVERY_HOST_MAX][4];
+    unsigned target_count, packets;
+    int alerted;
+    struct timespec first_seen, last_seen;
+};
+static struct network_arp_sweep_state network_arp_sweeps[NETWORK_ARP_SWEEP_STATE_MAX];
+static uint64_t network_arp_sweep_findings, network_arp_sweep_evictions;
+
 #define NETWORK_SCAN_DISTRIBUTED_STATE_MAX 2048
 #define NETWORK_SCAN_SOURCE_MAX 64
 struct network_scan_distributed_state {
@@ -579,6 +592,80 @@ network_discovery_observe(const char *interface_name,
 }
 
 static void
+network_arp_sweep_observe(const char *interface_name,
+    const struct net_arp_observation *arp)
+{
+    struct network_arp_sweep_state *entry = NULL, *free_slot = NULL;
+    struct network_arp_sweep_state *oldest = NULL;
+    struct timespec now;
+    char source_mac[18], first_target[INET_ADDRSTRLEN];
+    size_t i;
+    int new_target = 1;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !arp ||
+        arp->operation != 1 || clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    if ((arp->sender_mac[0] & 1U) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_ARP_SWEEP_STATE_MAX; i++) {
+        struct network_arp_sweep_state *candidate = &network_arp_sweeps[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source_mac, arp->sender_mac, 6) == 0)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+        } else if (!oldest ||
+                   timespec_is_earlier(&candidate->last_seen, &oldest->last_seen)) {
+            oldest = candidate;
+        }
+    }
+    if (!entry) {
+        entry = free_slot;
+        if (!entry) {
+            entry = oldest;
+            if (!entry) return;
+            network_arp_sweep_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->source_mac, arp->sender_mac, 6);
+        entry->first_seen = now;
+    }
+    entry->last_seen = now;
+    entry->packets++;
+    for (i = 0; i < entry->target_count; i++)
+        if (memcmp(entry->targets[i], arp->target_ipv4, 4) == 0) {
+            new_target = 0; break;
+        }
+    if (new_target && entry->target_count < NETWORK_DISCOVERY_HOST_MAX)
+        memcpy(entry->targets[entry->target_count++], arp->target_ipv4, 4);
+
+    if (!entry->alerted &&
+        entry->target_count >= cfg.network_scan_unique_hosts_threshold) {
+        (void)snprintf(source_mac, sizeof(source_mac),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+            arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+        (void)inet_ntop(AF_INET, entry->targets[0], first_target,
+                        sizeof(first_target));
+        logger_log("WARN",
+            "DISCOVERY_ALERT rule=arp_host_discovery severity=medium confidence=moderate interface=%s source_mac=%s first_target=%s method=arp_who_has unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
+            interface_name, source_mac, first_target, entry->target_count,
+            entry->packets, cfg.network_scan_window_seconds);
+        entry->alerted = 1;
+        network_arp_sweep_findings++;
+    }
+}
+
+static void
 network_packet_received(const char *interface_name,
     const struct net_capture_packet *packet, void *context)
 {
@@ -613,6 +700,7 @@ network_packet_received(const char *interface_name,
         if (arp_result == 1) {
             slot->arp_packets++;
             network_arp_observed(interface_name, &arp);
+            network_arp_sweep_observe(interface_name, &arp);
         } else
             slot->arp_malformed_packets++;
     }
@@ -800,7 +888,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             uint64_t net_kernel_received = 0, net_kernel_dropped = 0, net_truncated = 0;
             const char *net_state = "disabled";
             size_t ni, net_active = 0, arp_neighbor_count = 0;
-            size_t scan_active = 0, scan_i, scan_host_active = 0, scan_distributed_active = 0, discovery_active = 0;
+            size_t scan_active = 0, scan_i, scan_host_active = 0, scan_distributed_active = 0, discovery_active = 0, arp_sweep_active = 0;
             if (cfg.network_capture_enabled) {
                 for (ni = 0; ni < network_slot_count; ni++)
                     if (network_slots[ni].descriptor >= 0)
@@ -838,10 +926,13 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             for (scan_i = 0; scan_i < NETWORK_DISCOVERY_STATE_MAX; scan_i++)
                 if (network_discoveries[scan_i].used)
                     discovery_active++;
+            for (scan_i = 0; scan_i < NETWORK_ARP_SWEEP_STATE_MAX; scan_i++)
+                if (network_arp_sweeps[scan_i].used)
+                    arp_sweep_active++;
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -875,6 +966,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 scan_distributed_active,
                 (unsigned long long)network_discovery_findings,
                 (unsigned long long)network_discovery_evictions, discovery_active,
+                (unsigned long long)network_arp_sweep_findings,
+                (unsigned long long)network_arp_sweep_evictions, arp_sweep_active,
                 cfg.network_scan_detection_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? arp_gateway_state() : "disabled",
