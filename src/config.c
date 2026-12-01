@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <arpa/inet.h>
 
 static int valid_pf_table(const char *s) {
     size_t i, n;
@@ -20,6 +21,44 @@ static int valid_pf_table(const char *s) {
             return 0;
     }
     return 1;
+}
+
+static char *trim(char *s);
+
+#define SSH_BLOCK_EXEMPT_MAX 16U
+static int
+parse_exempt_addresses(const char *value, struct ab_config *cfg)
+{
+    char copy[768], *cursor, *comma;
+    unsigned char binary[16];
+    size_t i;
+
+    if (!value || !*value || strlen(value) >= sizeof(copy))
+        return -1;
+    snprintf(copy, sizeof(copy), "%s", value);
+    cursor = copy;
+    while (cursor && *cursor) {
+        char *address;
+        comma = strchr(cursor, ',');
+        if (comma)
+            *comma = '\0';
+        address = trim(cursor);
+        if (!*address || strlen(address) >= 46 ||
+            (inet_pton(AF_INET, address, binary) != 1 &&
+             inet_pton(AF_INET6, address, binary) != 1) ||
+            cfg->ssh_block_exempt_count >= SSH_BLOCK_EXEMPT_MAX)
+            return -1;
+        for (i = 0; i < cfg->ssh_block_exempt_count; i++)
+            if (strcmp(cfg->ssh_block_exempt_addresses[i], address) == 0)
+                return -1;
+        snprintf(cfg->ssh_block_exempt_addresses[cfg->ssh_block_exempt_count],
+                 46, "%s", address);
+        cfg->ssh_block_exempt_count++;
+        cursor = comma ? comma + 1 : NULL;
+        if (cursor && !*cursor)
+            return -1;
+    }
+    return cfg->ssh_block_exempt_count ? 0 : -1;
 }
 
 static char *trim(char *s) {
@@ -177,6 +216,14 @@ int config_load(const char *path, struct ab_config *c) {
             if (!strcmp(v, "true")) c->automatic_blocking = 1;
             else if (!strcmp(v, "false")) c->automatic_blocking = 0;
             else { fclose(f); return -1; }
+        } else if (!strcmp(k, "ssh_block_exempt_addresses")) {
+            bit = 1u << 9;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (parse_exempt_addresses(v, c) != 0) {
+                fclose(f);
+                return -1;
+            }
         } else {
             fclose(f);
             return -1;
@@ -190,5 +237,6 @@ int config_load(const char *path, struct ab_config *c) {
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
            valid_pf_table(c->pf_perm_table) &&
            strcmp(c->pf_temp_table, c->pf_perm_table) != 0 &&
-           (!c->automatic_blocking || c->enable_pf) ? 0 : -1;
+           (!c->automatic_blocking ||
+            (c->enable_pf && c->ssh_block_exempt_count > 0)) ? 0 : -1;
 }
