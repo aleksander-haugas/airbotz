@@ -192,6 +192,108 @@ network_arp_observed(const char *interface_name,
     }
 }
 
+static const char *
+network_scan_signature(const struct net_ipv4_observation *ip)
+{
+    if (ip->protocol == 17)
+        return "udp_scan_compatible";
+    if (ip->protocol != 6)
+        return NULL;
+    switch (ip->tcp_flags) {
+    case 0x02: return "syn_scan_compatible";
+    case 0x01: return "fin_scan_compatible";
+    case 0x00: return "null_scan_compatible";
+    case 0x29: return "xmas_scan_compatible";
+    case 0x10: return "ack_scan_compatible";
+    default: return NULL;
+    }
+}
+
+static void
+network_scan_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct network_scan_state *entry = NULL, *oldest = NULL;
+    struct timespec now;
+    const char *signature;
+    char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+    size_t i;
+    int new_port = 1;
+
+    if (!cfg.network_scan_detection_enabled || !ip || !ip->has_ports ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    signature = network_scan_signature(ip);
+    if (!signature)
+        return;
+
+    for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
+        struct network_scan_state *candidate = &network_scans[i];
+        if (candidate->used &&
+            (now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)) {
+            memset(candidate, 0, sizeof(*candidate));
+        }
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            memcmp(candidate->destination, ip->destination, 4) == 0 &&
+            candidate->protocol == ip->protocol &&
+            candidate->signature == ip->tcp_flags) {
+            entry = candidate;
+        }
+        if (!candidate->used) {
+            if (!oldest)
+                oldest = candidate;
+        } else if (!oldest || (oldest->used &&
+                   timespec_is_earlier(&candidate->last_seen,
+                                       &oldest->last_seen))) {
+            oldest = candidate;
+        }
+    }
+    if (!entry) {
+        if (!oldest)
+            return;
+        if (oldest->used)
+            network_scan_evictions++;
+        memset(oldest, 0, sizeof(*oldest));
+        oldest->used = 1;
+        snprintf(oldest->interface_name, sizeof(oldest->interface_name),
+                 "%s", interface_name);
+        memcpy(oldest->source, ip->source, 4);
+        memcpy(oldest->destination, ip->destination, 4);
+        oldest->protocol = ip->protocol;
+        oldest->signature = ip->tcp_flags;
+        oldest->first_seen = now;
+        oldest->last_seen = now;
+        entry = oldest;
+    }
+    entry->last_seen = now;
+    entry->packets++;
+    for (i = 0; i < entry->port_count; i++)
+        if (entry->ports[i] == ip->destination_port) {
+            new_port = 0;
+            break;
+        }
+    if (new_port && entry->port_count < NETWORK_SCAN_PORT_MAX)
+        entry->ports[entry->port_count++] = ip->destination_port;
+
+    if (!entry->alerted &&
+        entry->port_count >= cfg.network_scan_unique_ports_threshold) {
+        (void)inet_ntop(AF_INET, ip->source, source, sizeof(source));
+        (void)inet_ntop(AF_INET, ip->destination, destination,
+                        sizeof(destination));
+        logger_log("WARN",
+            "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s destination=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
+            signature, interface_name, source, destination,
+            ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
+            entry->port_count, entry->packets,
+            cfg.network_scan_window_seconds);
+        entry->alerted = 1;
+        network_scan_findings++;
+    }
+}
+
 static void
 network_packet_received(const char *interface_name,
     const struct net_capture_packet *packet, void *context)
@@ -238,6 +340,7 @@ network_packet_received(const char *interface_name,
                 slot->tcp_packets++;
             else if (ipv4.protocol == 17)
                 slot->udp_packets++;
+            network_scan_observe(interface_name, &ipv4);
         }
     }
     else if (ether_type == 0x86dd)
@@ -407,6 +510,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             uint64_t net_kernel_received = 0, net_kernel_dropped = 0, net_truncated = 0;
             const char *net_state = "disabled";
             size_t ni, net_active = 0, arp_neighbor_count = 0;
+            size_t scan_active = 0, scan_i;
             if (cfg.network_capture_enabled) {
                 for (ni = 0; ni < network_slot_count; ni++)
                     if (network_slots[ni].descriptor >= 0)
@@ -432,10 +536,13 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             for (ni = 0; ni < NETWORK_ARP_NEIGHBOR_MAX; ni++)
                 if (arp_neighbors[ni].used)
                     arp_neighbor_count++;
+            for (scan_i = 0; scan_i < NETWORK_SCAN_STATE_MAX; scan_i++)
+                if (network_scans[scan_i].used)
+                    scan_active++;
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -460,6 +567,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)net_truncated,
                 (unsigned long long)arp_conflict_findings, arp_neighbor_count,
                 (unsigned long long)arp_neighbor_evictions,
+                (unsigned long long)network_scan_findings,
+                (unsigned long long)network_scan_evictions, scan_active,
+                cfg.network_scan_detection_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? arp_gateway_state() : "disabled",
                 cfg.arp_gateway_monitor_enabled ? arp_gateway_ip() : "-",
