@@ -440,13 +440,13 @@ int config_load(const char *path, struct ab_config *c) {
             seen |= bit;
             for (digit = v; *digit; digit++) {
                 if (*digit < '0' || *digit > '9' ||
-                    x > (65535UL - (unsigned long)(*digit - '0')) / 10UL) {
+                    x > (1048576UL - (unsigned long)(*digit - '0')) / 10UL) {
                     fclose(f);
                     return -1;
                 }
                 x = x * 10UL + (unsigned long)(*digit - '0');
             }
-            if (x < 4096 || x > 65535) { fclose(f); return -1; }
+            if (x < 4096 || x > 1048576) { fclose(f); return -1; }
             c->network_capture_buffer_bytes = (unsigned)x;
         } else {
             fclose(f);
