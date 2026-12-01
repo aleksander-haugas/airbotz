@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define SSH_BLOCKING_THRESHOLD 5U
+#define SSH_BLOCKING_THRESHOLD 8U
 #define SSH_BLOCKING_WINDOW_SECONDS 300U
 #define SSH_BLOCKING_TEMP_SECONDS 600U
 #define SSH_BLOCKING_CAPACITY STORAGE_MAX_ENTRIES
@@ -28,6 +28,8 @@ enum ssh_blocking_action ssh_blocking_process_at(
 enum ssh_blocking_action ssh_blocking_handle(
     struct address_manager *manager, const struct ssh_event *event);
 void ssh_blocking_reset(void);
+int ssh_blocking_configure(unsigned threshold, unsigned window_seconds,
+                           unsigned temporary_seconds);
 int ssh_blocking_set_exemptions(const char addresses[][46], size_t count);
 
 #endif
