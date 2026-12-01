@@ -75,6 +75,32 @@ struct network_scan_state {
     struct timespec first_seen, last_seen;
 };
 static struct network_scan_state network_scans[NETWORK_SCAN_STATE_MAX];
+
+#define NETWORK_TCP_FLOW_MAX 4096
+#define NETWORK_TCP_CONNECT_STATE_MAX 1024
+struct network_tcp_flow {
+    int used;
+    char interface_name[16];
+    unsigned char source[4], destination[4];
+    uint16_t source_port, destination_port;
+    uint32_t client_sequence, server_sequence;
+    unsigned stage;
+    struct timespec last_seen;
+};
+static struct network_tcp_flow network_tcp_flows[NETWORK_TCP_FLOW_MAX];
+
+struct network_tcp_connect_state {
+    int used;
+    char interface_name[16];
+    unsigned char source[4], destination[4];
+    uint16_t ports[NETWORK_SCAN_PORT_MAX];
+    unsigned port_count, handshakes;
+    int alerted;
+    struct timespec first_seen, last_seen;
+};
+static struct network_tcp_connect_state
+    network_tcp_connects[NETWORK_TCP_CONNECT_STATE_MAX];
+
 #define NETWORK_SCAN_HOST_STATE_MAX 2048
 #define NETWORK_SCAN_HOST_MAX 64
 struct network_scan_host_state {
@@ -539,6 +565,148 @@ network_scan_observe(const char *interface_name,
 }
 
 static void
+network_tcp_connect_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct network_tcp_flow *flow = NULL, *free_flow = NULL, *oldest_flow = NULL;
+    struct network_tcp_connect_state *campaign = NULL;
+    struct network_tcp_connect_state *free_campaign = NULL, *oldest_campaign = NULL;
+    struct timespec now;
+    size_t i;
+    int is_syn, is_synack, is_final_ack;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        ip->protocol != 6 || !ip->has_ports || !ip->has_tcp_sequence ||
+        network_ipv4_is_multicast_or_broadcast(ip->destination) ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    is_syn = ip->tcp_flags == 0x02;
+    is_synack = ip->tcp_flags == 0x12;
+    is_final_ack = (ip->tcp_flags & 0x10U) != 0 &&
+        (ip->tcp_flags & (0x02U | 0x04U | 0x01U)) == 0;
+    if (!is_syn && !is_synack && !is_final_ack)
+        return;
+
+    for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
+        struct network_tcp_flow *candidate = &network_tcp_flows[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            memcmp(candidate->destination, ip->destination, 4) == 0 &&
+            candidate->source_port == ip->source_port &&
+            candidate->destination_port == ip->destination_port)
+            flow = candidate;
+        if (!candidate->used) {
+            if (!free_flow) free_flow = candidate;
+        } else if (!oldest_flow ||
+            timespec_is_earlier(&candidate->last_seen, &oldest_flow->last_seen)) {
+            oldest_flow = candidate;
+        }
+    }
+
+    if (is_syn) {
+        if (!flow) {
+            flow = free_flow ? free_flow : oldest_flow;
+            if (!flow) return;
+        }
+        memset(flow, 0, sizeof(*flow));
+        flow->used = 1;
+        snprintf(flow->interface_name, sizeof(flow->interface_name), "%s",
+                 interface_name);
+        memcpy(flow->source, ip->source, 4);
+        memcpy(flow->destination, ip->destination, 4);
+        flow->source_port = ip->source_port;
+        flow->destination_port = ip->destination_port;
+        flow->client_sequence = ip->tcp_sequence;
+        flow->stage = 1;
+        flow->last_seen = now;
+        return;
+    }
+
+    if (is_synack) {
+        for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
+            struct network_tcp_flow *candidate = &network_tcp_flows[i];
+            if (candidate->used && candidate->stage == 1 &&
+                strcmp(candidate->interface_name, interface_name) == 0 &&
+                memcmp(candidate->source, ip->destination, 4) == 0 &&
+                memcmp(candidate->destination, ip->source, 4) == 0 &&
+                candidate->source_port == ip->destination_port &&
+                candidate->destination_port == ip->source_port &&
+                ip->tcp_acknowledgment == candidate->client_sequence + 1U) {
+                candidate->server_sequence = ip->tcp_sequence;
+                candidate->stage = 2;
+                candidate->last_seen = now;
+                return;
+            }
+        }
+        return;
+    }
+
+    if (!flow || flow->stage != 2 ||
+        ip->tcp_sequence != flow->client_sequence + 1U ||
+        ip->tcp_acknowledgment != flow->server_sequence + 1U)
+        return;
+
+    /* A completed three-way handshake is strong evidence of TCP connect(). */
+    flow->used = 0;
+    for (i = 0; i < NETWORK_TCP_CONNECT_STATE_MAX; i++) {
+        struct network_tcp_connect_state *candidate = &network_tcp_connects[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            memcmp(candidate->destination, ip->destination, 4) == 0)
+            campaign = candidate;
+        if (!candidate->used) {
+            if (!free_campaign) free_campaign = candidate;
+        } else if (!oldest_campaign ||
+            timespec_is_earlier(&candidate->last_seen, &oldest_campaign->last_seen)) {
+            oldest_campaign = candidate;
+        }
+    }
+    if (!campaign) {
+        campaign = free_campaign ? free_campaign : oldest_campaign;
+        if (!campaign) return;
+        memset(campaign, 0, sizeof(*campaign));
+        campaign->used = 1;
+        snprintf(campaign->interface_name, sizeof(campaign->interface_name), "%s",
+                 interface_name);
+        memcpy(campaign->source, ip->source, 4);
+        memcpy(campaign->destination, ip->destination, 4);
+        campaign->first_seen = now;
+    }
+    campaign->last_seen = now;
+    campaign->handshakes++;
+    for (i = 0; i < campaign->port_count; i++)
+        if (campaign->ports[i] == ip->destination_port)
+            break;
+    if (i == campaign->port_count &&
+        campaign->port_count < NETWORK_SCAN_PORT_MAX)
+        campaign->ports[campaign->port_count++] = ip->destination_port;
+
+    if (!campaign->alerted &&
+        campaign->port_count >= cfg.network_scan_unique_ports_threshold) {
+        char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+        (void)inet_ntop(AF_INET, campaign->source, source, sizeof(source));
+        (void)inet_ntop(AF_INET, campaign->destination, destination,
+                        sizeof(destination));
+        logger_log("WARN",
+            "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s destination=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshakes unique_ports=%u handshakes=%u window_seconds=%u action=alert_only",
+            interface_name, source, destination, campaign->port_count,
+            campaign->handshakes, cfg.network_scan_window_seconds);
+        campaign->alerted = 1;
+    }
+}
+
+static void
 network_discovery_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
@@ -747,6 +915,8 @@ network_packet_received(const char *interface_name,
                 slot->tcp_packets++;
             else if (ipv4.has_ports && ipv4.protocol == 17)
                 slot->udp_packets++;
+            if (ipv4.has_ports && ipv4.protocol == 6)
+                network_tcp_connect_observe(interface_name, &ipv4);
             if (ipv4.has_ports)
                 network_scan_observe(interface_name, &ipv4);
         }
