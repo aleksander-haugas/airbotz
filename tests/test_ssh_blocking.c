@@ -103,7 +103,7 @@ main(void)
     assert(contains(pf_temp, pf_temp_count, event.address));
 
     /* A second threshold crossing within the retention period promotes it. */
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
         now_ns += UINT64_C(1000000000);
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
                SSH_BLOCKING_NONE);
