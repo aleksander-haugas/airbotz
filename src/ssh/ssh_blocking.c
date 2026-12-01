@@ -146,11 +146,15 @@ int
 ssh_blocking_restore(time_t now)
 {
     struct storage_blocking_state entries[SSH_BLOCKING_CAPACITY];
+    struct timespec ts;
+    uint64_t monotonic_ns;
     size_t count = 0, i;
-    if (now <= 0 ||
+    if (now <= 0 || clock_gettime(CLOCK_MONOTONIC, &ts) != 0 ||
         storage_load_blocking_state(entries, SSH_BLOCKING_CAPACITY,
                                     &count) != 0)
         return -1;
+    monotonic_ns = (uint64_t)ts.tv_sec * NS_PER_SECOND +
+                   (uint64_t)ts.tv_nsec;
     memset(sources, 0, sizeof(sources));
     for (i = 0; i < count; i++) {
         struct source_state *source;
@@ -162,6 +166,8 @@ ssh_blocking_restore(time_t now)
         snprintf(source->address, sizeof(source->address), "%s", entries[i].ip);
         source->escalation_level = entries[i].escalation_level;
         source->last_seen_wall = entries[i].last_seen;
+        source->last_seen_ns = monotonic_ns;
+        source->window_start_ns = monotonic_ns;
     }
     return 0;
 }
