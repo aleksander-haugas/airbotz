@@ -428,6 +428,25 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    {
+        const struct ssh_detection_config detection_cfg = {
+            cfg.ssh_detection_window_seconds, cfg.ssh_bruteforce_threshold,
+            cfg.ssh_spray_attempt_threshold, cfg.ssh_spray_account_threshold,
+            cfg.ssh_spray_per_account_max, cfg.ssh_distributed_bruteforce_attempt_threshold,
+            cfg.ssh_distributed_bruteforce_source_threshold,
+            cfg.ssh_distributed_bruteforce_per_source_max,
+            cfg.ssh_distributed_spray_attempt_threshold, cfg.ssh_distributed_spray_account_threshold,
+            cfg.ssh_distributed_spray_source_threshold,
+            cfg.ssh_distributed_spray_per_account_max,
+            cfg.ssh_distributed_spray_per_source_max,
+            cfg.ssh_invalid_account_attempt_threshold, cfg.ssh_invalid_account_threshold,
+            cfg.ssh_invalid_account_per_account_max, cfg.ssh_success_after_failures_threshold
+        };
+        if (ssh_detection_configure(&detection_cfg) != 0) {
+            core_shutdown();
+            return -1;
+        }
+    }
     if (ssh_blocking_configure(cfg.ssh_block_threshold,
             cfg.ssh_block_window_seconds, cfg.ssh_block_temp_seconds,
             cfg.ssh_block_temp_level2_seconds,
