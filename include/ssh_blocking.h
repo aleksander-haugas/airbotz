@@ -28,6 +28,7 @@ enum ssh_blocking_action ssh_blocking_process_at(
 enum ssh_blocking_action ssh_blocking_handle(
     struct address_manager *manager, const struct ssh_event *event);
 void ssh_blocking_reset(void);
+int ssh_blocking_restore(time_t now);
 int ssh_blocking_configure(unsigned threshold, unsigned window_seconds,
                            unsigned temporary_seconds,
                            unsigned level2_seconds, unsigned level3_seconds,
