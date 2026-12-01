@@ -733,6 +733,23 @@ parse_per_source_penalty_state(struct ssh_event *event, const char *body)
     return 1;
 }
 
+static int
+is_pam_failure_summary(const char *body)
+{
+    static const char prefix[] = "PAM ";
+    static const char suffix[] = " more authentication failures;";
+    const char *count;
+
+    if (strncmp(body, prefix, sizeof(prefix) - 1) != 0)
+        return 0;
+    count = body + sizeof(prefix) - 1;
+    if (!isdigit((unsigned char)*count))
+        return 0;
+    while (isdigit((unsigned char)*count))
+        count++;
+    return strncmp(count, suffix, sizeof(suffix) - 1) == 0;
+}
+
 static void
 classify_message(struct ssh_event *event, const char *message)
 {
@@ -1104,12 +1121,12 @@ classify_message(struct ssh_event *event, const char *message)
         event->type = SSH_EVENT_PAM_SESSION_ERROR;
     } else if (strstr(body, "pam_unix(sshd:auth): check pass;") != NULL) {
         event->type = SSH_EVENT_PAM_CHECK_PASS;
-    } else if (strncmp(body, "PAM ", 4) == 0 &&
-               strstr(body, " more authentication failures;") != NULL) {
+    } else if (is_pam_failure_summary(body)) {
         event->type = SSH_EVENT_PAM_FAILURE_SUMMARY;
     } else if (strncmp(body, "PAM service(sshd) ignoring max retries;", 39) == 0) {
         event->type = SSH_EVENT_PAM_MAX_RETRIES;
-    } else if (strstr(body, "authentication failure") != NULL) {
+    } else if (strncmp(body, "pam_unix(sshd:auth): authentication failure;",
+                       sizeof("pam_unix(sshd:auth): authentication failure;") - 1) == 0) {
         event->type = SSH_EVENT_PAM_AUTH_FAILURE;
         p = strstr(body, "rhost=");
         if (p) {
