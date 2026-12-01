@@ -60,7 +60,8 @@ main(void)
         "pf_perm_table=airbotz_a\npf_perm_table=airbotz_b\n",
         "poll_interval=2\npoll_interval=3\n",
         "enable_pf=true\nenable_pf=false\n",
-        "automatic_blocking=true\nautomatic_blocking=false\n"
+        "automatic_blocking=true\nautomatic_blocking=false\n",
+        "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n"
     };
     struct ab_config cfg;
     char oversized[1100];
@@ -160,8 +161,18 @@ main(void)
                      sizeof("automatic_blocking=true\n") - 1, &cfg) == -1);
     assert(load_text("enable_pf=true\nautomatic_blocking=true\n",
                      sizeof("enable_pf=true\nautomatic_blocking=true\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=198.51.100.10,2001:db8::10\n",
+                     sizeof("enable_pf=true\nautomatic_blocking=true\nssh_block_exempt_addresses=198.51.100.10,2001:db8::10\n") - 1,
                      &cfg) == 0);
     assert(cfg.enable_pf == 1 && cfg.automatic_blocking == 1);
+    assert(cfg.ssh_block_exempt_count == 2);
+    assert(strcmp(cfg.ssh_block_exempt_addresses[0], "198.51.100.10") == 0);
+    assert(strcmp(cfg.ssh_block_exempt_addresses[1], "2001:db8::10") == 0);
+    assert(load_text("ssh_block_exempt_addresses=not-an-ip\n",
+                     sizeof("ssh_block_exempt_addresses=not-an-ip\n") - 1, &cfg) == -1);
+    assert(load_text("ssh_block_exempt_addresses=192.0.2.1,192.0.2.1\n",
+                     sizeof("ssh_block_exempt_addresses=192.0.2.1,192.0.2.1\n") - 1, &cfg) == -1);
 
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
