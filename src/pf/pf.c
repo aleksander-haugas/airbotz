@@ -228,7 +228,16 @@ int pf_parse_table_output(const char *output, size_t length,
         if (pos == length) return -1;
         n = pos - start;
         pos++;
-        if (n && output[start + n - 1] == '\r') n--;
+        /* FreeBSD pfctl indents table entries; trim surrounding horizontal
+         * whitespace but keep the address itself strictly validated. */
+        while (n && (output[start] == ' ' || output[start] == '\t')) {
+            start++;
+            n--;
+        }
+        while (n && (output[start + n - 1] == ' ' ||
+                     output[start + n - 1] == '\t' ||
+                     output[start + n - 1] == '\r'))
+            n--;
         if (n == 0 || n >= sizeof(address) || used >= capacity)
             return -1;
         memcpy(address, output + start, n);
