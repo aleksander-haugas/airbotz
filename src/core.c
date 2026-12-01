@@ -86,7 +86,8 @@ network_arp_observed(const char *interface_name,
     struct network_arp_neighbor *entry = NULL, *oldest = NULL;
     struct timespec now;
     size_t i;
-    char ip[INET_ADDRSTRLEN], baseline[18], observed[18];
+    char ip[INET_ADDRSTRLEN], target_ip[INET_ADDRSTRLEN];
+    char baseline[18], observed[18], target_mac[18];
     int is_zero_ip;
 
     if (!interface_name || !arp ||
@@ -116,6 +117,7 @@ network_arp_observed(const char *interface_name,
     }
 
     (void)inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip));
+    (void)inet_ntop(AF_INET, arp->target_ipv4, target_ip, sizeof(target_ip));
     (void)snprintf(baseline, sizeof(baseline), "%02x:%02x:%02x:%02x:%02x:%02x",
         arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
         arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
@@ -157,11 +159,15 @@ network_arp_observed(const char *interface_name,
             "%02x:%02x:%02x:%02x:%02x:%02x",
             arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
             arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+        (void)snprintf(target_mac, sizeof(target_mac),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            arp->target_mac[0], arp->target_mac[1], arp->target_mac[2],
+            arp->target_mac[3], arp->target_mac[4], arp->target_mac[5]);
         logger_log("WARN",
-            "ARP_ALERT rule=%s severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s observed_mac=%s operation=%s gratuitous=%u baseline=learned observations=%u conflict_count=%u",
+            "ARP_ALERT rule=%s severity=high confidence=moderate interface=%s ipv4=%s target_ipv4=%s baseline_mac=%s observed_mac=%s target_mac=%s operation=%s gratuitous=%u baseline=learned observations=%u conflict_count=%u",
             arp->gratuitous ? "arp_gratuitous_mapping_conflict" :
                               "arp_ip_mac_conflict",
-            interface_name, ip, baseline, observed,
+            interface_name, ip, target_ip, baseline, observed, target_mac,
             arp->operation == 2 ? "reply" : "request",
             arp->gratuitous, entry->observations, entry->conflicts);
     }
