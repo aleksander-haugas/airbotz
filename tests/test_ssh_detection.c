@@ -964,55 +964,51 @@ main(void)
         char address[SSH_EVENT_IP_MAX];
         (void)snprintf(address, sizeof(address), "192.0.2.%u", (i % 250U) + 1U);
         event = failure(address, "root");
-        ssh_detection_process_at(&event, 1000 * SECOND + (uint64_t)i);
+        ssh_detection_process_at(&event, 1000 * SECOND);
     }
-    ssh_detection_get_stats_at(&stats, 1000 * SECOND + SSH_DETECTION_CAPACITY + 1U);
+    ssh_detection_get_stats_at(&stats, 1000 * SECOND);
     assert(stats.active_observations == SSH_DETECTION_CAPACITY);
     assert(stats.capacity_evictions == 1);
     assert(stats.partial_visibility == 1);
-    ssh_detection_get_stats_at(&stats, 1000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U +
-                               1800 * SECOND);
+    ssh_detection_get_stats_at(&stats, 1000 * SECOND + 1800 * SECOND);
     assert(stats.partial_visibility == 0);
-    assert(stats.active_observations == 1);
+    assert(stats.active_observations == SSH_DETECTION_CAPACITY);
     ssh_detection_get_stats_at(&stats, 1000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U +
                                1800 * SECOND + 1U);
     assert(stats.active_observations == 0);
 
     /*
-     * A later eviction refreshes the partial-visibility deadline. At the
-     * first eviction's 300-second boundary, the second eviction is only
-     * 299 seconds old and visibility must remain partial. It clears exactly
-     * 300 seconds after the most recent eviction.
+     * A later eviction refreshes the partial-visibility deadline. The first
+     * eviction occurs at t0 and the second one second later: visibility is
+     * still partial at the first deadline and clears at the second. Since
+     * the retained records have those two timestamps, one record remains
+     * exactly at the second deadline and expires one nanosecond afterwards.
      */
     ssh_detection_reset();
-    for (i = 0; i < SSH_DETECTION_CAPACITY + 2U; ++i) {
+    for (i = 0; i < SSH_DETECTION_CAPACITY + 1U; ++i) {
         char address[SSH_EVENT_IP_MAX];
         (void)snprintf(address, sizeof(address), "198.18.%u.%u",
                        (i / 250U) % 256U, (i % 250U) + 1U);
         event = failure(address, "not-used");
         event.has_username = 0;
         event.username[0] = '\0';
-        ssh_detection_process_at(&event, 2000 * SECOND + (uint64_t)i);
+        ssh_detection_process_at(&event, 2000 * SECOND);
     }
-    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U);
+    event = failure("198.18.255.255", "not-used");
+    event.has_username = 0;
+    event.username[0] = '\0';
+    ssh_detection_process_at(&event, 2001 * SECOND);
+    ssh_detection_get_stats_at(&stats, 2001 * SECOND);
     assert(stats.active_observations == SSH_DETECTION_CAPACITY);
     assert(stats.capacity_evictions == 2);
     assert(stats.partial_visibility == 1);
-    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
-                               SSH_DETECTION_CAPACITY +
-                               1800 * SECOND);
+    ssh_detection_get_stats_at(&stats, 2000 * SECOND + 1800 * SECOND);
     assert(stats.partial_visibility == 1);
     assert(stats.active_observations == SSH_DETECTION_CAPACITY);
-    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U +
-                               1800 * SECOND);
+    ssh_detection_get_stats_at(&stats, 2001 * SECOND + 1800 * SECOND);
     assert(stats.partial_visibility == 0);
     assert(stats.active_observations == 1);
-    ssh_detection_get_stats_at(&stats, 2000 * SECOND +
-                               SSH_DETECTION_CAPACITY + 1U +
+    ssh_detection_get_stats_at(&stats, 2001 * SECOND +
                                1800 * SECOND + 1U);
     assert(stats.active_observations == 0);
 
