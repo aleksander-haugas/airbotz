@@ -443,6 +443,30 @@ int main(void) {
             &event) == 0);
         assert(event.type == SSH_EVENT_PAM_FAILURE_SUMMARY);
 
+        /* The summary count must be decimal and the phrase source-anchored. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: PAM many more authentication failures; logname= uid=0",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: PAM 5x more authentication failures; logname= uid=0",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
+        /* Incidental prose must not be promoted to a PAM authentication event. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: error: diagnostic mentions authentication failure; rhost=192.0.2.45",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SSHD_ERROR);
+        assert(event.severity == SSH_LOG_SEVERITY_ERROR);
+        assert(!event.has_address);
+
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: diagnostic mentions pam_unix(sshd:auth): authentication failure; rhost=192.0.2.45",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+        assert(!event.has_address);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: PAM service(sshd) ignoring max retries; 6 > 3",
             &event) == 0);
