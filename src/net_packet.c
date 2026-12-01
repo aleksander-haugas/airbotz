@@ -46,11 +46,13 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
     observation->ttl = ip[8];
     fragment = read_be16(ip + 6);
     observation->fragmented = (fragment & 0x3fffU) != 0;
-    if ((fragment & 0x1fffU) != 0 || available < total)
+    if ((fragment & 0x1fffU) != 0)
         return 1;
 
     transport_offset = offset + ihl;
     transport_length = total - ihl;
+    if (transport_length > available - ihl)
+        transport_length = available - ihl;
     transport = packet->data + transport_offset;
     if (observation->protocol == 6) {
         size_t tcp_header_length;
