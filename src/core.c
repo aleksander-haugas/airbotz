@@ -7,6 +7,7 @@
 #include "ssh_detection.h"
 #include "ssh_blocking.h"
 #include "storage.h"
+#include "net_capture.h"
 
 #include <signal.h>
 #include <unistd.h>
@@ -15,6 +16,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <stdint.h>
+#include <netinet/in.h>
 
 static struct ab_config cfg;
 static struct address_manager addresses;
@@ -23,6 +26,17 @@ static int logger_ready;
 static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
+
+struct network_capture_slot {
+    int descriptor;
+    char name[16];
+    struct net_capture_stats stats;
+    uint64_t arp_packets;
+    uint64_t ipv4_packets;
+    uint64_t ipv6_packets;
+};
+static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
+static size_t network_slot_count;
 static struct sigaction previous_sigint;
 static struct sigaction previous_sigterm;
 static int sigint_handler_ready;
@@ -36,6 +50,100 @@ static int pf_perm_delete_cb(const char *ip) { return pf_perm_delete(ip); }
 static const struct address_manager_ops pf_ops = {
     pf_temp_add_cb, pf_temp_delete_cb, pf_perm_add_cb, pf_perm_delete_cb
 };
+
+static void
+network_packet_received(const char *interface_name,
+    const struct net_capture_packet *packet, void *context)
+{
+    size_t i, offset = 14;
+    uint16_t ether_type;
+    struct network_capture_slot *slot = NULL;
+
+    (void)context;
+    if (!interface_name || !packet || !packet->data ||
+        packet->captured_length < 14)
+        return;
+    for (i = 0; i < network_slot_count; i++)
+        if (strcmp(network_slots[i].name, interface_name) == 0) {
+            slot = &network_slots[i];
+            break;
+        }
+    if (!slot)
+        return;
+
+    ether_type = (uint16_t)(((uint16_t)packet->data[12] << 8) |
+                            packet->data[13]);
+    while ((ether_type == 0x8100 || ether_type == 0x88a8 ||
+            ether_type == 0x9100) &&
+           packet->captured_length >= offset + 4) {
+        ether_type = (uint16_t)(((uint16_t)packet->data[offset + 2] << 8) |
+                                packet->data[offset + 3]);
+        offset += 4;
+    }
+    if (ether_type == 0x0806)
+        slot->arp_packets++;
+    else if (ether_type == 0x0800)
+        slot->ipv4_packets++;
+    else if (ether_type == 0x86dd)
+        slot->ipv6_packets++;
+}
+
+static void
+network_capture_init(void)
+{
+    char list[sizeof(cfg.network_interfaces)], *save = NULL, *name;
+
+    network_slot_count = 0;
+    if (!cfg.network_capture_enabled)
+        return;
+    snprintf(list, sizeof(list), "%s", cfg.network_interfaces);
+    for (name = strtok_r(list, ",", &save); name;
+         name = strtok_r(NULL, ",", &save)) {
+        struct network_capture_slot *slot;
+        int descriptor;
+        while (*name == ' ' || *name == '\t')
+            name++;
+        if (!*name || network_slot_count >= NET_CAPTURE_INTERFACE_MAX)
+            continue;
+        descriptor = net_capture_open(name, cfg.network_capture_buffer_bytes);
+        if (descriptor < 0) {
+            logger_log("WARN", "Network capture unavailable interface=%s errno=%d",
+                       name, errno);
+            continue;
+        }
+        slot = &network_slots[network_slot_count++];
+        memset(slot, 0, sizeof(*slot));
+        slot->descriptor = descriptor;
+        snprintf(slot->name, sizeof(slot->name), "%s", name);
+        logger_log("INFO", "Network capture active interface=%s backend=bpf link_type=ethernet",
+                   slot->name);
+    }
+    if (network_slot_count == 0)
+        logger_log("WARN", "Network capture enabled but no configured interface could be opened");
+}
+
+static void
+network_capture_process(void)
+{
+    size_t i;
+    for (i = 0; i < network_slot_count; i++) {
+        struct network_capture_slot *slot = &network_slots[i];
+        if (net_capture_process(slot->descriptor, slot->name,
+                network_packet_received, NULL, &slot->stats) != 0) {
+            logger_log("WARN", "Network capture read failed interface=%s errno=%d",
+                       slot->name, errno);
+        }
+    }
+}
+
+static void
+network_capture_shutdown(void)
+{
+    size_t i;
+    for (i = 0; i < network_slot_count; i++)
+        net_capture_close(network_slots[i].descriptor);
+    network_slot_count = 0;
+}
 
 static void
 on_signal(int sig)
@@ -402,6 +510,7 @@ core_init(const char *path)
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
+    network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
 
@@ -531,6 +640,7 @@ core_init(const char *path)
         return -1;
     }
 
+    network_capture_init();
     if (ipc_init(cfg.socket_path, handle_ipc_request, &addresses) != 0) {
         logger_log("ERROR", "Cannot create root-only control socket %s",
                    cfg.socket_path);
@@ -554,6 +664,7 @@ core_run(void)
     while (!stopping) {
         size_t expired = 0;
         ssh_process();
+        network_capture_process();
         if (ipc_process() != 0)
             logger_log("ERROR", "Control socket processing failed");
         {
@@ -574,6 +685,7 @@ core_run(void)
 void
 core_shutdown(void)
 {
+    network_capture_shutdown();
     if (ipc_ready) {
         ipc_shutdown();
         ipc_ready = 0;
