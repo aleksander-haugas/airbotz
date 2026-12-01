@@ -143,25 +143,33 @@ AirBotz may estimate that an ongoing sequence resembles a known attack pattern, 
 ## 7. Current AirBotz baseline (reviewed on branch rebuild/minimal-pf-ssh)
 
 Files reviewed:
-- src/ssh/ssh_parser.c
-- src/ssh/ssh.c
-- tests/test_ssh.c
-- tests/test_ssh_rotation.c
-- Makefile
+- `src/ssh/ssh_parser.c`
+- `src/ssh/ssh_parser.h`
+- `src/ssh/ssh.c`
+- `src/ssh/ssh_detection.c`
+- `tests/test_ssh.c`
+- `tests/test_ssh_rotation.c`
+- `tests/test_ssh_detection.c`
+- `Makefile`
 
-Current parser behavior:
-- ssh_extract_address() searches after " from " and " by ", then validates candidate tokens using inet_pton.
-- ssh_classify() recognizes a small set of authentication failures, successes, and connection-close messages.
-- The parser currently returns only a coarse string category and does not expose a structured event object.
+Current implementation (this section supersedes the obsolete initial-parser description in earlier revisions of this document):
+- The parser has a structured `ssh_event` result; it is no longer limited to the legacy `ssh_classify()` string helper.
+- Syslog-envelope parsing recognizes the FreeBSD forms currently covered by tests, including `sshd`, `sshd-session`, and `sshd-auth` process labels, with and without a hostname where supported by the tested grammar. Timestamp text is retained without fabricating a year or timezone.
+- Authentication events carry distinct event types and normalized method/result fields for the implemented password, none, public-key, keyboard-interactive/PAM, GSSAPI, and hostbased forms. Partial and postponed outcomes are distinct from failed and accepted outcomes.
+- Identity and endpoint extraction is bounded. IPv4/IPv6 literals and ports are validated; malformed or incomplete fields are not silently converted into identities.
+- Connection/disconnect, session/PAM, transport/protocol, listener/sshd diagnostic, MaxStartups, and PerSourcePenalties events have distinct representations where their exact grammars are implemented.
+- Syslog repetition summaries preserve the original event shape and the number of additional represented copies.
+- The reader handles bounded records, partial input, oversized-record discard/resynchronization, rename rotation, missing-source recovery, and copytruncate/regrowth. Valid non-SSH syslog records are ignored separately from malformed records.
+- Six bounded SSH detections are implemented as observe-only rules. Detection thresholds remain provisional and have not been calibrated against a sufficiently broad labelled benign/attack corpus.
+- Legacy `ssh_extract_address()` and `ssh_classify()` helpers remain in the source for compatibility/tests; they are not a complete description of the structured parser path.
 
-Known gaps to address in later stages:
-- Message matching uses substring checks and may be overly broad or miss variants.
-- Address extraction scans tokens after generic markers; it is not tied to a message grammar and can select an unrelated address in a complex line.
-- No syslog envelope, timestamp, PID, username, port, auth method, reason, session ID, or protocol fields are normalized.
-- "Received disconnect" and scanner behavior are not represented as a distinct, evidence-based detection.
-- The reader uses a fixed 4096-byte fgets buffer. Oversized records may be split and fragments may be processed independently; this needs explicit bounded-record handling.
-- The reader currently classifies each line independently; no time-window correlation or baseline exists.
-- Existing tests cover a few IPv4/IPv6 extraction and classification examples plus log rotation/copytruncate behavior, not a broad OpenSSH corpus.
+Known gaps:
+- R1 corpus provenance and inventory remain open. The local operator snapshot and synthetic fixtures do not constitute a broad, licensed, representative OpenSSH corpus.
+- The tested target includes FreeBSD 15.1-RELEASE-p7 / OpenSSH 10.0p2, but a complete supported FreeBSD/OpenSSH version matrix is not established.
+- The parser catalogue still needs exact message-shape and negative-case review against authoritative upstream documentation/source and properly licensed, sanitized samples. Source-informed synthetic tests must not be described as captured production records.
+- Unknown and malformed production records need further privacy-preserving aggregate review; raw authentication logs must remain local.
+- Session identifiers, richer negotiation attributes, and post-authentication command/process activity are not generally available from auth.log and must not be inferred when absent.
+- Detection quality, false-positive rates, and threshold calibration remain separate open work; parser recognition alone does not establish malicious behavior.
 
 ## 7.1 Current source-level message inventory (not a reference corpus)
 
@@ -186,7 +194,7 @@ Known source-level gaps include other OpenSSH authentication methods or wording 
 
 FreeBSD's OpenSSH 10.0p2 update moves the user-authentication phase out of the per-connection `sshd-session` process into a separate `sshd-auth` executable. Consequently, authentication records may carry the `sshd-auth[PID]` process tag, while session and connection-lifecycle records may carry `sshd-session[PID]`; the listener remains `sshd[PID]`. AirBotz already has distinct process-kind values and accepts all three tags. Its FreeBSD envelope parser also accepts the observed hostname-less form, in addition to hostname-prefixed syslog records.
 
-A focused regression now covers a hostname-less `sshd-auth` failed keyboard-interactive/PAM event, including process kind, invalid-user marker, username, IPv6 source, port and `[preauth]` phase. This is a synthetic compatibility fixture derived from the documented FreeBSD process split and the hostname-less envelope shape observed in the operator's local FreeBSD logs; it is not represented as a captured production record. Operator validation is pending.
+A focused regression now covers a hostname-less `sshd-auth` failed keyboard-interactive/PAM event, including process kind, invalid-user marker, username, IPv6 source, port and `[preauth]` phase. This is a synthetic compatibility fixture derived from the documented FreeBSD process split and the hostname-less envelope shape observed in the operator's local FreeBSD logs; it is not represented as a captured production record. The operator validated this regression on FreeBSD 15.1 after pulling through commit 8b912cf: the focused SSH parser test was rebuilt without warnings and passed.
 
 Reference: FreeBSD source update to OpenSSH 10.0p2, which documents the authentication split: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
 
