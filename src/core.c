@@ -61,7 +61,8 @@ struct network_arp_neighbor {
 };
 static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
-static uint64_t arp_neighbor_evictions;\n#define NETWORK_SCAN_STATE_MAX 256
+static uint64_t arp_neighbor_evictions;
+#define NETWORK_SCAN_STATE_MAX 256
 #define NETWORK_SCAN_PORT_MAX 64
 struct network_scan_state {
     int used;
@@ -314,7 +315,9 @@ network_capture_shutdown(void)
             net_capture_close(network_slots[i].descriptor);
     network_slot_count = 0;
     network_configured_count = 0;
-    memset(arp_neighbors, 0, sizeof(arp_neighbors));\n    memset(network_scans, 0, sizeof(network_scans));\n    network_scan_findings = network_scan_evictions = 0;
+    memset(arp_neighbors, 0, sizeof(arp_neighbors));
+    memset(network_scans, 0, sizeof(network_scans));
+    network_scan_findings = network_scan_evictions = 0;
     arp_conflict_findings = 0;
     arp_neighbor_evictions = 0;
 }
