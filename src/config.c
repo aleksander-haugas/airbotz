@@ -96,10 +96,10 @@ int config_load(const char *path, struct ab_config *c) {
     c->ssh_block_permanent_after = 4;
     c->ssh_detection_window_seconds=300;
     c->ssh_bruteforce_window_seconds=300;
-    c->ssh_spray_window_seconds=300;
-    c->ssh_distributed_bruteforce_window_seconds=300;
-    c->ssh_distributed_spray_window_seconds=300;
-    c->ssh_invalid_account_window_seconds=300;
+    c->ssh_spray_window_seconds=600;
+    c->ssh_distributed_bruteforce_window_seconds=900;
+    c->ssh_distributed_spray_window_seconds=1800;
+    c->ssh_invalid_account_window_seconds=600;
     c->ssh_success_after_failures_window_seconds=300;
     c->ssh_bruteforce_threshold=8;
     c->ssh_spray_attempt_threshold=8; c->ssh_spray_account_threshold=5;
