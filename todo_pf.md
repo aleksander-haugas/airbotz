@@ -414,7 +414,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Detect interface down/up, removal and reappearance.
 - [x] Track kernel BPF receive/drop counters, userspace truncation, malformed records and read errors in STATUS.
 
-**Current state:** the daemon has an opt-in BPF capture path integrated into its normal loop. It decodes Ethernet/VLAN ARP and IPv4 TCP/UDP headers and exposes IPv4/IPv6/TCP/UDP counters. TCP/UDP packet decoding is groundwork only: scan correlation/classification is not yet implemented. ARP conflict alerts are implemented against a first-observed mapping, but the complete ARP-poisoning feature set remains outstanding. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
+**Current state:** vertical TCP/UDP scan correlation is implemented as an opt-in, alert-only detector with a configurable rolling window and unique-port threshold. Horizontal sweep detection, host discovery, Connect handshake correlation and distributed-source campaigns remain outstanding. The daemon has an opt-in BPF capture path integrated into its normal loop. It decodes Ethernet/VLAN ARP and IPv4 TCP/UDP headers and exposes IPv4/IPv6/TCP/UDP counters. TCP/UDP packet decoding is groundwork only: scan correlation/classification is not yet implemented. ARP conflict alerts are implemented against a first-observed mapping, but the complete ARP-poisoning feature set remains outstanding. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
 
 ### Phase 2 — ARP poisoning alerts (including wlan0)
 
@@ -440,7 +440,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 ### Phase 3 — Core scan detection
 
 - [ ] Implement host discovery detection (ICMP/ARP/TCP/UDP).
-- [ ] Implement vertical TCP scan detection.
+- [x] Implement vertical TCP/UDP scan detection for SYN, FIN, NULL, Xmas and ACK signatures (alert-only; bounded per-source/target state).
 - [ ] Implement horizontal TCP scan detection.
 - [ ] Implement SYN and TCP-connect-compatible classifications.
 - [ ] Implement FIN, NULL, Xmas and ACK signatures.
