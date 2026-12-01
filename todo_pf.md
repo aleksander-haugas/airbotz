@@ -442,7 +442,8 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Extend distributed-source correlation beyond one common destination/signature and add campaign expiry/episode handling.
 - [x] Implement vertical TCP/UDP scan detection for SYN, FIN, NULL, Xmas and ACK signatures (alert-only; bounded per-source/target state).
 - [x] Implement horizontal TCP/UDP sweep detection (alert-only, per-source/target-set state).
-- [x] Classify SYN-only signatures as SYN-scan-compatible (not proof of Nmap); TCP connect handshake classification remains outstanding.
+- [x] Classify SYN-only signatures as SYN-scan-compatible (not proof of Nmap).
+- [x] Correlate TCP SYN, SYN-ACK and final ACK sequence numbers; classify completed multi-port handshakes as `tcp_connect_scan_compatible` with strong evidence. This identifies successful TCP Connect handshakes on reachable/open ports; closed-port attempts remain indistinguishable from raw SYN probes at packet level.
 - [x] Classify FIN, NULL, Xmas and ACK flag signatures in vertical scan episodes.
 - [x] Classify UDP multi-port vertical scans; ICMP response correlation remains outstanding.
 - [ ] Implement network sweep and slow-scan patterns.
