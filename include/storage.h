@@ -18,6 +18,13 @@ struct storage_blocking_state {
     time_t last_seen;
 };
 
+struct storage_arp_gateway {
+    char interface_name[16];
+    char ipv4[16];
+    char mac[18];
+    int confirmed;
+};
+
 /* Creates/validates a private, owner-only persistence directory. */
 int storage_init(const char *directory);
 /* Releases the process-global validated directory descriptor; safe to repeat. */
@@ -41,6 +48,9 @@ int storage_save_permanent(const char ips[][STORAGE_IP_LEN], size_t count);
 int storage_save_temporary(const struct storage_temporary *entries, size_t count);
 int storage_save_blocking_state(const struct storage_blocking_state *entries,
                                 size_t count);
+/* ARP gateway baseline: load returns 1 when no baseline exists. */
+int storage_load_arp_gateway(struct storage_arp_gateway *entry);
+int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
 
 /* Internal stage identifiers are harmless in production builds; the
  * setter that activates fault injection exists only in test builds. */
