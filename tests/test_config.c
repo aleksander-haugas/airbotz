@@ -149,6 +149,15 @@ main(void)
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
     assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
+    assert(cfg.ssh_detection_window_seconds==300 && cfg.ssh_bruteforce_threshold==8 &&
+           cfg.ssh_spray_attempt_threshold==8 && cfg.ssh_spray_account_threshold==5 &&
+           cfg.ssh_spray_per_account_max==2 && cfg.ssh_distributed_bruteforce_attempt_threshold==8 &&
+           cfg.ssh_distributed_bruteforce_source_threshold==5 && cfg.ssh_distributed_bruteforce_per_source_max==2 &&
+           cfg.ssh_distributed_spray_attempt_threshold==8 && cfg.ssh_distributed_spray_account_threshold==5 &&
+           cfg.ssh_distributed_spray_source_threshold==5 && cfg.ssh_distributed_spray_per_account_max==2 &&
+           cfg.ssh_distributed_spray_per_source_max==4 && cfg.ssh_invalid_account_attempt_threshold==8 &&
+           cfg.ssh_invalid_account_threshold==5 && cfg.ssh_invalid_account_per_account_max==2 &&
+           cfg.ssh_success_after_failures_threshold==3);
     assert(cfg.ssh_block_threshold == 8 && cfg.ssh_block_window_seconds == 300 &&
            cfg.ssh_block_temp_seconds == 600 &&
            cfg.ssh_block_temp_level2_seconds == 3600 &&
