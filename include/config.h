@@ -41,6 +41,7 @@ struct ab_config {
     int enable_pf;
     int automatic_blocking;
     int network_capture_enabled;
+    int arp_gateway_monitor_enabled;
     char network_interfaces[256];
     unsigned network_capture_buffer_bytes;
     unsigned ssh_block_exempt_count;
