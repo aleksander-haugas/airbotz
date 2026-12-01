@@ -253,7 +253,10 @@ int config_load(const char *path, struct ab_config *c) {
                 }
                 x = x * 10 + (unsigned long)(*digit - '0');
             }
-            if (x == 0) { fclose(f); return -1; }
+            if (x == 0 || (!strcmp(k, "ssh_block_permanent_after") && x < 2)) {
+                fclose(f);
+                return -1;
+            }
             if (!strcmp(k, "ssh_block_threshold"))
                 c->ssh_block_threshold = (unsigned)x;
             else if (!strcmp(k, "ssh_block_window_seconds"))
