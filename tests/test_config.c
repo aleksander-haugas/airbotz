@@ -46,7 +46,7 @@ has_key(const char *input, size_t length, const char *key)
 {
     size_t i, key_length = strlen(key);
     for (i = 0; i + key_length <= length; i++) {
-        if ((i == 0 || input[i - 1] == '\\n') &&
+        if ((i == 0 || input[i - 1] == '\n') &&
             memcmp(input + i, key, key_length) == 0)
             return 1;
     }
@@ -62,10 +62,10 @@ load_text(const void *data, size_t length, struct ab_config *cfg)
 
     if (!has_key(input, length, "enable_pf="))
         used += (size_t)snprintf(combined + used, sizeof(combined) - used,
-                                 "enable_pf=false\\n");
+                                 "enable_pf=false\n");
     if (!has_key(input, length, "automatic_blocking="))
         used += (size_t)snprintf(combined + used, sizeof(combined) - used,
-                                 "automatic_blocking=false\\n");
+                                 "automatic_blocking=false\n");
     if (length > sizeof(combined) - used)
         return -2;
     memcpy(combined + used, input, length);
@@ -175,8 +175,8 @@ main(void)
 
     /* Operational switches are mandatory; no implicit false fallback. */
     assert(load_text_raw("", 0, &cfg) == -1);
-    assert(load_text_raw("enable_pf=true\\n", sizeof("enable_pf=true\\n") - 1, &cfg) == -1);
-    assert(load_text_raw("automatic_blocking=false\\n", sizeof("automatic_blocking=false\\n") - 1, &cfg) == -1);
+    assert(load_text_raw("enable_pf=true\n", sizeof("enable_pf=true\n") - 1, &cfg) == -1);
+    assert(load_text_raw("automatic_blocking=false\n", sizeof("automatic_blocking=false\n") - 1, &cfg) == -1);
     /* Other documented defaults remain available once both switches are explicit. */
     assert(load_text(" ", 1, &cfg) == 0);
     assert(strcmp(cfg.ssh_log, "/var/log/auth.log") == 0);
