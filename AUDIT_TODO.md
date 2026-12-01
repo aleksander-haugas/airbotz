@@ -1,112 +1,433 @@
-# AirBotz — Active Security Audit Checklist
+# AirBotz — Current Functional Inventory and Development TODO
 
 Branch: `rebuild/minimal-pf-ssh`  
-Last consolidated: 2026-11-30  
-Release target: **SSH 1.0 — monitor-only**
+Last consolidated: 2026-12-01  
+Target platform: FreeBSD 15.1 (current operator environment)
 
-This file contains only current status and actionable work. Each task appears once. Detailed implementation history, intermediate failures, test evidence and commit references are preserved in [docs/AUDIT_HISTORY.md](docs/AUDIT_HISTORY.md). SSH release acceptance criteria are defined in [docs/SSH_PRODUCTION_READINESS.md](docs/SSH_PRODUCTION_READINESS.md).
+> This file is the current source of truth for what AirBotz does, what it does not do, and what remains to be built. It replaces the previous checklist and stale release assumptions. It describes the implementation on this branch, not an aspirational product design. Historical implementation notes and old test transcripts remain in [docs/AUDIT_HISTORY.md](docs/AUDIT_HISTORY.md); they are not current status.
 
-## Status rules
+## 1. Product scope today
 
-- `[ ]` Not complete.
-- `[~]` In progress or partially implemented; remaining evidence is stated.
-- `[x]` Implemented and validated with operator evidence.
-- A completed code task does not imply that the entire subsystem or release is production-ready.
+AirBotz is currently a **FreeBSD host-based SSH security monitor with configurable SSH-triggered PF blocking and persistent IP management**.
 
-## 1. Current baseline
+It is not yet a general-purpose network intrusion detection system, vulnerability scanner, endpoint detection and response platform, or complete host security auditor.
 
-| Area | Current status | Notes |
+The current working path is:
+
+1. Read new records from the configured SSH authentication log.
+2. Parse supported OpenSSH/syslog records into structured SSH events.
+3. Update SSH reader and detection statistics.
+4. Evaluate six SSH behaviour-correlation rules.
+5. Independently evaluate source-attributable failed-authentication events against the automatic blocking policy.
+6. When PF and automatic blocking are enabled, add the source IP to the configured temporary or permanent PF table and persist the managed state.
+7. Expire temporary entries, restore managed entries after restart, and expose status and manual IP management through the local control socket.
+
+**Important distinction:** the six correlation detections are observational findings. They do not themselves issue blocks. The separate SSH blocking policy acts on explicit failed authentication events attributed to one validated source IP.
+
+## 2. Functional inventory
+
+Status meanings:
+
+- **IMPLEMENTED** — the function exists in this branch and its operational scope can be described.
+- **PARTIAL** — useful functionality exists, but the stated limitation or missing capability remains.
+- **NOT IMPLEMENTED** — no production implementation exists in this branch. A roadmap mention or test fixture does not count as implementation.
+
+### 2.1 SSH log collection — IMPLEMENTED
+
+**What it does**
+- Reads the configured file, defaulting to `/var/log/auth.log`.
+- Starts at the end of the existing file when initialized; it processes new records rather than replaying the entire historical log.
+- Polls for appended records using the configured `poll_interval`.
+- Handles records split across reads and waits for the remainder of an incomplete final record.
+- Bounds record size; oversized records are discarded and the reader resynchronizes at the next record boundary.
+- Detects file replacement/rename rotation, copy-truncate/rewrite, source disappearance and later recovery.
+- Tracks source availability, records seen, parsed, classified, unknown, ignored, malformed and oversized, read errors, rotations, missing/recovered transitions, and last-read/last-record times.
+- Sends parsed SSH events into the detection and blocking paths.
+
+**What it does not do**
+- It does not ingest the entire existing auth.log history on startup.
+- It does not collect journald (Linux), remote syslog, Windows events, arbitrary application logs or network packets.
+- It does not guarantee that the operating system, syslog daemon or upstream log pipeline delivered every event.
+- It does not currently persist a durable event archive or forensic copy of raw authentication records.
+- A successful read or a healthy source counter is not proof of end-to-end telemetry completeness.
+
+### 2.2 SSH parser — IMPLEMENTED, FINITE MESSAGE COVERAGE
+
+**What it does**
+- Parses bounded FreeBSD/OpenSSH syslog records, including process forms used by sshd, sshd-session and sshd-auth.
+- Extracts supported timestamps/envelope information, PID, username, IPv4/IPv6 source address and port when present.
+- Recognizes supported authentication outcomes and methods, including failed and accepted password, none, public-key, keyboard-interactive, GSSAPI and hostbased events.
+- Recognizes supported invalid-user, PAM authentication/account/session diagnostics, disconnect/session/transport events, protocol and packet errors, MaxStartups messages and selected PerSourcePenalties messages.
+- Handles syslog repetition summaries and exposes their additional-copy count separately from the original record.
+- Distinguishes parsed SSH records, valid non-SSH records that should be ignored, and malformed records.
+- Rejects malformed, oversized, NUL-containing or otherwise invalid input rather than guessing an identity or address.
+- Leaves unrecognized SSH messages as unknown instead of silently turning them into authentication failures.
+
+**What it does not do**
+- It does not model every message emitted by every OpenSSH version, optional authentication module or vendor patch.
+- It does not treat every sshd warning, transport error, disconnect, rate-limit notice or PAM diagnostic as a failed login.
+- It does not infer a source address when the record does not contain one.
+- It does not prove that an unknown record is malicious.
+- It does not parse SSH packet contents, decrypt SSH, inspect commands typed inside an encrypted session or determine what a logged-in user did.
+- The parser's supported grammar is not a guarantee of compatibility with future OpenSSH releases without review.
+
+### 2.3 SSH behaviour detection — IMPLEMENTED, SIX RULES
+
+The detector maintains bounded in-memory observations and evaluates independent rolling windows and thresholds from configuration.
+
+| Rule | What triggers the finding | What it does not establish |
 |---|---|---|
-| Storage and persistence | Validated baseline | Atomic replacement, corruption handling, recovery and address-manager rollback tests have operator-reported FreeBSD 15.1 coverage. |
-| IPC | Validated baseline | Framing, bounds, timeout, disconnect and root-only socket integration tests passed. |
-| PF state and status | Implemented, limited | Status and snapshots exist. Safe concurrent reconciliation/ownership is not proven. |
-| SSH parser and reader | Implemented, audit ongoing | Bounded parser, six observe-only rules, rotation/recovery and exact 4096/4097-byte boundary tests. |
-| SSH detections | Implemented, calibration open | Six observe-only rules; thresholds remain provisional pending labelled data. Separate SSH auto-block path retains a global threshold/window and temporary escalation policy behind `automatic_blocking=true` + `enable_pf=true`; both default off. Exact-address exemptions (up to 16) are optional, not a prerequisite; an empty list leaves every source eligible. PF enforcement remains a separate release and is not approved. |
-| Daemon/configuration | Not release-approved | Configuration, lifecycle, path permissions and recovery review remain open. |
-| SSH production pilot | Not approved | Requires all applicable gates below and explicit operator approval. |
+| Source/account brute force | Repeated explicit failed authentications concentrated on the same source/account identity | That the password guesses were malicious or that the account was compromised |
+| Source password spraying | Repeated failures from one source distributed across multiple accounts, subject to per-account caps | That the source is not a shared jump host, NAT or legitimate automation |
+| Distributed brute force | Repeated attempts against an account from multiple source addresses, subject to per-source caps | That the addresses are controlled by one attacker |
+| Distributed password spraying | Attempts spread across accounts and multiple source addresses, subject to configured caps | That the addresses belong to a coordinated campaign |
+| Invalid-account enumeration | Repeated failures involving multiple invalid account names, subject to per-account limits | That every invalid username attempt is malicious |
+| Success after failures | Failed and accepted authentication events sharing the detector's exact connection tuple within the configured window | That the success was caused by those failures, or that the account was compromised |
 
-Latest operator validation: FreeBSD 15.1, after pulling through `8b912cf`: the MaxStartups parser tranche compiled without warnings; `./tests/test_ssh` and `make test-ssh-log-audit` passed after `7bd992a`. The complete `make test` suite passed, including rc.d/install, SSH parser/PF/rotation/detection, storage, address manager, config, logger and core lifecycle tests; the two expected root-only skips were then run directly and passed (`sudo ./tests/test_ipc`, `sudo ./tests/test_status`). The updated `make fuzz-ssh` campaign completed 7,112,336 executions in 61 seconds with no crash or assertion failure reported. A further focused regression for the hostname-less `sshd-auth` FreeBSD OpenSSH 10.0p2 process split was added in `8b912cf`; the operator rebuilt `tests/test_ssh` without warnings and `./tests/test_ssh` passed on 2026-11-30. These results validate the tested code paths only, not blanket approval of production deployment.
+**What it does**
+- Uses explicit authentication result semantics rather than counting arbitrary log messages.
+- Uses separate configurable windows and thresholds for each rule.
+- Accounts for syslog repetition summaries as additional represented events; the original event is processed separately.
+- Exposes observed/represented authentication-failure counts, per-rule finding counters, active observation count, ring evictions and partial-visibility state.
+- Emits findings as `classification=behavioral_indicator`, with evidence and telemetry-visibility fields.
+- Uses bounded observation capacity; the detector reports capacity eviction rather than claiming unlimited history.
 
-## 2. SSH 1.0 — required remaining work
+**What it does not do**
+- It does not decide operator intent, identify approved automation, know jump-host/fleet membership or distinguish a typo from an attack with certainty.
+- It does not provide calibrated probabilities, a statistically validated confidence score or proof of compromise.
+- It does not automatically block an address because one of these six findings fired.
+- It does not correlate SSH findings with PF packet metadata, BSM audit events, process activity or other services.
+- It does not provide a complete cross-host distributed view; "distributed" means multiple source addresses visible in this host's observed SSH log.
+- Thresholds are configurable operational values, not universal or statistically calibrated values. The authored synthetic evaluator and its candidate-benign ambiguities are documented in the historical audit record; they are not a representative production dataset.
 
-### 2.1 Parser and source corpus
+### 2.4 Automatic SSH source blocking — IMPLEMENTED
 
-- [~] **SSH-01 — Corpus provenance and compatibility.** Inventory recorded for the repository-owned `tests/test_ssh.c` fixture set: 145 direct parser calls with literal synthetic inputs, covering positive and negative grammar cases; this is test coverage, not an external or production corpus, and does not establish message prevalence. Provenance boundary and limitations are documented in `docs/SSHD_PARSER_RESEARCH.md` §7.4. Still open: individually record provenance, platform/OpenSSH version, date/time coverage and usage permission for any external/reference corpus, and independently confirm which message shapes occur on supported FreeBSD/OpenSSH versions. Unknown or unlicensed corpus data must not be treated as authoritative.
-- [~] **SSH-02 — Grammar coverage.** The source-to-parser cross-check now uses the FreeBSD 15.1 `releng/15.1` OpenSSH source, including `auth.c`, `auth2.c`, `auth-pam.c`, `kex.c`, `packet.c`, `serverloop.c`, `sshd.c` and `srclimit.c`. It found two concrete target-version grammar mismatches: the exact reverse-DNS lookup failure suffix (`packet.c`) and `Bad remote protocol version identification: '...'` (`kex.c`). Both are corrected with bounded parsing and focused synthetic regressions (`f5f2a81`, `ee1492c`); operator-validated on FreeBSD 15.1 after pulling through `4d8917b` (`make tests/test_ssh` compiled without warnings; `./tests/test_ssh` passed). Other source-defined messages remain unrepresented as dedicated events, including probe/scanner notices, remote read errors, client-alive timeouts, authentication-attempt-limit/root-login-refusal diagnostics and some verbose PerSourcePenalties diagnostics. The `srclimit.c` review confirms the existing parser already models new/deferred/activated `srclimit_penalise:` state and actual PerSourcePenalties connection drops. Remaining table-full, duplicate-penalty, exemption, overflow-removal and `SIGINFO` table-dump messages describe daemon bookkeeping; they remain intentionally unmodelled and must not feed authentication-failure counts or attack detections. `SIGINFO` dumps include masked client networks, penalty reasons and expiry state, so they also carry operationally sensitive address data. The `serverloop.c` review confirms that `Read error from remote host ...` is the non-`EPIPE` socket-read failure path (`EPIPE` is logged as `Connection closed by ...`), while `Timeout, client not responding from ...` means the configured `ClientAliveCountMax` was exceeded; its connection ID includes the optional log preamble plus remote address and port. Both are session/transport diagnostics, not authentication failures or proof of attack, and remain intentionally unmodelled pending a defined event contract. The focused `kex.c`/`auth.c` review now records that probe/scanner notices are compatibility-flag classifications immediately before disconnect, root-login refusal is the effective `PermitRootLogin` policy rejecting a method (not a password failure), and the maximum-authentication-attempts error records a limit being reached (not proof of password guessing). These exact forms remain unmodelled and must not feed authentication-failure detections without a separately defined event contract. The other messages remain catalogue gaps for review, not assumed attacks or automatic implementation requests. OpenSSH's generic auth logger accepts module-provided method/submethod strings; AirBotz currently models a finite sourced set, not every optional module or platform variant. A negative-case tranche now anchors PAM authentication-failure diagnostics to the observed `pam_unix(sshd:auth): authentication failure;` prefix and requires a decimal count in PAM failure summaries; regression tests reject incidental phrase matches and malformed counts (`ba0b5d9`, `cd44bf4`), operator-validated on FreeBSD 15.1 after pulling through `fc9a1e9`: `make clean`, `make tests/test_ssh` compiled without warnings and `./tests/test_ssh` passed. A further anchored PAM check-pass regression (`c68e54a`, `2fae188`) was operator-validated on FreeBSD 15.1 after pulling through `e1047eb`: `make clean`, `make tests/test_ssh` compiled without warnings and `./tests/test_ssh` passed. This closes validation of the current PAM negative-case tranche, not SSH-02 as a whole. A further negative-case review found that PAM session-open/close phrases were searched anywhere in the message body. The parser now requires the exact `pam_unix(sshd:session): session opened|closed for user ` prefix, with regressions for incidental mentions in error diagnostics. Operator-validated on FreeBSD 15.1 after pulling through `7c4ac48`: `make clean`, `make tests/test_ssh` compiled without warnings and `./tests/test_ssh` passed. This closes validation of this focused session-message regression only. A further source-address extraction review found that PAM `rhost=` lookup accepted an embedded substring inside another field value; the parser now requires a complete field boundary and has focused regressions (`bc04488`, `950ee14`). Operator-validated on FreeBSD 15.1 after pulling through `aed1c03`: `make clean`, `make tests/test_ssh` compiled without warnings and `./tests/test_ssh` passed. This closes validation of the focused PAM source-address extraction regression only. Complete the remaining event-semantics/version review and preserve unknown/unmodelled forms without speculative classification. See `docs/SSHD_PARSER_RESEARCH.md` §7.5.
-- [~] **SSH-03 — Fuzz and malformed-input assurance.** A 61-second Clang/libFuzzer campaign completed on the earlier candidate containing `032f04d`: 7,533,745 executions, no crash or assertion failure in the supplied output; the tri-state harness accepts `0` SSH, `1` valid non-SSH syslog and `-1` malformed. After adding the MaxStartups grammar and regressions, the operator reran `make fuzz-ssh` on the candidate through `7bd992a`: 7,112,336 executions in 61 seconds, with no crash or assertion failure in the supplied output. The recommended dictionary included the MaxStartups start/periodic/exit phrases and `drop connection #`. After the PerSourcePenalties drop/summary tranche, the operator ran a 61-second campaign on the candidate through `5a49048`: 7,522,532 executions, with no crash or assertion failure reported. Its recommended dictionary included `drop connection #` and `PerSourcePenalties logging rate-limited: additional`. After adding the deferred/activated `srclimit_penalise:` grammar, the operator ran a further 61-second campaign on the candidate through `8669314`: 6,526,852 executions, with no crash or assertion failure reported; the recommended dictionary included `srclimit_penalise: ` and `: activating `. These are successful campaigns, not proof of parser correctness or a substitute for sanitizer findings; repeat on the frozen release commit and turn every discovered defect into a deterministic regression.
+This is a separate path from the six behaviour-correlation rules.
 
-### 2.2 Reader health and telemetry
+**What it does**
+- Runs only when both `enable_pf=true` and `automatic_blocking=true` are explicitly set in the active configuration.
+- Considers explicit failed authentication events for supported methods: password, none, publickey, keyboard-interactive, GSSAPI and hostbased.
+- Requires a valid source IP in the event. Events without an attributable address are not blocked.
+- Counts failures per source address inside `ssh_block_window_seconds`.
+- Applies `ssh_block_threshold` to that per-source count.
+- Uses the configured temporary-ban durations as escalation levels:
+  - first threshold crossing: `ssh_block_temp_seconds`;
+  - second level: `ssh_block_temp_level2_seconds`;
+  - third and subsequent non-permanent levels: `ssh_block_temp_level3_seconds`.
+- Retains escalation history for `ssh_block_promotion_window_seconds`.
+- Promotes the source to the permanent list when its escalation level reaches `ssh_block_permanent_after`.
+- Removes the temporary managed entry after permanent promotion; if cleanup fails, the code reports an error and the permanent record is retained.
+- Persists escalation history so recurrence can continue across daemon restarts.
+- Skips configured exact-address exemptions in `ssh_block_exempt_addresses` (maximum 16 IPv4/IPv6 addresses). An empty or omitted list exempts nobody.
+- Skips an address already present in the permanent managed list.
+- Logs temporary/permanent actions and persistence/enforcement failures.
 
-- [~] **SSH-04 — Validate counters against local reference data.** Compare seen, parsed, classified, unknown, malformed, oversized, read-error, rotation and source-availability counters against known local fixtures/reference logs. Explain discrepancies and confirm timestamp semantics. Keep raw production logs local; do not upload or commit them. The deterministic reader regression (`0f389e1`, `87f3dc6`) and independent test-only fixture ledger (`33da537`) passed operator validation on FreeBSD 15.1 after pulling through `6a87de9`. Both `make test` and `sudo make test` passed; the ledger independently confirmed 16 completed records, 12 parsed (11 classified, one unknown), two malformed, two oversized, 12 callback deliveries and 11 failed-password events. The pre-existing line is excluded because `ssh_init()` starts at EOF. These totals describe only this synthetic fixture, not production baselines. A privacy-preserving offline parser-audit helper (`tests/audit_ssh_log.c`, built only by `make tests/audit_ssh_log`) is now implemented to report aggregate completed/parsed/classified/unknown/malformed/oversized counts, event families and repetition-summary weighting without emitting raw records or identity fields. It rejects symlink/non-regular final paths and flags a file that changes during scanning. It scans a whole snapshot from byte zero, so it is not directly comparable to live STATUS counters unless the operator supplies the exact matching observation interval; it cannot measure live read errors, rotations, source transitions or timestamps. Build and local-only usage are documented in `docs/SSH_LOG_AUDIT.md`. The operator compiled `tests/audit_ssh_log` on FreeBSD 15.1 and `make test-ssh-log-audit` passed, covering aggregate accounting, repetition weighting, oversized records and trailing partial records. A local `/var/log/auth.log` scan completed without a detected metadata change: 1,556 bytes, 13 completed records, two parser-accepted (one classified `server_listening`, one unknown), 11 malformed, no oversized/blank/trailing-partial records, and no repetition summaries. This file is too small and sparse to serve as a representative SSH reference corpus. The auditor now also emits bounded, privacy-preserving structural fingerprints for unknown messages (token classes, coarse run-length buckets and punctuation only), aggregates matching shapes, and reports overflow rather than silently dropping excess distinct shapes. A synthetic regression verifies that two different unknown messages with the same structural template aggregate together without exposing their contents. The operator validated this fingerprint tranche on FreeBSD 15.1 after pulling through `995b8d0`: `make tests/audit_ssh_log` compiled the helper, `make test-ssh-log-audit` passed with tri-state accounting, event names, srclimit state events, privacy-safe unknown-shape fingerprints, repetition weighting, oversized records and trailing partial records; the full `make test` suite passed, followed by successful root-only `sudo ./tests/test_ipc` and `sudo ./tests/test_status`. The audit helper remains offline/read-only and this synthetic regression does not establish representative production-log coverage. A separate privileged, metadata-only `grep -cE` check for syslog process tags `sshd[...]`, `sshd-session[...]` and `sshd-auth[...]` returned 2, matching the auditor's two parser-accepted records by count; this supports (but does not prove line-by-line) that most of the other 11 lines belong to non-SSH services. The 11 malformed records are records not accepted by the current SSH syslog envelope parser and have not been individually diagnosed. The helper is validated for its focused synthetic regression and this local scan, but SSH-04 remains open for representative local reference data and operational timestamp/counter reconciliation. Follow-up from the target-host evidence supplied on 2026-11-30: a live STATUS snapshot reported 18 records seen, 14 parsed/classified and four malformed; the accompanying local excerpt showed ordinary non-SSH auth.log records from sudo and other services alongside real SSH failures. The parser/reader now has a tri-state contract (SSH parsed, valid non-SSH ignored, malformed rejected) and an explicit ssh_ignored STATUS counter; synthetic reader-ledger coverage was updated accordingly. The same evidence exposed a detection gap: explicit failed keyboard-interactive/PAM outcomes were parsed and logged but did not contribute to auth_failures, because the detector previously counted only failed-password events. Detection now keys on explicit FAILED outcomes for the supported authentication event types (password, none, publickey, keyboard-interactive, GSSAPI and hostbased), while excluding PAM diagnostic event types even if a test fixture carries a FAILED result. The tri-state reader/parser, `ssh_ignored` accounting, keyboard-interactive failure detection and event-type gate are now operator-validated on FreeBSD 15.1: after pulling through `0c99bf7`, `make test` passed; `sudo ./tests/test_ipc` and `sudo ./tests/test_status` also passed. This validates the tested synthetic paths, not representative production-log accuracy.  Raw production auth.log content remains only on the operator's host. A subsequent operator-run offline snapshot on 2026-11-30 reported 106 completed records, 33 parsed SSH records (31 classified, two unknown), 73 valid non-SSH records ignored, zero malformed or oversized records, zero trailing partial bytes, and `file_changed_during_scan=no`. Both unknown records had `process=sshd` and `severity=unknown`; the privacy-preserving report emitted only aggregate process/severity labels. The focused `make test-ssh-log-audit` regression passed immediately before this scan. This is a useful local snapshot but remains a single point-in-time sample, not a representative corpus or live-reader interval reconciliation.
-- [x] **SSH-05 — Reader framing and recovery baseline.** Partial records, oversized-line discard/resynchronization, rename rotation, missing-source recovery, copytruncate/regrowth and read-error recovery have synthetic coverage and operator-reported FreeBSD validation. The 4096/4097-byte boundary regression is included. Reopen only if a new defect is found.
+**What it does not do**
+- It does not block based on the six correlation findings, distributed findings, transport errors, invalid-user notices alone, or a successful login.
+- It does not attribute a multi-source finding to one source and block all addresses involved.
+- It does not support CIDR/network-range exemptions; exemptions are exact addresses.
+- It does not have a separate configurable policy for each SSH authentication method or each detection rule.
+- It does not guarantee that an address is safe to block. If the operator does not configure exemptions, even an administrator's source address can be blocked.
+- It does not control PF rules globally, enable PF itself, or create a complete firewall policy. It operates only on the two configured AirBotz PF tables.
+- It does not make the PF mutation and disk persistence one atomic transaction. The address manager attempts compensating rollback and reports rollback/durability uncertainty, but an external PF writer or process crash can still create drift.
+- It does not automatically delete unknown entries from PF tables or prove exclusive ownership against other PF writers.
 
-### 2.3 Detection quality
+### 2.5 Ban lifecycle and recurrence promotion — IMPLEMENTED
 
-- [~] **SSH-06 — Labelled benign/attack evaluation.** The operator reran the corrected 34-case evaluator on FreeBSD 15.1 after commit `2bb5152`; compilation succeeded and all 34 scenarios executed. The 30 established attack/benign cases matched. All four candidate-benign probes still emitted their expected heuristic findings: stale automation credential summary -> source/account brute force; shared jump-host account rotation -> source password spray; fleet shared-account attempts from five egress addresses -> distributed account brute force; three same-connection failures followed by success -> success-after-failures. Scenario-level matrices: source/account brute force TP=4 FP=1 TN=29 FN=0 (precision 0.800, FPR 0.033); source password spray TP=4 FP=1 TN=29 FN=0 (0.800, 0.033); distributed account brute force TP=2 FP=1 TN=31 FN=0 (0.667, 0.031); distributed password spray TP=1 FP=0 TN=33 FN=0 (1.000, 0.000); invalid-account enumeration TP=3 FP=0 TN=31 FN=0 (1.000, 0.000); success-after-failures TP=2 FP=1 TN=31 FN=0 (0.667, 0.031). These are scenario-level counts over 34 authored synthetic cases, not production precision/recall. The repeat-summary fixtures now correctly submit the original event plus the additional copies represented by `repetition_count`. The four candidate-benign labels express plausible operator intent that current observations cannot establish; they are heuristic ambiguity cases, not confirmed production false positives. Do not tune thresholds or relabel them just to force a pass.
-- [~] **SSH-07 — Threshold, context and signal-semantics review.** The corrected 34-case run confirms four candidate-benign patterns cross existing rules; thresholds and labels remain unchanged. Implemented the first log-semantics tranche (`596e3bd`): all six SSH finding messages now emit `classification=behavioral_indicator` and a separate `visibility` field. `visibility=capacity_degraded` means the bounded observation ring evicted data within the visibility window; `visibility=no_known_capacity_loss` means no such eviction is currently recorded, not that the entire log pipeline is proven complete. The misleading `confidence` field was removed. `tests/test_ssh_detection.c` asserts the schema on all six rule types, rejects legacy confidence output, and exercises both visibility states including a finding after ring-capacity eviction (`e37ac1d`, `5c2c7ce`). Operator-validated on FreeBSD 15.1 after pulling through `7572d2d`: `make clean`, warning-free `make`, `make test` and `sudo make test` all passed. The unprivileged suite had only the expected root-required IPC/STATUS skips; the privileged suite passed both integrations. The SSH detection regression verified all six rule IDs, `classification=behavioral_indicator`, absence of legacy `confidence=`, and both `visibility=capacity_degraded` and `visibility=no_known_capacity_loss` states, including a finding after ring-capacity eviction. This validates the emitted schema and tested ring-visibility semantics only; `no_known_capacity_loss` does not prove end-to-end log completeness. The change does not resolve the four candidate-benign patterns or provide calibrated evidence strength. A follow-up regression (`5df8f67`) now also checks that each of the six rule IDs carries its intended `evidence` token (generic failed-password records, invalid-user failed-password records, or same-connection failure-then-accepted evidence); operator-validated on FreeBSD 15.1 after pulling through `76b9d93`: `make clean`, warning-free `make`, `make test` and `sudo make test` all passed; the six per-rule evidence-token assertions passed in both suite runs. This validates the logged schema mapping, not real-world detection accuracy or upstream log completeness. Future trusted automation/jump-host/fleet context must be explicit, authenticated or operator-controlled, narrowly scoped, auditable and fail closed; no broad IP/account allowlists. No threshold, PF enforcement or automatic blocking changes.
-- [~] **SSH-08 — Performance and saturation characterization.** The six-scenario synthetic benchmark and occupancy-tier extension have been run repeatedly on FreeBSD 15.1. The latest three consecutive benchmark runs (after `cc92a55`) each maintained exactly 1,024 / 2,048 / 3,072 / 4,096 active observations at 25 / 50 / 75 / 100% occupancy, reported one expected source-spray finding per tier, and recorded zero capacity evictions. Per-run median latency (ns/event): run 1 — 59,497 / 183,041 / 207,117 / 326,135; run 2 — 89,096 / 134,669 / 282,438 / 384,239; run 3 — 60,049 / 134,717 / 283,897 / 314,027. The ordering by occupancy is consistent, but cross-run medians vary materially, especially at 25%, 50% and 75%; sample spreads within tiers ranged from 2.6% to 37.2%. Treat results as a qualitative scaling signal only, not a capacity estimate. A subsequent resource-measured run on FreeBSD 15.1-RELEASE-p7 amd64 (Clang 19.1.7, 16 logical CPUs) completed in 32.43 s real / 32.42 s user, with 8,148 KiB maximum RSS, 0 swaps and 3 page faults. This is the whole benchmark process, not isolated daemon RSS or idle overhead. In that run, occupancy-tier medians were 65,885 / 181,652 / 214,974 / 343,948 ns/event (25/50/75/100%), with spreads 45.1% / 20.8% / 4.1% / 29.5%; exact active counts, one expected source-spray finding and zero capacity evictions held at every tier. The six other synthetic scenarios also completed and matched expected finding counters; their medians ranged from 216 ns/event (mixed normal) to 419,239 ns/event (invalid-account enumeration). Timing variability remains material, so do not treat these as capacity estimates. CPU, memory, host/compiler metadata are now recorded for this run; representative workload mixes, daemon-only resource measurements, long-duration behavior and sustainable production capacity remain unmeasured.
+**What it does**
+- Stores permanent IPs, temporary IPs with absolute expiry timestamps, and SSH blocking escalation history separately.
+- Reapplies persisted permanent and unexpired temporary entries to the configured PF tables during startup restoration.
+- Removes expired temporary entries from the managed state and temporary PF table during the daemon's periodic loop.
+- Restores the escalation history used for recurrence promotion, ignoring history older than the configured promotion window.
+- Extends/replaces an existing temporary entry's expiry when a new temporary escalation is applied.
+- Promotes repeat offenders to the permanent table according to the configured recurrence count/window.
 
-### 2.4 Configuration, daemon and privilege boundary
+**What it does not do**
+- It does not expire permanent entries automatically.
+- It does not promise that PF and disk can never diverge after power loss, an external PF change or an interrupted multi-step operation.
+- It does not reconcile by deleting every PF entry absent from the database; unknown entries are deliberately not purged.
+- It does not provide a scheduled review/appeal workflow or automatic permanent-ban expiry.
+- It does not currently expose a separate command to inspect or reset an address's escalation counter.
 
-- [x] **SSH-09 — Configuration parser audit.** FreeBSD 15.1 operator validation passed for duplicate keys, overlong physical lines, embedded NUL bytes, empty SSH/log paths, strict decimal poll intervals, PF table identifier grammar, distinct temporary/permanent table names and `fclose()` error handling. `ssh_log`/`log_file` are bounded nonempty path strings (relative paths remain accepted for compatibility); `storage_dir`/`socket_path` must be absolute. Filesystem ownership, permissions, symlink, traversal and replacement safety are explicitly deferred to SSH-10. No production configuration was changed.
-- [~] **SSH-10 — Filesystem permissions and path safety.** Initial source review identified path-following and metadata-validation gaps in config, application-log and SSH-log opens; storage resolves every directory component with descriptor-relative `openat(O_NOFOLLOW)`, retains the validated database directory descriptor, and performs data-file create/read/replace/cleanup relative to it. IPC validates parent components with descriptor-relative opens and `O_NOFOLLOW`, and validates its lock file descriptor, but lock-file open plus socket `bind`/`chmod`/probe/unlink/shutdown still resolve the full pathname; the complete IPC pathname lifecycle is not pinned to one parent descriptor. The rc.d wrapper passes a configurable PID path to daemon(8), so SSH-10 also covers this service-manager boundary. Validated tranche: the configuration loader uses `O_NOFOLLOW` and `fstat()` regular-file validation; isolated symlink/directory regressions passed FreeBSD 15.1 validation through `66f07a9`. Operator-validated reader tranche: the SSH reader uses descriptor-first regular-file checks for initial open and rotation, with symlink/directory regressions. FreeBSD 15.1 operator validation of `test_ssh_rotation` passed after commit `24a32b2`, including append after EOF, rename drain, missing-path recovery, copytruncate/regrowth, partial records and 4096/4097-byte framing. Investigation showed the apparent append-after-EOF failure was a test-fixture defect: the oversized fixture's write length excluded the terminating newline of its following record, and the assertion expected that record too early. The fixture and expected count were corrected; temporary diagnostics were subsequently removed in `7cba41d` and `2e5e79b`. The application logger uses `O_NOFOLLOW`, validates the opened descriptor as regular, and its append/symlink/directory tests passed operator validation on FreeBSD 15.1 after pulling the cleaned tree at `9c0e7af` and running `make clean`, `make`, `make test` and `sudo make test` (including root-only IPC). The subsequent logger policy requires the opened file to be owned by the daemon's effective UID and applies `fchmod(0600)` to existing and newly created files. Its regression creates an owner-owned 0644 file and asserts that initialization changes it to 0600. Operator validation passed after pulling `7bd8f6a`: `make tests/test_logger`, `./tests/test_logger`, `sudo make tests/test_logger` and `sudo ./tests/test_logger` all completed successfully on FreeBSD 15.1, so the owner/mode policy tranche is validated. Storage path hardening is implemented and operator-validated on FreeBSD 15.1 after pulling `cb05510`: `make tests/test_storage`, `./tests/test_storage`, `sudo make tests/test_storage` and `sudo ./tests/test_storage` all passed. Absolute components are walked with descriptor-relative openat(O_NOFOLLOW), dot/dot-dot components are rejected, writable ancestors are restricted to root-owned sticky directories, the validated database directory descriptor is retained, and storage file/temp creation, replacement and cleanup use openat/renameat/unlinkat relative to that pinned descriptor. Regressions cover ancestor symlink redirection, dot-dot traversal and refusing /tmp as the final database directory, including under root. IPC socket parent hardening is implemented and operator-validated on FreeBSD 15.1: every absolute parent component is opened descriptor-relatively with O_NOFOLLOW, must be root-owned, and may be group/world-writable only when it is a root-owned sticky directory (for example /tmp). Dot and dot-dot components and symlinked parents are rejected. Synthetic root-only regressions cover symlinked and traversal parent paths. After pulling through 0bc8606, the operator ran `make tests/test_ipc`, `./tests/test_ipc` (expected root-required SKIP), and `sudo ./tests/test_ipc` (PASS: root-only socket permissions and client/server round trip). No production paths or permissions were changed. The subsequent single-instance tranche adds a persistent `${socket_path}.lock` file, validates it as a root-owned regular file with one link, enforces mode 0600, and acquires a non-blocking exclusive `flock()` before inspecting or removing a stale socket. The descriptor remains held for the IPC lifetime and is released on shutdown; the lock file is intentionally persistent. A root-only fork regression verifies stale-socket recovery, lock-file ownership/mode/type, and rejection of a concurrent second initializer. Operator validated the single-instance tranche on FreeBSD 15.1 after pulling `f2faa5a`: warning-free clean production build, direct unprivileged IPC test (expected root-required SKIP), `sudo ./tests/test_ipc` (PASS), `make test` (PASS with expected IPC SKIP), and `sudo make test` (PASS including IPC). Follow-up commit `2a0009e` corrected the non-root peer regression's newline literals so the test sends a real `PING` frame and reports failures correctly. The operator then pulled through `2a0009e`, repeated the clean warning-free build, direct IPC test, `sudo ./tests/test_ipc`, `make test` and `sudo make test`; all passed, including the root-only non-root-peer credential rejection test. No production socket path or daemon was accessed. SSH-source hardening follow-up: `open_log_file()` now requires the opened regular file to be owned by the daemon's effective UID and rejects group/other write bits, while allowing standard `0640` auth.log (`ca171ac`). Focused `test_ssh_rotation` coverage rejects `0660` and accepts `0640` (`04cba6d`); operator validation is pending. This does not yet validate parent-directory ownership/modes. New shared parent-path validation is now implemented in `src/path_security.c` (`912514e`, `b0dbc61`, `d639042`): it walks absolute paths with descriptor-relative `openat(O_NOFOLLOW)`, rejects dot/dot-dot and symlinked ancestors, and permits writable ancestors only when root-owned and sticky (e.g. `/tmp`). Config, application logger and SSH reader call it before opening their files (`171b16f`, `c10f6c4`, `ab7b46c`). A focused config regression rejects a file beneath a group/other-writable directory (`1c51e51`). Build integration was updated in `8f609c8`, `9c5adc7` and `6236ece`. Operator validation completed on FreeBSD 15.1 after pulling through `69d57ae`: `make tests/test_config tests/test_logger tests/test_ssh_rotation` compiled all three targets without warnings, and all three binaries passed. The final implementation uses `path_open_file()` to retain the validated parent-directory descriptor and open the final component with `openat(O_NOFOLLOW)`, closing the check/open race for these three consumers. This is focused code/test validation, not a production filesystem audit. The rc.d wrapper now prevalidates the configurable daemon PID path: absolute bounded path, no dot components or symlinked parents/final component, trusted directory ownership/modes, and an existing regular PID file owned by root or the invoking UID (`5f396ff`, `84c43af`, `9b26e8f`, `2ca7f99`). Operator validation passed on FreeBSD 15.1 after pulling `2ca7f99`: `sh -n rc.d/airbotz` and `make test-rcd`; the isolated harness passed stale-PID recovery, start/status/stop, rejection beneath `/tmp`, and final/parent symlink rejection. This is path-based preflight before daemon(8)'s pidfile(3) open, not an atomic descriptor-relative open, so a same-privilege race is not proven eliminated. SSH-10 remains open for remaining filesystem boundaries and an end-to-end production path audit. IPC follow-up now retains the validated parent-directory descriptor throughout the server lifecycle: the lock file is opened with `openat()`, and stale-socket inspection/removal plus shutdown cleanup use `fstatat()`/`unlinkat()` relative to that descriptor. The AF_UNIX `bind()` and client `connect()` APIs still require pathname resolution; this change does not claim to eliminate races involving those operations. Socket creation uses a temporary `umask(0177)` to produce mode 0600 without a pathname-based chmod. New root-only regressions cover cleanup after the original parent pathname is renamed/replaced and rejection of a symlinked lock file. Operator validated on FreeBSD 15.1 after pulling through `1359ecf`: `make tests/test_ipc` compiled without warnings and `sudo ./tests/test_ipc` passed. This validates the focused IPC regression set, not a complete filesystem-path audit; SSH-10 remains open.
-- [~] **SSH-11 — Process lifecycle.** Initial early-signal tranche implemented and operator-validated on FreeBSD 15.1: SIGINT/SIGTERM handlers are installed before configuration loading and runtime initialization; startup checks the stop flag between initialization stages and unwinds initialized resources through `core_shutdown()`. The isolated regression forks children, forces configuration loading to fail, raises each signal, and verifies the orderly stop path. After pulling through `c22044c`, the operator ran the lifecycle test directly, then `make test` and `sudo make test`; all passed, including root-only IPC. The full-suite run also validated the address-manager rollback test correction (`fd732f9`, `c22044c`), which replaces directory-renaming assumptions with deterministic storage write-failure injection because storage retains its validated directory descriptor. Lifecycle commits: `30dae2e`, `5caf9e7`, `08aa8e9`, `6ff59c0`. This is not completion of SSH-11: the single-instance lock and tested stale-socket recovery tranche are now operator-validated, but the rc.d wrapper's `/var/run/airbotz.pid` child PID file and its start/status/stop/recovery behavior still need an isolated integration test; child handling and resource limits also remain open.
-- [x] **Monitor-only safety baseline.** Operator-validated on FreeBSD 15.1 after pulling through `290a840`: omitted `enable_pf` defaults to false, the sample config sets `enable_pf=false`, and IPC rejects all four permanent/temporary ADD/DEL commands while PF is disabled; the isolated STATUS test confirms LIST remains empty. `test_config`, `sudo ./tests/test_status`, `make test` and `sudo make test` all passed. Commits `35d6bcc`, `d0aeb5f`, `baa7403`, `07c0535`, `06a8949`, `73be069`, `50ba6d1`, with audit updates `47d9ba3` and `290a840`. This validates the monitor-only guardrails, not service deployment or the whole SSH release.
-- [~] Configuration trust policy follow-up (SSH-10): `config_load()` now requires the opened regular file to be owned by the daemon's effective UID and rejects group/other write bits while allowing the packaged 0640 mode (`1147f22`). Focused regression covers rejection of 0660 and acceptance of 0640 (`375f71e`); the config target passed on FreeBSD 15.1, including this regression. This does not yet validate ancestor directory ownership/modes or other runtime paths (SSH source, PID, log, storage and IPC).
-- [~] **SSH-12 — IPC and daemon end-to-end review.** Operator-validated coverage on FreeBSD 15.1 includes peer credential rejection, request framing/size bounds, the 3-second absolute server request deadline, malformed frames, disconnects, single-instance startup/stale-socket recovery, response framing, and the complete 10-second client-operation deadline. The response-framing tranche was validated after `b6dea3b`. The subsequent full-operation deadline tranche (`4850f8a`, `db25351`, `09a615a`) is now also operator-validated: after pulling through `1eabee1`, the operator reported a warning-free clean production build, `sudo ./tests/test_ipc` PASS, `make test` PASS (root-only IPC test skipped as expected), and `sudo make test` PASS including IPC. The root integration includes the 11-second stalled-peer timeout regression and response framing cases. The client socket is nonblocking and one absolute monotonic deadline covers connect, request write and response read; `SO_NOSIGPIPE` is enabled where available. The root-only `tests/test_status` integration harness is now operator-validated on FreeBSD 15.1. After pulling through `cf01e7a`, the operator reported a warning-free clean production build; `sudo ./tests/test_status` PASS; `make test` PASS with the expected root-only IPC/STATUS skips; and `sudo make test` PASS including both IPC and isolated STATUS. The test starts a child daemon with disposable config, empty synthetic SSH log, isolated storage/log/socket paths and `enable_pf=false`, requests STATUS through the real IPC client, and verifies the PF-disabled state plus the complete zeroed SSH telemetry field set. Implementation: `4127e3d`, `124c1ae`; Makefile integration: `0723920`. The server-side bounded response-delivery tranche is operator-validated on FreeBSD 15.1 after pulling through `8886cb6`: accepted IPC sockets are switched to nonblocking mode before response delivery, and one 3-second monotonic deadline bounds the complete response write so a root client that stops reading cannot stall the single-threaded daemon indefinitely. A test-only `AIRBOTZ_IPC_TESTING` hook constrains the accepted socket send buffer; `test_stalled_response_write()` requests a maximum-size synthetic response, deliberately does not read, then verifies the server closes with a partial response after its write deadline. Commits: `b819d5f` (bounded response writer), `ce08464` (test-only backpressure hook), `f93448d` (regression), `991f64a` (test build flag), and `8886cb6` (fixes the maximum-size request test handler, which had rejected its own padded `PING` fixture). The operator reported `sudo ./tests/test_ipc` PASS, `make test` PASS with expected root-only skips, and `sudo make test` PASS including IPC and isolated STATUS; the prior clean production build completed without warnings. The SIGPIPE isolation follow-up is operator-validated on FreeBSD 15.1 after pulling through `b114195`: on platforms with `SO_NOSIGPIPE`, accepted server sockets set the option individually and `ipc_init()` no longer changes the process-wide SIGPIPE disposition; platforms without the socket option retain the prior fallback. A root-only peer-reset regression exercises a client that submits a maximum-size synthetic response request and resets the connection while the server is backpressured on the large reply; the subsequent normal round trip verifies the server remains alive. The operator reported a warning-free clean production build, `sudo ./tests/test_ipc` PASS, `make test` PASS with expected root-only skips, and `sudo make test` PASS including IPC and isolated STATUS. Commits: `ced1bfc` (per-socket suppression), `2997604` (peer-reset regression), `45574e3` (request-frame literal correction), `3570542` (large-response backpressure coverage), and `b114195` (audit record). Same-process IPC shutdown/restart cleanup regression `6c71bc1` is operator-validated on FreeBSD 15.1 after pulling through `d596f8e`: `sudo ./tests/test_ipc` passed with the restart-cleanup assertion, `make test` passed with expected root-only skips, and `sudo make test` passed including IPC and isolated STATUS. The reported clean production build completed without warnings. The isolated daemon SIGTERM cleanup assertion `c516a34` is operator-validated on FreeBSD 15.1 after pulling through `718ebcb`: the operator reported a warning-free clean production build, `make test` PASS with expected root-only skips, and `sudo make test` PASS including `IPC root-only socket permissions, client/server round trip and restart cleanup` plus `isolated STATUS, SIGTERM shutdown and IPC/logger cleanup`. The new assertion verifies the child exits successfully, the listener socket pathname is removed, and the final `AirBotz stopped` log record is present. The latest lifecycle hardening is now operator-validated on FreeBSD 15.1 through `290a840`: `232f810` saves/restores prior SIGINT/SIGTERM dispositions on failed initialization and normal shutdown; `274f6cc` verifies restoration of both prior ignored dispositions; `cb10b50` rejects duplicate `core_init()`; and `2094217` adds duplicate-init coverage to isolated STATUS. Storage descriptor cleanup is also validated: `eee2487`/`395dcf5` add idempotent `storage_shutdown()`, `3f34f4a` invokes it during core cleanup including partial initialization, `7f607ff` tests failed-init cleanup/reinitialization/repeated shutdown, and `db4cfec` cleans isolated STATUS persistence files. The operator's `sudo make test` passed the lifecycle, storage and STATUS tests in the same full-suite run. This does not complete SSH-11/SSH-12: broader initialization failure injection, daemon wrapper/PID behavior, child handling and resource limits remain open. Remaining SSH-12 work includes broader initialization failure injection and daemon lifecycle review. No production service, PF state, configuration or authentication log was accessed or changed. No production service, PF state, configuration or authentication log was accessed or changed.
-- [~] **SSH-13 — Service integration.** Source review confirms `airbotz_enable` defaults to `NO`; `daemon(8)` launches the child, closes standard descriptors with `-f`, and maintains `/var/run/airbotz.pid`; `rc.subr` uses that child PID file for status/stop; and `make install` installs only `airbotz.conf.sample`, not a live configuration. The first hardening tranche validates absolute executable/config/PID paths, allows an isolated PID-file override, passes rc.conf-derived paths as quoted argv through a custom start method, and substitutes `PREFIX` into the installed script. The rc.d script installs separately under `RCDIR` (default `/usr/local/etc/rc.d`) so a nonstandard binary `PREFIX` does not hide it from the standard local rc.d directory. Operator-validated on FreeBSD 15.1 through `9751a1b`: warning-free build, source/staged `sh -n`, staged installs for `/usr/local` and `/opt/airbotz`, correct PREFIX substitution, `airbotz_enable=NO`, PID override and sample-only configuration install. Additional operator validation after pulling through `20a885a`: warning-free clean production build; staged `DESTDIR` install with `PREFIX=/opt/airbotz`; executable rc script at `/usr/local/etc/rc.d/airbotz`; binary and sample config under `/opt/airbotz`; no rc script under `/opt/airbotz/etc/rc.d`; and `sh -n` PASS on the staged rc script. This validates alternate-PREFIX/standard-RCDIR staging and shell syntax only. A new FreeBSD-only `tests/test_rcd.sh` harness is now wired into `make test` via `make test-rcd`: it uses the host `rc.subr` and `daemon(8)` with a fake executable and temporary config/PID paths, checks stale-PID recovery and start/status/stop, and verifies rejection of a path containing whitespace. The staged harness substitutes a private test-config source so it does not load the host's `/etc/rc.conf` or service-specific AirBotz settings. The first FreeBSD 15.1 operator run passed shell syntax but failed at `rc.subr status`: the fixture was a `#!/bin/sh` script, while `rc.subr` matches the PID's process command against `procname`; the shell interpreter therefore did not match the configured AirBotz executable path. This was a harness-fixture defect, not evidence that the production wrapper works or fails. Commit `f2b8406` replaces the script fixture with a temporary native C executable so the process identity matches `procname`. The corrected harness was operator-validated on FreeBSD 15.1 after pulling through `234bb3b`: `sh -n tests/test_rcd.sh` passed and `make test-rcd` passed, reporting stale-PID recovery, `start/status/stop` and path validation. The first run's shell-fixture mismatch was corrected in `f2b8406`; the successful run uses the temporary native C executable and real host `rc.subr`/`daemon(8)`. This is isolated lifecycle evidence only; it does not validate system service discovery or deployment. Latest operator validation: the full unprivileged suite through `e85b324` and the full privileged suite through `5e2b223` both passed with the rc.d lifecycle harness included; the privileged run also passed IPC and isolated STATUS. Operator-validated staged-install tranche: `tests/test_install.sh` and `make test-install` stage an install under a disposable `DESTDIR` using `PREFIX=/opt/airbotz` and `RCDIR=/usr/local/etc/rc.d`; the operator ran it in both `make test` and `sudo make test` on FreeBSD 15.1, and both passed. The test asserts binary/sample/rc.d placement, absence of a live config and misplaced rc script, expected file modes (0555/0640/0555), prefix substitution, and `airbotz_enable=NO`. This does not touch live install paths. A daemon-integration gap was identified and corrected in `6c1c39b`: `core.c` now maps all current parser event types (including failed/accepted auth methods, partial/postponed outcomes, PAM account denial and PAM session errors) to stable log names, and emits normalized `auth_method`/`auth_result` fields. Focused core/STATUS validation is pending. The parser-to-daemon event-name/auth-method integration (`6c1c39b`) is now operator-validated on FreeBSD 15.1: `make tests/test_core_lifecycle tests/test_status`, `./tests/test_core_lifecycle`, and `sudo ./tests/test_status` all passed without compiler warnings. A conservative `uninstall` target (`da9ae92`, corrected in `421c4fc`) now removes only the installed binary, sample config and rc.d script, and attempts to remove only empty installation directories; it deliberately preserves the live `airbotz.conf` and other user data. `tests/test_install.sh` exercises that behavior in disposable DESTDIR and passed on FreeBSD 15.1: staged install, sample-only config, managed-file removal, and preservation of a synthetic live `airbotz.conf`. Commit `7731229` additionally silences expected `rmdir` diagnostics when preserved operator data keeps directories non-empty. FreeBSD 15.1 source review now confirms the discovery contract: `/etc/rc` performs a second `rcorder` pass over `local_startup`; the stock default resolves to `/usr/local/etc/rc.d` (unless `user.localbase` or `local_startup` is overridden); and the script's `PROVIDE`/`REQUIRE`/`KEYWORD shutdown` metadata is appropriate for the new-style rcorder mechanism. The upgrade contract is documented: install does not restart a running daemon or overwrite live config; operators must stop a running instance before uninstall. Target-host read-only check on FreeBSD 15.1: `sysrc -n local_startup` returned `/usr/local/etc/rc.d`. `rcorder` accepted the repository rc.d script and included it in both normal startup and `-k shutdown` ordering. Because the operator passed the repository script pathname explicitly, this confirms metadata/dependency validity but does not prove automatic discovery from the configured directory. Actual installed-path discovery remains unverified; no live service was installed, enabled or started. No live service was installed, enabled or started.
+### 2.6 PF integration — IMPLEMENTED, LIMITED TO AIRBOTZ TABLE OPERATIONS
 
-### 2.5 Pilot, release and rollback
+**What it does**
+- Uses FreeBSD `/sbin/pfctl` to inspect PF status, add/delete addresses and read configured tables.
+- Uses separate configurable temporary and permanent tables (sample names: `airbotz_temp`, `airbotz_perm`).
+- Validates IPv4/IPv6 addresses and table names before invoking pfctl.
+- Executes pfctl with argument vectors rather than constructing a shell command.
+- Reports command failures and bounds captured table output (256 KiB and 4096 entries).
+- Parses FreeBSD's indented table output and reports actual table entry counts through STATUS.
+- Leaves PF table contents in place when the daemon shuts down; shutdown does not flush the tables.
 
-- [ ] **SSH-14 — Isolated end-to-end pilot.** Use a disposable test configuration and synthetic/test log source. Verify event flow, STATUS, missing-source transitions, restart recovery and no unintended PF/configuration changes.
-- [ ] **SSH-15 — Resource and loss measurement.** Measure CPU, resident memory, disk I/O, processing delay, event loss, counter saturation and behavior under burst load on the target class of FreeBSD host.
-- [ ] **SSH-16 — Operational documentation.** Publish install, configuration, status/diagnostic, upgrade, disable, rollback, backup and recovery instructions. Document log privacy and evidence-retention policy.
-- [ ] **SSH-17 — Release candidate verification.** Freeze an exact commit; record FreeBSD release, architecture and compiler; run clean build, full unprivileged/root tests and the release-required fuzz/load campaigns; review the final diff and obtain explicit operator go/no-go approval.
-- [ ] **SSH-18 — Observation period.** Run the approved monitor-only pilot for an agreed period. Review every finding and source-health anomaly before considering any enforcement capability.
+**What it does not do**
+- It does not enable or disable PF.
+- It does not create, rewrite or audit the host's overall PF ruleset.
+- It does not inspect packet payloads, connection states, interfaces or pflog traffic.
+- It does not detect port scans or network sweeps.
+- It does not automatically remove unrecognized PF table entries.
+- It does not provide race-free reconciliation with independent PF writers.
+- PF status being enabled does not by itself prove that the host's ruleset references the AirBotz tables or blocks traffic as intended; that depends on the operator's PF ruleset.
 
-## 3. Separate PF enforcement work — NOT part of SSH 1.0
+### 2.7 Persistent state and address manager — IMPLEMENTED
 
-These items must not delay a monitor-only SSH release unless the implementation unexpectedly mutates PF during observation. They are blockers for any future automatic response.
+**What it does**
+- Uses the configured private storage directory (default `/var/db/airbotz`).
+- Persists permanent addresses, temporary addresses/expiry timestamps and SSH escalation history in separate files.
+- Validates the storage directory and files, uses bounded parsing and atomic replacement (temporary file, flush/fsync and rename).
+- Restores valid managed state on daemon startup and removes expired temporary state.
+- Coordinates PF operations and storage writes with compensating rollback on pre-commit failures.
+- Distinguishes ordinary failure, rollback failure and committed-but-durability-uncertain outcomes.
+- Limits managed lists to 4096 entries.
 
-- [~] **PF-01 — Ownership and reconciliation design.** Current snapshot followed by separate PF mutations is not atomic against independent PF writers. Prove exclusive ownership or design an atomic ownership mechanism before deleting or reconciling entries.
-- [ ] **PF-02 — Reconciliation failure and rollback tests.** Add only after PF-01 establishes a safe ownership model. Cover concurrent writers, partial failures, expiry, restart, rollback and unknown entries.
-- [ ] **PF-03 — Enforcement safeguards.** Require dry-run preview, allowlists for management/trusted networks, expiry, reason/evidence, audit trail, operator override, emergency disable and default-off behavior.
-- [ ] **PF-04 — Separate approval.** Automatic blocking requires its own design review, test campaign and explicit production approval. SSH findings remain observe-only until then.
+**What it does not do**
+- It is not a database server and has no multi-process or multi-thread locking protocol; the current daemon event loop serializes access.
+- It does not replicate state to another host or provide remote backup.
+- It does not protect against a fully compromised root account or a malicious administrator with control of the host.
+- It does not promise atomicity across PF and the filesystem as a single transaction.
+- It does not preserve a general security-event history; the persisted state is IP/blocking state, not a forensic event database.
 
-## 4. Completed foundational areas
+### 2.8 Local control interface and CLI — IMPLEMENTED
 
-The following areas have substantial implementation and operator-reported test evidence. Detailed evidence and commit history are in [docs/AUDIT_HISTORY.md](docs/AUDIT_HISTORY.md).
+**What it does**
+- Provides a local Unix-domain control socket, default `/var/run/airbotz.sock`.
+- Restricts socket access to root and checks peer credentials.
+- Uses bounded request/response framing, input-size limits and operation deadlines.
+- Exposes:
+  - `STATUS`: daemon state, managed IP counts, PF state/table counts and SSH reader/detection counters;
+  - `LIST`: managed permanent addresses and temporary addresses with expiry;
+  - `ADD_PERM <IP> permanent`;
+  - `DEL_PERM <IP> permanent`;
+  - `ADD_TEMP <IP> temporary <seconds>`;
+  - `DEL_TEMP <IP> temporary`.
+- Provides the local CLI forms:
+  - `airbotz status`
+  - `airbotz ip list`
+  - `airbotz ip add <address> permanent`
+  - `airbotz ip add <address> temporary <seconds>`
+  - `airbotz ip remove <address> permanent|temporary`
+- The local binary in client mode sends requests to the running daemon; it is not a second daemon.
 
-- [x] Storage atomicity, corruption handling, crash recovery and address-manager consistency tests.
-- [x] IPC request framing, malformed/oversized request handling, disconnects, queued clients, absolute deadline and root-only socket integration.
-- [x] PF status parsing, bounded table snapshots and hardened `pfctl` execution/diagnostics.
-- [x] SSH parser/reader integration, bounded event extraction, repetition summaries and reader recovery tests.
-- [x] Six bounded SSH observe-only detection rules and weighted-summary semantics.
-- [x] Detection ring/hash capacity invariants and telemetry saturation tests.
-- [x] Exact 4096/4097-byte reader framing boundary regression.
+**What it does not do**
+- It does not expose a network listener or remote administration API.
+- It does not provide user accounts, roles or fine-grained non-root permissions.
+- It does not currently provide commands to change configuration, inspect individual SSH findings, query historical events or manage escalation history.
+- IP mutation commands are rejected when PF integration is disabled.
 
-These checkmarks describe completed foundations only. They do not close SSH-01 through SSH-18 or grant production approval.
+### 2.9 Configuration — IMPLEMENTED
 
-## 5. Deferred product roadmap — outside SSH 1.0
+**What it does**
+- Loads one explicit configuration file; duplicate keys, malformed values, invalid ranges, unknown keys and invalid booleans are rejected.
+- Requires explicit `enable_pf=true|false` and `automatic_blocking=true|false`; these are not silently enabled by defaults.
+- Validates the opened configuration file as a regular file owned by the daemon effective UID and rejects group/other write permissions.
+- Reads paths, table names, polling interval, SSH block policy, exact-address exemptions and six SSH detection policies from configuration.
+- Applies the parsed values to the runtime detector and blocker during initialization.
 
-Track these in [docs/AIRBOTZ_PROJECT_PLAN.md](docs/AIRBOTZ_PROJECT_PLAN.md), not as SSH 1.0 blockers:
+**Configuration groups**
+- Paths: `ssh_log`, `log_file`, `storage_dir`, `socket_path`.
+- PF tables and activation: `pf_temp_table`, `pf_perm_table`, `enable_pf`, `automatic_blocking`.
+- Polling: `poll_interval`.
+- SSH blocking: `ssh_block_threshold`, `ssh_block_window_seconds`, `ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`, `ssh_block_promotion_window_seconds`, `ssh_block_permanent_after`, `ssh_block_exempt_addresses`.
+- SSH detection: `ssh_detection_window_seconds`; per-rule windows and thresholds/caps for brute force, spraying, distributed brute force, distributed spraying, invalid-account enumeration and success-after-failures.
 
-- FreeBSD release/capability matrix for optional collectors.
-- Service inventory and listening-socket discovery.
-- PF/libpcap network metadata and connection-pattern detection.
-- Optional Nmap adapter with explicit scope and authorization.
-- BSM/auditpipe collection and cross-source correlation.
-- Conditional service adapters for Samba/SMB, CUPS/IPP, NFS/RPC, DNS, HTTP, SMTP, FTP, DHCP and SNMP.
-- Read-only host-integrity audit, trusted baselines and account/startup/process checks.
-- Session recording, explainable cross-module risk scoring and forensic reporting.
-- Comparative benchmarks against Fail2ban/SSHGuard using identical labelled datasets.
+**What it does not do**
+- It does not reload configuration dynamically; a daemon restart is required for changes to take effect.
+- It does not offer a configuration editor or IPC command.
+- It does not support CIDR exemptions or arbitrary policy scripting.
+- A syntactically valid setting does not imply its threshold is calibrated for every environment.
 
-## 6. Non-negotiable safety constraints
+### 2.10 Logging, daemon lifecycle and FreeBSD service integration — IMPLEMENTED, OPERATIONAL REVIEW STILL OPEN
 
-- Work only on `rebuild/minimal-pf-ssh`; do not modify `main`.
-- Keep SSH automatic blocking disabled.
-- Keep `airbotz_enable=NO` until a separate approval explicitly authorizes activation.
-- Do not alter production configuration, restart production services or mutate active PF state during audit work.
-- Do not write to or upload production authentication logs. Raw logs remain local and uncommitted; use synthetic TEST-NET fixtures or properly sanitized data.
-- Never delete PF entries whose ownership is not proven.
-- Mark a task `[x]` only when its specific implementation and required validation evidence are recorded. A historical checkmark is not evidence for a new code revision.
+**What it does**
+- Writes operational messages to the configured log file (default `/var/log/airbotz.log`).
+- Handles SIGINT/SIGTERM through an orderly stop flag and cleanup path.
+- Prevents duplicate initialization in one process and uses the existing single-instance/control-socket protections.
+- Provides a FreeBSD rc.d service script and Makefile install/uninstall targets.
+- Installs the binary, sample configuration and rc.d script under the configured installation paths; installation does not overwrite the live configuration.
+- Uses `service airbotz` for service management on the installed host.
+
+**What it does not do**
+- It does not install itself automatically, enable itself in `rc.conf` or silently activate the service.
+- It does not restart itself after a crash or implement a supervisor beyond FreeBSD's normal service/daemon mechanisms.
+- It does not rotate its own log file.
+- It does not dynamically reload configuration.
+- A successful build or staged install does not by itself prove every deployment path and host-specific rc.conf override is correct.
+
+## 3. Current runtime configuration and effective behaviour
+
+The active operator configuration reported for the current FreeBSD 15.1 host has:
+
+- `enable_pf=true`
+- `automatic_blocking=true`
+- SSH blocking threshold: 8 explicit failed authentications per source in 300 seconds.
+- Temporary ban levels: 600 seconds, 3600 seconds, then 86400 seconds.
+- Recurrence promotion window: 604800 seconds.
+- Permanent promotion after 4 escalation crossings within that window.
+- No configured exemption list; therefore no source address is exempt from automatic blocking.
+- Six SSH detection rules enabled with their own configured windows/thresholds.
+
+The values above describe the operator's reported active configuration at this consolidation point. They are not hard-coded product-wide defaults and must not be copied over a future operator configuration without review.
+
+**Observed operator behaviour:** the operator reported a real SSH attempt producing authentication-failure and brute-force detection telemetry, and verified the source address in the AirBotz temporary PF table. A subsequent service restart/status showed PF enabled, automatic blocking enabled and one temporary PF entry. This is evidence for that exercised path on the operator's FreeBSD 15.1 host, not a guarantee for every ruleset or deployment.
+
+## 4. Features not implemented in this branch
+
+These are future components, not existing AirBotz capabilities. Do not describe them as implemented until code, runtime integration and appropriate operator validation exist.
+
+### 4.1 Network reconnaissance and packet telemetry — NOT IMPLEMENTED
+- No libpcap/tcpdump collector.
+- No PF pflog reader.
+- No SYN scan, TCP/UDP port scan, horizontal sweep or vertical sweep detection.
+- No connection fan-out or packet-rate correlation.
+- No network detection-driven blocking policy.
+
+### 4.2 Service discovery and host inventory — NOT IMPLEMENTED
+- No inventory of installed/enabled/running services.
+- No listener-to-process mapping using sockstat/procstat.
+- No automated discovery of Samba, CUPS, DNS, HTTP, mail, NFS, FTP, databases or SNMP services.
+- No capability matrix exposed through STATUS.
+
+### 4.3 BSM audit / auditpipe — NOT IMPLEMENTED
+- No BSM auditpipe collector.
+- No normalized login, privilege escalation, process execution, file access or policy-change event stream from BSM.
+- No correlation between BSM events and SSH/PF activity.
+
+### 4.4 Other service adapters — NOT IMPLEMENTED
+No production collectors/parsers/detectors for:
+- Samba/SMB;
+- CUPS/IPP/printer administration;
+- NFS/RPC;
+- DNS/BIND;
+- HTTP/HTTPS web servers;
+- SMTP/mail;
+- FTP/inetd;
+- DHCP;
+- SNMP;
+- database services.
+
+### 4.5 Host security auditing and integrity — NOT IMPLEMENTED
+- No trusted baseline lifecycle.
+- No mtree/freebsd-update IDS comparison engine.
+- No SHA-256 critical-file integrity baseline and drift report.
+- No account/group/UID 0/authorized_keys audit.
+- No rc.conf/rc.d/cron/periodic/loader persistence audit.
+- No kernel/module inventory audit.
+- No process/listener anomaly audit.
+- No service-configuration hardening audit.
+- No pkg audit integration or vulnerability report.
+- No machine-readable host security audit report.
+
+### 4.6 Active scanning and vulnerability assessment — NOT IMPLEMENTED
+- No Nmap adapter.
+- No authorized-target scope configuration or scan profiles.
+- No package vulnerability correlation or remediation workflow.
+- No automatic patching, service disabling, file quarantine or host remediation.
+
+### 4.7 Cross-source risk and forensic platform — NOT IMPLEMENTED
+- No normalized cross-source event bus/schema shared by SSH, PF, BSM and service adapters.
+- No cross-source attack graph or host/user/session risk score.
+- No durable event archive, forensic timeline or evidence-retention policy.
+- No remote collector/central management server or multi-host dashboard.
+- No alert delivery integrations (email, webhook, SIEM, etc.).
+
+## 5. Known limitations and engineering risks in existing functionality
+
+These are real boundaries of the current implementation, not reasons to recreate completed modules.
+
+1. **PF and persistence are coordinated, not one atomic transaction.** Compensating rollback exists, but an interrupted operation or external PF writer can leave drift.
+2. **PF ownership/reconciliation is conservative.** Startup restores AirBotz-persisted entries; the daemon does not purge unknown table entries. Safe concurrent reconciliation against independent writers is not proven.
+3. **PF ruleset integration is operator-owned.** AirBotz manages table contents but does not ensure the active ruleset references those tables.
+4. **Automatic blocking can lock out a legitimate source.** Exact-address exemptions are optional and empty by default; configure management/trusted addresses before enabling blocking on a remote host.
+5. **Detection findings are heuristics.** Six rules identify attack-shaped authentication patterns, not intent or confirmed compromise.
+6. **Bounded detector memory can evict observations.** The visibility field reports detector-ring capacity degradation only; it is not a complete measure of log-pipeline loss.
+7. **Parser coverage is version-dependent.** Unknown SSHD message families remain unknown until their semantics are reviewed and explicitly added.
+8. **No dynamic configuration reload.** Configuration changes require controlled service restart.
+9. **No general network telemetry.** SSH authentication logs are the only production security-event source currently collected.
+10. **No automatic expiry for permanent bans.** Permanent entries require explicit operator removal.
+
+## 6. Current development TODO — work that is genuinely still open
+
+The following work extends or hardens the existing implementation. It must not recreate the completed SSH reader, parser, six detection rules, address manager, storage, IPC or ban lifecycle.
+
+### P0 — Make the existing SSH/PF response operationally safe and observable
+- [ ] Define and document the operator's PF ruleset contract: exact table references, IPv4/IPv6 behaviour, rule ordering and how to verify a table entry actually blocks traffic.
+- [ ] Add a clear startup/runtime warning when automatic blocking is enabled but no trusted/management address exemptions are configured. Do not silently add an inferred exemption.
+- [ ] Decide and document the policy for an IP present in both temporary and permanent persisted state after interrupted promotion; make STATUS/LIST representation unambiguous.
+- [ ] Define a safe PF drift-reporting policy that reports differences without deleting unknown entries.
+- [ ] Add a documented recovery procedure for PF/storage divergence and uncertain durability/rollback errors.
+- [ ] Review and document system clock changes because temporary expiry and recurrence windows use wall-clock timestamps for persistence.
+
+### P1 — Complete SSH detection semantics without inventing intent
+- [ ] Finish the supported OpenSSH message/event catalogue for the target FreeBSD/OpenSSH versions; classify each candidate as authentication, session, transport, rate-limit, diagnostic or unknown.
+- [ ] Add explicit handling only for message families with a defined event contract; never count transport/rate-limit/PAM summary messages as authentication failures by phrase matching.
+- [ ] Expand labelled evaluation with operator-reviewed benign and attack examples. Keep synthetic scenario results separate from production accuracy claims.
+- [ ] Define whether trusted automation/jump-host/fleet context belongs in a future explicit configuration or inventory layer; do not infer it from IP patterns or add broad implicit allowlists.
+- [ ] Document exact timestamp, repetition-count and per-rule correlation-key semantics for operators.
+
+### P2 — Operational completeness of current daemon
+- [ ] Complete remaining process/resource-limit review: child handling, descriptor ceilings, memory ceilings, shutdown under failure and rc.d PID recovery on the supported host.
+- [ ] Complete path-security review for every runtime path and its parent directories (SSH source, log, storage, socket and service/PID paths).
+- [ ] Decide and implement log rotation handling for AirBotz's own log file.
+- [ ] Define a controlled configuration-upgrade and rollback procedure that preserves the live config and persistent IP state.
+- [ ] Publish a concise operator manual for status interpretation, manual IP operations, exemptions, ban durations, restart behaviour and emergency recovery.
+
+### P3 — New product components, in dependency order
+- [ ] Define a shared normalized event/evidence contract before adding independent telemetry sources.
+- [ ] Implement service discovery and capability reporting for FreeBSD base services and optional packages.
+- [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
+- [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
+- [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
+- [ ] Add service-specific adapters only when the corresponding service is installed/configured and representative fixtures are available.
+- [ ] Implement the read-only host-integrity/security audit engine with a trusted-baseline lifecycle.
+- [ ] Add optional scoped Nmap integration only after authorization, rate-limit, timeout and audit-trail controls are designed.
+- [ ] Add cross-source correlation and explainable risk/evidence reporting after at least two independent telemetry sources exist.
+- [ ] Add durable event history and alert integrations only after event schema, privacy and retention policies are defined.
+
+## 7. Explicit non-goals for current work
+
+- Do not rebuild the SSH log reader or parser from scratch.
+- Do not create a second SSH detector or duplicate the six existing detection rules.
+- Do not recreate temporary/permanent ban lifecycle, recurrence promotion, storage or address management.
+- Do not create a second daemon, second installation tree or alternate runtime copy.
+- Do not change the active configuration or restart the operator's service unless the task specifically requires it and the operator agrees.
+- Do not claim network scanning, packet inspection, BSM auditing, service discovery or host integrity checks exist until implemented.
+- Do not add tests as a substitute for implementing the requested functionality. Use focused validation to support a concrete change, not as an endless development objective.
+
+## 8. Completion and status rules
+
+A component may be marked **IMPLEMENTED** only when:
+1. The production code exists in the current branch.
+2. The daemon/runtime path actually invokes it.
+3. Its configuration and operational effect are documented.
+4. Its limitations and non-capabilities are explicit.
+5. Any claimed operator validation identifies the tested platform/path and does not overstate what it proves.
+
+A component remains **PARTIAL** if code exists but it is not wired into the daemon, lacks required configuration, has no operational effect, or has a known blocker that prevents the advertised behaviour.
+
+A roadmap item remains **NOT IMPLEMENTED** until it has production code and runtime integration. Headers, stubs, plans, test-only fixtures and historical commits are not enough.
+
+When this file changes, update the inventory and the relevant TODO together. Remove completed tasks from the active TODO rather than carrying stale historical checklists forward. Keep detailed chronological evidence in `docs/AUDIT_HISTORY.md`.
+
+---
+
+## 9. Current command reference
+
+Run commands against the single installed service and its installed CLI:
+
+```sh
+sudo service airbotz status
+sudo service airbotz restart
+sudo service airbotz stop
+sudo service airbotz start
+
+sudo /usr/local/sbin/airbotz status
+sudo /usr/local/sbin/airbotz ip list
+sudo /usr/local/sbin/airbotz ip add 192.0.2.10 permanent
+sudo /usr/local/sbin/airbotz ip add 192.0.2.11 temporary 600
+sudo /usr/local/sbin/airbotz ip remove 192.0.2.10 permanent
+sudo /usr/local/sbin/airbotz ip remove 192.0.2.11 temporary
+```
+
+The example addresses above are documentation-only TEST-NET addresses. Use real addresses only when deliberately managing the live host.
+
+The repository-local `./airbotz` is a client when invoked with `status` or `ip ...`; it is not the installed daemon. Build changes with `make`, then update the one installed binary with `sudo make install` before restarting the single service.
