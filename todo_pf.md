@@ -3,7 +3,7 @@
 Branch: `rebuild/minimal-pf-ssh`  
 Created: 2026-12-01  
 Target platform: FreeBSD 15.1  
-Status: **PLANNING ONLY — none of the network-capture or ARP-poisoning features in this document are implemented yet.**
+Status: **IN PROGRESS — native BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts, and vertical TCP/UDP scan alerts are implemented. Broader scan classification and complete ARP poisoning detection remain outstanding.**
 
 This document defines the next major capability for AirBotz. It supplements `AUDIT_TODO.md`; it does not replace the current SSH/PF implementation inventory. The goal is to extend the existing single AirBotz daemon with passive network observation, network-scan classification and LAN address-spoofing alerts.
 
@@ -24,19 +24,15 @@ The system must report what was actually observed, the evidence supporting a cla
 
 ## 2. Current baseline — NOT IMPLEMENTED
 
-The current branch is a host-based SSH monitor with SSH log parsing, SSH behaviour detection, SSH-triggered PF blocking and persistent IP management.
+The current branch includes the existing host-based SSH monitor plus an integrated passive network-capture path. Native FreeBSD BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts and vertical TCP/UDP scan correlation are present. The following capabilities remain incomplete:
 
-The current network visibility gaps are:
-
-- No packet capture from network interfaces.
-- No BPF/libpcap packet ingestion.
-- No TCP, UDP, ICMP, ARP or Ethernet traffic classifier.
-- No port-scan or host-discovery detection.
-- No Nmap scan-technique classification.
+- No IPv6/ICMP transport decoding or host-discovery detection.
+- No horizontal, network-wide, slow or distributed scan detection.
+- No TCP connect-handshake scan classification or UDP response correlation.
 - No service/version-probe or vulnerability-probe fingerprinting.
-- No ARP/IP/MAC neighbour observation or poisoning alerts.
-- No WLAN-specific observation or interface selection.
-- No network-event counters, alert records or network status fields.
+- ARP conflict detection is basic and first-observation based; trusted baselines, flip-flop, unsolicited-reply and local-IP conflict detection remain outstanding.
+- Actual `wlan0` driver/link-type visibility has not yet been validated on the target host.
+- Per-signature scan counters and richer event/alert inspection remain outstanding; basic scan counters are now exposed in STATUS.
 
 Do not mark any item implemented merely because its design, configuration sample or test fixture exists.
 
@@ -447,7 +443,8 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [x] Classify UDP multi-port vertical scans; ICMP response correlation remains outstanding.
 - [ ] Implement network sweep and slow-scan patterns.
 - [ ] Implement bounded distributed-source correlation.
-- [x] Add config-driven scan enablement, rolling window, unique-port threshold and alert evidence for vertical scans.\n- [ ] Expose scan counters/state in STATUS and add independent per-signature policy.
+- [x] Add config-driven scan enablement, rolling window, unique-port threshold and alert evidence for vertical scans.
+- [ ] Expose scan counters/state in STATUS and add independent per-signature policy.
 
 **Complete when:** representative traffic patterns are classified by technique and scan geometry, with partial visibility and ambiguous cases reported honestly.
 
