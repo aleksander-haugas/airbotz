@@ -110,6 +110,25 @@ main(void)
     }
     now_ns += UINT64_C(1000000000);
     assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+           SSH_BLOCKING_TEMPORARY);
+    assert(manager.permanent_count == 0 && manager.temporary_count == 1);
+    assert(manager.temporary[0].expires_at == now + 3600);
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
+        now_ns += UINT64_C(1000000000);
+        assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+               SSH_BLOCKING_NONE);
+    }
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+           SSH_BLOCKING_TEMPORARY);
+    assert(manager.temporary[0].expires_at == now + 86400);
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
+        now_ns += UINT64_C(1000000000);
+        assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
+               SSH_BLOCKING_NONE);
+    }
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
            SSH_BLOCKING_PERMANENT);
     assert(manager.permanent_count == 1 && manager.temporary_count == 0);
     assert(contains(pf_perm, pf_perm_count, event.address));
