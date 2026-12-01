@@ -296,7 +296,8 @@ int config_load(const char *path, struct ab_config *c) {
                 c->ssh_block_permanent_after = (unsigned)x;
         } else if (!strncmp(k, "ssh_detection_", 14) || !strncmp(k, "ssh_bruteforce_", 15) ||
                    !strncmp(k, "ssh_spray_", 10) || !strncmp(k, "ssh_distributed_", 16) ||
-                   !strncmp(k, "ssh_invalid_account_", 20) || !strcmp(k, "ssh_success_after_failures_threshold")) {
+                   !strncmp(k, "ssh_invalid_account_", 20) || !strcmp(k, "ssh_success_after_failures_threshold") ||
+                   !strcmp(k, "ssh_success_after_failures_window_seconds")) {
             static const char *const names[] = {
                 "ssh_detection_window_seconds","ssh_bruteforce_threshold",
                 "ssh_spray_attempt_threshold","ssh_spray_account_threshold","ssh_spray_per_account_max",
