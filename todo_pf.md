@@ -408,12 +408,13 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [x] Integrate capture polling into the existing daemon loop; capture failures do not stop SSH/PF/IPC.
 - [x] Expose capture state, active/configured interface counts and packet/byte/ARP/IPv4/IPv6/read-error/malformed counters in STATUS.
 - [x] Decode Ethernet/VLAN ARP headers (Ethernet/IPv4 ARP request and reply) with strict bounds checks.
-- [ ] Decode IPv4, IPv6, TCP, UDP and ICMP headers safely.
+- [x] Decode IPv4, TCP and UDP headers safely, including IPv4 options, VLAN tags, fragmentation and truncated transport headers.
+- [ ] Decode IPv6 and ICMP headers safely.
 - [ ] Decode and support additional link types (including the actual FreeBSD `wlan0` link type where required).
 - [ ] Detect interface down/up, removal and reappearance.
 - [x] Track kernel BPF receive/drop counters, userspace truncation, malformed records and read errors in STATUS.
 
-**Current state:** the daemon has an opt-in BPF capture path integrated into its normal loop and reports basic Ethernet protocol counters. It is not yet a scan detector or ARP-poisoning detector. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
+**Current state:** the daemon has an opt-in BPF capture path integrated into its normal loop. It decodes Ethernet/VLAN ARP and IPv4 TCP/UDP headers and exposes IPv4/IPv6/TCP/UDP counters. TCP/UDP packet decoding is groundwork only: scan correlation/classification is not yet implemented. ARP conflict alerts are implemented against a first-observed mapping, but the complete ARP-poisoning feature set remains outstanding. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
 
 ### Phase 2 — ARP poisoning alerts (including wlan0)
 
