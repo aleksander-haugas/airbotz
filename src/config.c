@@ -86,6 +86,9 @@ int config_load(const char *path, struct ab_config *c) {
     snprintf(c->pf_temp_table, sizeof(c->pf_temp_table), "airbotz_temp");
     snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "airbotz_perm");
     c->poll_interval = 1;
+    c->ssh_block_threshold = 8;
+    c->ssh_block_window_seconds = 300;
+    c->ssh_block_temp_seconds = 600;
     /* PF integration is opt-in; the safe default is monitor-only. */
     c->enable_pf = 0;
     c->automatic_blocking = 0;
@@ -217,6 +220,29 @@ int config_load(const char *path, struct ab_config *c) {
             if (!strcmp(v, "true")) c->automatic_blocking = 1;
             else if (!strcmp(v, "false")) c->automatic_blocking = 0;
             else { fclose(f); return -1; }
+        } else if (!strcmp(k, "ssh_block_threshold") ||
+                   !strcmp(k, "ssh_block_window_seconds") ||
+                   !strcmp(k, "ssh_block_temp_seconds")) {
+            const char *digit;
+            unsigned long x = 0;
+            unsigned long maximum = !strcmp(k, "ssh_block_threshold") ? 1000UL :
+                (!strcmp(k, "ssh_block_window_seconds") ? 86400UL : 31536000UL);
+            bit = !strcmp(k, "ssh_block_threshold") ? (1u << 10) :
+                (!strcmp(k, "ssh_block_window_seconds") ? (1u << 11) : (1u << 12));
+            if (seen & bit || !*v) { fclose(f); return -1; }
+            seen |= bit;
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9') { fclose(f); return -1; }
+                x = x * 10 + (unsigned long)(*digit - '0');
+                if (x > maximum) { fclose(f); return -1; }
+            }
+            if (x == 0) { fclose(f); return -1; }
+            if (!strcmp(k, "ssh_block_threshold"))
+                c->ssh_block_threshold = (unsigned)x;
+            else if (!strcmp(k, "ssh_block_window_seconds"))
+                c->ssh_block_window_seconds = (unsigned)x;
+            else
+                c->ssh_block_temp_seconds = (unsigned)x;
         } else if (!strcmp(k, "ssh_block_exempt_addresses")) {
             bit = 1u << 9;
             if (seen & bit) { fclose(f); return -1; }
