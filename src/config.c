@@ -77,23 +77,31 @@ static int
 valid_interface_list(const char *value)
 {
     char copy[256], *save = NULL, *name;
+    char names[16][16];
     unsigned count = 0;
+    size_t i;
 
-    if (!value || !*value || strlen(value) >= sizeof(copy))
+    if (!value || !*value || strlen(value) >= sizeof(copy) ||
+        value[0] == ',' || value[strlen(value) - 1] == ',' ||
+        strstr(value, ",,") != NULL)
         return 0;
     snprintf(copy, sizeof(copy), "%s", value);
     for (name = strtok_r(copy, ",", &save); name;
          name = strtok_r(NULL, ",", &save)) {
-        size_t i, n;
+        size_t n;
         name = trim(name);
         n = strlen(name);
-        if (!n || n >= 16 || ++count > 16)
+        if (!n || n >= sizeof(names[0]) || count >= 16)
             return 0;
         for (i = 0; i < n; i++) {
             unsigned char ch = (unsigned char)name[i];
             if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
                 return 0;
         }
+        for (i = 0; i < count; i++)
+            if (strcmp(names[i], name) == 0)
+                return 0;
+        snprintf(names[count++], sizeof(names[0]), "%s", name);
     }
     return count != 0;
 }
@@ -421,7 +429,8 @@ int config_load(const char *path, struct ab_config *c) {
     }
 
     if (c->network_capture_enabled &&
-        (!(seen & (UINT64_C(1) << 41)) || !c->network_interfaces[0]))
+        (!(seen & (UINT64_C(1) << 41)) || !c->network_interfaces[0] ||
+         !(seen & (UINT64_C(1) << 42))))
         return -1;
 
     /* These operational switches must come from the active config file. */
