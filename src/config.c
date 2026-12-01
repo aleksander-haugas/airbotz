@@ -94,7 +94,14 @@ int config_load(const char *path, struct ab_config *c) {
     c->ssh_block_temp_level3_seconds = 86400;
     c->ssh_block_promotion_window_seconds = 604800;
     c->ssh_block_permanent_after = 4;
-    c->ssh_detection_window_seconds=300; c->ssh_bruteforce_threshold=8;
+    c->ssh_detection_window_seconds=300;
+    c->ssh_bruteforce_window_seconds=300;
+    c->ssh_spray_window_seconds=300;
+    c->ssh_distributed_bruteforce_window_seconds=300;
+    c->ssh_distributed_spray_window_seconds=300;
+    c->ssh_invalid_account_window_seconds=300;
+    c->ssh_success_after_failures_window_seconds=300;
+    c->ssh_bruteforce_threshold=8;
     c->ssh_spray_attempt_threshold=8; c->ssh_spray_account_threshold=5;
     c->ssh_spray_per_account_max=2;
     c->ssh_distributed_bruteforce_attempt_threshold=8;
@@ -298,7 +305,10 @@ int config_load(const char *path, struct ab_config *c) {
                 "ssh_distributed_spray_account_threshold","ssh_distributed_spray_source_threshold",
                 "ssh_distributed_spray_per_account_max","ssh_distributed_spray_per_source_max",
                 "ssh_invalid_account_attempt_threshold","ssh_invalid_account_threshold",
-                "ssh_invalid_account_per_account_max","ssh_success_after_failures_threshold"
+                "ssh_invalid_account_per_account_max","ssh_success_after_failures_threshold",
+                "ssh_bruteforce_window_seconds","ssh_spray_window_seconds",
+                "ssh_distributed_bruteforce_window_seconds","ssh_distributed_spray_window_seconds",
+                "ssh_invalid_account_window_seconds","ssh_success_after_failures_window_seconds"
             };
             unsigned *values[] = {&c->ssh_detection_window_seconds,&c->ssh_bruteforce_threshold,
                 &c->ssh_spray_attempt_threshold,&c->ssh_spray_account_threshold,&c->ssh_spray_per_account_max,
@@ -307,13 +317,16 @@ int config_load(const char *path, struct ab_config *c) {
                 &c->ssh_distributed_spray_account_threshold,&c->ssh_distributed_spray_source_threshold,
                 &c->ssh_distributed_spray_per_account_max,&c->ssh_distributed_spray_per_source_max,
                 &c->ssh_invalid_account_attempt_threshold,&c->ssh_invalid_account_threshold,
-                &c->ssh_invalid_account_per_account_max,&c->ssh_success_after_failures_threshold};
+                &c->ssh_invalid_account_per_account_max,&c->ssh_success_after_failures_threshold,
+                &c->ssh_bruteforce_window_seconds,&c->ssh_spray_window_seconds,
+                &c->ssh_distributed_bruteforce_window_seconds,&c->ssh_distributed_spray_window_seconds,
+                &c->ssh_invalid_account_window_seconds,&c->ssh_success_after_failures_window_seconds};
             size_t index; const char *digit; unsigned long x=0, maximum;
             uint64_t bit;
             for(index=0; index<sizeof(names)/sizeof(names[0]); ++index) if(!strcmp(k,names[index])) break;
             if(index==sizeof(names)/sizeof(names[0])) { fclose(f); return -1; }
             bit=UINT64_C(1) << (17U+(unsigned)index);
-            maximum=index==0 ? 86400UL : 1000UL;
+            maximum=(index==0 || index>=17) ? 86400UL : 1000UL;
             if((seen&bit)||!*v) { fclose(f); return -1; }
             seen|=bit;
             for(digit=v; *digit; ++digit) {
@@ -339,6 +352,16 @@ int config_load(const char *path, struct ab_config *c) {
     if (ferror(f)) { fclose(f); return -1; }
     /* A successful parse also requires a successful stream close. */
     if (fclose(f) != 0) return -1;
+    if (seen & (UINT64_C(1) << 17)) {
+        const unsigned global_window = c->ssh_detection_window_seconds;
+        if (!(seen & (UINT64_C(1) << 34))) c->ssh_bruteforce_window_seconds = global_window;
+        if (!(seen & (UINT64_C(1) << 35))) c->ssh_spray_window_seconds = global_window;
+        if (!(seen & (UINT64_C(1) << 36))) c->ssh_distributed_bruteforce_window_seconds = global_window;
+        if (!(seen & (UINT64_C(1) << 37))) c->ssh_distributed_spray_window_seconds = global_window;
+        if (!(seen & (UINT64_C(1) << 38))) c->ssh_invalid_account_window_seconds = global_window;
+        if (!(seen & (UINT64_C(1) << 39))) c->ssh_success_after_failures_window_seconds = global_window;
+    }
+
     return c->ssh_log[0] && c->log_file[0] && c->storage_dir[0] &&
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
            valid_pf_table(c->pf_perm_table) &&
