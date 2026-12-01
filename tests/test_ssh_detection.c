@@ -333,7 +333,8 @@ main(void)
     ssh_detection_process_at(&event, 400 * SECOND + 1U);
     assert(count_findings(path) == source_findings_before);
     ssh_detection_get_stats_at(&stats, 400 * SECOND + 1U);
-    assert(stats.active_observations == 1);
+    /* The ring retains the maximum configured rule window (1800 seconds). */
+    assert(stats.active_observations == 8);
     assert(stats.brute_force_findings == 0);
 
     /* Repetition summary contributes N additional copies, not N+1. */
