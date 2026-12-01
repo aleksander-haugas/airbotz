@@ -7,11 +7,13 @@
 #include <limits.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
-#define STATE_RETENTION_SECONDS 604800U
-
 static unsigned blocking_threshold = SSH_BLOCKING_THRESHOLD;
 static unsigned blocking_window_seconds = SSH_BLOCKING_WINDOW_SECONDS;
 static unsigned blocking_temp_seconds = SSH_BLOCKING_TEMP_SECONDS;
+static unsigned blocking_temp_level2_seconds = 3600U;
+static unsigned blocking_temp_level3_seconds = 86400U;
+static unsigned blocking_promotion_window_seconds = 604800U;
+static unsigned blocking_permanent_after = 4U;
 
 struct source_state {
     char address[STORAGE_IP_LEN];
@@ -92,7 +94,7 @@ find_source(const char *address, uint64_t now_ns,
         struct source_state *entry = &sources[i];
         if (entry->address[0] && now_ns >= entry->last_seen_ns &&
             now_ns - entry->last_seen_ns >
-                (uint64_t)STATE_RETENTION_SECONDS * NS_PER_SECOND)
+                (uint64_t)blocking_promotion_window_seconds * NS_PER_SECOND)
             memset(entry, 0, sizeof(*entry));
         if (entry->address[0] &&
             strcmp(entry->address, address) == 0)
@@ -157,7 +159,7 @@ ssh_blocking_process_at(struct address_manager *manager,
         return SSH_BLOCKING_NONE;
 
     source->escalation_level += (unsigned)(crossings > UINT_MAX ? UINT_MAX : crossings);
-    if (source->escalation_level >= 2) {
+    if (source->escalation_level >= blocking_permanent_after) {
         int rc = address_manager_add_permanent(manager, event->address);
         if (rc != 0 && rc != -3)
             return SSH_BLOCKING_ERROR;
@@ -169,9 +171,12 @@ ssh_blocking_process_at(struct address_manager *manager,
     }
 
     {
+        unsigned duration = source->escalation_level <= 1U ?
+            blocking_temp_seconds :
+            (source->escalation_level == 2U ?
+             blocking_temp_level2_seconds : blocking_temp_level3_seconds);
         int rc = address_manager_add_temporary(
-            manager, event->address,
-            wall_time + (time_t)blocking_temp_seconds);
+            manager, event->address, wall_time + (time_t)duration);
         return rc == 0 || rc == -3 ?
             SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_ERROR;
     }
@@ -192,15 +197,25 @@ ssh_blocking_handle(struct address_manager *manager,
 
 int
 ssh_blocking_configure(unsigned threshold, unsigned window_seconds,
-                       unsigned temporary_seconds)
+                       unsigned temporary_seconds, unsigned level2_seconds,
+                       unsigned level3_seconds, unsigned promotion_window_seconds,
+                       unsigned permanent_after)
 {
     if (threshold == 0 || threshold > 1000 || window_seconds == 0 ||
         window_seconds > 86400 || temporary_seconds == 0 ||
-        temporary_seconds > 31536000)
+        temporary_seconds > 31536000 || level2_seconds == 0 ||
+        level2_seconds > 31536000 || level3_seconds == 0 ||
+        level3_seconds > 31536000 || promotion_window_seconds == 0 ||
+        promotion_window_seconds > 31536000 || permanent_after < 2 ||
+        permanent_after > 16)
         return -1;
     blocking_threshold = threshold;
     blocking_window_seconds = window_seconds;
     blocking_temp_seconds = temporary_seconds;
+    blocking_temp_level2_seconds = level2_seconds;
+    blocking_temp_level3_seconds = level3_seconds;
+    blocking_promotion_window_seconds = promotion_window_seconds;
+    blocking_permanent_after = permanent_after;
     memset(sources, 0, sizeof(sources));
     return 0;
 }
@@ -212,6 +227,10 @@ ssh_blocking_reset(void)
     blocking_threshold = SSH_BLOCKING_THRESHOLD;
     blocking_window_seconds = SSH_BLOCKING_WINDOW_SECONDS;
     blocking_temp_seconds = SSH_BLOCKING_TEMP_SECONDS;
+    blocking_temp_level2_seconds = 3600U;
+    blocking_temp_level3_seconds = 86400U;
+    blocking_promotion_window_seconds = 604800U;
+    blocking_permanent_after = 4U;
     memset(exempt_addresses, 0, sizeof(exempt_addresses));
     exempt_count = 0;
 }
