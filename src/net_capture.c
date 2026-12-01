@@ -14,14 +14,16 @@
 #include <stdio.h>
 
 int
-net_capture_open(const char *interface_name, size_t buffer_bytes)
+net_capture_open(const char *interface_name, size_t buffer_bytes,
+    size_t *read_buffer_size)
 {
     struct ifreq ifr;
-    int fd, immediate = 1, dlt, requested;
+    int fd, immediate = 1, dlt, requested, actual_buffer;
 
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
-        buffer_bytes < 4096 || buffer_bytes > NET_CAPTURE_PACKET_MAX)
+        !read_buffer_size || buffer_bytes < 4096 ||
+        buffer_bytes > NET_CAPTURE_PACKET_MAX)
         return -1;
 
     requested = (int)buffer_bytes;
@@ -33,6 +35,8 @@ net_capture_open(const char *interface_name, size_t buffer_bytes)
     memset(&ifr, 0, sizeof(ifr));
     (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", interface_name);
     if (ioctl(fd, BIOCSBLEN, &requested) < 0 ||
+        ioctl(fd, BIOCGBLEN, &actual_buffer) < 0 ||
+        actual_buffer < 4096 || actual_buffer > NET_CAPTURE_READ_MAX ||
         ioctl(fd, BIOCSETIF, &ifr) < 0 ||
         ioctl(fd, BIOCIMMEDIATE, &immediate) < 0 ||
         ioctl(fd, BIOCGDLT, &dlt) < 0) {
@@ -45,11 +49,13 @@ net_capture_open(const char *interface_name, size_t buffer_bytes)
         errno = EPROTONOSUPPORT;
         return -1;
     }
+    *read_buffer_size = (size_t)actual_buffer;
     return fd;
 }
 
 int
 net_capture_process(int descriptor, const char *interface_name,
+    size_t read_buffer_size,
     net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
@@ -57,9 +63,10 @@ net_capture_process(int descriptor, const char *interface_name,
     ssize_t received;
     size_t offset = 0;
 
-    if (descriptor < 0 || !interface_name || !callback || !stats)
+    if (descriptor < 0 || !interface_name || !callback || !stats ||
+        read_buffer_size < 4096 || read_buffer_size > sizeof(buffer))
         return -1;
-    received = read(descriptor, buffer, sizeof(buffer));
+    received = read(descriptor, buffer, read_buffer_size);
     if (received < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
             return 0;
@@ -120,21 +127,24 @@ net_capture_close(int descriptor)
 #else
 
 int
-net_capture_open(const char *interface_name, size_t buffer_bytes)
+net_capture_open(const char *interface_name, size_t buffer_bytes,
+    size_t *read_buffer_size)
 {
     (void)interface_name;
     (void)buffer_bytes;
+    (void)read_buffer_size;
     errno = ENOTSUP;
     return -1;
 }
 
 int
 net_capture_process(int descriptor, const char *interface_name,
-    net_capture_packet_fn callback, void *context,
+    size_t read_buffer_size, net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
     (void)descriptor;
     (void)interface_name;
+    (void)read_buffer_size;
     (void)callback;
     (void)context;
     (void)stats;
