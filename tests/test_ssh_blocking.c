@@ -90,7 +90,7 @@ main(void)
     }
 
     /* Four failures do not block; the fifth creates a 600-second ban. */
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
         assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
                SSH_BLOCKING_NONE);
         now_ns += UINT64_C(1000000000);
@@ -124,7 +124,7 @@ main(void)
     assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
            SSH_BLOCKING_NONE);
     event.is_repetition_summary = 1;
-    event.repetition_count = 3;
+    event.repetition_count = SSH_BLOCKING_THRESHOLD - 2;
     now_ns += UINT64_C(1000000000);
     assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
            SSH_BLOCKING_NONE);
@@ -133,6 +133,18 @@ main(void)
     now_ns += UINT64_C(1000000000);
     assert(ssh_blocking_process_at(&manager, &event, now_ns, now) ==
            SSH_BLOCKING_TEMPORARY);
+
+    /* Other explicit failed authentication methods are also blockable. */
+    memset(&event, 0, sizeof(event));
+    event.type = SSH_EVENT_FAILED_PUBLICKEY;
+    event.has_address = 1;
+    snprintf(event.address, sizeof(event.address), "203.0.113.91");
+    for (i = 0; i < SSH_BLOCKING_THRESHOLD - 1; i++) {
+        now_ns += UINT64_C(1000000000);
+        assert(ssh_blocking_process_at(&manager, &event, now_ns, now) == SSH_BLOCKING_NONE);
+    }
+    now_ns += UINT64_C(1000000000);
+    assert(ssh_blocking_process_at(&manager, &event, now_ns, now) == SSH_BLOCKING_TEMPORARY);
 
     /* Permanent entries are never downgraded by subsequent failures. */
     snprintf(event.address, sizeof(event.address), "192.0.2.44");
@@ -152,6 +164,6 @@ main(void)
         assert(unlink(path) == 0);
     }
     assert(rmdir(directory) == 0);
-    puts("PASS: SSH 5/300 threshold, 600-second temporary ban and repeat escalation");
+    puts("PASS: configurable SSH authentication blocking, temporary ban and repeat escalation");
     return 0;
 }
