@@ -19,6 +19,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 
 static struct ab_config cfg;
 static struct address_manager addresses;
@@ -41,6 +42,22 @@ struct network_capture_slot {
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
 static size_t network_slot_count;
 static size_t network_configured_count;
+
+#define NETWORK_ARP_NEIGHBOR_MAX 256
+struct network_arp_neighbor {
+    int used;
+    char interface_name[16];
+    unsigned char ipv4[4];
+    unsigned char baseline_mac[6];
+    unsigned char last_conflict_mac[6];
+    unsigned observations;
+    unsigned conflicts;
+    struct timespec first_seen;
+    struct timespec last_seen;
+};
+static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
+static uint64_t arp_conflict_findings;
+static uint64_t arp_neighbor_evictions;
 static struct sigaction previous_sigint;
 static struct sigaction previous_sigterm;
 static int sigint_handler_ready;
@@ -54,6 +71,101 @@ static int pf_perm_delete_cb(const char *ip) { return pf_perm_delete(ip); }
 static const struct address_manager_ops pf_ops = {
     pf_temp_add_cb, pf_temp_delete_cb, pf_perm_add_cb, pf_perm_delete_cb
 };
+
+static int
+timespec_is_earlier(const struct timespec *a, const struct timespec *b)
+{
+    return a->tv_sec < b->tv_sec ||
+        (a->tv_sec == b->tv_sec && a->tv_nsec < b->tv_nsec);
+}
+
+static void
+network_arp_observed(const char *interface_name,
+    const struct net_arp_observation *arp)
+{
+    struct network_arp_neighbor *entry = NULL, *oldest = NULL;
+    struct timespec now;
+    size_t i;
+    char ip[INET_ADDRSTRLEN], baseline[18], observed[18];
+    int is_zero_ip;
+
+    if (!interface_name || !arp ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    is_zero_ip = arp->sender_ipv4[0] == 0 && arp->sender_ipv4[1] == 0 &&
+        arp->sender_ipv4[2] == 0 && arp->sender_ipv4[3] == 0;
+    if (is_zero_ip || (arp->sender_mac[0] & 1U) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_ARP_NEIGHBOR_MAX; i++) {
+        struct network_arp_neighbor *candidate = &arp_neighbors[i];
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->ipv4, arp->sender_ipv4, 4) == 0) {
+            entry = candidate;
+            break;
+        }
+        if (!candidate->used) {
+            if (!oldest)
+                oldest = candidate;
+        } else if (!oldest || (oldest->used &&
+                   timespec_is_earlier(&candidate->last_seen,
+                                       &oldest->last_seen))) {
+            oldest = candidate;
+        }
+    }
+
+    (void)inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip));
+    (void)snprintf(baseline, sizeof(baseline), "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+        arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+    if (!entry) {
+        if (!oldest)
+            return;
+        if (oldest->used)
+            arp_neighbor_evictions++;
+        memset(oldest, 0, sizeof(*oldest));
+        oldest->used = 1;
+        snprintf(oldest->interface_name, sizeof(oldest->interface_name),
+                 "%s", interface_name);
+        memcpy(oldest->ipv4, arp->sender_ipv4, 4);
+        memcpy(oldest->baseline_mac, arp->sender_mac, 6);
+        oldest->observations = 1;
+        oldest->first_seen = now;
+        oldest->last_seen = now;
+        return;
+    }
+
+    entry->last_seen = now;
+    entry->observations++;
+    if (memcmp(entry->baseline_mac, arp->sender_mac, 6) == 0)
+        return;
+
+    if (memcmp(entry->last_conflict_mac, arp->sender_mac, 6) != 0) {
+        memcpy(entry->last_conflict_mac, arp->sender_mac, 6);
+        entry->conflicts = 0;
+    }
+    entry->conflicts++;
+    arp_conflict_findings++;
+    if (entry->conflicts == 1 || entry->conflicts % 10 == 0) {
+        (void)snprintf(baseline, sizeof(baseline),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            entry->baseline_mac[0], entry->baseline_mac[1],
+            entry->baseline_mac[2], entry->baseline_mac[3],
+            entry->baseline_mac[4], entry->baseline_mac[5]);
+        (void)snprintf(observed, sizeof(observed),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+            arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+        logger_log("WARN",
+            "ARP_ALERT rule=%s severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s observed_mac=%s operation=%s gratuitous=%u baseline=learned observations=%u conflict_count=%u",
+            arp->gratuitous ? "arp_gratuitous_mapping_conflict" :
+                              "arp_ip_mac_conflict",
+            interface_name, ip, baseline, observed,
+            arp->operation == 2 ? "reply" : "request",
+            arp->gratuitous, entry->observations, entry->conflicts);
+    }
+}
 
 static void
 network_packet_received(const char *interface_name,
@@ -87,9 +199,10 @@ network_packet_received(const char *interface_name,
     if (ether_type == 0x0806) {
         struct net_arp_observation arp;
         int arp_result = net_packet_parse_arp(packet, &arp);
-        if (arp_result == 1)
+        if (arp_result == 1) {
             slot->arp_packets++;
-        else
+            network_arp_observed(interface_name, &arp);
+        } else
             slot->arp_malformed_packets++;
     }
     else if (ether_type == 0x0800)
@@ -169,6 +282,9 @@ network_capture_shutdown(void)
             net_capture_close(network_slots[i].descriptor);
     network_slot_count = 0;
     network_configured_count = 0;
+    memset(arp_neighbors, 0, sizeof(arp_neighbors));
+    arp_conflict_findings = 0;
+    arp_neighbor_evictions = 0;
 }
 
 static void
