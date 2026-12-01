@@ -35,8 +35,10 @@ parse_exempt_addresses(const char *value, struct ab_config *cfg)
     unsigned char binary[16];
     size_t i;
 
-    if (!value || !*value || strlen(value) >= sizeof(copy))
+    if (!value || strlen(value) >= sizeof(copy))
         return -1;
+    if (!*value)
+        return 0;
     snprintf(copy, sizeof(copy), "%s", value);
     cursor = copy;
     while (cursor && *cursor) {
@@ -367,6 +369,5 @@ int config_load(const char *path, struct ab_config *c) {
            c->socket_path[0] && valid_pf_table(c->pf_temp_table) &&
            valid_pf_table(c->pf_perm_table) &&
            strcmp(c->pf_temp_table, c->pf_perm_table) != 0 &&
-           (!c->automatic_blocking ||
-            (c->enable_pf && c->ssh_block_exempt_count > 0)) ? 0 : -1;
+           (!c->automatic_blocking || c->enable_pf) ? 0 : -1;
 }
