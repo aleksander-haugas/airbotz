@@ -151,7 +151,7 @@ main(void)
            cfg.automatic_blocking == 0);
     assert(cfg.ssh_detection_window_seconds==300 && cfg.ssh_bruteforce_window_seconds==300 &&
            cfg.ssh_spray_window_seconds==300 && cfg.ssh_distributed_bruteforce_window_seconds==300 &&
-           cfg.ssh_distributed_spray_window_seconds==600 && cfg.ssh_invalid_account_window_seconds==300 &&
+           cfg.ssh_distributed_spray_window_seconds==300 && cfg.ssh_invalid_account_window_seconds==300 &&
            cfg.ssh_success_after_failures_window_seconds==300 && cfg.ssh_bruteforce_threshold==8 &&
            cfg.ssh_spray_attempt_threshold==8 && cfg.ssh_spray_account_threshold==5 &&
            cfg.ssh_spray_per_account_max==2 && cfg.ssh_distributed_bruteforce_attempt_threshold==8 &&
