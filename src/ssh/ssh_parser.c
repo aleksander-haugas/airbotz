@@ -750,6 +750,20 @@ is_pam_failure_summary(const char *body)
     return strncmp(count, suffix, sizeof(suffix) - 1) == 0;
 }
 
+static const char *
+find_pam_rhost_value(const char *message)
+{
+    static const char field[] = "rhost=";
+    const char *p = message;
+
+    while ((p = strstr(p, field)) != NULL) {
+        if (p == message || isspace((unsigned char)p[-1]) || p[-1] == ';')
+            return p + sizeof(field) - 1;
+        p++;
+    }
+    return NULL;
+}
+
 static void
 classify_message(struct ssh_event *event, const char *message)
 {
@@ -1129,13 +1143,11 @@ classify_message(struct ssh_event *event, const char *message)
     } else if (strncmp(body, "pam_unix(sshd:auth): authentication failure;",
                        sizeof("pam_unix(sshd:auth): authentication failure;") - 1) == 0) {
         event->type = SSH_EVENT_PAM_AUTH_FAILURE;
-        p = strstr(body, "rhost=");
-        if (p) {
-            p += 6;
-            if (is_ip_address(p, strcspn(p, " \\t;"),
-                              event->address, sizeof(event->address)))
-                event->has_address = 1;
-        }
+        p = find_pam_rhost_value(body);
+        if (p &&
+            is_ip_address(p, strcspn(p, " \t;"),
+                          event->address, sizeof(event->address)))
+            event->has_address = 1;
     } else if (strncmp(body, "reverse mapping checking getaddrinfo for ",
                        sizeof("reverse mapping checking getaddrinfo for ") - 1) == 0) {
         static const char source_suffix[] = " failed.";
