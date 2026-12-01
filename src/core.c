@@ -425,6 +425,12 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    if (ssh_blocking_set_exemptions(
+            (const char (*)[46])cfg.ssh_block_exempt_addresses,
+            cfg.ssh_block_exempt_count) != 0) {
+        core_shutdown();
+        return -1;
+    }
 
     if (logger_init(cfg.log_file) != 0) {
         core_shutdown();
