@@ -19,6 +19,7 @@ struct source_state {
     char address[STORAGE_IP_LEN];
     uint64_t window_start_ns;
     uint64_t last_seen_ns;
+    time_t last_seen_wall;
     unsigned failures;
     unsigned escalation_level;
 };
@@ -92,9 +93,10 @@ find_source(const char *address, uint64_t now_ns,
 
     for (i = 0; i < SSH_BLOCKING_CAPACITY; i++) {
         struct source_state *entry = &sources[i];
-        if (entry->address[0] && now_ns >= entry->last_seen_ns &&
-            now_ns - entry->last_seen_ns >
-                (uint64_t)blocking_promotion_window_seconds * NS_PER_SECOND)
+        if (entry->address[0] && entry->last_seen_wall > 0 &&
+            wall_time >= entry->last_seen_wall &&
+            (uint64_t)(wall_time - entry->last_seen_wall) >
+                blocking_promotion_window_seconds)
             memset(entry, 0, sizeof(*entry));
         if (entry->address[0] &&
             strcmp(entry->address, address) == 0)
@@ -112,9 +114,56 @@ find_source(const char *address, uint64_t now_ns,
                    address);
     free_slot->window_start_ns = now_ns;
     free_slot->last_seen_ns = now_ns;
+    free_slot->last_seen_wall = 0;
     free_slot->escalation_level =
         has_live_temporary(manager, address, wall_time) ? 1U : 0U;
     return free_slot;
+}
+
+static int
+ssh_blocking_save(time_t now)
+{
+    struct storage_blocking_state entries[SSH_BLOCKING_CAPACITY];
+    size_t i, count = 0;
+    for (i = 0; i < SSH_BLOCKING_CAPACITY; i++) {
+        const struct source_state *source = &sources[i];
+        if (!source->address[0] || source->escalation_level == 0 ||
+            source->last_seen_wall <= 0 ||
+            (now >= source->last_seen_wall &&
+             (uint64_t)(now - source->last_seen_wall) >
+                blocking_promotion_window_seconds))
+            continue;
+        snprintf(entries[count].ip, sizeof(entries[count].ip), "%s",
+                 source->address);
+        entries[count].escalation_level = source->escalation_level;
+        entries[count].last_seen = source->last_seen_wall;
+        count++;
+    }
+    return storage_save_blocking_state(entries, count) == 0 ? 0 : -1;
+}
+
+int
+ssh_blocking_restore(time_t now)
+{
+    struct storage_blocking_state entries[SSH_BLOCKING_CAPACITY];
+    size_t count = 0, i;
+    if (now <= 0 ||
+        storage_load_blocking_state(entries, SSH_BLOCKING_CAPACITY,
+                                    &count) != 0)
+        return -1;
+    memset(sources, 0, sizeof(sources));
+    for (i = 0; i < count; i++) {
+        struct source_state *source;
+        if (now >= entries[i].last_seen &&
+            (uint64_t)(now - entries[i].last_seen) >
+                blocking_promotion_window_seconds)
+            continue;
+        source = &sources[i];
+        snprintf(source->address, sizeof(source->address), "%s", entries[i].ip);
+        source->escalation_level = entries[i].escalation_level;
+        source->last_seen_wall = entries[i].last_seen;
+    }
+    return 0;
 }
 
 enum ssh_blocking_action
@@ -148,6 +197,7 @@ ssh_blocking_process_at(struct address_manager *manager,
         source->window_start_ns = monotonic_ns;
     }
     source->last_seen_ns = monotonic_ns;
+    source->last_seen_wall = wall_time;
 
     /* Syslog's repeat count represents additional copies; the original
      * record was already delivered separately and must not be counted twice. */
@@ -166,7 +216,9 @@ ssh_blocking_process_at(struct address_manager *manager,
         /* Permanent is committed first. If temporary cleanup fails,
          * both records remain and expiry can only remove the temp copy. */
         rc = address_manager_delete_temporary(manager, event->address);
-        return rc == 0 || rc == -3 ?
+        if (rc != 0 && rc != -3)
+            return SSH_BLOCKING_ERROR;
+        return ssh_blocking_save(wall_time) == 0 ?
             SSH_BLOCKING_PERMANENT : SSH_BLOCKING_ERROR;
     }
 
@@ -177,7 +229,9 @@ ssh_blocking_process_at(struct address_manager *manager,
              blocking_temp_level2_seconds : blocking_temp_level3_seconds);
         int rc = address_manager_add_temporary(
             manager, event->address, wall_time + (time_t)duration);
-        return rc == 0 || rc == -3 ?
+        if (rc != 0 && rc != -3)
+            return SSH_BLOCKING_ERROR;
+        return ssh_blocking_save(wall_time) == 0 ?
             SSH_BLOCKING_TEMPORARY : SSH_BLOCKING_ERROR;
     }
 }
