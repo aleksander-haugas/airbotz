@@ -192,7 +192,7 @@ main(void)
     assert(load_text("ssh_block_threshold=0\n", sizeof("ssh_block_threshold=0\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_window_seconds=86401\n", sizeof("ssh_block_window_seconds=86401\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_temp_seconds=-1\n", sizeof("ssh_block_temp_seconds=-1\n") - 1, &cfg) == -1);
-    assert(load_text("ssh_block_permanent_after=1\n", sizeof("ssh_block_permanent_after=1\n") - 1, &cfg) == 0);
+    assert(load_text("ssh_block_permanent_after=1\n", sizeof("ssh_block_permanent_after=1\n") - 1, &cfg) == -1);
 
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
