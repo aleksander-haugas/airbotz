@@ -14,6 +14,8 @@ struct net_capture_stats {
     uint64_t read_errors;
     uint64_t malformed_records;
     uint64_t truncated_packets;
+    uint64_t kernel_received;
+    uint64_t kernel_dropped;
     uint64_t unsupported_linktypes;
 };
 
