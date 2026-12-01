@@ -438,6 +438,12 @@ int main(void) {
             &event) == 0);
         assert(event.type == SSH_EVENT_PAM_CHECK_PASS);
 
+        /* The PAM check-pass marker must begin the message, not appear in prose. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: diagnostic mentions pam_unix(sshd:auth): check pass; user unknown",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_UNKNOWN);
+
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: PAM 5 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.0.2.45",
             &event) == 0);
