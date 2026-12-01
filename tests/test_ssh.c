@@ -705,6 +705,18 @@ int main(void) {
         assert(event.type == SSH_EVENT_SESSION_OPENED);
         assert(strcmp(event.username, "jmzhu") == 0);
 
+        /* Session phrases embedded in unrelated diagnostics are not PAM events. */
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: error: unrelated diagnostic mentions pam_unix(sshd:session): session opened for user jmzhu by (uid=0)",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SSHD_ERROR);
+        assert(!event.has_username);
+        assert(ssh_parse_record(
+            "Dec 10 06:55:46 LabSZ sshd[24200]: error: unrelated diagnostic mentions pam_unix(sshd:session): session closed for user jmzhu by (uid=0)",
+            &event) == 0);
+        assert(event.type == SSH_EVENT_SSHD_ERROR);
+        assert(!event.has_username);
+
         /* PAM session identities must be complete single tokens. */
         assert(ssh_parse_record(
             "Dec 10 06:55:46 LabSZ sshd[24200]: pam_unix(sshd:session): session opened for user bad account by (uid=0)",
