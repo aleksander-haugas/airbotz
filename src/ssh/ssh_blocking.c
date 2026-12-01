@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <limits.h>
 
 #define NS_PER_SECOND UINT64_C(1000000000)
 #define STATE_RETENTION_SECONDS 600U
@@ -13,6 +14,7 @@ struct source_state {
     uint64_t window_start_ns;
     uint64_t last_seen_ns;
     unsigned failures;
+    unsigned escalation_level;
 };
 
 static struct source_state sources[SSH_BLOCKING_CAPACITY];
@@ -40,7 +42,8 @@ has_live_temporary(const struct address_manager *manager, const char *address,
 }
 
 static struct source_state *
-find_source(const char *address, uint64_t now_ns)
+find_source(const char *address, uint64_t now_ns,
+            const struct address_manager *manager, time_t wall_time)
 {
     struct source_state *free_slot = NULL;
     struct source_state *oldest = &sources[0];
@@ -68,6 +71,8 @@ find_source(const char *address, uint64_t now_ns)
                    address);
     free_slot->window_start_ns = now_ns;
     free_slot->last_seen_ns = now_ns;
+    free_slot->escalation_level =
+        has_live_temporary(manager, address, wall_time) ? 1U : 0U;
     return free_slot;
 }
 
@@ -88,7 +93,7 @@ ssh_blocking_process_at(struct address_manager *manager,
     if (contains_permanent(manager, event->address))
         return SSH_BLOCKING_NONE;
 
-    source = find_source(event->address, monotonic_ns);
+    source = find_source(event->address, monotonic_ns, manager, wall_time);
     if (monotonic_ns < source->window_start_ns ||
         monotonic_ns - source->window_start_ns >
             (uint64_t)SSH_BLOCKING_WINDOW_SECONDS * NS_PER_SECOND) {
@@ -106,8 +111,8 @@ ssh_blocking_process_at(struct address_manager *manager,
     if (crossings == 0)
         return SSH_BLOCKING_NONE;
 
-    if (has_live_temporary(manager, event->address, wall_time) ||
-        crossings >= 2) {
+    source->escalation_level += (unsigned)(crossings > UINT_MAX ? UINT_MAX : crossings);
+    if (source->escalation_level >= 2) {
         int rc = address_manager_add_permanent(manager, event->address);
         if (rc != 0 && rc != -3)
             return SSH_BLOCKING_ERROR;
