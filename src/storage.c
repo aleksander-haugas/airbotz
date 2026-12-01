@@ -97,8 +97,10 @@ static void storage_cleanup_stream(FILE *stream)
 
 struct permanent_data { const char (*ips)[STORAGE_IP_LEN]; size_t count; };
 struct temporary_data { const struct storage_temporary *entries; size_t count; };
+struct blocking_data { const struct storage_blocking_state *entries; size_t count; };
 static const char *permanent_name = "permanent.list";
 static const char *temporary_name = "temporary.list";
+static const char *blocking_name = "ssh_blocking.list";
 
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
@@ -295,6 +297,12 @@ int storage_init(const char *directory)
         return -1;
     if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
         return -1;
+
+    fd = secure_file(blocking_name, 1);
+    if (fd < 0)
+        return -1;
+    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
+        return -1;
     return 0;
 }
 
@@ -436,6 +444,54 @@ int storage_load_temporary(struct storage_temporary *entries, size_t capacity, s
  * the destination was not replaced, and -2 when rename succeeded but the
  * directory fsync failed (replacement visible, crash durability uncertain).
  */
+int
+storage_load_blocking_state(struct storage_blocking_state *entries,
+                            size_t capacity, size_t *count)
+{
+    char line[STORAGE_IP_LEN + 64], ip[STORAGE_IP_LEN], extra;
+    FILE *f;
+    size_t used = 0;
+    int fd, line_rc;
+
+    if (!count || (!entries && capacity))
+        return -1;
+    fd = secure_file(blocking_name, 0);
+    if (fd < 0)
+        return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        unsigned level;
+        long long stamp;
+        time_t when;
+        if (sscanf(line, "%45s %u %lld %c", ip, &level, &stamp, &extra) != 3 ||
+            !pf_valid_address(ip) || level == 0 || level > 16 ||
+            stamp <= 0 || used >= capacity) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        when = (time_t)stamp;
+        if ((long long)when != stamp) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        snprintf(entries[used].ip, sizeof(entries[used].ip), "%s", ip);
+        entries[used].escalation_level = level;
+        entries[used].last_seen = when;
+        used++;
+    }
+    if (line_rc < 0) {
+        storage_cleanup_stream(f);
+        return -1;
+    }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0)
+        return -1;
+    *count = used;
+    return 0;
+}
+
 static int atomic_writer(const char *name,
                          int (*write_data)(FILE *, const void *), const void *data)
 {
@@ -621,6 +677,22 @@ static int write_temporary(FILE *f, const void *data)
     return 0;
 }
 
+static int
+write_blocking_state(FILE *f, const void *data)
+{
+    const struct blocking_data *p = data;
+    size_t i;
+    for (i = 0; i < p->count; i++) {
+        const struct storage_blocking_state *entry = &p->entries[i];
+        if (!pf_valid_address(entry->ip) || entry->escalation_level == 0 ||
+            entry->escalation_level > 16 || entry->last_seen <= 0 ||
+            fprintf(f, "%s %u %lld\n", entry->ip,
+                    entry->escalation_level, (long long)entry->last_seen) < 0)
+            return -1;
+    }
+    return 0;
+}
+
 int storage_save_permanent(const char ips[][STORAGE_IP_LEN], size_t count)
 {
     struct permanent_data data = {ips, count};
@@ -633,4 +705,12 @@ int storage_save_temporary(const struct storage_temporary *entries, size_t count
     struct temporary_data data = {entries, count};
     if ((!entries && count) || count > STORAGE_MAX_ENTRIES) return -1;
     return atomic_writer(temporary_name, write_temporary, &data);
+}
+
+int storage_save_blocking_state(const struct storage_blocking_state *entries,
+                                size_t count)
+{
+    struct blocking_data data = {entries, count};
+    if ((!entries && count) || count > STORAGE_MAX_ENTRIES) return -1;
+    return atomic_writer(blocking_name, write_blocking_state, &data);
 }
