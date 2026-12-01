@@ -26,13 +26,13 @@ The system must report what was actually observed, the evidence supporting a cla
 
 The current branch includes the existing host-based SSH monitor plus an integrated passive network-capture path. Native FreeBSD BPF capture, Ethernet/VLAN ARP and IPv4 TCP/UDP parsing, gateway monitoring, basic ARP conflict alerts and vertical TCP/UDP scan correlation are present. The following capabilities remain incomplete:
 
-- No IPv6/ICMP transport decoding or ICMP/ARP host-discovery sweep detection.
+- IPv4 ICMP echo, TCP SYN and UDP host-discovery sweeps are now detected; ARP sweep detection and IPv6/ICMPv6 discovery remain outstanding.
 - No full network-block sweep or slow-scan campaign detection; distributed-source correlation is currently limited to a common destination, interface, protocol and TCP-flag signature within one configured window.
 - No TCP connect-handshake scan classification or UDP response correlation.
 - No service/version-probe or vulnerability-probe fingerprinting.
 - ARP conflict detection is basic and first-observation based; trusted baselines, flip-flop, unsolicited-reply and local-IP conflict detection remain outstanding.
 - Actual `wlan0` driver/link-type visibility has not yet been validated on the target host.
-- Per-signature scan counters and richer event/alert inspection remain outstanding; vertical, horizontal and distributed finding counters plus bounded-state occupancy/evictions are exposed in STATUS.
+- Per-signature scan counters and richer event/alert inspection remain outstanding; vertical, horizontal, distributed and IPv4 host-discovery finding counters plus bounded-state occupancy/evictions are exposed in STATUS.
 
 Do not mark any item implemented merely because its design, configuration sample or test fixture exists.
 
@@ -410,7 +410,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Detect interface down/up, removal and reappearance.
 - [x] Track kernel BPF receive/drop counters, userspace truncation, malformed records and read errors in STATUS.
 
-**Current state:** vertical TCP/UDP scan correlation is implemented as an opt-in, alert-only detector with a configurable rolling window and unique-port threshold. Horizontal sweep detection and bounded distributed-source campaign correlation are implemented as alert-only findings. Host discovery and TCP Connect handshake correlation remain outstanding. The daemon has an opt-in BPF capture path integrated into its normal loop. It decodes Ethernet/VLAN ARP and IPv4 TCP/UDP headers and exposes IPv4/IPv6/TCP/UDP counters. TCP/UDP decoding feeds opt-in vertical, horizontal and distributed-source scan detectors. The three detectors use separate bounded state tables, a shared configured window and independent port/host/source thresholds. Their findings are alert-only; host discovery and TCP Connect handshake correlation remain outstanding. ARP conflict alerts are implemented against a first-observed mapping, but the complete ARP-poisoning feature set remains outstanding. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
+**Current state:** vertical TCP/UDP scan correlation is implemented as an opt-in, alert-only detector with a configurable rolling window and unique-port threshold. Horizontal sweep detection and bounded distributed-source campaign correlation are implemented as alert-only findings. Basic IPv4 host discovery is implemented for ICMP echo, TCP SYN and UDP probes. ARP/IPv6 discovery and TCP Connect handshake correlation remain outstanding. The daemon has an opt-in BPF capture path integrated into its normal loop. It decodes Ethernet/VLAN ARP and IPv4 TCP/UDP headers and exposes IPv4/IPv6/TCP/UDP counters. TCP/UDP decoding feeds opt-in vertical, horizontal and distributed-source scan detectors. The three detectors use separate bounded state tables, a shared configured window and independent port/host/source thresholds. Their findings are alert-only; host discovery and TCP Connect handshake correlation remain outstanding. ARP conflict alerts are implemented against a first-observed mapping, but the complete ARP-poisoning feature set remains outstanding. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
 
 ### Phase 2 — ARP poisoning alerts (including wlan0)
 
@@ -435,7 +435,9 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 
 ### Phase 3 — Core scan detection
 
-- [ ] Implement host discovery detection (ICMP/ARP/TCP/UDP).
+- [x] Implement IPv4 host discovery detection for ICMP echo, TCP SYN and UDP probes across multiple destinations (alert-only, bounded state, shared configured host threshold/window).
+- [ ] Implement ARP who-has sweep detection.
+- [ ] Extend host discovery to IPv6/ICMPv6 and additional TCP response-aware patterns.
 - [ ] Implement network-block sweep correlation across multiple destination addresses and ports.
 - [ ] Extend distributed-source correlation beyond one common destination/signature and add campaign expiry/episode handling.
 - [x] Implement vertical TCP/UDP scan detection for SYN, FIN, NULL, Xmas and ACK signatures (alert-only; bounded per-source/target state).
