@@ -1,3 +1,8 @@
+/* FreeBSD BPF and interface ioctls require BSD-visible system types. */
+#ifdef __FreeBSD__
+#undef _POSIX_C_SOURCE
+#endif
+
 #include "net_capture.h"
 
 #include <errno.h>
