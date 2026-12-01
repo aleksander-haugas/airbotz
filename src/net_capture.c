@@ -64,9 +64,15 @@ net_capture_process(int descriptor, const char *interface_name,
     ssize_t received;
     size_t offset = 0;
 
+    struct bpf_stat kernel_stats;
+
     if (descriptor < 0 || !interface_name || !callback || !stats ||
         read_buffer_size < 4096 || read_buffer_size > sizeof(buffer))
         return -1;
+    if (ioctl(descriptor, BIOCGSTATS, &kernel_stats) == 0) {
+        stats->kernel_received = kernel_stats.bs_recv;
+        stats->kernel_dropped = kernel_stats.bs_drop;
+    }
     received = read(descriptor, buffer, read_buffer_size);
     if (received < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
