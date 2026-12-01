@@ -18,6 +18,41 @@ struct source_state {
 };
 
 static struct source_state sources[SSH_BLOCKING_CAPACITY];
+#define SSH_BLOCKING_EXEMPT_MAX 16U
+static char exempt_addresses[SSH_BLOCKING_EXEMPT_MAX][STORAGE_IP_LEN];
+static size_t exempt_count;
+
+static int
+is_exempt(const char *address)
+{
+    size_t i;
+    for (i = 0; i < exempt_count; i++)
+        if (strcmp(exempt_addresses[i], address) == 0)
+            return 1;
+    return 0;
+}
+
+int
+ssh_blocking_set_exemptions(const char addresses[][46], size_t count)
+{
+    size_t i, j;
+    if (count > SSH_BLOCKING_EXEMPT_MAX || (count && !addresses))
+        return -1;
+    memset(exempt_addresses, 0, sizeof(exempt_addresses));
+    exempt_count = 0;
+    for (i = 0; i < count; i++) {
+        if (!pf_valid_address(addresses[i]) ||
+            strlen(addresses[i]) >= STORAGE_IP_LEN)
+            return -1;
+        for (j = 0; j < i; j++)
+            if (strcmp(addresses[i], addresses[j]) == 0)
+                return -1;
+        snprintf(exempt_addresses[i], sizeof(exempt_addresses[i]), "%s",
+                 addresses[i]);
+    }
+    exempt_count = count;
+    return 0;
+}
 
 static int
 contains_permanent(const struct address_manager *manager, const char *address)
@@ -90,7 +125,8 @@ ssh_blocking_process_at(struct address_manager *manager,
         !event->has_address || !pf_valid_address(event->address))
         return SSH_BLOCKING_NONE;
 
-    if (contains_permanent(manager, event->address))
+    if (is_exempt(event->address) ||
+        contains_permanent(manager, event->address))
         return SSH_BLOCKING_NONE;
 
     source = find_source(event->address, monotonic_ns, manager, wall_time);
@@ -149,4 +185,6 @@ void
 ssh_blocking_reset(void)
 {
     memset(sources, 0, sizeof(sources));
+    memset(exempt_addresses, 0, sizeof(exempt_addresses));
+    exempt_count = 0;
 }
