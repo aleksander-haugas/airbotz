@@ -1119,7 +1119,8 @@ classify_message(struct ssh_event *event, const char *message)
                strncmp(body, "PAM: pam_setcred():",
                        sizeof("PAM: pam_setcred():") - 1) == 0) {
         event->type = SSH_EVENT_PAM_SESSION_ERROR;
-    } else if (strstr(body, "pam_unix(sshd:auth): check pass;") != NULL) {
+    } else if (strncmp(body, "pam_unix(sshd:auth): check pass;",
+                       sizeof("pam_unix(sshd:auth): check pass;") - 1) == 0) {
         event->type = SSH_EVENT_PAM_CHECK_PASS;
     } else if (is_pam_failure_summary(body)) {
         event->type = SSH_EVENT_PAM_FAILURE_SUMMARY;
