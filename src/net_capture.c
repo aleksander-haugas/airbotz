@@ -18,7 +18,8 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
     size_t *read_buffer_size)
 {
     struct ifreq ifr;
-    int fd, immediate = 1, dlt, requested, actual_buffer;
+    int fd;
+    u_int immediate = 1, dlt, requested, actual_buffer;
 
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
