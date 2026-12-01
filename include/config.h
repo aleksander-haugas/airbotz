@@ -11,6 +11,10 @@ struct ab_config {
     unsigned ssh_block_threshold;
     unsigned ssh_block_window_seconds;
     unsigned ssh_block_temp_seconds;
+    unsigned ssh_block_temp_level2_seconds;
+    unsigned ssh_block_temp_level3_seconds;
+    unsigned ssh_block_promotion_window_seconds;
+    unsigned ssh_block_permanent_after;
     int enable_pf;
     int automatic_blocking;
     unsigned ssh_block_exempt_count;
