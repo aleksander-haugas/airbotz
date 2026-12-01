@@ -411,7 +411,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Decode IPv4, IPv6, TCP, UDP and ICMP headers safely.
 - [ ] Decode and support additional link types (including the actual FreeBSD `wlan0` link type where required).
 - [ ] Detect interface down/up, removal and reappearance.
-- [ ] Track kernel capture drops and per-interface truncation counters in STATUS.
+- [x] Track kernel BPF receive/drop counters, userspace truncation, malformed records and read errors in STATUS.
 
 **Current state:** the daemon has an opt-in BPF capture path integrated into its normal loop and reports basic Ethernet protocol counters. It is not yet a scan detector or ARP-poisoning detector. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
 
