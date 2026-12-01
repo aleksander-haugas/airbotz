@@ -10,6 +10,8 @@ struct ab_config {
     unsigned poll_interval;
     int enable_pf;
     int automatic_blocking;
+    unsigned ssh_block_exempt_count;
+    char ssh_block_exempt_addresses[16][46];
 };
 int config_load(const char *path, struct ab_config *cfg);
 #endif
