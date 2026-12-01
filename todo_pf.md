@@ -402,16 +402,17 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 
 - [x] Add the native BPF capture API and bounded BPF record walker (`include/net_capture.h`, `src/net_capture.c`).
 - [x] Add the capture module to the production build.
-- [ ] Implement configured interface selection, including `wlan0`.
-- [ ] Implement bounded capture reads and safe descriptor lifecycle.
-- [ ] Decode Ethernet/VLAN and supported link types.
+- [x] Add explicit `network_capture_enabled`, `network_interfaces` and `network_capture_buffer_bytes` configuration. Capture remains disabled unless enabled in the active config.
+- [x] Add configured interface selection (up to 16 interface names, including `wlan0`).
+- [x] Add native BPF open/read/close, nonblocking bounded reads, malformed-record checks and safe descriptor cleanup.
+- [x] Integrate capture polling into the existing daemon loop; capture failures do not stop SSH/PF/IPC.
+- [x] Expose capture state, active/configured interface counts and packet/byte/ARP/IPv4/IPv6/read-error/malformed counters in STATUS.
+- [ ] Decode and support additional link types (including the actual FreeBSD `wlan0` link type where required).
 - [ ] Decode ARP, IPv4, IPv6, TCP, UDP and ICMP headers safely.
-- [ ] Track packet/drop/error/truncation counters.
 - [ ] Detect interface down/up, removal and reappearance.
-- [ ] Report per-interface capture availability in STATUS.
-- [ ] Keep capture disabled unless explicitly enabled in active config.
+- [ ] Track kernel capture drops and per-interface truncation counters in STATUS.
 
-**Complete when:** the daemon can passively capture and classify packet headers on a selected FreeBSD interface, report visibility/health accurately, and continue SSH/IPC work normally.
+**Current state:** the daemon has an opt-in BPF capture path integrated into its normal loop and reports basic Ethernet protocol counters. It is not yet a scan detector or ARP-poisoning detector. FreeBSD 15.1 compilation and the target WLAN driver's BPF link type still require confirmation on the user's host.
 
 ### Phase 2 — ARP poisoning alerts (including wlan0)
 
