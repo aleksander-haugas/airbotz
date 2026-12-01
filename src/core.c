@@ -237,6 +237,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             struct ssh_detection_stats ds;
             uint64_t net_packets = 0, net_bytes = 0, net_arp = 0;
             uint64_t net_ipv4 = 0, net_ipv6 = 0, net_errors = 0, net_malformed = 0;
+            uint64_t net_kernel_received = 0, net_kernel_dropped = 0, net_truncated = 0;
             const char *net_state = "disabled";
             size_t ni, net_active = 0;
             if (cfg.network_capture_enabled) {
@@ -251,6 +252,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 net_bytes += network_slots[ni].stats.bytes;
                 net_errors += network_slots[ni].stats.read_errors;
                 net_malformed += network_slots[ni].stats.malformed_records;
+                net_kernel_received += network_slots[ni].stats.kernel_received;
+                net_kernel_dropped += network_slots[ni].stats.kernel_dropped;
+                net_truncated += network_slots[ni].stats.truncated_packets;
                 net_arp += network_slots[ni].arp_packets;
                 net_ipv4 += network_slots[ni].ipv4_packets;
                 net_ipv6 += network_slots[ni].ipv6_packets;
@@ -258,7 +262,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -272,7 +276,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 ds.password_spray_findings, ds.distributed_brute_force_findings,
                 ds.distributed_password_spray_findings, ds.invalid_account_enumeration_findings,
                 ds.success_after_failure_findings, ds.active_observations, ds.capacity_evictions, ds.partial_visibility,
-                net_state, net_active, network_configured_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed);
+                net_state, net_active, network_configured_count, (unsigned long long)net_packets,\n                (unsigned long long)net_bytes, (unsigned long long)net_arp,\n                (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,\n                (unsigned long long)net_errors, (unsigned long long)net_malformed,
+                (unsigned long long)net_kernel_received,
+                (unsigned long long)net_kernel_dropped,
+                (unsigned long long)net_truncated);
         }
         return 0;
     }
