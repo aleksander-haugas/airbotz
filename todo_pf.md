@@ -407,8 +407,9 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [x] Add native BPF open/read/close, nonblocking bounded reads, malformed-record checks and safe descriptor cleanup.
 - [x] Integrate capture polling into the existing daemon loop; capture failures do not stop SSH/PF/IPC.
 - [x] Expose capture state, active/configured interface counts and packet/byte/ARP/IPv4/IPv6/read-error/malformed counters in STATUS.
+- [x] Decode Ethernet/VLAN ARP headers (Ethernet/IPv4 ARP request and reply) with strict bounds checks.
+- [ ] Decode IPv4, IPv6, TCP, UDP and ICMP headers safely.
 - [ ] Decode and support additional link types (including the actual FreeBSD `wlan0` link type where required).
-- [ ] Decode ARP, IPv4, IPv6, TCP, UDP and ICMP headers safely.
 - [ ] Detect interface down/up, removal and reappearance.
 - [ ] Track kernel capture drops and per-interface truncation counters in STATUS.
 
@@ -416,11 +417,12 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 
 ### Phase 2 — ARP poisoning alerts (including wlan0)
 
-- [ ] Build per-interface IPv4/MAC neighbour observations.
+- [x] Add bounded per-interface IPv4/MAC observations (256 neighbour entries total).
+- [x] Add alert-only IP-to-MAC conflict detection against the first observed mapping.
+- [x] Add gratuitous ARP mapping-conflict classification.
 - [ ] Identify or configure gateway IPv4/MAC baseline per interface.
-- [ ] Add gateway MAC change alert.
-- [ ] Add conflicting IP/MAC and duplicate IP claim alerts.
-- [ ] Add unsolicited reply and gratuitous ARP indicators.
+- [ ] Add gateway-specific MAC change alert and trusted baseline source.
+- [ ] Add unsolicited reply indicators and ARP request/reply correlation.
 - [ ] Add mapping flip-flop and local-IP conflict detection.
 - [ ] Add ARP sweep detection as a separate reconnaissance finding.
 - [ ] Add trusted gateway/static mapping configuration.
@@ -429,7 +431,7 @@ Add read-only commands only if needed to inspect alerts/baselines; do not create
 - [ ] Add `wlan0` visibility/degraded-state reporting and document Wi-Fi limitations.
 - [ ] Ensure all ARP findings are alert-only.
 
-**Complete when:** a gateway MAC change or conflicting ARP claim on a monitored LAN/WLAN produces an explainable alert containing interface, IP, old/new MAC and evidence; normal Wi-Fi client mode works when the driver exposes ARP; unsupported/limited visibility is explicit.
+**Current state:** basic IP/MAC conflict and gratuitous-mapping-conflict alerts are emitted as `ARP_ALERT` log records. The baseline is the first observed sender mapping, is memory-only, and is not yet a confirmed gateway trust anchor. VLAN-specific neighbour separation, gateway identification, persistence and actual `wlan0` link-type validation remain outstanding.
 
 ### Phase 3 — Core scan detection
 
