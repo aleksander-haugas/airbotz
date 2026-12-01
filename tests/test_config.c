@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 
 static int
-load_text(const void *data, size_t length, struct ab_config *cfg)
+load_text_raw(const void *data, size_t length, struct ab_config *cfg)
 {
     char path[] = "/tmp/airbotz-config.XXXXXX";
     const char *p = data;
@@ -36,6 +36,30 @@ load_text(const void *data, size_t length, struct ab_config *cfg)
     if (unlink(path) != 0)
         return -2;
     return rc;
+}
+
+
+/* Legacy partial-setting cases inherit explicit false values for both
+ * operational switches; missing-key cases use load_text_raw(). */
+static int
+load_text(const void *data, size_t length, struct ab_config *cfg)
+{
+    const char *input = data;
+    char combined[8192];
+    size_t used = 0;
+
+    if (!strstr(input, "enable_pf=")) {
+        used += (size_t)snprintf(combined + used, sizeof(combined) - used,
+                                 "enable_pf=false\\n");
+    }
+    if (!strstr(input, "automatic_blocking=")) {
+        used += (size_t)snprintf(combined + used, sizeof(combined) - used,
+                                 "automatic_blocking=false\\n");
+    }
+    if (length > sizeof(combined) - used)
+        return -2;
+    memcpy(combined + used, input, length);
+    return load_text_raw(combined, used + length, cfg);
 }
 
 int
@@ -139,8 +163,12 @@ main(void)
         assert(rmdir(directory) == 0);
     }
 
-    /* Empty configuration preserves documented defaults. */
-    assert(load_text("", 0, &cfg) == 0);
+    /* Operational switches are mandatory; no implicit false fallback. */
+    assert(load_text_raw("", 0, &cfg) == -1);
+    assert(load_text_raw("enable_pf=true\\n", sizeof("enable_pf=true\\n") - 1, &cfg) == -1);
+    assert(load_text_raw("automatic_blocking=false\\n", sizeof("automatic_blocking=false\\n") - 1, &cfg) == -1);
+    /* Other documented defaults remain available once both switches are explicit. */
+    assert(load_text(" ", 1, &cfg) == 0);
     assert(strcmp(cfg.ssh_log, "/var/log/auth.log") == 0);
     assert(strcmp(cfg.log_file, "/var/log/airbotz.log") == 0);
     assert(strcmp(cfg.storage_dir, "/var/db/airbotz") == 0);
@@ -286,6 +314,6 @@ main(void)
     oversized[sizeof(oversized) - 1] = '\n';
     assert(load_text(oversized, sizeof(oversized), &cfg) == -1);
 
-    puts("PASS: configuration defaults, duplicate keys, NUL/line bounds, numeric syntax and PF table validation");
+    puts("PASS: mandatory operational flags, configuration defaults, duplicate keys, NUL/line bounds, numeric syntax and PF table validation");
     return 0;
 }
