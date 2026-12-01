@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
+#include <stdint.h>
 
 static int valid_pf_table(const char *s) {
     size_t i, n;
@@ -75,7 +76,7 @@ int config_load(const char *path, struct ab_config *c) {
     struct stat st;
     int fd;
     char line[1024];
-    unsigned seen = 0;
+    uint64_t seen = 0;
 
     if (!path || !c) return -1;
     memset(c, 0, sizeof(*c));
@@ -93,6 +94,21 @@ int config_load(const char *path, struct ab_config *c) {
     c->ssh_block_temp_level3_seconds = 86400;
     c->ssh_block_promotion_window_seconds = 604800;
     c->ssh_block_permanent_after = 4;
+    c->ssh_detection_window_seconds=300; c->ssh_bruteforce_threshold=8;
+    c->ssh_spray_attempt_threshold=8; c->ssh_spray_account_threshold=5;
+    c->ssh_spray_per_account_max=2;
+    c->ssh_distributed_bruteforce_attempt_threshold=8;
+    c->ssh_distributed_bruteforce_source_threshold=5;
+    c->ssh_distributed_bruteforce_per_source_max=2;
+    c->ssh_distributed_spray_attempt_threshold=8;
+    c->ssh_distributed_spray_account_threshold=5;
+    c->ssh_distributed_spray_source_threshold=5;
+    c->ssh_distributed_spray_per_account_max=2;
+    c->ssh_distributed_spray_per_source_max=4;
+    c->ssh_invalid_account_attempt_threshold=8;
+    c->ssh_invalid_account_threshold=5;
+    c->ssh_invalid_account_per_account_max=2;
+    c->ssh_success_after_failures_threshold=3;
     /* PF integration is opt-in; the safe default is monitor-only. */
     c->enable_pf = 0;
     c->automatic_blocking = 0;
@@ -271,6 +287,41 @@ int config_load(const char *path, struct ab_config *c) {
                 c->ssh_block_promotion_window_seconds = (unsigned)x;
             else
                 c->ssh_block_permanent_after = (unsigned)x;
+        } else if (!strncmp(k, "ssh_detection_", 14) || !strncmp(k, "ssh_bruteforce_", 15) ||
+                   !strncmp(k, "ssh_spray_", 10) || !strncmp(k, "ssh_distributed_", 16) ||
+                   !strncmp(k, "ssh_invalid_account_", 20) || !strcmp(k, "ssh_success_after_failures_threshold")) {
+            static const char *const names[] = {
+                "ssh_detection_window_seconds","ssh_bruteforce_threshold",
+                "ssh_spray_attempt_threshold","ssh_spray_account_threshold","ssh_spray_per_account_max",
+                "ssh_distributed_bruteforce_attempt_threshold","ssh_distributed_bruteforce_source_threshold",
+                "ssh_distributed_bruteforce_per_source_max","ssh_distributed_spray_attempt_threshold",
+                "ssh_distributed_spray_account_threshold","ssh_distributed_spray_source_threshold",
+                "ssh_distributed_spray_per_account_max","ssh_distributed_spray_per_source_max",
+                "ssh_invalid_account_attempt_threshold","ssh_invalid_account_threshold",
+                "ssh_invalid_account_per_account_max","ssh_success_after_failures_threshold"
+            };
+            unsigned *values[] = {&c->ssh_detection_window_seconds,&c->ssh_bruteforce_threshold,
+                &c->ssh_spray_attempt_threshold,&c->ssh_spray_account_threshold,&c->ssh_spray_per_account_max,
+                &c->ssh_distributed_bruteforce_attempt_threshold,&c->ssh_distributed_bruteforce_source_threshold,
+                &c->ssh_distributed_bruteforce_per_source_max,&c->ssh_distributed_spray_attempt_threshold,
+                &c->ssh_distributed_spray_account_threshold,&c->ssh_distributed_spray_source_threshold,
+                &c->ssh_distributed_spray_per_account_max,&c->ssh_distributed_spray_per_source_max,
+                &c->ssh_invalid_account_attempt_threshold,&c->ssh_invalid_account_threshold,
+                &c->ssh_invalid_account_per_account_max,&c->ssh_success_after_failures_threshold};
+            size_t index; const char *digit; unsigned long x=0, maximum;
+            uint64_t bit;
+            for(index=0; index<sizeof(names)/sizeof(names[0]); ++index) if(!strcmp(k,names[index])) break;
+            if(index==sizeof(names)/sizeof(names[0])) { fclose(f); return -1; }
+            bit=UINT64_C(1) << (17U+(unsigned)index);
+            maximum=index==0 ? 86400UL : 1000UL;
+            if((seen&bit)||!*v) { fclose(f); return -1; }
+            seen|=bit;
+            for(digit=v; *digit; ++digit) {
+                if(*digit<'0'||*digit>'9'||x>(maximum-(unsigned long)(*digit-'0'))/10UL) { fclose(f); return -1; }
+                x=x*10UL+(unsigned long)(*digit-'0');
+            }
+            if(x==0 || ((index==3||index==6||index==9||index==10||index==14)&&x<2)) { fclose(f); return -1; }
+            *values[index]=(unsigned)x;
         } else if (!strcmp(k, "ssh_block_exempt_addresses")) {
             bit = 1u << 9;
             if (seen & bit) { fclose(f); return -1; }
