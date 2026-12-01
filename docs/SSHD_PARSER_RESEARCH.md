@@ -198,6 +198,23 @@ A focused regression now covers a hostname-less `sshd-auth` failed keyboard-inte
 
 Reference: FreeBSD source update to OpenSSH 10.0p2, which documents the authentication split: https://cgit.freebsd.org/src/commit/?id=7ca599aa6139
 
+### 7.4 Repository fixture inventory and provenance boundary
+
+A source-level inventory of `tests/test_ssh.c` on this branch found 145 direct calls to `ssh_parse_record()` / `ssh_parse_record_n()` with literal record inputs. These are repository-owned regression fixtures, not an external corpus and not captured production records. They include positive grammar cases, malformed/negative cases, and version-informed synthetic compatibility cases. The count is a count of parser-call fixtures, not a count of unique message shapes: some inputs are repeated deliberately and several calls exercise invalid variants of the same family.
+
+The fixture set covers authentication outcomes and methods; invalid-user and PAM/account/session diagnostics; disconnect and connection lifecycle; transport and protocol/packet errors; listener and reverse-DNS diagnostics; repetition summaries; MaxStartups; PerSourcePenalties drop/summary/state messages; syslog envelope/process-tag validation; and bounded input/identity/port validation. IPv4 and IPv6 appear in relevant endpoint families. These categories overlap because a fixture can exercise more than one parser property.
+
+Provenance record:
+- Artifact: `tests/test_ssh.c`, branch `rebuild/minimal-pf-ssh`.
+- Origin: repository-maintained test code; literal records are authored regression inputs.
+- Classification: synthetic/test fixtures, including source-informed variants; none is asserted to be a captured production record unless separately documented as such.
+- Platform target: FreeBSD 15.1; OpenSSH compatibility focus includes the FreeBSD OpenSSH 10.0p2 process split.
+- Permission: repository-owned project test material; no third-party corpus license is being asserted.
+- Redaction: fixtures use documentation IP ranges and synthetic usernames; they do not contain raw production authentication logs.
+- Coverage limitation: this fixture inventory demonstrates tested parser behavior only. It does not establish prevalence, completeness, or compatibility across every FreeBSD/OpenSSH release.
+
+This closes only the provenance description for the repository's own fixture set. SSH-01 remains open until any external/reference corpus has individually recorded provenance, version, date/time coverage, and permission for use, and until supported target-version message shapes are independently confirmed. Do not manufacture a corpus or promote synthetic fixtures into empirical evidence.
+
 ## 8. Staged work plan
 
 - [x] R0. Record research references, initial taxonomy, detection hypotheses, telemetry boundaries, engineering requirements, and current parser gaps. Documentation only; no parser behavior changed.
