@@ -3575,6 +3575,77 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    if (count == 2 && strcmp(tokens[0], "IPV6_DEVICES_RISK") == 0) {
+        struct in6_addr address;
+        char canonical[INET6_ADDRSTRLEN];
+        size_t i, matches = 0, events = 0, emitted = 0;
+        unsigned max_score = 0;
+        int n;
+        if (inet_pton(AF_INET6, tokens[1], &address) != 1 ||
+            !inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) ||
+            strcmp(canonical, tokens[1]) != 0) {
+            snprintf(response, response_size, "ERROR invalid canonical IPv6 address\\n");
+            return -1;
+        }
+        n = snprintf(response, response_size, "OK risk_query_ipv6=%s\\n", canonical);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+        for (i = 0; i < ipv6_network_finding_count; i++) {
+            const struct storage_ipv6_network_finding *e = &ipv6_network_findings[i];
+            size_t j, device_events = 0;
+            unsigned score;
+            int first_identity = 1;
+            if (strcmp(e->ipv6, canonical) != 0) continue;
+            for (j = 0; j < i; j++)
+                if (strcmp(ipv6_network_findings[j].ipv6, canonical) == 0 &&
+                    strcmp(ipv6_network_findings[j].interface_name, e->interface_name) == 0 &&
+                    strcmp(ipv6_network_findings[j].mac, e->mac) == 0) {
+                    first_identity = 0;
+                    break;
+                }
+            if (!first_identity) continue;
+            score = network_ipv6_device_risk(e->interface_name, canonical,
+                                              e->mac, &device_events);
+            if (score > max_score) max_score = score;
+            matches++;
+            n = snprintf(response + used, response_size - used,
+                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu\\n",
+                e->interface_name, canonical, e->mac,
+                score >= 60 ? "dangerous" : score >= 25 ? "suspicious" : "unknown",
+                score, score >= 60 ? "high" : score >= 25 ? "elevated" :
+                score > 0 ? "observed" : "no_recorded_findings", device_events);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        for (i = ipv6_network_finding_count; i > 0 && emitted < 20; i--) {
+            const struct storage_ipv6_network_finding *e = &ipv6_network_findings[i - 1];
+            struct tm tmv;
+            char stamp[32] = "unknown";
+            if (strcmp(e->ipv6, canonical) != 0) continue;
+            if (gmtime_r(&e->timestamp, &tmv))
+                (void)strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &tmv);
+            n = snprintf(response + used, response_size - used,
+                "finding time=%s interface=%s ipv6=%s mac=%s rule=%s severity=%s confidence=%s\\n",
+                stamp, e->interface_name, e->ipv6, e->mac, e->rule,
+                e->severity, e->confidence);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+            emitted++;
+        }
+        for (i = 0; i < ipv6_network_finding_count; i++)
+            if (strcmp(ipv6_network_findings[i].ipv6, canonical) == 0) events++;
+        if (matches == 0)
+            (void)snprintf(response + used, response_size - used,
+                "No retained IPv6 identity or findings for %s\\n", canonical);
+        else {
+            n = snprintf(response + used, response_size - used,
+                "identities=%zu retained_findings=%zu shown=%zu max_identity_risk=%u history_capacity=%u history_evictions=%llu\\n",
+                matches, events, emitted, max_score, IPV6_NETWORK_FINDING_MAX,
+                (unsigned long long)ipv6_network_finding_evictions);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        }
+        return 0;
+    }
     if (count == 1 && strcmp(tokens[0], "ARP_DEVICE_LABEL_LIST") == 0) {
         int header_n = snprintf(response, response_size,
                                 "OK device_labels=%zu\n", device_label_count);
