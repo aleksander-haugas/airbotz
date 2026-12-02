@@ -5444,11 +5444,22 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     struct tm first_tm, last_tm;
     char first[32], last[32];
     time_t now = time(NULL);
-    unsigned long long age = now > device->last_seen ?
-        (unsigned long long)(now - device->last_seen) : 0;
-    const char *state = age <= cfg.network_device_active_seconds ?
-        "active" : "historical";
+    unsigned long long age = 0;
+    char age_text[32];
+    const char *state;
+    int age_valid = now > 0 && device->last_seen > 0 &&
+                    now >= device->last_seen;
     int n;
+
+    if (age_valid) {
+        age = (unsigned long long)(now - device->last_seen);
+        state = age <= cfg.network_device_active_seconds ?
+            "active" : "historical";
+        (void)snprintf(age_text, sizeof(age_text), "%llu", age);
+    } else {
+        state = "unknown";
+        (void)snprintf(age_text, sizeof(age_text), "unknown");
+    }
 
     if (gmtime_r(&device->first_seen, &first_tm) &&
         strftime(first, sizeof(first), "%Y-%m-%dT%H:%M:%SZ", &first_tm) != 0) {
@@ -5465,10 +5476,10 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     if (*used >= response_size)
         return -1;
     n = snprintf(response + *used, response_size - *used,
-                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%llu\n",
+                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%s\n",
                  device->interface_name, device->ipv4, device->mac,
                  first, last, (unsigned long long)device->observations,
-                 state, age);
+                 state, age_text);
     if (n < 0 || (size_t)n >= response_size - *used)
         return -1;
     *used += (size_t)n;
@@ -5483,11 +5494,22 @@ append_ipv6_device_row(char *response, size_t response_size, size_t *used,
     struct tm first_tm, last_tm;
     char first[32], last[32];
     time_t now = time(NULL);
-    unsigned long long age = now > device->last_seen ?
-        (unsigned long long)(now - device->last_seen) : 0;
-    const char *state = age <= cfg.network_device_active_seconds ?
-        "active" : "historical";
+    unsigned long long age = 0;
+    char age_text[32];
+    const char *state;
+    int age_valid = now > 0 && device->last_seen > 0 &&
+                    now >= device->last_seen;
     int n;
+
+    if (age_valid) {
+        age = (unsigned long long)(now - device->last_seen);
+        state = age <= cfg.network_device_active_seconds ?
+            "active" : "historical";
+        (void)snprintf(age_text, sizeof(age_text), "%llu", age);
+    } else {
+        state = "unknown";
+        (void)snprintf(age_text, sizeof(age_text), "unknown");
+    }
     if (gmtime_r(&device->first_seen, &first_tm) &&
         strftime(first, sizeof(first), "%Y-%m-%dT%H:%M:%SZ", &first_tm) != 0) {
     } else snprintf(first, sizeof(first), "unknown");
@@ -5496,9 +5518,9 @@ append_ipv6_device_row(char *response, size_t response_size, size_t *used,
     } else snprintf(last, sizeof(last), "unknown");
     if (*used >= response_size) return -1;
     n = snprintf(response + *used, response_size - *used,
-        "interface=%s ipv6=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%llu\n",
+        "interface=%s ipv6=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%s\n",
         device->interface_name, device->ipv6, device->mac, first, last,
-        (unsigned long long)device->observations, state, age);
+        (unsigned long long)device->observations, state, age_text);
     if (n < 0 || (size_t)n >= response_size - *used) return -1;
     *used += (size_t)n;
     return 0;
