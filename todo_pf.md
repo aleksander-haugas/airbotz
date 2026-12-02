@@ -328,3 +328,5 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - [x] Distinguir en FreeBSD 15.1 una interfaz realmente inexistente (`if_nametoindex()` devuelve 0 con `ENXIO`) de un fallo al obtener la lista de interfaces (cualquier otro errno). Solo el primer caso se clasifica como `down_or_missing`; los errores reales conservan su errno y mantienen el estado de captura actual para reintentar en el siguiente ciclo.
 
 - [x] Limpiar `errno` antes de `if_nametoindex()` para que una consulta que devuelve índice cero no herede un `ENXIO` residual de una operación anterior. Si la función devuelve cero sin establecer errno, clasificarlo como error de consulta (`EIO`) en lugar de asumir que la interfaz desapareció.
+
+- [x] Hacer deterministas los errores de lectura BPF: `net_capture_process()` devuelve `EINVAL` ante argumentos o tamaños inválidos; la consulta `BIOCGBLEN` limpia errno residual y devuelve `EIO` si el kernel informa un tamaño fuera de rango sin fallar el ioctl. Así el WARN de recuperación identifica la causa real y no un errno heredado de un intento anterior de reducir el buffer.
