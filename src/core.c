@@ -244,13 +244,14 @@ static struct network_ipv6_send_nonce_entry
     network_ipv6_send_nonce_cache[NETWORK_IPV6_SEND_NONCE_CACHE_MAX];
 
 static const char *
-network_ipv6_send_nonce_observe(const char *interface_name,\n    const struct net_ipv6_nd_observation *nd)
+network_ipv6_send_nonce_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
 {
     struct timespec now;
     struct network_ipv6_send_nonce_entry *free_slot = NULL;
     size_t i;
 
-    if (!nd ||
+    if (!interface_name || !nd ||
         (nd->send_option_flags &
          (NET_IPV6_ND_SEND_RSA_SIGNATURE |
           NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
