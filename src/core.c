@@ -5261,13 +5261,14 @@ network_capture_interface_up(const char *name)
     unsigned index;
     int fd, result;
 
+    errno = 0;
     index = if_nametoindex(name);
     if (index == 0) {
         int query_error = errno;
 
         if (query_error == ENXIO)
             return 0;
-        errno = query_error;
+        errno = query_error != 0 ? query_error : EIO;
         return -1;
     }
     fd = socket(AF_INET, SOCK_DGRAM, 0);
