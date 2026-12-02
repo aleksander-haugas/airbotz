@@ -122,7 +122,9 @@ net_capture_process(int descriptor, const char *interface_name,
 
         received = read(descriptor, buffer.bytes, read_buffer_size);
         if (received < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+            if (errno == EINTR)
+                continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK)
                 break;
             stats->read_errors++;
             return -1;
