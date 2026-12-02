@@ -1156,6 +1156,207 @@ arp_trusted_parse_identity(const char *ipv4, const char *mac,
     return 0;
 }
 
+
+static struct storage_ipv6_trusted_router
+    ipv6_trusted_dynamic[STORAGE_IPV6_TRUSTED_ROUTER_MAX];
+static size_t ipv6_trusted_dynamic_count;
+
+static int
+ipv6_trusted_parse(const char *address_text, const char *mac_text,
+                   char canonical_address[INET6_ADDRSTRLEN],
+                   char canonical_mac[18], unsigned char mac_bytes[6])
+{
+    struct in6_addr address;
+    unsigned values[6];
+    char extra;
+    size_t i;
+    if (!address_text || !mac_text ||
+        inet_pton(AF_INET6, address_text, &address) != 1 ||
+        !IN6_IS_ADDR_LINKLOCAL(&address) ||
+        !inet_ntop(AF_INET6, &address, canonical_address, INET6_ADDRSTRLEN) ||
+        strlen(mac_text) != 17 || mac_text[2] != ':' || mac_text[5] != ':' ||
+        mac_text[8] != ':' || mac_text[11] != ':' || mac_text[14] != ':' ||
+        sscanf(mac_text, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &values[0], &values[1], &values[2], &values[3],
+               &values[4], &values[5], &extra) != 6)
+        return -1;
+    for (i = 0; i < 6; i++) if (values[i] > 255) return -1;
+    if ((values[0] & 1U) || !(values[0] | values[1] | values[2] |
+        values[3] | values[4] | values[5])) return -1;
+    for (i = 0; i < 6; i++) {
+        mac_bytes[i] = (unsigned char)values[i];
+        (void)snprintf(canonical_mac + i * 3, 4,
+                       i == 5 ? "%02x" : "%02x:", values[i]);
+    }
+    return 0;
+}
+
+static int
+ipv6_trusted_dynamic_restore(void)
+{
+    struct storage_ipv6_trusted_router loaded[STORAGE_IPV6_TRUSTED_ROUTER_MAX];
+    size_t count = 0, i, j;
+    if (storage_load_ipv6_trusted_routers(loaded,
+            STORAGE_IPV6_TRUSTED_ROUTER_MAX, &count) != 0) return -1;
+    for (i = 0; i < count; i++) {
+        char address[INET6_ADDRSTRLEN], mac[18];
+        unsigned char bytes[6];
+        struct in6_addr parsed;
+        int duplicate = 0;
+        if (ipv6_trusted_parse(loaded[i].address, loaded[i].mac,
+                               address, mac, bytes) != 0 ||
+            inet_pton(AF_INET6, address, &parsed) != 1) return -1;
+        for (j = 0; j < cfg.ipv6_trusted_router_count; j++) {
+            if (memcmp(cfg.ipv6_trusted_router_address[j], &parsed, 16) != 0)
+                continue;
+            if (memcmp(cfg.ipv6_trusted_router_mac[j], bytes, 6) != 0)
+                return -1;
+            duplicate = 1;
+            break;
+        }
+        if (duplicate) continue;
+        if (cfg.ipv6_trusted_router_count >= 32 ||
+            ipv6_trusted_dynamic_count >= STORAGE_IPV6_TRUSTED_ROUTER_MAX)
+            return -1;
+        for (j = 0; j < i; j++)
+            if (strcmp(loaded[j].address, address) == 0) return -1;
+        ipv6_trusted_dynamic[ipv6_trusted_dynamic_count++] = loaded[i];
+        memcpy(cfg.ipv6_trusted_router_address[cfg.ipv6_trusted_router_count],
+               &parsed, 16);
+        memcpy(cfg.ipv6_trusted_router_mac[cfg.ipv6_trusted_router_count],
+               bytes, 6);
+        cfg.ipv6_trusted_router_count++;
+    }
+    return 0;
+}
+
+static int
+ipv6_trusted_add(const char *address_text, const char *mac_text,
+                 char *response, size_t response_size)
+{
+    struct storage_ipv6_trusted_router entry;
+    struct in6_addr address;
+    unsigned char mac_bytes[6];
+    char canonical[INET6_ADDRSTRLEN], mac[18];
+    size_t i;
+    int rc;
+    if (ipv6_trusted_parse(address_text, mac_text, canonical, mac,
+                           mac_bytes) != 0) {
+        snprintf(response, response_size,
+                 "ERROR expected a link-local IPv6 address and unicast MAC\n");
+        return -1;
+    }
+    (void)inet_pton(AF_INET6, canonical, &address);
+    for (i = 0; i < cfg.ipv6_trusted_router_count; i++) {
+        if (memcmp(cfg.ipv6_trusted_router_address[i], &address, 16) != 0)
+            continue;
+        if (memcmp(cfg.ipv6_trusted_router_mac[i], mac_bytes, 6) == 0) {
+            snprintf(response, response_size, "OK router already trusted\n");
+            return 0;
+        }
+        snprintf(response, response_size,
+                 "ERROR IPv6 address already has a different trusted MAC\n");
+        return -1;
+    }
+    if (cfg.ipv6_trusted_router_count >= 32 ||
+        ipv6_trusted_dynamic_count >= STORAGE_IPV6_TRUSTED_ROUTER_MAX) {
+        snprintf(response, response_size, "ERROR trusted router capacity reached\n");
+        return -1;
+    }
+    memset(&entry, 0, sizeof(entry));
+    snprintf(entry.address, sizeof(entry.address), "%s", canonical);
+    snprintf(entry.mac, sizeof(entry.mac), "%s", mac);
+    ipv6_trusted_dynamic[ipv6_trusted_dynamic_count] = entry;
+    rc = storage_save_ipv6_trusted_routers(ipv6_trusted_dynamic,
+                                            ipv6_trusted_dynamic_count + 1);
+    if (rc == -1) {
+        snprintf(response, response_size, "ERROR could not persist trusted router\n");
+        return -1;
+    }
+    ipv6_trusted_dynamic_count++;
+    memcpy(cfg.ipv6_trusted_router_address[cfg.ipv6_trusted_router_count],
+           &address, 16);
+    memcpy(cfg.ipv6_trusted_router_mac[cfg.ipv6_trusted_router_count],
+           mac_bytes, 6);
+    cfg.ipv6_trusted_router_count++;
+    logger_log("INFO",
+        "IPV6_TRUSTED_ROUTER_ADD address=%s mac=%s durability=%s",
+        canonical, mac, rc == -2 ? "uncertain" : "confirmed");
+    if (rc == -2) {
+        snprintf(response, response_size,
+                 "ERROR router saved but directory durability is uncertain\n");
+        return -1;
+    }
+    snprintf(response, response_size, "OK trusted IPv6 router added\n");
+    return 0;
+}
+
+static int
+ipv6_trusted_remove(const char *address_text, char *response,
+                    size_t response_size)
+{
+    struct in6_addr address;
+    char canonical[INET6_ADDRSTRLEN];
+    size_t i, index;
+    int rc;
+    if (!address_text || inet_pton(AF_INET6, address_text, &address) != 1 ||
+        !IN6_IS_ADDR_LINKLOCAL(&address) ||
+        !inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) ||
+        strcmp(address_text, canonical) != 0) {
+        snprintf(response, response_size, "ERROR invalid canonical link-local IPv6 address\n");
+        return -1;
+    }
+    for (i = 0; i < cfg.ipv6_trusted_router_count; i++) {
+        if (memcmp(cfg.ipv6_trusted_router_address[i], &address, 16) != 0)
+            continue;
+        for (index = 0; index < ipv6_trusted_dynamic_count; index++)
+            if (strcmp(ipv6_trusted_dynamic[index].address, canonical) == 0)
+                break;
+        if (index == ipv6_trusted_dynamic_count) {
+            snprintf(response, response_size,
+                     "ERROR router is defined in configuration and cannot be removed dynamically\n");
+            return -1;
+        }
+        memmove(&ipv6_trusted_dynamic[index], &ipv6_trusted_dynamic[index + 1],
+            (ipv6_trusted_dynamic_count - index - 1) * sizeof(ipv6_trusted_dynamic[0]));
+        ipv6_trusted_dynamic_count--;
+        rc = storage_save_ipv6_trusted_routers(ipv6_trusted_dynamic,
+                                                ipv6_trusted_dynamic_count);
+        if (rc == -1) {
+            memmove(&ipv6_trusted_dynamic[index + 1], &ipv6_trusted_dynamic[index],
+                (ipv6_trusted_dynamic_count - index) * sizeof(ipv6_trusted_dynamic[0]));
+            /* Restore the removed entry from the active config identity. */
+            ipv6_trusted_dynamic[index] = (struct storage_ipv6_trusted_router){0};
+            (void)snprintf(ipv6_trusted_dynamic[index].address,
+                           sizeof(ipv6_trusted_dynamic[index].address), "%s", canonical);
+            (void)snprintf(ipv6_trusted_dynamic[index].mac,
+                           sizeof(ipv6_trusted_dynamic[index].mac),
+                           "%02x:%02x:%02x:%02x:%02x:%02x",
+                           cfg.ipv6_trusted_router_mac[i][0], cfg.ipv6_trusted_router_mac[i][1],
+                           cfg.ipv6_trusted_router_mac[i][2], cfg.ipv6_trusted_router_mac[i][3],
+                           cfg.ipv6_trusted_router_mac[i][4], cfg.ipv6_trusted_router_mac[i][5]);
+            ipv6_trusted_dynamic_count++;
+            snprintf(response, response_size, "ERROR could not persist trusted router removal\n");
+            return -1;
+        }
+        memmove(&cfg.ipv6_trusted_router_address[i],
+                &cfg.ipv6_trusted_router_address[i + 1],
+                (cfg.ipv6_trusted_router_count - i - 1) * 16);
+        memmove(&cfg.ipv6_trusted_router_mac[i],
+                &cfg.ipv6_trusted_router_mac[i + 1],
+                (cfg.ipv6_trusted_router_count - i - 1) * 6);
+        cfg.ipv6_trusted_router_count--;
+        logger_log("INFO", "IPV6_TRUSTED_ROUTER_REMOVE address=%s durability=%s",
+                   canonical, rc == -2 ? "uncertain" : "confirmed");
+        snprintf(response, response_size, rc == -2 ?
+            "ERROR router removed but directory durability is uncertain\n" :
+            "OK trusted IPv6 router removed\n");
+        return rc == -2 ? -1 : 0;
+    }
+    snprintf(response, response_size, "ERROR trusted IPv6 router not found\n");
+    return -1;
+}
+
 static int
 arp_trusted_dynamic_restore(void)
 {
@@ -3114,6 +3315,39 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         snprintf(response, response_size, "OK device label removed\n");
         return 0;
     }
+    if (count == 1 && strcmp(tokens[0], "IPV6_TRUSTED_LIST") == 0) {
+        size_t k;
+        int n = snprintf(response, response_size,
+            "OK trusted_routers=%u runtime_routers=%zu\\n",
+            cfg.ipv6_trusted_router_count, ipv6_trusted_dynamic_count);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+        for (k = 0; k < cfg.ipv6_trusted_router_count; k++) {
+            char address[INET6_ADDRSTRLEN], mac[18];
+            const char *source = "config";
+            size_t d;
+            if (!inet_ntop(AF_INET6, cfg.ipv6_trusted_router_address[k],
+                           address, sizeof(address))) continue;
+            (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+                cfg.ipv6_trusted_router_mac[k][0], cfg.ipv6_trusted_router_mac[k][1],
+                cfg.ipv6_trusted_router_mac[k][2], cfg.ipv6_trusted_router_mac[k][3],
+                cfg.ipv6_trusted_router_mac[k][4], cfg.ipv6_trusted_router_mac[k][5]);
+            for (d = 0; d < ipv6_trusted_dynamic_count; d++)
+                if (strcmp(ipv6_trusted_dynamic[d].address, address) == 0 &&
+                    strcmp(ipv6_trusted_dynamic[d].mac, mac) == 0) {
+                    source = "runtime"; break;
+                }
+            n = snprintf(response + used, response_size - used,
+                         "router ipv6=%s mac=%s source=%s\\n", address, mac, source);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        return 0;
+    }
+    if (count == 3 && strcmp(tokens[0], "IPV6_TRUSTED_ADD") == 0)
+        return ipv6_trusted_add(tokens[1], tokens[2], response, response_size);
+    if (count == 2 && strcmp(tokens[0], "IPV6_TRUSTED_REMOVE") == 0)
+        return ipv6_trusted_remove(tokens[1], response, response_size);
     if (count == 1 && strcmp(tokens[0], "ARP_TRUSTED_LIST") == 0) {
         size_t mapping_index;
         int n = snprintf(response, response_size,
@@ -3547,6 +3781,11 @@ core_init(const char *path)
     }
     if (arp_trusted_dynamic_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent dynamic ARP trusted mappings");
+        core_shutdown();
+        return -1;
+    }
+    if (ipv6_trusted_dynamic_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent dynamic IPv6 trusted routers");
         core_shutdown();
         return -1;
     }
