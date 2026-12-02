@@ -2242,9 +2242,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                         "device interface=%s ipv4=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu trusted_mapping=%s\n",
-                         d->interface_name, d->ipv4, d->mac, classification,
-                         score, score >= 60 ? "high" : score >= 25 ? "elevated" :
+                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_level=%s findings=%zu trusted_mapping=%s\n",
+                         d->interface_name, d->ipv4, d->mac,
+                         device_label_lookup(d->interface_name, d->ipv4, d->mac),
+                         classification, score,
+                         score >= 60 ? "high" : score >= 25 ? "elevated" :
                          score > 0 ? "observed" : "no_recorded_findings",
                          device_events, trusted ? "yes" : "no");
             if (n < 0 || (size_t)n >= response_size - used) return -1;
