@@ -984,7 +984,7 @@ int
 storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
                                    size_t capacity, size_t *count)
 {
-    char line[256], iface[16], ip[INET6_ADDRSTRLEN], mac[18], rule[40],
+    char line[256], iface[16], ip[INET6_ADDRSTRLEN], mac[18], rule[48],
          severity[12], confidence[12], extra;
     long long stamp;
     FILE *f;
@@ -998,7 +998,7 @@ storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ipv6_network_finding *e;
-        if (sscanf(line, "%lld %15s %45s %17s %39s %11s %11s %c",
+        if (sscanf(line, "%lld %15s %45s %17s %47s %11s %11s %c",
                    &stamp, iface, ip, mac, rule, severity, confidence,
                    &extra) != 7 || used >= capacity) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
