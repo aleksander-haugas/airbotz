@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
+#include <netinet/in.h>
 
 #define STORAGE_IP_LEN 46
 #define STORAGE_MAX_ENTRIES 4096
@@ -30,6 +31,15 @@ struct storage_arp_gateway {
 #define STORAGE_NETWORK_FINDING_MAX 512
 #define STORAGE_DEVICE_LABEL_MAX 128
 #define STORAGE_ARP_TRUSTED_MAX 32
+#define STORAGE_IPV6_TRUSTED_ROUTER_MAX 32
+struct storage_ipv6_trusted_router {
+    char address[INET6_ADDRSTRLEN];
+    char mac[18];
+};
+int storage_load_ipv6_trusted_routers(struct storage_ipv6_trusted_router *entries,
+                                      size_t capacity, size_t *count);
+int storage_save_ipv6_trusted_routers(const struct storage_ipv6_trusted_router *entries,
+                                      size_t count);
 struct storage_arp_trusted_mapping {
     char ipv4[16];
     char mac[18];
