@@ -108,7 +108,7 @@ run_client(int argc, char **argv, const char *config_path)
         if (argc >= 5) {
             errno = 0;
             offset = strtoul(argv[4], &end, 10);
-            if (errno == 0 && end && *end == '\\0' && argv[4][0] != '-') {
+            if (errno == 0 && end && *end == '\0' && argv[4][0] != '-') {
                 interface_name = argc >= 6 ? argv[5] : "-";
                 mac = argc >= 7 ? argv[6] : "-";
                 order = argc >= 8 ? argv[7] : "recent";
@@ -122,7 +122,7 @@ run_client(int argc, char **argv, const char *config_path)
         if (offset > 512 || strlen(interface_name) >= 32 ||
             (strcmp(mac, "-") != 0 && strlen(mac) != 17) ||
             (strcmp(order, "recent") != 0 && strcmp(order, "oldest") != 0)) {
-            fprintf(stderr, "Invalid inventory filter; use offset, interface, MAC and recent|oldest\\n");
+            fprintf(stderr, "Invalid inventory filter; use offset, interface, MAC and recent|oldest\n");
             return 2;
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_FILTER %lu %s %s %s",
