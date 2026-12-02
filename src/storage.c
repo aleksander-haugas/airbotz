@@ -1068,3 +1068,108 @@ storage_save_network_devices(const struct storage_network_device *entries,
                count * sizeof(struct storage_network_device));
     return atomic_writer(network_devices_name, write_network_devices, &snapshot);
 }
+
+
+static int
+valid_device_label(const struct storage_device_label *entry)
+{
+    unsigned char address[4];
+    unsigned mac[6];
+    size_t i, n;
+    char extra;
+    if (!entry || !entry->interface_name[0] || !entry->label[0] ||
+        inet_pton(AF_INET, entry->ipv4, address) != 1 ||
+        strlen(entry->mac) != 17 ||
+        entry->mac[2] != ':' || entry->mac[5] != ':' ||
+        entry->mac[8] != ':' || entry->mac[11] != ':' ||
+        entry->mac[14] != ':' ||
+        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+               &extra) != 6)
+        return 0;
+    n = strlen(entry->interface_name);
+    if (n >= sizeof(entry->interface_name)) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)entry->interface_name[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+    }
+    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    n = strlen(entry->label);
+    if (n > 32) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)entry->label[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+    }
+    return 1;
+}
+
+int
+storage_load_device_labels(struct storage_device_label *entries,
+                           size_t capacity, size_t *count)
+{
+    char line[128], iface[16], ip[16], mac[18], label[33], extra;
+    FILE *f;
+    size_t used = 0;
+    int fd, line_rc;
+    if (!count || (!entries && capacity)) { errno = EINVAL; return -1; }
+    fd = secure_file("device_labels.list", 0);
+    if (fd < 0 && errno == ENOENT) { *count = 0; return 0; }
+    if (fd < 0) return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_device_label *e;
+        if (sscanf(line, "%15s %15s %17s %32s %c",
+                   iface, ip, mac, label, &extra) != 4 ||
+            used >= capacity) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        e = &entries[used]; memset(e, 0, sizeof(*e));
+        snprintf(e->interface_name, sizeof(e->interface_name), "%s", iface);
+        snprintf(e->ipv4, sizeof(e->ipv4), "%s", ip);
+        snprintf(e->mac, sizeof(e->mac), "%s", mac);
+        snprintf(e->label, sizeof(e->label), "%s", label);
+        if (!valid_device_label(e)) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        used++;
+    }
+    if (line_rc < 0) { storage_cleanup_stream(f); return -1; }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) return -1;
+    *count = used;
+    return 0;
+}
+
+struct device_labels_data {
+    size_t count;
+    struct storage_device_label entries[STORAGE_DEVICE_LABEL_MAX];
+};
+
+static int
+write_device_labels(FILE *f, const void *data)
+{
+    const struct device_labels_data *snapshot = data;
+    size_t i;
+    for (i = 0; i < snapshot->count; i++) {
+        const struct storage_device_label *e = &snapshot->entries[i];
+        if (!valid_device_label(e) ||
+            fprintf(f, "%s %s %s %s\\n", e->interface_name, e->ipv4,
+                    e->mac, e->label) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_device_labels(const struct storage_device_label *entries,
+                           size_t count)
+{
+    struct device_labels_data snapshot;
+    if ((!entries && count) || count > STORAGE_DEVICE_LABEL_MAX) return -1;
+    snapshot.count = count;
+    if (count) memcpy(snapshot.entries, entries,
+                      count * sizeof(struct storage_device_label));
+    return atomic_writer("device_labels.list", write_device_labels, &snapshot);
+}
