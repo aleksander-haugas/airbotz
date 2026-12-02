@@ -113,7 +113,7 @@ run_client(int argc, char **argv, const char *config_path)
         n = snprintf(request, sizeof(request), "ARP_DEVICE_LABEL_REMOVE %s %s %s",
                      argv[5], argv[6], argv[7]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
-    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+    } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "trusted") == 0 &&
                strcmp(argv[3], "list") == 0) {
         snprintf(request, sizeof(request), "ARP_TRUSTED_LIST");
