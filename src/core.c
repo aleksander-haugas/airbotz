@@ -5171,6 +5171,30 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     return 0;
 }
 
+
+static int
+append_ipv6_device_row(char *response, size_t response_size, size_t *used,
+                       const struct storage_ipv6_device *device)
+{
+    struct tm first_tm, last_tm;
+    char first[32], last[32];
+    int n;
+    if (gmtime_r(&device->first_seen, &first_tm) &&
+        strftime(first, sizeof(first), "%Y-%m-%dT%H:%M:%SZ", &first_tm) != 0) {
+    } else snprintf(first, sizeof(first), "unknown");
+    if (gmtime_r(&device->last_seen, &last_tm) &&
+        strftime(last, sizeof(last), "%Y-%m-%dT%H:%M:%SZ", &last_tm) != 0) {
+    } else snprintf(last, sizeof(last), "unknown");
+    if (*used >= response_size) return -1;
+    n = snprintf(response + *used, response_size - *used,
+        "interface=%s ipv6=%s mac=%s first_seen=%s last_seen=%s observations=%llu\n",
+        device->interface_name, device->ipv6, device->mac, first, last,
+        (unsigned long long)device->observations);
+    if (n < 0 || (size_t)n >= response_size - *used) return -1;
+    *used += (size_t)n;
+    return 0;
+}
+
 static int
 handle_ipc_request(const char *request, char *response, size_t response_size,
                    void *context)
@@ -5535,6 +5559,82 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                          "identities=%zu retained_findings=%zu shown=%zu max_identity_risk=%u history_capacity=%u history_evictions=%llu\n",
                          matches, events, emitted, max_score, NETWORK_FINDING_MAX,
                          (unsigned long long)network_finding_evictions);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        }
+        return 0;
+    }
+
+    if (count == 2 && strcmp(tokens[0], "IPV6_DEVICES_LIST") == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        size_t end_index;
+        errno = 0;
+        offset = strtoul(tokens[1], &end, 10);
+        if (errno != 0 || !end || *end != '\0' || tokens[1][0] == '-' ||
+            offset > ipv6_device_inventory_count) {
+            snprintf(response, response_size,
+                "ERROR invalid IPv6 inventory offset (maximum %zu)\n",
+                ipv6_device_inventory_count);
+            return -1;
+        }
+        end_index = (size_t)offset + 25;
+        if (end_index > ipv6_device_inventory_count)
+            end_index = ipv6_device_inventory_count;
+        {
+            int n = snprintf(response, response_size,
+                "OK ipv6_inventory_count=%zu offset=%lu\n",
+                ipv6_device_inventory_count, offset);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used = (size_t)n;
+        }
+        for (i = (size_t)offset; i < end_index; i++)
+            if (append_ipv6_device_row(response, response_size, &used,
+                    &ipv6_device_inventory[i]) != 0) {
+                snprintf(response, response_size,
+                    "ERROR IPv6 inventory page exceeds response capacity\n");
+                return -1;
+            }
+        if (end_index < ipv6_device_inventory_count) {
+            int n = snprintf(response + used, response_size - used,
+                "next_offset=%zu\n", end_index);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        } else if (ipv6_device_inventory_count == 0)
+            snprintf(response + used, response_size - used,
+                "No IPv6 devices recorded yet\n");
+        return 0;
+    }
+    if (count == 2 && strcmp(tokens[0], "IPV6_DEVICES_SHOW") == 0) {
+        struct in6_addr address;
+        char canonical[INET6_ADDRSTRLEN];
+        size_t matches = 0;
+        int n;
+        if (inet_pton(AF_INET6, tokens[1], &address) != 1 ||
+            !inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) ||
+            strcmp(canonical, tokens[1]) != 0) {
+            snprintf(response, response_size,
+                "ERROR invalid canonical IPv6 address\n");
+            return -1;
+        }
+        n = snprintf(response, response_size, "OK device_ipv6=%s\n", canonical);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+        for (i = 0; i < ipv6_device_inventory_count; i++) {
+            if (strcmp(ipv6_device_inventory[i].ipv6, canonical) != 0)
+                continue;
+            if (append_ipv6_device_row(response, response_size, &used,
+                    &ipv6_device_inventory[i]) != 0) {
+                snprintf(response, response_size,
+                    "ERROR IPv6 device history exceeds response capacity\n");
+                return -1;
+            }
+            matches++;
+        }
+        if (matches == 0)
+            snprintf(response + used, response_size - used,
+                "No IPv6 inventory entry for %s\n", canonical);
+        else {
+            n = snprintf(response + used, response_size - used,
+                "matching_entries=%zu\n", matches);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
         }
         return 0;
