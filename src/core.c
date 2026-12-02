@@ -5450,14 +5450,22 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
                 written = snprintf(net_interface_detail + net_interface_used,
                     sizeof(net_interface_detail) - net_interface_used,
-                    "%s%s:%s:%s:%llu:%llu:%llu:%s",
+                    "%s%s:%s:%s:%llu:%llu:%llu:%s:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
                     ni == 0 ? "" : ";", slot->name,
                     slot->interface_state_known ?
                         (slot->interface_up ? "up" : "down") : "unknown",
                     slot->descriptor >= 0 ? "active" : "unavailable",
                     (unsigned long long)slot->stats.packets,
                     (unsigned long long)slot->stats.kernel_dropped,
-                    (unsigned long long)slot->reopen_count, packet_age);
+                    (unsigned long long)slot->reopen_count, packet_age,
+                    (unsigned long long)slot->arp_packets,
+                    (unsigned long long)slot->arp_malformed_packets,
+                    (unsigned long long)slot->ipv4_packets,
+                    (unsigned long long)slot->ipv6_packets,
+                    (unsigned long long)slot->ipv6_nd_packets,
+                    (unsigned long long)slot->ipv6_nd_malformed,
+                    (unsigned long long)slot->tcp_packets,
+                    (unsigned long long)slot->udp_packets);
                 if (written > 0 && (size_t)written <
                     sizeof(net_interface_detail) - net_interface_used)
                     net_interface_used += (size_t)written;
