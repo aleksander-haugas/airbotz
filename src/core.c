@@ -20,6 +20,7 @@
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <stdio.h>
 #include <ctype.h>
