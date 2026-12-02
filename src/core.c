@@ -5605,11 +5605,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
 
         errno = 0;
         offset = strtoul(tokens[1], &end, 10);
-        if (errno != 0 || !end || *end != '\\0' || tokens[1][0] == '-' ||
+        if (errno != 0 || !end || *end != '\0' || tokens[1][0] == '-' ||
             offset > NETWORK_DEVICE_INVENTORY_MAX ||
             (strcmp(tokens[4], "recent") != 0 &&
              strcmp(tokens[4], "oldest") != 0)) {
-            snprintf(response, response_size, "ERROR invalid inventory filter\\n");
+            snprintf(response, response_size, "ERROR invalid inventory filter\n");
             return -1;
         }
         recent_first = strcmp(tokens[4], "recent") == 0;
@@ -5640,12 +5640,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         if (offset > matches) {
             snprintf(response, response_size,
-                     "ERROR invalid filtered offset (maximum %zu)\\n", matches);
+                     "ERROR invalid filtered offset (maximum %zu)\n", matches);
             return -1;
         }
         {
             int n = snprintf(response, response_size,
-                "OK inventory_count=%zu matched=%zu offset=%lu interface=%s mac=%s order=%s\\n",
+                "OK inventory_count=%zu matched=%zu offset=%lu interface=%s mac=%s order=%s\n",
                 network_device_inventory_count, matches, offset,
                 tokens[2], tokens[3], tokens[4]);
             if (n < 0 || (size_t)n >= response_size) return -1;
@@ -5655,17 +5655,17 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (append_network_device_row(response, response_size, &used,
                     &network_device_inventory[indices[j]]) != 0) {
                 snprintf(response, response_size,
-                         "ERROR filtered inventory page exceeds response capacity\\n");
+                         "ERROR filtered inventory page exceeds response capacity\n");
                 return -1;
             }
         }
         if ((size_t)offset + emitted < matches) {
             int n = snprintf(response + used, response_size - used,
-                "next_offset=%zu\\n", (size_t)offset + emitted);
+                "next_offset=%zu\n", (size_t)offset + emitted);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
         } else if (matches == 0) {
             snprintf(response + used, response_size - used,
-                     "No matching ARP devices\\n");
+                     "No matching ARP devices\n");
         }
         return 0;
     }
