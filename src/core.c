@@ -182,6 +182,124 @@ timespec_is_earlier(const struct timespec *a, const struct timespec *b)
         (a->tv_sec == b->tv_sec && a->tv_nsec < b->tv_nsec);
 }
 
+#define NETWORK_ARP_PENDING_MAX 512
+#define NETWORK_ARP_REPLY_WINDOW_SECONDS 10
+struct network_arp_pending_request {
+    int used;
+    char interface_name[16];
+    unsigned char requester_mac[6];
+    unsigned char requester_ip[4];
+    unsigned char target_ip[4];
+    struct timespec seen;
+};
+static struct network_arp_pending_request
+    network_arp_pending[NETWORK_ARP_PENDING_MAX];
+
+static void
+network_arp_request_track(const char *interface_name,
+    const struct net_arp_observation *arp)
+{
+    struct network_arp_pending_request *slot = NULL, *oldest = NULL;
+    struct timespec now;
+    size_t i;
+
+    if (!interface_name || !arp || arp->operation != 1 || arp->probe ||
+        (arp->sender_mac[0] & 1U) != 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_ARP_PENDING_MAX; i++) {
+        struct network_arp_pending_request *candidate = &network_arp_pending[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->seen.tv_sec >
+                NETWORK_ARP_REPLY_WINDOW_SECONDS)
+            candidate->used = 0;
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->requester_mac, arp->sender_mac, 6) == 0 &&
+            memcmp(candidate->requester_ip, arp->sender_ipv4, 4) == 0 &&
+            memcmp(candidate->target_ip, arp->target_ipv4, 4) == 0) {
+            slot = candidate;
+            break;
+        }
+        if (!candidate->used) {
+            if (!slot)
+                slot = candidate;
+        } else if (!oldest ||
+            timespec_is_earlier(&candidate->seen, &oldest->seen)) {
+            oldest = candidate;
+        }
+    }
+    if (!slot)
+        slot = oldest;
+    if (!slot)
+        return;
+    memset(slot, 0, sizeof(*slot));
+    slot->used = 1;
+    snprintf(slot->interface_name, sizeof(slot->interface_name), "%s",
+             interface_name);
+    memcpy(slot->requester_mac, arp->sender_mac, 6);
+    memcpy(slot->requester_ip, arp->sender_ipv4, 4);
+    memcpy(slot->target_ip, arp->target_ipv4, 4);
+    slot->seen = now;
+}
+
+static void
+network_arp_reply_observe(const char *interface_name,
+    const struct net_arp_observation *arp)
+{
+    struct timespec now;
+    size_t i;
+    char sender_ip[INET_ADDRSTRLEN], target_ip[INET_ADDRSTRLEN];
+    char sender_mac[18], target_mac[18];
+    int correlated = 0, target_mac_unicast;
+
+    if (!interface_name || !arp || arp->operation != 2 || arp->gratuitous ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    target_mac_unicast = (arp->target_mac[0] & 1U) == 0 &&
+        (arp->target_mac[0] | arp->target_mac[1] | arp->target_mac[2] |
+         arp->target_mac[3] | arp->target_mac[4] | arp->target_mac[5]) != 0;
+    if (!target_mac_unicast)
+        return;
+
+    for (i = 0; i < NETWORK_ARP_PENDING_MAX; i++) {
+        struct network_arp_pending_request *pending = &network_arp_pending[i];
+        if (!pending->used)
+            continue;
+        if (now.tv_sec - pending->seen.tv_sec >
+            NETWORK_ARP_REPLY_WINDOW_SECONDS) {
+            pending->used = 0;
+            continue;
+        }
+        if (strcmp(pending->interface_name, interface_name) == 0 &&
+            memcmp(pending->target_ip, arp->sender_ipv4, 4) == 0 &&
+            memcmp(pending->requester_ip, arp->target_ipv4, 4) == 0 &&
+            memcmp(pending->requester_mac, arp->target_mac, 6) == 0) {
+            pending->used = 0;
+            correlated = 1;
+            break;
+        }
+    }
+    if (correlated)
+        return;
+
+    (void)inet_ntop(AF_INET, arp->sender_ipv4, sender_ip, sizeof(sender_ip));
+    (void)inet_ntop(AF_INET, arp->target_ipv4, target_ip, sizeof(target_ip));
+    (void)snprintf(sender_mac, sizeof(sender_mac),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+        arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+    (void)snprintf(target_mac, sizeof(target_mac),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->target_mac[0], arp->target_mac[1], arp->target_mac[2],
+        arp->target_mac[3], arp->target_mac[4], arp->target_mac[5]);
+    logger_log("WARN",
+        "ARP_ALERT rule=unsolicited_arp_reply severity=low confidence=low interface=%s sender_ipv4=%s sender_mac=%s target_ipv4=%s target_mac=%s evidence=no_matching_request_within_seconds=%u action=alert_only",
+        interface_name, sender_ip, sender_mac, target_ip, target_mac,
+        NETWORK_ARP_REPLY_WINDOW_SECONDS);
+}
+
 static void
 network_arp_observed(const char *interface_name,
     const struct net_arp_observation *arp)
@@ -1091,6 +1209,10 @@ network_packet_received(const char *interface_name,
         int arp_result = net_packet_parse_arp(packet, &arp);
         if (arp_result == 1) {
             slot->arp_packets++;
+            if (arp.operation == 1)
+                network_arp_request_track(interface_name, &arp);
+            else if (arp.operation == 2)
+                network_arp_reply_observe(interface_name, &arp);
             network_arp_observed(interface_name, &arp);
             network_arp_sweep_observe(interface_name, &arp);
         } else
