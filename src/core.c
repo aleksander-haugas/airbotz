@@ -112,6 +112,8 @@ static struct network_ipv6_nd_sweep
 static uint64_t network_ipv6_nd_sweep_findings;
 static uint64_t network_ipv6_nd_sweep_evictions;
 
+static int timespec_is_earlier(const struct timespec *, const struct timespec *);
+
 static int
 network_ipv6_is_unspecified(const unsigned char address[16])
 {
