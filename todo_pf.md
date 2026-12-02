@@ -67,6 +67,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Correlación acotada por interfaz, origen, destino, protocolo y firma.
 - [x] Escaneo SYN-compatible.
 - [x] Firmas FIN, NULL, Xmas y ACK, con la cautela de que ACK puede solaparse con tráfico legítimo.
+- [x] Firmas TCP Maimon (FIN+ACK), SYN+FIN y SYN+RST como patrones de flags poco comunes; severidad/confianza siguen siendo heurísticas moderadas y no atribuyen herramienta ni intención.
 - [x] Escaneo UDP por múltiples puertos.
 - [x] Umbral de puertos y ventana temporal configurables.
 - [x] Evidencia de respuesta TCP correlacionada con la campaña: SYN/ACK, RST y sus interpretaciones compatibles.
@@ -114,7 +115,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - FIN/NULL/Xmas dependen de la respuesta del sistema operativo y del firewall de destino.
 - ACK multi-puerto puede ser legítimo o ambiguo; no se debe elevar a certeza por la firma aislada.
 - La ausencia de respuesta no demuestra que un puerto esté cerrado.
-- Idle, fragmentación evasiva, decoys, FTP bounce, SCTP y otras técnicas no están cubiertas salvo que se implemente y documente expresamente su soporte.
+- Idle, decoys, FTP bounce, SCTP y otras técnicas no están cubiertas salvo que se implemente y documente expresamente su soporte. Las firmas Maimon/SYN+FIN/SYN+RST solo clasifican combinaciones de flags; no identifican por sí solas una técnica o herramienta.
 
 ## 5. Protección y alertas ARP
 
