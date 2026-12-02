@@ -3318,7 +3318,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     if (count == 1 && strcmp(tokens[0], "IPV6_TRUSTED_LIST") == 0) {
         size_t k;
         int n = snprintf(response, response_size,
-            "OK trusted_routers=%u runtime_routers=%zu\\n",
+            "OK trusted_routers=%u runtime_routers=%zu\n",
             cfg.ipv6_trusted_router_count, ipv6_trusted_dynamic_count);
         if (n < 0 || (size_t)n >= response_size) return -1;
         used = (size_t)n;
@@ -3338,7 +3338,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     source = "runtime"; break;
                 }
             n = snprintf(response + used, response_size - used,
-                         "router ipv6=%s mac=%s source=%s\\n", address, mac, source);
+                         "router ipv6=%s mac=%s source=%s\n", address, mac, source);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
