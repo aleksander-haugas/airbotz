@@ -77,7 +77,10 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
     observation->ttl = ip[8];
     fragment = read_be16(ip + 6);
     observation->fragmented = (fragment & 0x3fffU) != 0;
-    if ((fragment & 0x1fffU) != 0)
+    observation->fragment_id = read_be16(ip + 4);
+    observation->fragment_offset = (uint16_t)((fragment & 0x1fffU) * 8U);
+    observation->more_fragments = (fragment & 0x2000U) != 0;
+    if (observation->fragment_offset != 0)
         return 1;
 
     transport_offset = offset + ihl;
@@ -85,6 +88,18 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
     if (transport_length > available - ihl)
         transport_length = available - ihl;
     transport = packet->data + transport_offset;
+    /*
+     * A first fragment may not contain a complete TCP/UDP header. The first
+     * four transport bytes are nevertheless sufficient to retain the port
+     * tuple for fragment-aware scan correlation. Do not mark this as a
+     * complete transport observation.
+     */
+    if (observation->fragmented && observation->more_fragments &&
+        transport_length >= 4 &&
+        (observation->protocol == 6 || observation->protocol == 17)) {
+        observation->fragment_destination_port = read_be16(transport + 2);
+        observation->has_fragment_ports = 1;
+    }
     if (observation->protocol == 6) {
         size_t tcp_header_length;
         if (transport_length < 20)
