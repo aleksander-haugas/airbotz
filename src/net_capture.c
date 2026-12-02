@@ -54,10 +54,17 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
      */
     for (;;) {
         if (ioctl(fd, BIOCSBLEN, &requested) == 0) {
-            if (ioctl(fd, BIOCGBLEN, &actual_buffer) < 0 ||
-                actual_buffer < 4096 ||
-                actual_buffer > NET_CAPTURE_READ_MAX)
+            int buffer_query_result;
+
+            errno = 0;
+            buffer_query_result = ioctl(fd, BIOCGBLEN, &actual_buffer);
+            if (buffer_query_result < 0)
                 break;
+            if (actual_buffer < 4096 ||
+                actual_buffer > NET_CAPTURE_READ_MAX) {
+                errno = EIO;
+                break;
+            }
             buffer_configured = 1;
             break;
         }
@@ -104,8 +111,10 @@ net_capture_process(int descriptor, const char *interface_name,
     unsigned batch;
 
     if (descriptor < 0 || !interface_name || !callback || !stats ||
-        read_buffer_size < 4096 || read_buffer_size > sizeof(buffer.bytes))
+        read_buffer_size < 4096 || read_buffer_size > sizeof(buffer.bytes)) {
+        errno = EINVAL;
         return -1;
+    }
 
     for (batch = 0; batch < 256; batch++) {
         ssize_t received;
