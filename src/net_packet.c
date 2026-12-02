@@ -1002,8 +1002,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 if (message_type == 149) {
                     uint16_t all_components = read_be16(icmp + 6);
                     uint16_t component = read_be16(icmp + 8);
-                    if (all_components == 0 ||
-                        component != (uint16_t)(all_components - 1U))
+                    if ((all_components == 0 && component != 0) ||
+                        (all_components != 0 &&
+                         component != (uint16_t)(all_components - 1U)))
                         return -1;
                 }
                 trust_anchor_seen = 1;
