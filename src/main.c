@@ -29,7 +29,10 @@ run_client(int argc, char **argv, const char *config_path)
              strcmp(argv[3], "list") == 0) ||
             (argc == 5 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
-             (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "risk") == 0));
+             (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "risk") == 0)) ||
+            (argc == 4 && strcmp(argv[1], "arp") == 0 &&
+             strcmp(argv[2], "trusted") == 0 &&
+             strcmp(argv[3], "list") == 0);
         if (!readonly_query) {
             fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
             return 1;
