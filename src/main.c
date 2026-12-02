@@ -182,7 +182,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp devices list [offset]\n"
             "  %s arp devices show <ipv4>\n"
             "  %s arp devices risk <ipv4>\n"
-            "  %s ipv6 devices risk <ipv6>\\n"
+            "  %s ipv6 devices risk <ipv6>\n"
             "  %s arp devices labels\n"
             "  %s arp devices label set <interface> <ipv4> <mac> <label>\n"
             "  %s arp devices label remove <interface> <ipv4> <mac>\n"
