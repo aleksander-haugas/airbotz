@@ -5186,13 +5186,14 @@ network_capture_slot_open(struct network_capture_slot *slot, int recovered)
     descriptor = net_capture_open(slot->name, cfg.network_capture_buffer_bytes,
                                   &read_buffer_size);
     if (descriptor < 0) {
+        int open_error = errno;
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
             slot->retry_after = now;
             slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
         }
         logger_log("WARN", "Network capture unavailable interface=%s retry_seconds=%u errno=%d",
-            slot->name, NETWORK_CAPTURE_RETRY_SECONDS, errno);
+            slot->name, NETWORK_CAPTURE_RETRY_SECONDS, open_error);
         return -1;
     }
 
