@@ -811,9 +811,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         next_header = ip6[transport_offset];
         transport_offset += extension_length;
     }
-    /* RFC 6980 prohibits Fragment headers in Neighbor Discovery packets. */
+    /* Fragmented traffic is handled by the IPv6 reassembler, not this parser. */
     if (next_header == 44)
-        return -1;
+        return 0;
     if (next_header != 58)
         return 0;
     if (transport_offset + 8 > 40U + payload_length)
