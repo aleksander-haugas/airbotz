@@ -890,6 +890,13 @@ static time_t network_device_inventory_last_save;
 static uint64_t network_device_inventory_evictions;
 static struct timespec arp_trusted_mapping_last_alert[32];
 static unsigned char arp_trusted_mapping_last_mac[32][6];
+#define IPV6_DEVICE_INVENTORY_MAX STORAGE_IPV6_DEVICE_MAX
+static struct storage_ipv6_device ipv6_device_inventory[IPV6_DEVICE_INVENTORY_MAX];
+static size_t ipv6_device_inventory_count;
+static int ipv6_device_inventory_dirty;
+static time_t ipv6_device_inventory_last_save;
+static uint64_t ipv6_device_inventory_evictions;
+
 #define NETWORK_SCAN_STATE_MAX 4096
 #define NETWORK_SCAN_PORT_MAX 64
 struct network_scan_state {
@@ -2194,6 +2201,101 @@ device_label_save(void)
     if (rc == -2)
         logger_log("ERROR", "Device labels replaced but directory durability is uncertain");
     return rc;
+}
+
+
+static void
+ipv6_device_inventory_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
+{
+    const unsigned char *address;
+    struct storage_ipv6_device *entry = NULL;
+    size_t i, oldest = 0;
+    time_t now = time(NULL);
+    char address_text[INET6_ADDRSTRLEN], mac[18];
+    const unsigned char *m;
+    if (!interface_name || !nd || now <= 0) return;
+    if (nd->icmpv6_type == 136)
+        address = nd->target;
+    else if (!network_ipv6_is_unspecified(nd->source))
+        address = nd->source;
+    else if (nd->icmpv6_type == 135)
+        address = nd->target;
+    else
+        return;
+    m = nd->ethernet_source;
+    if (!address || network_ipv6_is_unspecified(address) ||
+        address[0] == 0xff ||
+        (m[0] & 1U) != 0 ||
+        !(m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) ||
+        !inet_ntop(AF_INET6, address, address_text, sizeof(address_text)))
+        return;
+    (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        m[0], m[1], m[2], m[3], m[4], m[5]);
+    for (i = 0; i < ipv6_device_inventory_count; i++) {
+        struct storage_ipv6_device *candidate = &ipv6_device_inventory[i];
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            strcmp(candidate->ipv6, address_text) == 0 &&
+            strcmp(candidate->mac, mac) == 0) {
+            entry = candidate;
+            break;
+        }
+        if (ipv6_device_inventory[i].last_seen <
+            ipv6_device_inventory[oldest].last_seen)
+            oldest = i;
+    }
+    if (!entry) {
+        if (ipv6_device_inventory_count < IPV6_DEVICE_INVENTORY_MAX)
+            entry = &ipv6_device_inventory[ipv6_device_inventory_count++];
+        else {
+            entry = &ipv6_device_inventory[oldest];
+            ipv6_device_inventory_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
+        snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", address_text);
+        snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+        entry->first_seen = now;
+        entry->observations = 1;
+    } else if (entry->observations < UINT64_MAX) {
+        entry->observations++;
+    }
+    entry->last_seen = now;
+    ipv6_device_inventory_dirty = 1;
+}
+
+static int
+ipv6_device_inventory_restore(void)
+{
+    size_t count = 0;
+    if (storage_load_ipv6_devices(ipv6_device_inventory,
+            IPV6_DEVICE_INVENTORY_MAX, &count) != 0)
+        return -1;
+    ipv6_device_inventory_count = count;
+    ipv6_device_inventory_dirty = 0;
+    ipv6_device_inventory_last_save = time(NULL);
+    return 0;
+}
+
+static void
+ipv6_device_inventory_flush(int force)
+{
+    time_t now = time(NULL);
+    int rc;
+    if (!ipv6_device_inventory_dirty || now <= 0) return;
+    if (!force && ipv6_device_inventory_last_save > 0 &&
+        now - ipv6_device_inventory_last_save < NETWORK_DEVICE_INVENTORY_SAVE_SECONDS)
+        return;
+    rc = storage_save_ipv6_devices(ipv6_device_inventory,
+                                   ipv6_device_inventory_count);
+    if (rc == 0 || rc == -2) {
+        ipv6_device_inventory_dirty = 0;
+        ipv6_device_inventory_last_save = now;
+        if (rc == -2)
+            logger_log("ERROR", "IPv6 device inventory replacement is visible but directory durability is uncertain");
+    } else {
+        logger_log("ERROR", "Could not persist IPv6 device inventory");
+    }
 }
 
 static int
@@ -4878,6 +4980,7 @@ network_packet_received(const char *interface_name,
         if (nd_result == 1) {
             slot->ipv6_nd_packets++;
             network_ipv6_nd_observe(interface_name, &nd);
+            ipv6_device_inventory_observe(interface_name, &nd);
         } else if (nd_result < 0) {
             slot->ipv6_nd_malformed++;
         }
@@ -6077,6 +6180,10 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    if (ipv6_device_inventory_restore() != 0) {
+        logger_log("ERROR", "Could not restore IPv6 device inventory");
+        return -1;
+    }
     if (device_labels_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent device labels");
         core_shutdown();
@@ -6183,6 +6290,7 @@ core_run(void)
         ssh_process();
         network_capture_process();
         network_device_inventory_flush(0);
+        ipv6_device_inventory_flush(0);
         network_findings_flush(0);
         network_ipv6_findings_flush(0);
         if (cfg.arp_gateway_monitor_enabled)
@@ -6217,6 +6325,7 @@ void
 core_shutdown(void)
 {
     network_device_inventory_flush(1);
+    ipv6_device_inventory_flush(1);
     network_findings_flush(1);
     network_ipv6_findings_flush(1);
     network_capture_shutdown();
