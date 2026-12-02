@@ -282,6 +282,7 @@ net_packet_reassemble_ipv6(const char *interface_name,
         ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_received);
         ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_queued);
     } else if (result < 0) {
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_received);
         ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_rejected);
     }
     return result;
