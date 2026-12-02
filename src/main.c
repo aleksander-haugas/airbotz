@@ -32,7 +32,11 @@ run_client(int argc, char **argv, const char *config_path)
              (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "risk") == 0)) ||
             (argc == 4 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "trusted") == 0 &&
-             strcmp(argv[3], "list") == 0);
+             strcmp(argv[3], "list") == 0) ||
+            (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
+             strcmp(argv[2], "routers") == 0 &&
+             strcmp(argv[3], "trusted") == 0 &&
+             strcmp(argv[4], "list") == 0);
         if (!readonly_query) {
             fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
             return 1;
@@ -131,6 +135,24 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[3], "remove") == 0) {
         n = snprintf(request, sizeof(request), "ARP_TRUSTED_REMOVE %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
+               strcmp(argv[2], "routers") == 0 &&
+               strcmp(argv[3], "trusted") == 0 &&
+               strcmp(argv[4], "list") == 0) {
+        snprintf(request, sizeof(request), "IPV6_TRUSTED_LIST");
+    } else if (argc == 7 && strcmp(argv[1], "ipv6") == 0 &&
+               strcmp(argv[2], "routers") == 0 &&
+               strcmp(argv[3], "trusted") == 0 &&
+               strcmp(argv[4], "add") == 0) {
+        n = snprintf(request, sizeof(request), "IPV6_TRUSTED_ADD %s %s",
+                     argv[5], argv[6]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 6 && strcmp(argv[1], "ipv6") == 0 &&
+               strcmp(argv[2], "routers") == 0 &&
+               strcmp(argv[3], "trusted") == 0 &&
+               strcmp(argv[4], "remove") == 0) {
+        n = snprintf(request, sizeof(request), "IPV6_TRUSTED_REMOVE %s", argv[5]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "gateway") == 0 &&
                strcmp(argv[3], "confirm") == 0) {
@@ -161,11 +183,13 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp trusted list\n"
             "  %s arp trusted add <ipv4> <mac>\n"
             "  %s arp trusted remove <ipv4>\n"
+            "  %s ipv6 routers trusted list\n"
+            "  %s ipv6 routers trusted add <link-local-ipv6> <mac>\n"
+            "  %s ipv6 routers trusted remove <link-local-ipv6>\n"
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0]);
+argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], a
+            rgv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
