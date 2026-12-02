@@ -764,8 +764,11 @@ int
 net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation)
 {
-    size_t offset = 14, available, payload_length, icmp_offset, option_offset;
+    size_t offset = 14, available, payload_length, transport_offset = 40;
+    size_t icmp_length, option_offset;
+    unsigned extension_count = 0;
     uint16_t ether_type;
+    uint8_t next_header;
     const unsigned char *ip6, *icmp;
 
     if (!packet || !observation || !packet->data ||
@@ -789,24 +792,47 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     if ((ip6[0] >> 4) != 6)
         return -1;
     payload_length = read_be16(ip6 + 4);
-    if (ip6[6] != 58)
-        return 0; /* Extension headers are not traversed in this version. */
-    if (payload_length < 8 || payload_length > available - 40)
+    if (payload_length > available - 40)
         return -1;
-    icmp_offset = offset + 40;
-    icmp = packet->data + icmp_offset;
+
+    next_header = ip6[6];
+    while (next_header == 0 || next_header == 43 ||
+           next_header == 60 || next_header == 51) {
+        size_t extension_length;
+        if (extension_count++ >= 8 ||
+            transport_offset + 2 > 40U + payload_length)
+            return -1;
+        extension_length = next_header == 51 ?
+            ((size_t)ip6[transport_offset + 1] + 2U) * 4U :
+            ((size_t)ip6[transport_offset + 1] + 1U) * 8U;
+        if (extension_length < 8 ||
+            extension_length > 40U + payload_length - transport_offset)
+            return -1;
+        next_header = ip6[transport_offset];
+        transport_offset += extension_length;
+    }
+    /* RFC 6980 prohibits Fragment headers in Neighbor Discovery packets. */
+    if (next_header == 44)
+        return -1;
+    if (next_header != 58)
+        return 0;
+    if (transport_offset + 8 > 40U + payload_length)
+        return -1;
+
+    icmp_length = 40U + payload_length - transport_offset;
+    icmp = ip6 + transport_offset;
     if (icmp[1] != 0)
         return 0;
     if (icmp[0] < 133 || icmp[0] > 137)
         return 0;
     if (ip6[7] != 255)
         return -1; /* RFC 4861 requires hop limit 255 for ND. */
-    if (!ipv6_icmp6_checksum_valid(ip6, icmp, payload_length))
+    if (!ipv6_icmp6_checksum_valid(ip6, icmp, icmp_length))
         return -1;
-    if ((icmp[0] == 133 && payload_length < 8) ||
-        (icmp[0] == 134 && payload_length < 16) ||
-        ((icmp[0] == 135 || icmp[0] == 136) && payload_length < 24) ||
-        (icmp[0] == 137 && payload_length < 40))
+    if ((icmp[0] == 133 && icmp_length < 8) ||
+        (icmp[0] == 134 && icmp_length < 16) ||
+        ((icmp[0] == 135 || icmp[0] == 136) && icmp_length < 24) ||
+        (icmp[0] == 137 && icmp_length < 40))
         return -1;
 
     memset(observation, 0, sizeof(*observation));
@@ -826,13 +852,13 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     option_offset = (icmp[0] == 133 ? 8 :
                      icmp[0] == 134 ? 16 :
                      icmp[0] == 137 ? 40 : 24);
-    while (option_offset < payload_length) {
+    while (option_offset < icmp_length) {
         const unsigned char *option = icmp + option_offset;
         size_t option_length;
-        if (payload_length - option_offset < 2 || option[1] == 0)
+        if (icmp_length - option_offset < 2 || option[1] == 0)
             return -1;
         option_length = (size_t)option[1] * 8U;
-        if (option_length > payload_length - option_offset)
+        if (option_length > icmp_length - option_offset)
             return -1;
         if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
              option[0] == 1) ||
