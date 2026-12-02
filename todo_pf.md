@@ -232,7 +232,8 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 ### Pendiente
 
 - [ ] Añadir visibilidad explícita de ARP por interfaz y completar contadores para las subcategorías ARP restantes.
-- [ ] Exponer de forma más detallada el estado BPF/link type de cada interfaz y la última hora de paquete recibido; mejorar la gestión del buffer y cuantificar drops bajo carga.
+- [x] STATUS expone por interfaz la antigüedad en segundos del último paquete recibido (`never` si aún no se ha recibido ninguno), medida con reloj monotónico; el detalle conserva estado administrativo, captura, paquetes, drops y reaperturas.
+- [ ] Mejorar la gestión del buffer y cuantificar drops bajo carga; la validación debe hacerse con tráfico sostenido en el host FreeBSD real.
 - [ ] Añadir episodios/campañas de alerta con supresión de duplicados más amplia y expiración explícita.
 - [ ] Documentar ejemplos operativos de configuración y lectura de alertas para `wlan0`.
 
@@ -264,7 +265,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 1. Ampliar las firmas TCP no convencionales todavía no clasificadas; la correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
 2. [x] Correlacionar respuestas SYN/ACK y RST con sondas TCP IPv4/IPv6 por tupla inversa; registrar puerto abierto/cerrado solo cuando existe respuesta correlacionada. La identificación de aplicación sigue siendo un `service_hint`, no atribución de herramienta.
 3. Ampliar reconocimiento pasivo con más evidencia protocolar segura sin inspección de payload ni probes activos.
-4. [~] Resiliencia/observabilidad de captura: reintento BPF, detección down/up/hotplug administrativa y detalle por interfaz en STATUS implementados; pendiente medir drops bajo carga y exponer timestamp del último paquete.
+4. [~] Resiliencia/observabilidad de captura: reintento BPF, detección down/up/hotplug administrativa y detalle por interfaz en STATUS implementados, incluida antigüedad del último paquete; pendiente medir drops bajo carga.
 5. [x] Inventario IPv6 separado: identidades observadas por ND, primera/última detección y consulta paginada/por dirección.
 6. Validar en FreeBSD 15.1 la visibilidad real de BPF/ND en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
 7. Mantener el bloqueo de escaneos/ARP/ND desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
