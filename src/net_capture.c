@@ -27,6 +27,7 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
     int fd;
     u_int immediate = 1, timestamp = BPF_T_MICROTIME;
     u_int dlt, requested, actual_buffer;
+    int buffer_configured = 0;
 
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
@@ -34,7 +35,7 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
         buffer_bytes > NET_CAPTURE_PACKET_MAX)
         return -1;
 
-    requested = (int)buffer_bytes;
+    requested = (u_int)buffer_bytes;
     /* FreeBSD exposes BPF through its cloning device, /dev/bpf. */
     fd = open("/dev/bpf", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
@@ -42,9 +43,30 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
 
     memset(&ifr, 0, sizeof(ifr));
     (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", interface_name);
-    if (ioctl(fd, BIOCSBLEN, &requested) < 0 ||
-        ioctl(fd, BIOCGBLEN, &actual_buffer) < 0 ||
-        actual_buffer < 4096 || actual_buffer > NET_CAPTURE_READ_MAX ||
+
+    /*
+     * A requested BPF buffer can exceed the kernel's available allocation.
+     * Retry with progressively smaller buffers rather than losing capture
+     * for the interface entirely. STATUS reports the effective size returned
+     * by BIOCGBLEN, so a fallback is visible to the operator.
+     */
+    for (;;) {
+        if (ioctl(fd, BIOCSBLEN, &requested) == 0) {
+            if (ioctl(fd, BIOCGBLEN, &actual_buffer) < 0 ||
+                actual_buffer < 4096 ||
+                actual_buffer > NET_CAPTURE_READ_MAX)
+                break;
+            buffer_configured = 1;
+            break;
+        }
+        if (requested <= 4096)
+            break;
+        requested /= 2;
+        if (requested < 4096)
+            requested = 4096;
+    }
+
+    if (!buffer_configured ||
         /* Keep the legacy timeval header layout used by struct bpf_hdr. */
         ioctl(fd, BIOCSTSTAMP, &timestamp) < 0 ||
         ioctl(fd, BIOCSETIF, &ifr) < 0 ||
