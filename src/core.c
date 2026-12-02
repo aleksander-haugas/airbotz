@@ -489,6 +489,50 @@ network_ipv6_rs_observe(const char *interface_name,
     }
 }
 
+
+static uint64_t network_ipv6_nd_distributed_responses;
+
+static void
+network_ipv6_nd_distributed_response_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd, const struct timespec *now)
+{
+    size_t i, j;
+    char target_text[INET6_ADDRSTRLEN], responder_mac[18];
+
+    if (!interface_name || !nd || !now || nd->icmpv6_type != 136)
+        return;
+    for (i = 0; i < NETWORK_IPV6_ND_DISTRIBUTED_MAX; i++) {
+        struct network_ipv6_nd_distributed *entry =
+            &network_ipv6_nd_distributed[i];
+        if (!entry->used ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            now->tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            continue;
+        for (j = 0; j < entry->source_count; j++) {
+            /* The NA target must match a target queried by this campaign. */
+            if (memcmp(entry->target, nd->target, 16) != 0)
+                break;
+        }
+        if (j != entry->source_count)
+            continue;
+        (void)inet_ntop(AF_INET6, nd->target, target_text,
+                        sizeof(target_text));
+        (void)snprintf(responder_mac, sizeof(responder_mac),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            nd->ethernet_source[0], nd->ethernet_source[1],
+            nd->ethernet_source[2], nd->ethernet_source[3],
+            nd->ethernet_source[4], nd->ethernet_source[5]);
+        logger_log("INFO",
+            "IPV6_ND_RESPONSE rule=neighbor_advertisement_after_distributed_ns interface=%s target=%s responder_mac=%s requesting_sources=%u evidence=temporal_target_match action=observe_only",
+            interface_name, target_text, responder_mac, entry->source_count);
+        network_ipv6_nd_distributed_responses++;
+        /* One response observation per campaign; later advertisements may
+         * be unsolicited or periodic and are not treated as new evidence. */
+        memset(entry, 0, sizeof(*entry));
+    }
+}
+
 #define NETWORK_IPV6_ND_SWEEP_MAX 64
 #define NETWORK_IPV6_ND_TARGET_MAX 64
 struct network_ipv6_nd_sweep {
@@ -606,6 +650,7 @@ network_ipv6_nd_observe(const char *interface_name,
     network_ipv6_nd_sweep_observe(interface_name, nd, &now);
     network_ipv6_rs_observe(interface_name, nd, &now);
     network_ipv6_nd_distributed_observe(interface_name, nd, &now);
+    network_ipv6_nd_distributed_response_observe(interface_name, nd, &now);
     network_ipv6_dad_observe(interface_name, nd, &now);
     if (nd->icmpv6_type == 134) {
         network_ipv6_ra_packets++;
