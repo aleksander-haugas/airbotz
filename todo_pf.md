@@ -156,7 +156,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Primera línea base explícita de routers IPv6 por IPv6 link-local + MAC, configurable con `ipv6_trusted_routers` (máximo 32).
 - [x] Gestión dinámica IPC/CLI root-only de routers IPv6 confiables: `ipv6 routers trusted list|add|remove`; almacenamiento atómico separado `ipv6_trusted_routers.list`, restauración al iniciar y combinación con `ipv6_trusted_routers` de configuración.
 - [x] Las entradas definidas en configuración no se pueden eliminar por CLI; se valida IPv6 link-local `fe80::/10`, MAC unicast, conflictos de dirección y máximo combinado de 32 routers.
-- [ ] DAD avanzado (expiración/renovación y casos de múltiples anunciantes) y correlación distribuida de Neighbor Discovery.
+- [ ] DAD avanzado (renovación de sondas, múltiples anunciantes y mejores límites temporales); la correlación distribuida NS y la observación temporal NA/NS ya están implementadas, pero no demuestran causalidad.
 
 
 ## 6. Inventario persistente de dispositivos
@@ -173,6 +173,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Añadir filtros por interfaz/MAC y orden por última observación al listado.
 - [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
 - [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
+- [x] Historial persistente IPv6 separado en `ipv6_network_findings.list`, limitado a 512 eventos, restaurado al iniciar y guardado atómicamente cada 30 segundos si hay cambios y durante apagado. Registra conflictos de vecino IPv6/MAC, DAD, RA no confiables o inconsistentes, barridos NS, NS distribuidos, RS con origen IPv6 especificado y NA correlacionadas temporalmente. Identidad de riesgo: interfaz + IPv6 + MAC Ethernet; no se mezclan direcciones IPv4 e IPv6.
 - [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect, descubrimiento IP y alertas ARP; restauración al iniciar, guardado atómico periódico y durante apagado.
 - [x] Consulta CLI/IPC `airbotz arp devices risk <ipv4>`: muestra puntuación por identidad interfaz/IP/MAC e historial retenido (hasta 20 eventos por consulta).
 - [x] Puntuación explicable: critical=40, high=25, medium=15, low=5; confianza low reduce el peso a la mitad; máximo 100. No modifica PF ni bloquea.
@@ -201,6 +202,8 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 - [x] STATUS informa el número de identidades del inventario persistente y sus evicciones (`network_device_inventory_count`, `network_device_inventory_evictions`).
 - [x] CLI/IPC permite consultar el inventario persistente por páginas o por dirección IPv4.
 - [x] CLI/IPC permite consultar riesgo e historial retenido por IPv4 (`arp devices risk`).
+- [x] STATUS expone `ipv6_network_findings_retained` y `ipv6_network_findings_evictions` para el historial IPv6 independiente.
+- [x] CLI/IPC permite consultar puntuación e historial IPv6 por dirección (`ipv6 devices risk <ipv6>`); muestra identidades interfaz/IPv6/MAC y hasta 20 eventos recientes. La puntuación conserva los pesos de severidad del historial IPv4 (critical=40, high=25, medium=15, low=5; confidence low reduce a la mitad; máximo 100); no infiere confianza por ausencia de hallazgos.
 - [x] Alertas con campos clave/valor y acción explícita `alert_only`.
 - [x] No se registran cargas útiles completas ni credenciales.
 
