@@ -518,7 +518,7 @@ network_scan_response_observe(const char *interface_name,
     response = is_synack ? "syn_ack" : "reset";
     for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
         struct network_scan_state *scan = &network_scans[i];
-        if (!scan->used || scan->protocol != 6 ||
+        if (!scan->used || !scan->alerted || scan->protocol != 6 ||
             now.tv_sec - scan->last_seen.tv_sec >
                 (time_t)cfg.network_scan_window_seconds ||
             (is_synack && scan->signature != 0x02) ||
