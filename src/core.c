@@ -851,6 +851,19 @@ struct network_slow_scan_state {
 static struct network_slow_scan_state
     network_slow_scans[NETWORK_SLOW_SCAN_STATE_MAX];
 
+#define NETWORK_SLOW_FRAGMENT_STATE_MAX 512
+struct network_slow_fragment_state {
+    int used;
+    char interface_name[16];
+    unsigned char source[4], destination[4], protocol;
+    uint16_t ports[NETWORK_SCAN_PORT_MAX];
+    unsigned port_count, packets;
+    int alerted;
+    struct timespec first_seen, last_seen;
+};
+static struct network_slow_fragment_state
+    network_slow_fragments[NETWORK_SLOW_FRAGMENT_STATE_MAX];
+
 #define NETWORK_SLOW_GEOMETRY_STATE_MAX 1024
 #define NETWORK_SLOW_GEOMETRY_HOST_MAX 64
 struct network_slow_horizontal_state {
@@ -2671,6 +2684,99 @@ network_slow_scan_observe(const char *interface_name,
 }
 
 static void
+network_slow_fragment_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct network_slow_fragment_state *entry = NULL, *free_slot = NULL;
+    struct network_slow_fragment_state *oldest = NULL;
+    struct timespec now;
+    char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+    size_t i;
+    int new_port = 1;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        !ip->fragmented || !ip->more_fragments ||
+        !ip->has_fragment_ports ||
+        (ip->protocol != 6 && ip->protocol != 17) ||
+        cfg.network_slow_scan_window_seconds <= cfg.network_scan_window_seconds ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_SLOW_FRAGMENT_STATE_MAX; i++) {
+        struct network_slow_fragment_state *candidate =
+            &network_slow_fragments[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_slow_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            memcmp(candidate->destination, ip->destination, 4) == 0 &&
+            candidate->protocol == ip->protocol)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+        } else if (!oldest ||
+            timespec_is_earlier(&candidate->last_seen, &oldest->last_seen)) {
+            oldest = candidate;
+        }
+    }
+
+    if (!entry) {
+        entry = free_slot ? free_slot : oldest;
+        if (!entry) return;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->source, ip->source, 4);
+        memcpy(entry->destination, ip->destination, 4);
+        entry->protocol = ip->protocol;
+        entry->first_seen = now;
+    }
+
+    entry->last_seen = now;
+    if (entry->packets < UINT_MAX) entry->packets++;
+    for (i = 0; i < entry->port_count; i++) {
+        if (entry->ports[i] == ip->fragment_destination_port) {
+            new_port = 0;
+            break;
+        }
+    }
+    if (new_port && entry->port_count < NETWORK_SCAN_PORT_MAX)
+        entry->ports[entry->port_count++] = ip->fragment_destination_port;
+
+    if (entry->alerted ||
+        entry->port_count < cfg.network_slow_scan_unique_ports_threshold ||
+        now.tv_sec - entry->first_seen.tv_sec <
+            (time_t)cfg.network_scan_window_seconds)
+        return;
+
+    (void)inet_ntop(AF_INET, entry->source, source, sizeof(source));
+    (void)inet_ntop(AF_INET, entry->destination, destination,
+                    sizeof(destination));
+    {
+        char source_mac[18], destination_mac[18];
+        int source_known = network_device_inventory_lookup(
+            interface_name, source, source_mac);
+        int destination_known = network_device_inventory_lookup(
+            interface_name, destination, destination_mac);
+        logger_log("WARN",
+            "SCAN_ALERT rule=slow_fragmented_vertical_scan severity=medium confidence=moderate geometry=fragmented_vertical interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s unique_ports=%u fragmented_packets=%u campaign_seconds=%lld inactivity_window_seconds=%u evidence=ipv4_initial_fragments action=alert_only",
+            interface_name, source, source_mac, source_known ? "yes" : "no",
+            destination, destination_mac, destination_known ? "yes" : "no",
+            ip->protocol == 6 ? "tcp" : "udp", entry->port_count,
+            entry->packets,
+            (long long)(now.tv_sec - entry->first_seen.tv_sec),
+            cfg.network_slow_scan_window_seconds);
+        network_finding_record(interface_name, source, source_mac,
+            "network_slow_fragmented_vertical_scan", "medium", "moderate");
+    }
+    entry->alerted = 1;
+}
+
+static void
 network_slow_horizontal_observe(const char *interface_name,
     const struct net_ipv4_observation *ip, const struct timespec *now)
 {
@@ -3364,6 +3470,7 @@ network_packet_received(const char *interface_name,
         struct net_ipv4_observation ipv4;
         slot->ipv4_packets++;
         if (net_packet_parse_ipv4(packet, &ipv4) == 1) {
+            network_slow_fragment_observe(interface_name, &ipv4);
             network_discovery_observe(interface_name, &ipv4);
             if (ipv4.protocol == 1 && ipv4.has_icmp)
                 network_scan_icmp_response_observe(interface_name, &ipv4);
