@@ -155,7 +155,10 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Añadir filtros por interfaz/MAC y orden por última observación al listado.
 - [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
 - [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
-- [ ] Mantener un historial persistente de hallazgos y una puntuación de riesgo por identidad (sin bloqueo automático).
+- [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP; restauración al iniciar, guardado atómico periódico y durante apagado.
+- [x] Consulta CLI/IPC `airbotz arp devices risk <ipv4>`: muestra puntuación por identidad interfaz/IP/MAC e historial retenido (hasta 20 eventos por consulta).
+- [x] Puntuación explicable: high=25, medium=15, low=5; confianza low reduce el peso a la mitad; máximo 100. No modifica PF ni bloquea.
+- [ ] Extender el registro persistente a alertas ARP y barridos ARP; todavía no forman parte del historial.
 - [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
 - [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
 
@@ -176,6 +179,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 - [x] STATUS informa observaciones/conflictos de vecinos ARP, ocupación/evicciones, hallazgos de escaneo y descubrimiento, y estado/cambios del monitor de gateway.
 - [x] STATUS informa el número de identidades del inventario persistente y sus evicciones (`network_device_inventory_count`, `network_device_inventory_evictions`).
 - [x] CLI/IPC permite consultar el inventario persistente por páginas o por dirección IPv4.
+- [x] CLI/IPC permite consultar riesgo e historial retenido por IPv4 (`arp devices risk`).
 - [x] Alertas con campos clave/valor y acción explícita `alert_only`.
 - [x] No se registran cargas útiles completas ni credenciales.
 
@@ -213,5 +217,5 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 1. Validar en FreeBSD 15.1 la nueva correlación de respuestas ARP y la comparación de anuncios del gateway con la línea base persistida.
 2. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
-3. Mejorar STATUS para que las alertas ARP y la visibilidad por interfaz puedan inspeccionarse sin buscar manualmente en logs.
+3. Extender el historial persistente a las alertas ARP y barridos ARP; añadir contadores de historial a STATUS.
 4. Completar IPv6/ICMPv6/Neighbor Discovery cuando la captura Ethernet actual esté consolidada.
