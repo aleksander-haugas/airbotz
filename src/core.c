@@ -5535,7 +5535,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     (unsigned long long)slot->reopen_count, packet_age,
                     slot->read_buffer_size,
                     (unsigned long long)slot->stats.kernel_received,
-                    (slot->stats.kernel_received + slot->stats.kernel_dropped) ?
+                    ((double)slot->stats.kernel_received +
+                     (double)slot->stats.kernel_dropped) > 0.0 ?
                         (double)slot->stats.kernel_dropped * 100.0 /
                         ((double)slot->stats.kernel_received +
                          (double)slot->stats.kernel_dropped) : 0.0,
