@@ -76,6 +76,7 @@ static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
 static uint64_t arp_neighbor_evictions;
 
+#define NETWORK_IPV6_ND_SUPPRESS_SECONDS 30
 #define NETWORK_IPV6_DAD_STATE_MAX 128
 #define NETWORK_IPV6_DAD_WINDOW_SECONDS 60
 struct network_ipv6_dad_state {
@@ -184,7 +185,6 @@ network_ipv6_dad_observe(const char *interface_name,
 }
 
 #define NETWORK_IPV6_ND_NEIGHBOR_MAX 256
-#define NETWORK_IPV6_ND_SUPPRESS_SECONDS 30
 struct network_ipv6_nd_neighbor {
     int used;
     char interface_name[16];
