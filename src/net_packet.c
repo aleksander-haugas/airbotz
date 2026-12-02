@@ -227,6 +227,55 @@ net_packet_parse_arp(const struct net_capture_packet *packet,
 
 
 int
+net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
+    struct net_ipv6_udp_observation *observation)
+{
+    size_t offset = 14, available, payload_length;
+    uint16_t ether_type, udp_length;
+    const unsigned char *ip6, *udp;
+
+    if (!packet || !observation || !packet->data ||
+        packet->link_type != 1U || packet->captured_length < 14)
+        return -1;
+
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 ||
+           ether_type == 0x9100) {
+        if (packet->captured_length < offset + 4)
+            return -1;
+        ether_type = read_be16(packet->data + offset + 2);
+        offset += 4;
+    }
+    if (ether_type != 0x86dd)
+        return 0;
+    available = packet->captured_length - offset;
+    if (available < 40)
+        return -1;
+    ip6 = packet->data + offset;
+    if ((ip6[0] >> 4) != 6)
+        return -1;
+
+    /* Keep this first implementation deliberately bounded: no extension
+     * header traversal, fragment reassembly, or payload inspection. */
+    if (ip6[6] != 17)
+        return 0;
+    payload_length = read_be16(ip6 + 4);
+    if (payload_length < 8 || payload_length > available - 40)
+        return -1;
+    udp = ip6 + 40;
+    udp_length = read_be16(udp + 4);
+    if (udp_length < 8 || udp_length > payload_length)
+        return -1;
+
+    memset(observation, 0, sizeof(*observation));
+    memcpy(observation->source, ip6 + 8, 16);
+    memcpy(observation->destination, ip6 + 24, 16);
+    observation->source_port = read_be16(udp);
+    observation->destination_port = read_be16(udp + 2);
+    return 1;
+}
+
+int
 net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation)
 {
