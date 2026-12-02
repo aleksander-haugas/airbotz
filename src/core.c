@@ -513,9 +513,6 @@ network_device_inventory_lookup(const char *interface_name, const char *ipv4,
 static void
 network_device_inventory_observe(const char *interface_name,
                                  const struct net_arp_observation *arp)
-{static void
-network_device_inventory_observe(const char *interface_name,
-                                 const struct net_arp_observation *arp)
 {
     struct storage_network_device *entry = NULL;
     size_t i, oldest = 0;
