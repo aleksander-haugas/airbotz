@@ -29,6 +29,15 @@ struct storage_arp_gateway {
 #define STORAGE_NETWORK_DEVICE_MAX 512
 #define STORAGE_NETWORK_FINDING_MAX 512
 #define STORAGE_DEVICE_LABEL_MAX 128
+#define STORAGE_ARP_TRUSTED_MAX 32
+struct storage_arp_trusted_mapping {
+    char ipv4[16];
+    char mac[18];
+};
+int storage_load_arp_trusted(struct storage_arp_trusted_mapping *entries,
+                              size_t capacity, size_t *count);
+int storage_save_arp_trusted(const struct storage_arp_trusted_mapping *entries,
+                              size_t count);
 struct storage_device_label {
     char interface_name[16];
     char ipv4[16];
