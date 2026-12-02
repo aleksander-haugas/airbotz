@@ -849,7 +849,6 @@ struct network_slow_scan_state {
 };
 static struct network_slow_scan_state
     network_slow_scans[NETWORK_SLOW_SCAN_STATE_MAX];
-static uint64_t network_slow_scan_findings, network_slow_scan_evictions;
 
 #define NETWORK_TCP_FLOW_MAX 4096
 #define NETWORK_TCP_CONNECT_STATE_MAX 1024
@@ -2593,7 +2592,6 @@ network_slow_scan_observe(const char *interface_name,
     if (!entry) {
         entry = free_slot ? free_slot : oldest;
         if (!entry) return;
-        if (entry->used) network_slow_scan_evictions++;
         memset(entry, 0, sizeof(*entry));
         entry->used = 1;
         snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
@@ -2642,7 +2640,6 @@ network_slow_scan_observe(const char *interface_name,
         network_finding_record(interface_name, source, source_mac,
                                "network_slow_vertical_scan", "medium", "moderate");
     }
-    network_slow_scan_findings++;
     memset(entry, 0, sizeof(*entry));
 }
 
