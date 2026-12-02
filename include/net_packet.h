@@ -28,6 +28,18 @@ struct net_ipv4_observation {
     int fragmented;
 };
 
+struct net_ipv6_nd_observation {
+    uint8_t source[16];
+    uint8_t destination[16];
+    uint8_t target[16];
+    uint8_t ethernet_source[6];
+    uint8_t link_layer_address[6];
+    uint8_t icmpv6_type;
+    uint8_t router_flags;
+    uint16_t router_lifetime;
+    int has_link_layer_address;
+};
+
 struct net_arp_observation {
     uint16_t operation;
     uint8_t sender_mac[6];
@@ -41,6 +53,12 @@ struct net_arp_observation {
 /* Returns 1 for valid IPv4; ports are absent for fragments/truncated L4 headers. */
 int net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation);
+
+/* Returns 1 for a valid ICMPv6 Neighbor Discovery message, 0 for other
+ * traffic, and -1 for malformed/truncated ND. Only direct ICMPv6 packets
+ * (no IPv6 extension-header chain) are currently inspected. */
+int net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
+    struct net_ipv6_nd_observation *observation);
 
 /* Returns 1 for a valid Ethernet ARP observation, 0 for non-ARP, -1 malformed. */
 int net_packet_parse_arp(const struct net_capture_packet *packet,
