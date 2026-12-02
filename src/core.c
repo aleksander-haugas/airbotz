@@ -841,6 +841,9 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
         cfg.arp_trusted_mapping_mac[cfg.arp_trusted_mapping_count][j] =
             (unsigned char)octets[j];
     cfg.arp_trusted_mapping_count++;
+    logger_log("INFO",
+        "ARP_TRUSTED_MAPPING_ADD ipv4=%s mac=%s source=runtime durability=%s",
+        canonical_ip, canonical_mac, rc == -2 ? "uncertain" : "confirmed");
     if (rc == -2) {
         snprintf(response, response_size,
                  "ERROR mapping saved but directory durability is uncertain\n");
