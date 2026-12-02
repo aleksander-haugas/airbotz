@@ -2518,6 +2518,11 @@ network_scan_signature(const struct net_ipv4_observation *ip)
     case 0x11: return "maimon_scan_compatible";       /* FIN + ACK */
     case 0x03: return "syn_fin_probe_compatible";      /* SYN + FIN */
     case 0x06: return "syn_rst_probe_compatible";      /* SYN + RST */
+    /*
+     * TCP ECN capability probe: SYN + ECE + CWR. This is a flag-pattern
+     * classification only; middleboxes and legitimate ECN tests can emit it.
+     */
+    case 0xc2: return "ecn_syn_probe_compatible";
     default: return NULL;
     }
 }
