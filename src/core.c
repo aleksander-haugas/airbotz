@@ -3584,10 +3584,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         if (inet_pton(AF_INET6, tokens[1], &address) != 1 ||
             !inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) ||
             strcmp(canonical, tokens[1]) != 0) {
-            snprintf(response, response_size, "ERROR invalid canonical IPv6 address\\n");
+            snprintf(response, response_size, "ERROR invalid canonical IPv6 address\n");
             return -1;
         }
-        n = snprintf(response, response_size, "OK risk_query_ipv6=%s\\n", canonical);
+        n = snprintf(response, response_size, "OK risk_query_ipv6=%s\n", canonical);
         if (n < 0 || (size_t)n >= response_size) return -1;
         used = (size_t)n;
         for (i = 0; i < ipv6_network_finding_count; i++) {
@@ -3609,7 +3609,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu\\n",
+                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu\n",
                 e->interface_name, canonical, e->mac,
                 score >= 60 ? "dangerous" : score >= 25 ? "suspicious" : "unknown",
                 score, score >= 60 ? "high" : score >= 25 ? "elevated" :
@@ -3625,7 +3625,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (gmtime_r(&e->timestamp, &tmv))
                 (void)strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &tmv);
             n = snprintf(response + used, response_size - used,
-                "finding time=%s interface=%s ipv6=%s mac=%s rule=%s severity=%s confidence=%s\\n",
+                "finding time=%s interface=%s ipv6=%s mac=%s rule=%s severity=%s confidence=%s\n",
                 stamp, e->interface_name, e->ipv6, e->mac, e->rule,
                 e->severity, e->confidence);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
@@ -3636,10 +3636,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (strcmp(ipv6_network_findings[i].ipv6, canonical) == 0) events++;
         if (matches == 0)
             (void)snprintf(response + used, response_size - used,
-                "No retained IPv6 identity or findings for %s\\n", canonical);
+                "No retained IPv6 identity or findings for %s\n", canonical);
         else {
             n = snprintf(response + used, response_size - used,
-                "identities=%zu retained_findings=%zu shown=%zu max_identity_risk=%u history_capacity=%u history_evictions=%llu\\n",
+                "identities=%zu retained_findings=%zu shown=%zu max_identity_risk=%u history_capacity=%u history_evictions=%llu\n",
                 matches, events, emitted, max_score, IPV6_NETWORK_FINDING_MAX,
                 (unsigned long long)ipv6_network_finding_evictions);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
