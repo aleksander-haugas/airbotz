@@ -3274,9 +3274,20 @@ network_udp_service_name(uint16_t port)
 static int
 network_udp_service_port(uint16_t port)
 {
-    return network_udp_service_name(port)[0] != 'u' ||
-        port == 53 || port == 123 || port == 137 || port == 161 ||
-        port == 389 || port == 514 || port == 5353 || port == 5683;
+    switch (port) {
+    case 53:
+    case 69:
+    case 123:
+    case 137:
+    case 161:
+    case 162:
+    case 389:
+    case 514:
+    case 5683:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 static void
