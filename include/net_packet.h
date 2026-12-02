@@ -59,6 +59,7 @@ struct net_ipv6_icmp_error_observation {
     uint16_t quoted_destination_port;
     uint8_t type;
     uint8_t code;
+    uint8_t quoted_protocol;
 };
 
 struct net_ipv6_nd_observation {
@@ -99,7 +100,7 @@ int net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     struct net_ipv6_udp_observation *observation);
 
 /* Returns 1 for ICMPv6 error (including outer extension headers) quoting a
- * direct IPv6/UDP tuple. Quoted extension-header chains are not traversed. */
+ * direct IPv6/TCP or IPv6/UDP tuple. Quoted extension-header chains are traversed. */
 int net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation);
 
