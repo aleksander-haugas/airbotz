@@ -448,7 +448,7 @@ network_arp_local_ip_claim(const char *interface_name,
         "ARP_ALERT rule=local_ip_mac_spoof severity=critical confidence=strong interface=%s local_ipv4=%s expected_local_mac=%s observed_sender_mac=%s operation=%s gratuitous=%u action=alert_only",
         interface_name, ip, local_mac_text, sender_mac,
         arp->operation == 2 ? "reply" : "request", arp->gratuitous);
-    network_arp_finding_record(interface_name, arp, "local_ip_mac_spoof", "high", "strong");
+    network_arp_finding_record(interface_name, arp, "local_ip_mac_spoof", "critical", "strong");
 }
 
 static void
