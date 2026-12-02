@@ -83,6 +83,7 @@ static size_t network_finding_count;
 static int network_findings_dirty;
 static time_t network_findings_last_save;
 static uint64_t network_finding_evictions;
+static void network_arp_finding_record(const char *, const struct net_arp_observation *, const char *, const char *, const char *);
 
 #define NETWORK_DEVICE_INVENTORY_MAX STORAGE_NETWORK_DEVICE_MAX
 #define NETWORK_DEVICE_INVENTORY_SAVE_SECONDS 30
@@ -387,6 +388,7 @@ network_arp_reply_observe(const char *interface_name,
         "ARP_ALERT rule=unsolicited_arp_reply severity=low confidence=low interface=%s sender_ipv4=%s sender_mac=%s target_ipv4=%s target_mac=%s evidence=no_matching_request_within_seconds=%u action=alert_only",
         interface_name, sender_ip, sender_mac, target_ip, target_mac,
         NETWORK_ARP_REPLY_WINDOW_SECONDS);
+    network_arp_finding_record(interface_name, arp, "unsolicited_arp_reply", "low", "low");
 }
 
 
@@ -446,6 +448,7 @@ network_arp_local_ip_claim(const char *interface_name,
         "ARP_ALERT rule=local_ip_mac_spoof severity=critical confidence=strong interface=%s local_ipv4=%s expected_local_mac=%s observed_sender_mac=%s operation=%s gratuitous=%u action=alert_only",
         interface_name, ip, local_mac_text, sender_mac,
         arp->operation == 2 ? "reply" : "request", arp->gratuitous);
+    network_arp_finding_record(interface_name, arp, "local_ip_mac_spoof", "high", "strong");
 }
 
 static void
@@ -487,6 +490,7 @@ network_arp_trusted_mapping_observe(const char *interface_name,
             "ARP_ALERT rule=trusted_ip_mac_mismatch severity=high confidence=strong interface=%s ipv4=%s expected_mac=%s observed_mac=%s operation=%s gratuitous=%u action=alert_only",
             interface_name, ip, expected, observed,
             arp->operation == 2 ? "reply" : "request", arp->gratuitous);
+        network_arp_finding_record(interface_name, arp, "trusted_ip_mac_mismatch", "high", "strong");
         return;
     }
 }
@@ -519,6 +523,21 @@ network_finding_record(const char *interface_name, const char *ipv4,
     snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
     snprintf(entry->confidence, sizeof(entry->confidence), "%s", confidence);
     network_findings_dirty = 1;
+}
+
+static void
+network_arp_finding_record(const char *interface_name,
+    const struct net_arp_observation *arp, const char *rule,
+    const char *severity, const char *confidence)
+{
+    char ipv4[INET_ADDRSTRLEN], mac[18];
+    static const unsigned char zero_ip[4] = {0, 0, 0, 0};
+    if (!arp || memcmp(arp->sender_ipv4, zero_ip, 4) == 0 ||
+        !inet_ntop(AF_INET, arp->sender_ipv4, ipv4, sizeof(ipv4))) return;
+    (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+        arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+    network_finding_record(interface_name, ipv4, mac, rule, severity, confidence);
 }
 
 static int
@@ -566,7 +585,8 @@ network_device_risk(const char *interface_name, const char *ipv4,
         if (strcmp(e->interface_name, interface_name) != 0 ||
             strcmp(e->ipv4, ipv4) != 0 || strcmp(e->mac, mac) != 0)
             continue;
-        weight = strcmp(e->severity, "high") == 0 ? 25 :
+        weight = strcmp(e->severity, "critical") == 0 ? 40 :
+                 strcmp(e->severity, "high") == 0 ? 25 :
                  strcmp(e->severity, "medium") == 0 ? 15 : 5;
         if (strcmp(e->confidence, "low") == 0) weight /= 2;
         score = score > 100 - weight ? 100 : score + weight;
@@ -782,6 +802,7 @@ network_arp_observed(const char *interface_name,
                 "ARP_ALERT rule=arp_mac_flip_flop severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s latest_mac=%s transitions=%u window_seconds=%u action=alert_only",
                 interface_name, ip, first_mac, current_mac, entry->mac_flips,
                 NETWORK_ARP_FLIP_WINDOW_SECONDS);
+            network_arp_finding_record(interface_name, arp, "arp_mac_flip_flop", "high", "moderate");
             entry->mac_flips = 0;
             entry->flip_window_start = now;
         }
@@ -814,6 +835,9 @@ network_arp_observed(const char *interface_name,
             interface_name, ip, target_ip, baseline, observed, target_mac,
             arp->operation == 2 ? "reply" : "request",
             arp->gratuitous, entry->observations, entry->conflicts);
+        network_arp_finding_record(interface_name, arp,
+            arp->gratuitous ? "arp_gratuitous_mapping_conflict" : "arp_ip_mac_conflict",
+            "high", "moderate");
     }
 }
 
@@ -1648,6 +1672,7 @@ network_arp_sweep_observe(const char *interface_name,
             "DISCOVERY_ALERT rule=arp_host_discovery severity=medium confidence=moderate interface=%s source_mac=%s first_target=%s method=arp_who_has unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_mac, first_target, entry->target_count,
             entry->packets, cfg.network_scan_window_seconds);
+        network_arp_finding_record(interface_name, arp, "arp_host_discovery", "medium", "moderate");
         entry->alerted = 1;
         network_arp_sweep_findings++;
     }
@@ -1693,8 +1718,14 @@ network_packet_received(const char *interface_name,
                 network_arp_request_track(interface_name, &arp);
             else if (arp.operation == 2)
                 network_arp_reply_observe(interface_name, &arp);
-            arp_gateway_observe_claim(interface_name, arp.sender_ipv4,
-                                      arp.sender_mac);
+            {
+                int gateway_alert = arp_gateway_observe_claim(interface_name,
+                    arp.sender_ipv4, arp.sender_mac);
+                if (gateway_alert > 0)
+                    network_arp_finding_record(interface_name, &arp,
+                        "gateway_ip_mac_mismatch", "high",
+                        gateway_alert == 2 ? "strong" : "moderate");
+            }
             network_arp_observed(interface_name, &arp);
             network_arp_sweep_observe(interface_name, &arp);
         } else
