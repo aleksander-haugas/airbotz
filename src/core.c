@@ -49,6 +49,8 @@ struct network_capture_slot {
     struct timespec state_check_after;
     int interface_state_known;
     int interface_up;
+    struct timespec last_packet_at;
+    int has_last_packet;
     uint64_t reopen_count;
     struct net_capture_stats stats;
     uint64_t arp_packets;
@@ -4980,6 +4982,8 @@ network_packet_received(const char *interface_name,
         }
     if (!slot)
         return;
+    if (clock_gettime(CLOCK_MONOTONIC, &slot->last_packet_at) == 0)
+        slot->has_last_packet = 1;
 
     ether_type = (uint16_t)(((uint16_t)packet->data[12] << 8) |
                             packet->data[13]);
@@ -5408,16 +5412,28 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             }
             for (ni = 0; ni < network_slot_count; ni++) {
                 struct network_capture_slot *slot = &network_slots[ni];
-                int written = snprintf(net_interface_detail + net_interface_used,
+                struct timespec packet_now;
+                char packet_age[24] = "never";
+                int written;
+                if (slot->has_last_packet &&
+                    clock_gettime(CLOCK_MONOTONIC, &packet_now) == 0) {
+                    time_t age = packet_now.tv_sec - slot->last_packet_at.tv_sec;
+                    if (packet_now.tv_nsec < slot->last_packet_at.tv_nsec)
+                        age--;
+                    if (age < 0) age = 0;
+                    (void)snprintf(packet_age, sizeof(packet_age), "%lld",
+                                   (long long)age);
+                }
+                written = snprintf(net_interface_detail + net_interface_used,
                     sizeof(net_interface_detail) - net_interface_used,
-                    "%s%s:%s:%s:%llu:%llu:%llu",
+                    "%s%s:%s:%s:%llu:%llu:%llu:%s",
                     ni == 0 ? "" : ";", slot->name,
                     slot->interface_state_known ?
                         (slot->interface_up ? "up" : "down") : "unknown",
                     slot->descriptor >= 0 ? "active" : "unavailable",
                     (unsigned long long)slot->stats.packets,
                     (unsigned long long)slot->stats.kernel_dropped,
-                    (unsigned long long)slot->reopen_count);
+                    (unsigned long long)slot->reopen_count, packet_age);
                 if (written > 0 && (size_t)written <
                     sizeof(net_interface_detail) - net_interface_used)
                     net_interface_used += (size_t)written;
