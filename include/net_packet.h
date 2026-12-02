@@ -33,6 +33,13 @@ struct net_ipv4_observation {
     int has_fragment_ports;
 };
 
+struct net_ipv6_udp_observation {
+    uint8_t source[16];
+    uint8_t destination[16];
+    uint16_t source_port;
+    uint16_t destination_port;
+};
+
 struct net_ipv6_nd_observation {
     uint8_t source[16];
     uint8_t destination[16];
@@ -58,6 +65,11 @@ struct net_arp_observation {
 /* Returns 1 for valid IPv4; ports are absent for fragments/truncated L4 headers. */
 int net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation);
+
+/* Returns 1 for direct IPv6 UDP, 0 for other traffic, -1 malformed.
+ * IPv6 extension-header chains and fragmented UDP are not traversed. */
+int net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
+    struct net_ipv6_udp_observation *observation);
 
 /* Returns 1 for a valid ICMPv6 Neighbor Discovery message, 0 for other
  * traffic, and -1 for malformed/truncated ND. Only direct ICMPv6 packets
