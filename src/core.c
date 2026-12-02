@@ -88,6 +88,9 @@ static void network_arp_finding_record(const char *, const struct net_arp_observ
 #define NETWORK_DEVICE_INVENTORY_MAX STORAGE_NETWORK_DEVICE_MAX
 #define NETWORK_DEVICE_INVENTORY_SAVE_SECONDS 30
 static struct storage_network_device network_device_inventory[NETWORK_DEVICE_INVENTORY_MAX];
+#define DEVICE_LABEL_MAX STORAGE_DEVICE_LABEL_MAX
+static struct storage_device_label device_labels[DEVICE_LABEL_MAX];
+static size_t device_label_count;
 static size_t network_device_inventory_count;
 static int network_device_inventory_dirty;
 static time_t network_device_inventory_last_save;
@@ -669,6 +672,51 @@ network_device_inventory_observe(const char *interface_name,
     }
     entry->last_seen = now;
     network_device_inventory_dirty = 1;
+}
+
+static int
+device_labels_restore(void)
+{
+    size_t count = 0;
+    if (storage_load_device_labels(device_labels, DEVICE_LABEL_MAX, &count) != 0)
+        return -1;
+    device_label_count = count;
+    return 0;
+}
+
+static int
+device_label_valid_token(const char *value, size_t max_length)
+{
+    size_t i, n;
+    if (!value || !(n = strlen(value)) || n > max_length) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)value[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+    }
+    return 1;
+}
+
+static const char *
+device_label_lookup(const char *interface_name, const char *ipv4,
+                    const char *mac)
+{
+    size_t i;
+    for (i = 0; i < device_label_count; i++)
+        if (strcmp(device_labels[i].interface_name, interface_name) == 0 &&
+            strcmp(device_labels[i].ipv4, ipv4) == 0 &&
+            strcmp(device_labels[i].mac, mac) == 0)
+            return device_labels[i].label;
+    return "-";
+}
+
+static int
+device_label_save(void)
+{
+    int rc = storage_save_device_labels(device_labels, device_label_count);
+    if (rc == -2)
+        logger_log("ERROR", "Device labels replaced but directory durability is uncertain");
+    return rc;
 }
 
 static int
@@ -1902,7 +1950,7 @@ static int
 handle_ipc_request(const char *request, char *response, size_t response_size,
                    void *context)
 {
-    char copy[256], *tokens[4], *save = NULL, *token;
+    char copy[256], *tokens[6], *save = NULL, *token;
     size_t count = 0, used = 0, i;
     struct address_manager *manager = context;
 
@@ -1913,7 +1961,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     snprintf(copy, sizeof(copy), "%s", request);
     for (token = strtok_r(copy, " ", &save); token;
          token = strtok_r(NULL, " ", &save)) {
-        if (count == 4) {
+        if (count == 6) {
             snprintf(response, response_size, "ERROR too many arguments\n");
             return -1;
         }
@@ -2228,6 +2276,103 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                          (unsigned long long)network_finding_evictions);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
         }
+        return 0;
+    }
+    if (count == 2 && strcmp(tokens[0], "ARP_DEVICE_LABEL_LIST") == 0) {
+        for (i = 0; i < device_label_count; i++) {
+            int n = snprintf(response + used, response_size - used,
+                "label interface=%s ipv4=%s mac=%s name=%s\\n",
+                device_labels[i].interface_name, device_labels[i].ipv4,
+                device_labels[i].mac, device_labels[i].label);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        if (device_label_count == 0)
+            snprintf(response, response_size, "OK no_device_labels\\n");
+        else
+            snprintf(response + used, response_size - used,
+                     "labels=%zu\\n", device_label_count);
+        return 0;
+    }
+    if (count == 5 && strcmp(tokens[0], "ARP_DEVICE_LABEL_SET") == 0) {
+        unsigned char ip_bytes[4];
+        size_t j;
+        int found = -1, rc;
+        struct storage_device_label entry;
+        if (!device_label_valid_token(tokens[1], 15) ||
+            inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
+            !device_label_valid_token(tokens[4], 32) ||
+            strlen(tokens[3]) != 17) {
+            snprintf(response, response_size, "ERROR invalid interface, IPv4, MAC, or label\\n");
+            return -1;
+        }
+        memset(&entry, 0, sizeof(entry));
+        snprintf(entry.interface_name, sizeof(entry.interface_name), "%s", tokens[1]);
+        if (!inet_ntop(AF_INET, ip_bytes, entry.ipv4, sizeof(entry.ipv4)) ||
+            strcmp(entry.ipv4, tokens[2]) != 0) {
+            snprintf(response, response_size, "ERROR IPv4 must be canonical\\n");
+            return -1;
+        }
+        for (j = 0; j < 17; j++)
+            entry.mac[j] = (char)tolower((unsigned char)tokens[3][j]);
+        entry.mac[17] = '\\0';
+        snprintf(entry.label, sizeof(entry.label), "%s", tokens[4]);
+        for (j = 0; j < device_label_count; j++)
+            if (strcmp(device_labels[j].interface_name, entry.interface_name) == 0 &&
+                strcmp(device_labels[j].ipv4, entry.ipv4) == 0 &&
+                strcmp(device_labels[j].mac, entry.mac) == 0) { found = (int)j; break; }
+        if (found >= 0) device_labels[found] = entry;
+        else {
+            if (device_label_count >= DEVICE_LABEL_MAX) {
+                snprintf(response, response_size, "ERROR device label capacity reached\\n");
+                return -1;
+            }
+            device_labels[device_label_count++] = entry;
+        }
+        rc = device_label_save();
+        if (rc == -1) {
+            if (found >= 0) { /* in-memory update is not reported as durable */ }
+            snprintf(response, response_size, "ERROR could not persist device label\\n");
+            return -1;
+        }
+        snprintf(response, response_size, rc == -2 ?
+            "ERROR label saved but directory durability is uncertain\\n" :
+            "OK device label saved\\n");
+        return rc == -2 ? -1 : 0;
+    }
+    if (count == 4 && strcmp(tokens[0], "ARP_DEVICE_LABEL_REMOVE") == 0) {
+        unsigned char ip_bytes[4];
+        char canonical[16], mac[18];
+        size_t j;
+        int found = -1, rc;
+        if (!device_label_valid_token(tokens[1], 15) ||
+            inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
+            !inet_ntop(AF_INET, ip_bytes, canonical, sizeof(canonical)) ||
+            strcmp(canonical, tokens[2]) != 0 || strlen(tokens[3]) != 17) {
+            snprintf(response, response_size, "ERROR invalid interface, IPv4, or MAC\\n");
+            return -1;
+        }
+        for (j = 0; j < 17; j++) mac[j] = (char)tolower((unsigned char)tokens[3][j]);
+        mac[17] = '\\0';
+        for (j = 0; j < device_label_count; j++)
+            if (strcmp(device_labels[j].interface_name, tokens[1]) == 0 &&
+                strcmp(device_labels[j].ipv4, canonical) == 0 &&
+                strcmp(device_labels[j].mac, mac) == 0) { found = (int)j; break; }
+        if (found < 0) {
+            snprintf(response, response_size, "ERROR device label not found\\n");
+            return -1;
+        }
+        memmove(&device_labels[found], &device_labels[found + 1],
+            (device_label_count - (size_t)found - 1) * sizeof(device_labels[0]));
+        device_label_count--;
+        rc = device_label_save();
+        if (rc != 0) {
+            snprintf(response, response_size, rc == -2 ?
+                "ERROR label removed but directory durability is uncertain\\n" :
+                "ERROR could not persist label removal\\n");
+            return -1;
+        }
+        snprintf(response, response_size, "OK device label removed\\n");
         return 0;
     }
     if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
@@ -2610,6 +2755,11 @@ core_init(const char *path)
     }
     if (network_device_inventory_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent network device inventory");
+        core_shutdown();
+        return -1;
+    }
+    if (device_labels_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent device labels");
         core_shutdown();
         return -1;
     }
