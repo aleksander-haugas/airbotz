@@ -5270,7 +5270,10 @@ network_capture_interface_up(const char *name)
     memset(&ifr, 0, sizeof(ifr));
     (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
     if (ioctl(fd, SIOCGIFFLAGS, &ifr) != 0) {
+        int query_error = errno;
+
         close(fd);
+        errno = query_error;
         return -1;
     }
     close(fd);
