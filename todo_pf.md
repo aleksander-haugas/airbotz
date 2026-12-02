@@ -261,7 +261,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 1. Ampliar las firmas TCP no convencionales todavía no clasificadas; la correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
 2. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 3. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
-4. Ampliar el inventario IPv6: identidades observadas, primera/última detección y consulta por dirección, manteniéndolo separado del inventario ARP/IPv4.
+4. [x] Inventario IPv6 separado: identidades observadas por ND, primera/última detección y consulta paginada/por dirección.
 5. Validar en FreeBSD 15.1 la visibilidad real de BPF/ND en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
 6. Mantener el bloqueo de escaneos/ARP/ND desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
 
