@@ -195,6 +195,63 @@ struct network_arp_pending_request {
 static struct network_arp_pending_request
     network_arp_pending[NETWORK_ARP_PENDING_MAX];
 
+#define NETWORK_ARP_ALERT_CACHE_MAX 128
+#define NETWORK_ARP_ALERT_SUPPRESS_SECONDS 30
+struct network_arp_alert_cache_entry {
+    int used;
+    char interface_name[16];
+    unsigned char sender_ip[4], sender_mac[6];
+    unsigned char target_ip[4], target_mac[6];
+    struct timespec last_alert;
+};
+static struct network_arp_alert_cache_entry
+    network_arp_alert_cache[NETWORK_ARP_ALERT_CACHE_MAX];
+
+static int
+network_arp_alert_suppressed(const char *interface_name,
+    const struct net_arp_observation *arp, const struct timespec *now)
+{
+    struct network_arp_alert_cache_entry *slot = NULL, *oldest = NULL;
+    size_t i;
+
+    for (i = 0; i < NETWORK_ARP_ALERT_CACHE_MAX; i++) {
+        struct network_arp_alert_cache_entry *entry = &network_arp_alert_cache[i];
+        if (entry->used &&
+            strcmp(entry->interface_name, interface_name) == 0 &&
+            memcmp(entry->sender_ip, arp->sender_ipv4, 4) == 0 &&
+            memcmp(entry->sender_mac, arp->sender_mac, 6) == 0 &&
+            memcmp(entry->target_ip, arp->target_ipv4, 4) == 0 &&
+            memcmp(entry->target_mac, arp->target_mac, 6) == 0) {
+            if (now->tv_sec - entry->last_alert.tv_sec <
+                NETWORK_ARP_ALERT_SUPPRESS_SECONDS)
+                return 1;
+            slot = entry;
+            break;
+        }
+        if (!entry->used) {
+            if (!slot)
+                slot = entry;
+        } else if (!oldest ||
+            timespec_is_earlier(&entry->last_alert, &oldest->last_alert)) {
+            oldest = entry;
+        }
+    }
+    if (!slot)
+        slot = oldest;
+    if (!slot)
+        return 1;
+    memset(slot, 0, sizeof(*slot));
+    slot->used = 1;
+    snprintf(slot->interface_name, sizeof(slot->interface_name), "%s",
+             interface_name);
+    memcpy(slot->sender_ip, arp->sender_ipv4, 4);
+    memcpy(slot->sender_mac, arp->sender_mac, 6);
+    memcpy(slot->target_ip, arp->target_ipv4, 4);
+    memcpy(slot->target_mac, arp->target_mac, 6);
+    slot->last_alert = *now;
+    return 0;
+}
+
 static void
 network_arp_request_track(const char *interface_name,
     const struct net_arp_observation *arp)
@@ -281,7 +338,7 @@ network_arp_reply_observe(const char *interface_name,
             break;
         }
     }
-    if (correlated)
+    if (correlated || network_arp_alert_suppressed(interface_name, arp, &now))
         return;
 
     (void)inet_ntop(AF_INET, arp->sender_ipv4, sender_ip, sizeof(sender_ip));
