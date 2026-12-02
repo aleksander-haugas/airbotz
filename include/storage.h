@@ -72,7 +72,7 @@ struct storage_ipv6_network_finding {
     char interface_name[16];
     char ipv6[INET6_ADDRSTRLEN];
     char mac[18];
-    char rule[40];
+    char rule[48];
     char severity[12];
     char confidence[12];
 };
