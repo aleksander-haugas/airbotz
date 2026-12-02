@@ -969,6 +969,103 @@ done:
     return result;
 }
 
+/*
+ * Bounded volatile SEND public-key cache. A key is learned only after its
+ * CGA parameters, Key Hash and RSA signature have all verified in one packet.
+ * This is cryptographic key reuse, not a trust-anchor or authorization policy.
+ */
+#define IPV6_SEND_KEY_CACHE_MAX 256
+#define IPV6_SEND_KEY_CACHE_KEY_MAX 2048U
+#define IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS 3600
+struct ipv6_send_key_cache_entry {
+    int used;
+    unsigned char key_hash[16];
+    size_t public_key_length;
+    unsigned char public_key[IPV6_SEND_KEY_CACHE_KEY_MAX];
+    struct timespec learned_at;
+};
+static struct ipv6_send_key_cache_entry
+    ipv6_send_key_cache[IPV6_SEND_KEY_CACHE_MAX];
+
+static void
+ipv6_send_key_cache_store(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char key_hash[16])
+{
+    struct timespec now;
+    struct ipv6_send_key_cache_entry *free_slot = NULL;
+    size_t i;
+
+    if (!public_key || !key_hash || public_key_length == 0 ||
+        public_key_length > IPV6_SEND_KEY_CACHE_KEY_MAX ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    for (i = 0; i < IPV6_SEND_KEY_CACHE_MAX; i++) {
+        struct ipv6_send_key_cache_entry *entry = &ipv6_send_key_cache[i];
+        time_t age;
+
+        if (!entry->used) {
+            if (!free_slot)
+                free_slot = entry;
+            continue;
+        }
+        age = now.tv_sec - entry->learned_at.tv_sec;
+        if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
+            memset(entry, 0, sizeof(*entry));
+            if (!free_slot)
+                free_slot = entry;
+            continue;
+        }
+        if (memcmp(entry->key_hash, key_hash, 16) == 0) {
+            /* Never replace a different key under an existing Key Hash. */
+            if (entry->public_key_length == public_key_length &&
+                memcmp(entry->public_key, public_key, public_key_length) == 0)
+                entry->learned_at = now;
+            return;
+        }
+    }
+
+    /* Refuse new keys under pressure; do not evict a still-live entry. */
+    if (!free_slot)
+        return;
+    memset(free_slot, 0, sizeof(*free_slot));
+    free_slot->used = 1;
+    memcpy(free_slot->key_hash, key_hash, 16);
+    memcpy(free_slot->public_key, public_key, public_key_length);
+    free_slot->public_key_length = public_key_length;
+    free_slot->learned_at = now;
+}
+
+static const unsigned char *
+ipv6_send_key_cache_lookup(const unsigned char key_hash[16],
+    size_t *public_key_length)
+{
+    struct timespec now;
+    size_t i;
+
+    if (!key_hash || !public_key_length ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return NULL;
+
+    for (i = 0; i < IPV6_SEND_KEY_CACHE_MAX; i++) {
+        struct ipv6_send_key_cache_entry *entry = &ipv6_send_key_cache[i];
+        time_t age;
+
+        if (!entry->used)
+            continue;
+        age = now.tv_sec - entry->learned_at.tv_sec;
+        if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
+            memset(entry, 0, sizeof(*entry));
+            continue;
+        }
+        if (memcmp(entry->key_hash, key_hash, 16) == 0) {
+            *public_key_length = entry->public_key_length;
+            return entry->public_key;
+        }
+    }
+    return NULL;
+}
+
 static int
 ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
 {
@@ -1238,12 +1335,33 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                         return -1;
                     if (ipv6_send_signature_valid(cga_public_key,
                             cga_public_key_length, option, option_length,
-                            ip6, icmp))
+                            ip6, icmp)) {
                         observation->send_option_flags |=
                             NET_IPV6_ND_SEND_SIGNATURE_VERIFIED;
-                    else
+                        observation->send_signature_key_source = 1U;
+                        ipv6_send_key_cache_store(cga_public_key,
+                            cga_public_key_length, option + 4);
+                    } else {
                         observation->send_option_flags |=
                             NET_IPV6_ND_SEND_SIGNATURE_INVALID;
+                    }
+                } else {
+                    size_t cached_key_length = 0;
+                    const unsigned char *cached_key =
+                        ipv6_send_key_cache_lookup(option + 4,
+                            &cached_key_length);
+                    if (cached_key) {
+                        if (ipv6_send_signature_valid(cached_key,
+                                cached_key_length, option, option_length,
+                                ip6, icmp)) {
+                            observation->send_option_flags |=
+                                NET_IPV6_ND_SEND_SIGNATURE_VERIFIED;
+                            observation->send_signature_key_source = 2U;
+                        } else {
+                            observation->send_option_flags |=
+                                NET_IPV6_ND_SEND_SIGNATURE_INVALID;
+                        }
+                    }
                 }
                 memcpy(observation->send_key_hash, option + 4, 16);
                 observation->send_option_flags |=
