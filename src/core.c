@@ -75,6 +75,14 @@ static uint64_t arp_neighbor_evictions;
 static uint64_t arp_unsolicited_reply_findings;
 static uint64_t arp_mac_flip_flop_findings;
 static uint64_t arp_trusted_mapping_mismatch_findings;
+
+#define NETWORK_DEVICE_INVENTORY_MAX STORAGE_NETWORK_DEVICE_MAX
+#define NETWORK_DEVICE_INVENTORY_SAVE_SECONDS 30
+static struct storage_network_device network_device_inventory[NETWORK_DEVICE_INVENTORY_MAX];
+static size_t network_device_inventory_count;
+static int network_device_inventory_dirty;
+static time_t network_device_inventory_last_save;
+static uint64_t network_device_inventory_evictions;
 static struct timespec arp_trusted_mapping_last_alert[32];
 static unsigned char arp_trusted_mapping_last_mac[32][6];
 #define NETWORK_SCAN_STATE_MAX 4096
@@ -475,6 +483,92 @@ network_arp_trusted_mapping_observe(const char *interface_name,
     }
 }
 
+
+static void
+network_device_inventory_observe(const char *interface_name,
+                                 const struct net_arp_observation *arp)
+{
+    struct storage_network_device *entry = NULL;
+    size_t i, oldest = 0;
+    time_t now = time(NULL);
+    char ip[INET_ADDRSTRLEN], mac[18];
+
+    if (!interface_name || !arp || now <= 0 ||
+        inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip)) == NULL)
+        return;
+    (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+        arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+
+    for (i = 0; i < network_device_inventory_count; i++) {
+        struct storage_network_device *candidate = &network_device_inventory[i];
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            strcmp(candidate->ipv4, ip) == 0 &&
+            strcmp(candidate->mac, mac) == 0) {
+            entry = candidate;
+            break;
+        }
+        if (network_device_inventory[i].last_seen <
+            network_device_inventory[oldest].last_seen)
+            oldest = i;
+    }
+    if (!entry) {
+        if (network_device_inventory_count < NETWORK_DEVICE_INVENTORY_MAX) {
+            entry = &network_device_inventory[network_device_inventory_count++];
+        } else {
+            entry = &network_device_inventory[oldest];
+            network_device_inventory_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ip);
+        snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+        entry->first_seen = now;
+        entry->observations = 1;
+    } else if (entry->observations < UINT64_MAX) {
+        entry->observations++;
+    }
+    entry->last_seen = now;
+    network_device_inventory_dirty = 1;
+}
+
+static int
+network_device_inventory_restore(void)
+{
+    size_t count = 0;
+    if (storage_load_network_devices(network_device_inventory,
+            NETWORK_DEVICE_INVENTORY_MAX, &count) != 0)
+        return -1;
+    network_device_inventory_count = count;
+    network_device_inventory_dirty = 0;
+    network_device_inventory_last_save = time(NULL);
+    return 0;
+}
+
+static void
+network_device_inventory_flush(int force)
+{
+    time_t now = time(NULL);
+    int rc;
+    if (!network_device_inventory_dirty || now <= 0)
+        return;
+    if (!force && network_device_inventory_last_save > 0 &&
+        now - network_device_inventory_last_save <
+            NETWORK_DEVICE_INVENTORY_SAVE_SECONDS)
+        return;
+    rc = storage_save_network_devices(network_device_inventory,
+                                      network_device_inventory_count);
+    if (rc == 0 || rc == -2) {
+        network_device_inventory_dirty = 0;
+        network_device_inventory_last_save = now;
+        if (rc == -2)
+            logger_log("ERROR", "Network device inventory replacement is visible but directory durability is uncertain");
+    } else {
+        logger_log("ERROR", "Could not persist network device inventory");
+    }
+}
+
 static void
 network_arp_observed(const char *interface_name,
     const struct net_arp_observation *arp)
@@ -493,6 +587,7 @@ network_arp_observed(const char *interface_name,
         arp->sender_ipv4[2] == 0 && arp->sender_ipv4[3] == 0;
     if (is_zero_ip || (arp->sender_mac[0] & 1U) != 0)
         return;
+    network_device_inventory_observe(interface_name, arp);
 
     for (i = 0; i < NETWORK_ARP_NEIGHBOR_MAX; i++) {
         struct network_arp_neighbor *candidate = &arp_neighbors[i];
@@ -2092,6 +2187,11 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    if (network_device_inventory_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent network device inventory");
+        core_shutdown();
+        return -1;
+    }
     if (stopping) {
         core_shutdown();
         return -1;
@@ -2169,6 +2269,7 @@ core_run(void)
         size_t expired = 0;
         ssh_process();
         network_capture_process();
+        network_device_inventory_flush(0);
         if (cfg.arp_gateway_monitor_enabled)
             arp_gateway_poll();
         if (ipc_process() != 0)
@@ -2191,6 +2292,7 @@ core_run(void)
 void
 core_shutdown(void)
 {
+    network_device_inventory_flush(1);
     network_capture_shutdown();
     arp_gateway_shutdown();
     if (ipc_ready) {
