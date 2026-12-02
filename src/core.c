@@ -3264,8 +3264,17 @@ network_udp_service_name(uint16_t port)
     case 161: return "snmp";
     case 162: return "snmp-trap";
     case 389: return "ldap";
+    case 500: return "ike";
     case 514: return "syslog";
-    case 5353: return "mdns";
+    case 1194: return "openvpn";
+    case 1701: return "l2tp";
+    case 1812: return "radius-auth";
+    case 1813: return "radius-accounting";
+    case 3478: return "stun";
+    case 4500: return "ipsec-nat-t";
+    case 5060: return "sip";
+    case 5061: return "sips";
+    case 51820: return "wireguard";
     case 5683: return "coap";
     default: return "unknown";
     }
@@ -3282,7 +3291,17 @@ network_udp_service_port(uint16_t port)
     case 161:
     case 162:
     case 389:
+    case 500:
     case 514:
+    case 1194:
+    case 1701:
+    case 1812:
+    case 1813:
+    case 3478:
+    case 4500:
+    case 5060:
+    case 5061:
+    case 51820:
     case 5683:
         return 1;
     default:
