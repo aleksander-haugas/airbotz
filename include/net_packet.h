@@ -84,6 +84,20 @@ struct net_arp_observation {
     int probe;
 };
 
+struct net_ipv6_reassembly_stats {
+    uint64_t fragments_received;
+    uint64_t fragments_queued;
+    uint64_t fragments_rejected;
+    uint64_t datagrams_completed;
+    uint64_t datagrams_expired;
+    uint64_t datagrams_evicted;
+    size_t active_datagrams;
+};
+
+/* Snapshot cumulative IPv6 fragment reassembly counters. */
+void net_packet_ipv6_reassembly_get_stats(
+    struct net_ipv6_reassembly_stats *stats);
+
 /* Reassemble IPv6 fragments for passive analysis.
  * 0=unfragmented, 1=complete output, 2=queued/incomplete, -1=invalid or overlap. */
 int net_packet_reassemble_ipv6(const char *interface_name,
