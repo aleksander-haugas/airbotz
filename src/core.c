@@ -1652,6 +1652,7 @@ network_ipv6_findings_flush(int force)
 
 static unsigned
 network_device_unified_risk(const char *interface_name, const char *mac,
+                            const char *identity_address, int identity_is_ipv6,
                             size_t *event_count, size_t *ipv4_events,
                             size_t *ipv6_events, time_t *first_seen,
                             time_t *last_seen, time_t now,
@@ -1670,7 +1671,10 @@ network_device_unified_risk(const char *interface_name, const char *mac,
         const struct storage_network_finding *e = &network_findings[i];
         unsigned weight;
         if (strcmp(e->interface_name, interface_name) != 0 ||
-            strcmp(e->mac, mac) != 0)
+            strcmp(e->mac, mac) != 0 ||
+            (strcmp(mac, "-") == 0 &&
+             (identity_is_ipv6 || !identity_address ||
+              strcmp(e->ipv4, identity_address) != 0)))
             continue;
         weight = strcmp(e->severity, "critical") == 0 ? 40 :
                  strcmp(e->severity, "high") == 0 ? 25 :
@@ -1696,7 +1700,10 @@ network_device_unified_risk(const char *interface_name, const char *mac,
             &ipv6_network_findings[i];
         unsigned weight;
         if (strcmp(e->interface_name, interface_name) != 0 ||
-            strcmp(e->mac, mac) != 0)
+            strcmp(e->mac, mac) != 0 ||
+            (strcmp(mac, "-") == 0 &&
+             (!identity_is_ipv6 || !identity_address ||
+              strcmp(e->ipv6, identity_address) != 0)))
             continue;
         weight = strcmp(e->severity, "critical") == 0 ? 40 :
                  strcmp(e->severity, "high") == 0 ? 25 :
@@ -5961,7 +5968,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             }
             if (!first_identity) continue;
             score = network_device_unified_risk(d->interface_name, d->mac,
-                &device_events, &ipv4_events, &ipv6_events,
+                canonical, 0, &device_events, &ipv4_events, &ipv6_events,
                 &risk_first_seen, &risk_last_seen, risk_query_now,
                 cfg.network_risk_decay_half_life_seconds, &raw_score);
             for (trusted_index = 0;
@@ -6261,7 +6268,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
             if (!first_identity) continue;
             score = network_device_unified_risk(e->interface_name, e->mac,
-                &device_events, &ipv4_events, &ipv6_events,
+                canonical, 1, &device_events, &ipv4_events, &ipv6_events,
                 &risk_first_seen, &risk_last_seen, risk_query_now,
                 cfg.network_risk_decay_half_life_seconds, &raw_score);
             if (score > max_score) max_score = score;
