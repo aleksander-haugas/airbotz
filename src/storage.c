@@ -1155,7 +1155,7 @@ write_device_labels(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_device_label *e = &snapshot->entries[i];
         if (!valid_device_label(e) ||
-            fprintf(f, "%s %s %s %s\\n", e->interface_name, e->ipv4,
+            fprintf(f, "%s %s %s %s\n", e->interface_name, e->ipv4,
                     e->mac, e->label) < 0)
             return -1;
     }
