@@ -348,3 +348,5 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Hacer transparente el decaimiento en las consultas de riesgo: cada identidad expone `risk_score` (puntuación efectiva tras decaimiento), `risk_score_raw` (suma ponderada antes del decaimiento) y `risk_decay_half_life_seconds` (intervalo realmente cargado). Ambos scores conservan el límite de 100; clasificación y nivel siguen basándose en `risk_score` efectivo.
+
+- [x] Hacer que `arp devices risk <ipv4>` reconstruya las identidades desde los hallazgos IPv4 persistidos, agrupando por interfaz + MAC, en lugar de depender exclusivamente del inventario ARP acotado. Así una expulsión del inventario no oculta una identidad que aún conserva hallazgos. Se mantienen también las filas de inventario sin hallazgos con puntuación cero; la consulta sigue mostrando el historial IPv4 retenido y agrega el riesgo IPv4/IPv6 de la misma identidad. No modifica inventario, historial ni PF.
