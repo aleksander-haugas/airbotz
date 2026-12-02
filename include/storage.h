@@ -27,6 +27,16 @@ struct storage_arp_gateway {
 };
 
 #define STORAGE_NETWORK_DEVICE_MAX 512
+#define STORAGE_NETWORK_FINDING_MAX 512
+struct storage_network_finding {
+    time_t timestamp;
+    char interface_name[16];
+    char ipv4[16];
+    char mac[18];
+    char rule[40];
+    char severity[12];
+    char confidence[12];
+};
 struct storage_network_device {
     char interface_name[16];
     char ipv4[16];
@@ -66,6 +76,10 @@ int storage_load_network_devices(struct storage_network_device *entries,
                                  size_t capacity, size_t *count);
 int storage_save_network_devices(const struct storage_network_device *entries,
                                  size_t count);
+int storage_load_network_findings(struct storage_network_finding *entries,
+                                  size_t capacity, size_t *count);
+int storage_save_network_findings(const struct storage_network_finding *entries,
+                                  size_t count);
 
 /* Internal stage identifiers are harmless in production builds; the
  * setter that activates fault injection exists only in test builds. */
