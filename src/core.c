@@ -5222,13 +5222,20 @@ network_packet_received(const char *interface_name,
         }
         nd_result = net_packet_parse_ipv6_nd(analysis_packet, &nd);
         if (nd_result == 1) {
-            slot->ipv6_nd_packets++;
-            if (nd.send_option_flags != 0)
-                logger_log_rate_limited("INFO", 60,
-                    "IPV6_ND_SEND options=0x%02x verification=not_performed authentication=unknown action=observe_only",
-                    nd.send_option_flags);
-            network_ipv6_nd_observe(interface_name, &nd);
-            ipv6_device_inventory_observe(interface_name, &nd);
+            if (nd.icmpv6_type == 148 || nd.icmpv6_type == 149) {
+                if (nd.send_option_flags != 0)
+                    logger_log_rate_limited("INFO", 60,
+                        "IPV6_SEND_CERT_DISCOVERY message_type=%u options=0x%02x verification=not_performed trust=unknown action=observe_only",
+                        nd.icmpv6_type, nd.send_option_flags);
+            } else {
+                slot->ipv6_nd_packets++;
+                if (nd.send_option_flags != 0)
+                    logger_log_rate_limited("INFO", 60,
+                        "IPV6_ND_SEND options=0x%02x verification=not_performed authentication=unknown action=observe_only",
+                        nd.send_option_flags);
+                network_ipv6_nd_observe(interface_name, &nd);
+                ipv6_device_inventory_observe(interface_name, &nd);
+            }
         } else if (nd_result < 0) {
             slot->ipv6_nd_malformed++;
         }
