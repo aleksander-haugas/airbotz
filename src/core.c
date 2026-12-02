@@ -5321,6 +5321,11 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
 {
     struct tm first_tm, last_tm;
     char first[32], last[32];
+    time_t now = time(NULL);
+    unsigned long long age = now > device->last_seen ?
+        (unsigned long long)(now - device->last_seen) : 0;
+    const char *state = age <= cfg.network_device_active_seconds ?
+        "active" : "historical";
     int n;
 
     if (gmtime_r(&device->first_seen, &first_tm) &&
@@ -5338,9 +5343,10 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     if (*used >= response_size)
         return -1;
     n = snprintf(response + *used, response_size - *used,
-                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu\n",
+                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%llu\n",
                  device->interface_name, device->ipv4, device->mac,
-                 first, last, (unsigned long long)device->observations);
+                 first, last, (unsigned long long)device->observations,
+                 state, age);
     if (n < 0 || (size_t)n >= response_size - *used)
         return -1;
     *used += (size_t)n;
@@ -5354,6 +5360,11 @@ append_ipv6_device_row(char *response, size_t response_size, size_t *used,
 {
     struct tm first_tm, last_tm;
     char first[32], last[32];
+    time_t now = time(NULL);
+    unsigned long long age = now > device->last_seen ?
+        (unsigned long long)(now - device->last_seen) : 0;
+    const char *state = age <= cfg.network_device_active_seconds ?
+        "active" : "historical";
     int n;
     if (gmtime_r(&device->first_seen, &first_tm) &&
         strftime(first, sizeof(first), "%Y-%m-%dT%H:%M:%SZ", &first_tm) != 0) {
@@ -5363,9 +5374,9 @@ append_ipv6_device_row(char *response, size_t response_size, size_t *used,
     } else snprintf(last, sizeof(last), "unknown");
     if (*used >= response_size) return -1;
     n = snprintf(response + *used, response_size - *used,
-        "interface=%s ipv6=%s mac=%s first_seen=%s last_seen=%s observations=%llu\n",
+        "interface=%s ipv6=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%llu\n",
         device->interface_name, device->ipv6, device->mac, first, last,
-        (unsigned long long)device->observations);
+        (unsigned long long)device->observations, state, age);
     if (n < 0 || (size_t)n >= response_size - *used) return -1;
     *used += (size_t)n;
     return 0;
