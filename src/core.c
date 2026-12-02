@@ -496,7 +496,7 @@ static void
 network_ipv6_nd_distributed_response_observe(const char *interface_name,
     const struct net_ipv6_nd_observation *nd, const struct timespec *now)
 {
-    size_t i, j;
+    size_t i;
     char target_text[INET6_ADDRSTRLEN], responder_mac[18];
 
     if (!interface_name || !nd || !now || nd->icmpv6_type != 136)
@@ -504,17 +504,11 @@ network_ipv6_nd_distributed_response_observe(const char *interface_name,
     for (i = 0; i < NETWORK_IPV6_ND_DISTRIBUTED_MAX; i++) {
         struct network_ipv6_nd_distributed *entry =
             &network_ipv6_nd_distributed[i];
-        if (!entry->used ||
+        if (!entry->used || !entry->alerted ||
             strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->target, nd->target, 16) != 0 ||
             now->tv_sec - entry->last_seen.tv_sec >
                 (time_t)cfg.network_scan_window_seconds)
-            continue;
-        for (j = 0; j < entry->source_count; j++) {
-            /* The NA target must match a target queried by this campaign. */
-            if (memcmp(entry->target, nd->target, 16) != 0)
-                break;
-        }
-        if (j != entry->source_count)
             continue;
         (void)inet_ntop(AF_INET6, nd->target, target_text,
                         sizeof(target_text));
