@@ -151,7 +151,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Persistencia en `network_devices.list`, dentro del directorio privado de almacenamiento existente, mediante reemplazo atómico.
 - [x] Restauración del inventario al iniciar el daemon y guardado periódico (cada 30 segundos si hubo cambios), además del guardado durante el apagado.
 - [x] Inventario acotado a 512 identidades; al alcanzar el límite se reutiliza la identidad con la observación más antigua.
-- [ ] Exponer consulta/listado del inventario mediante IPC/CLI sin truncar respuestas grandes.
+- [x] Exponer listado paginado del inventario mediante `airbotz arp devices list [offset]` (25 entradas por página) y consulta por IPv4 mediante `airbotz arp devices show <ipv4>`; devuelve interfaz, IPv4, MAC, primera/última observación y contador acumulado. Las consultas son de solo lectura y usan el socket IPC existente.
+- [ ] Añadir filtros por interfaz/MAC y orden por última observación al listado.
 - [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
 - [ ] Correlacionar actividad de red y alertas con cada identidad del inventario.
 - [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
@@ -173,6 +174,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 - [x] STATUS informa estado y contadores principales de captura, interfaces, paquetes, bytes, drops, errores y truncamientos.
 - [x] STATUS informa observaciones/conflictos de vecinos ARP, ocupación/evicciones, hallazgos de escaneo y descubrimiento, y estado/cambios del monitor de gateway.
 - [x] STATUS informa el número de identidades del inventario persistente y sus evicciones (`network_device_inventory_count`, `network_device_inventory_evictions`).
+- [x] CLI/IPC permite consultar el inventario persistente por páginas o por dirección IPv4.
 - [x] Alertas con campos clave/valor y acción explícita `alert_only`.
 - [x] No se registran cargas útiles completas ni credenciales.
 
