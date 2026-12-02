@@ -829,6 +829,49 @@ ipv6_send_cga_option_valid(const unsigned char *option,
 }
 
 static int
+ipv6_send_cga_matches_address(const unsigned char *parameters,
+    size_t parameters_length, const unsigned char *address)
+{
+    static const unsigned char zeroes[9] = { 0 };
+    static const unsigned char mask1[8] = {
+        0x1c, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+    };
+    SHA_CTX context;
+    unsigned char hash1[20], hash2[20];
+    unsigned int security_parameter;
+    size_t i, hash2_zero_bytes;
+
+    if (!parameters || !address || parameters_length < 27U ||
+        parameters[24] > 2U || memcmp(parameters + 16, address, 8) != 0)
+        return 0;
+
+    SHA1_Init(&context);
+    SHA1_Update(&context, parameters, parameters_length);
+    SHA1_Final(hash1, &context);
+    for (i = 0; i < 8U; i++) {
+        if ((hash1[i] & mask1[i]) != (address[8U + i] & mask1[i]))
+            return 0;
+    }
+
+    security_parameter = (unsigned int)(address[8] >> 5);
+    if (security_parameter == 0U)
+        return 1;
+
+    SHA1_Init(&context);
+    SHA1_Update(&context, parameters, 16U);
+    SHA1_Update(&context, zeroes, sizeof(zeroes));
+    SHA1_Update(&context, parameters + 25U, parameters_length - 25U);
+    SHA1_Final(hash2, &context);
+
+    hash2_zero_bytes = (size_t)security_parameter * 2U;
+    for (i = 0; i < hash2_zero_bytes; i++) {
+        if (hash2[i] != 0)
+            return 0;
+    }
+    return 1;
+}
+
+static int
 ipv6_send_key_hash_matches(const unsigned char *public_key,
     size_t public_key_length, const unsigned char *rsa_option)
 {
@@ -1070,18 +1113,24 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             }
         } else {
             switch (option[0]) {
-            case 11:
+            case 11: {
+                size_t parameters_length;
                 if ((observation->send_option_flags &
                      NET_IPV6_ND_SEND_CGA) != 0 ||
                     !ipv6_send_cga_option_valid(option, option_length))
                     return -1;
+                parameters_length = option_length - 4U - option[2];
+                if (!ipv6_send_cga_matches_address(option + 4,
+                        parameters_length, ip6 + 8))
+                    return -1;
                 if (!ipv6_send_der_sequence_length(option + 29,
-                        option_length - 4U - option[2] - 29U,
+                        parameters_length - 25U,
                         &cga_public_key_length))
                     return -1;
                 cga_public_key = option + 29;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
                 break;
+            }
             case 12:
                 /* Header + 128-bit Key Hash + non-empty signature. */
                 if (option_length < 24)
