@@ -24,7 +24,7 @@ run_client(int argc, char **argv, const char *config_path)
             (argc == 2 && strcmp(argv[1], "status") == 0) ||
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
              strcmp(argv[2], "list") == 0) ||
-            (argc == 4 && strcmp(argv[1], "arp") == 0 &&
+            ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              strcmp(argv[3], "list") == 0) ||
             (argc == 5 && strcmp(argv[1], "arp") == 0 &&
