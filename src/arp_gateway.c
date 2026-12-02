@@ -231,15 +231,19 @@ arp_gateway_confirm_baseline(const char *ipv4, const char *mac)
 
     candidate = baseline;
     candidate.confirmed = 1;
-    if (storage_save_arp_gateway(&candidate) != 0)
-        return -1;
-    baseline = candidate;
-    snprintf(state, sizeof(state), "monitoring");
-    last_alert[0] = '\0';
-    logger_log("WARN",
-        "ARP_GATEWAY_BASELINE_CONFIRMED interface=%s ipv4=%s mac=%s trust=operator_confirmed",
-        candidate.interface_name, candidate.ipv4, candidate.mac);
-    return 0;
+    {
+        int save_rc = storage_save_arp_gateway(&candidate);
+        if (save_rc != 0 && save_rc != -2)
+            return -1;
+        baseline = candidate;
+        snprintf(state, sizeof(state), "monitoring");
+        last_alert[0] = '\0';
+        logger_log("WARN",
+            "ARP_GATEWAY_BASELINE_CONFIRMED interface=%s ipv4=%s mac=%s trust=operator_confirmed durability=%s",
+            candidate.interface_name, candidate.ipv4, candidate.mac,
+            save_rc == 0 ? "durable" : "uncertain");
+        return save_rc;
+    }
 }
 
 int
@@ -259,18 +263,22 @@ arp_gateway_reset_baseline(const char *ipv4, const char *mac)
     snprintf(candidate.ipv4, sizeof(candidate.ipv4), "%s", canonical_ip);
     snprintf(candidate.mac, sizeof(candidate.mac), "%s", canonical_mac);
     candidate.confirmed = 0;
-    if (storage_save_arp_gateway(&candidate) != 0)
-        return -1;
-    baseline = candidate;
-    baseline_loaded = 1;
-    snprintf(current_ip, sizeof(current_ip), "%s", canonical_ip);
-    snprintf(current_mac, sizeof(current_mac), "%s", canonical_mac);
-    snprintf(state, sizeof(state), "monitoring");
-    last_alert[0] = '\0';
-    logger_log("WARN",
-        "ARP_GATEWAY_BASELINE_RESET interface=%s ipv4=%s mac=%s trust=learned_unconfirmed",
-        candidate.interface_name, candidate.ipv4, candidate.mac);
-    return 0;
+    {
+        int save_rc = storage_save_arp_gateway(&candidate);
+        if (save_rc != 0 && save_rc != -2)
+            return -1;
+        baseline = candidate;
+        baseline_loaded = 1;
+        snprintf(current_ip, sizeof(current_ip), "%s", canonical_ip);
+        snprintf(current_mac, sizeof(current_mac), "%s", canonical_mac);
+        snprintf(state, sizeof(state), "monitoring");
+        last_alert[0] = '\0';
+        logger_log("WARN",
+            "ARP_GATEWAY_BASELINE_RESET interface=%s ipv4=%s mac=%s trust=learned_unconfirmed durability=%s",
+            candidate.interface_name, candidate.ipv4, candidate.mac,
+            save_rc == 0 ? "durable" : "uncertain");
+        return save_rc;
+    }
 }
 
 void
