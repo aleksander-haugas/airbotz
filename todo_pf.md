@@ -161,7 +161,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Registrar en el mismo historial persistente las alertas ARP: respuestas no solicitadas, discrepancias de mappings confiables, suplantación de IP local, conflictos IP/MAC y gratuitous ARP, cambios repetidos de MAC, discrepancias del gateway y barridos ARP who-has.
 - [x] Asociar cada hallazgo ARP a la identidad observada interfaz/IPv4/MAC del emisor; las sondas ARP con IPv4 de origen 0.0.0.0 se excluyen de la identidad de riesgo.
 - [x] Incluir severidad `critical` en la persistencia y ponderarla con 40 puntos; high=25, medium=15, low=5, confianza low reduce el peso a la mitad, máximo 100.
-- [ ] Añadir contadores separados del historial retenido y evicciones a STATUS.
+- [x] Exponer en STATUS el número de hallazgos retenidos (`network_findings_retained`) y las evicciones desde el arranque (`network_findings_evictions`).
 - [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
 - [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
 
