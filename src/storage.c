@@ -848,7 +848,8 @@ valid_network_finding(const struct storage_network_finding *entry)
     }
     if (strcmp(entry->severity, "low") != 0 &&
         strcmp(entry->severity, "medium") != 0 &&
-        strcmp(entry->severity, "high") != 0) return 0;
+        strcmp(entry->severity, "high") != 0 &&
+        strcmp(entry->severity, "critical") != 0) return 0;
     if (strcmp(entry->confidence, "low") != 0 &&
         strcmp(entry->confidence, "moderate") != 0 &&
         strcmp(entry->confidence, "strong") != 0) return 0;
