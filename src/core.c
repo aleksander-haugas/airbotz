@@ -1213,6 +1213,8 @@ network_packet_received(const char *interface_name,
                 network_arp_request_track(interface_name, &arp);
             else if (arp.operation == 2)
                 network_arp_reply_observe(interface_name, &arp);
+            arp_gateway_observe_claim(interface_name, arp.sender_ipv4,
+                                      arp.sender_mac);
             network_arp_observed(interface_name, &arp);
             network_arp_sweep_observe(interface_name, &arp);
         } else
