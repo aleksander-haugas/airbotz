@@ -178,3 +178,89 @@ net_packet_parse_arp(const struct net_capture_packet *packet,
         observation->sender_ipv4[3] == 0;
     return 1;
 }
+
+
+int
+net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
+    struct net_ipv6_nd_observation *observation)
+{
+    size_t offset = 14, available, payload_length, icmp_offset, option_offset;
+    uint16_t ether_type;
+    const unsigned char *ip6, *icmp;
+
+    if (!packet || !observation || !packet->data ||
+        packet->link_type != 1U || packet->captured_length < 14)
+        return -1;
+
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 ||
+           ether_type == 0x9100) {
+        if (packet->captured_length < offset + 4)
+            return -1;
+        ether_type = read_be16(packet->data + offset + 2);
+        offset += 4;
+    }
+    if (ether_type != 0x86dd)
+        return 0;
+    available = packet->captured_length - offset;
+    if (available < 40)
+        return -1;
+    ip6 = packet->data + offset;
+    if ((ip6[0] >> 4) != 6)
+        return -1;
+    payload_length = read_be16(ip6 + 4);
+    if (ip6[6] != 58)
+        return 0; /* Extension headers are not traversed in this version. */
+    if (payload_length < 8 || payload_length > available - 40)
+        return -1;
+    icmp_offset = offset + 40;
+    icmp = packet->data + icmp_offset;
+    if (icmp[1] != 0)
+        return 0;
+    if (icmp[0] < 133 || icmp[0] > 137)
+        return 0;
+    if (ip6[7] != 255)
+        return -1; /* RFC 4861 requires hop limit 255 for ND. */
+    if ((icmp[0] == 133 && payload_length < 8) ||
+        (icmp[0] == 134 && payload_length < 16) ||
+        ((icmp[0] == 135 || icmp[0] == 136) && payload_length < 24) ||
+        (icmp[0] == 137 && payload_length < 40))
+        return -1;
+
+    memset(observation, 0, sizeof(*observation));
+    memcpy(observation->source, ip6 + 8, 16);
+    memcpy(observation->destination, ip6 + 24, 16);
+    memcpy(observation->ethernet_source, packet->data + 6, 6);
+    observation->icmpv6_type = icmp[0];
+    if (icmp[0] == 134) {
+        observation->router_flags = icmp[5];
+        observation->router_lifetime = read_be16(icmp + 6);
+    }
+    if (icmp[0] == 135 || icmp[0] == 136)
+        memcpy(observation->target, icmp + 8, 16);
+    else if (icmp[0] == 134)
+        memcpy(observation->target, ip6 + 8, 16);
+
+    option_offset = (icmp[0] == 133 ? 8 :
+                     icmp[0] == 134 ? 16 :
+                     icmp[0] == 137 ? 40 : 24);
+    while (option_offset < payload_length) {
+        const unsigned char *option = icmp + option_offset;
+        size_t option_length;
+        if (payload_length - option_offset < 2 || option[1] == 0)
+            return -1;
+        option_length = (size_t)option[1] * 8U;
+        if (option_length > payload_length - option_offset)
+            return -1;
+        if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
+             option[0] == 1) ||
+            (icmp[0] == 136 && option[0] == 2)) {
+            if (option_length != 8)
+                return -1;
+            memcpy(observation->link_layer_address, option + 2, 6);
+            observation->has_link_layer_address = 1;
+        }
+        option_offset += option_length;
+    }
+    return 1;
+}
