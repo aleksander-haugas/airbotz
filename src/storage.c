@@ -937,6 +937,125 @@ storage_save_network_findings(const struct storage_network_finding *entries,
 }
 
 static int
+valid_ipv6_network_finding(const struct storage_ipv6_network_finding *entry)
+{
+    struct in6_addr address;
+    unsigned mac[6];
+    char extra;
+    size_t i, n;
+    if (!entry || entry->timestamp <= 0 || !entry->interface_name[0] ||
+        !entry->ipv6[0] || !entry->mac[0] || !entry->rule[0] ||
+        inet_pton(AF_INET6, entry->ipv6, &address) != 1)
+        return 0;
+    n = strlen(entry->interface_name);
+    if (n >= sizeof(entry->interface_name)) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)entry->interface_name[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.')) return 0;
+    }
+    if (strcmp(entry->mac, "-") != 0) {
+        if (strlen(entry->mac) != 17 ||
+            entry->mac[2] != ':' || entry->mac[5] != ':' ||
+            entry->mac[8] != ':' || entry->mac[11] != ':' ||
+            entry->mac[14] != ':' ||
+            sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+                   &extra) != 6)
+            return 0;
+        for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    }
+    if (strcmp(entry->severity, "low") != 0 &&
+        strcmp(entry->severity, "medium") != 0 &&
+        strcmp(entry->severity, "high") != 0 &&
+        strcmp(entry->severity, "critical") != 0) return 0;
+    if (strcmp(entry->confidence, "low") != 0 &&
+        strcmp(entry->confidence, "moderate") != 0 &&
+        strcmp(entry->confidence, "strong") != 0) return 0;
+    n = strlen(entry->rule);
+    if (n >= sizeof(entry->rule)) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)entry->rule[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-')) return 0;
+    }
+    return 1;
+}
+
+int
+storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
+                                   size_t capacity, size_t *count)
+{
+    char line[256], iface[16], ip[INET6_ADDRSTRLEN], mac[18], rule[40],
+         severity[12], confidence[12], extra;
+    long long stamp;
+    FILE *f;
+    size_t used = 0;
+    int fd, line_rc;
+    if (!count || (!entries && capacity)) { errno = EINVAL; return -1; }
+    fd = secure_file("ipv6_network_findings.list", 0);
+    if (fd < 0 && errno == ENOENT) { *count = 0; return 0; }
+    if (fd < 0) return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_ipv6_network_finding *e;
+        if (sscanf(line, "%lld %15s %45s %17s %39s %11s %11s %c",
+                   &stamp, iface, ip, mac, rule, severity, confidence,
+                   &extra) != 7 || used >= capacity) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        e = &entries[used]; memset(e, 0, sizeof(*e));
+        e->timestamp = (time_t)stamp;
+        snprintf(e->interface_name, sizeof(e->interface_name), "%s", iface);
+        snprintf(e->ipv6, sizeof(e->ipv6), "%s", ip);
+        snprintf(e->mac, sizeof(e->mac), "%s", mac);
+        snprintf(e->rule, sizeof(e->rule), "%s", rule);
+        snprintf(e->severity, sizeof(e->severity), "%s", severity);
+        snprintf(e->confidence, sizeof(e->confidence), "%s", confidence);
+        if ((long long)e->timestamp != stamp || !valid_ipv6_network_finding(e)) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        used++;
+    }
+    if (line_rc < 0) { storage_cleanup_stream(f); return -1; }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) return -1;
+    *count = used; return 0;
+}
+
+struct ipv6_network_findings_data {
+    size_t count;
+    struct storage_ipv6_network_finding entries[STORAGE_NETWORK_FINDING_MAX];
+};
+
+static int
+write_ipv6_network_findings(FILE *f, const void *data)
+{
+    const struct ipv6_network_findings_data *snapshot = data;
+    size_t i;
+    for (i = 0; i < snapshot->count; i++) {
+        const struct storage_ipv6_network_finding *e = &snapshot->entries[i];
+        if (!valid_ipv6_network_finding(e) ||
+            fprintf(f, "%lld %s %s %s %s %s %s\\n",
+                    (long long)e->timestamp, e->interface_name, e->ipv6,
+                    e->mac, e->rule, e->severity, e->confidence) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_ipv6_network_findings(
+    const struct storage_ipv6_network_finding *entries, size_t count)
+{
+    struct ipv6_network_findings_data snapshot;
+    if ((!entries && count) || count > STORAGE_NETWORK_FINDING_MAX) return -1;
+    snapshot.count = count;
+    if (count) memcpy(snapshot.entries, entries,
+                      count * sizeof(struct storage_ipv6_network_finding));
+    return atomic_writer("ipv6_network_findings.list",
+                         write_ipv6_network_findings, &snapshot);
+}
+
+static int
 valid_network_device(const struct storage_network_device *entry)
 {
     unsigned char address[4];
