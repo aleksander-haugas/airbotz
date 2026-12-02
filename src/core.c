@@ -1,3 +1,7 @@
+#ifndef __BSD_VISIBLE
+#define __BSD_VISIBLE 1
+#endif
+
 #include "core.h"
 #include "address_manager.h"
 #include "ipc.h"
@@ -395,7 +399,7 @@ network_arp_local_ip_claim(const char *interface_name,
             const struct sockaddr_dl *sdl =
                 (const struct sockaddr_dl *)ifa->ifa_addr;
             if (sdl->sdl_alen >= 6) {
-                memcpy(local_mac, LLADDR(sdl), 6);
+                memcpy(local_mac, (const unsigned char *)sdl->sdl_data + sdl->sdl_nlen, 6);
                 have_local_mac = 1;
             }
         }
