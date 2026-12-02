@@ -236,7 +236,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Mejorar cobertura IPv6/ICMPv6: ampliar el historial persistente de riesgo a identidades IPv6, correlacionar respuestas NA con campañas NS y completar casos avanzados de DAD. La detección actual de RA/NS/RS es pasiva y alert-only.
+1. Mejorar cobertura IPv6/ICMPv6: ampliar el historial persistente de riesgo a identidades IPv6, fortalecer la correlación temporal NA/NS (sin atribuir causalidad a una coincidencia de objetivo) y completar casos avanzados de DAD. La detección actual de RA/NS/RS es pasiva y alert-only.
 2. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
 3. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 4. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
