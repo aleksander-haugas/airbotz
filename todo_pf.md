@@ -21,8 +21,10 @@ Las opciones siguientes se leen desde el archivo activo de configuración; los v
 | `network_interfaces` | Lista de interfaces que se abren para captura, por ejemplo `wlan0`. |
 | `network_capture_buffer_bytes` | Tamaño del buffer de captura. |
 | `network_scan_detection_enabled` | Activa los detectores de escaneo y descubrimiento, incluido el barrido ARP. |
-| `network_scan_window_seconds` | Ventana temporal compartida por los detectores de escaneo/descubrimiento. |
-| `network_scan_unique_ports_threshold` | Umbral de puertos distintos para escaneo vertical. |
+| `network_scan_window_seconds` | Ventana temporal compartida por los detectores rápidos de escaneo/descubrimiento. |
+| `network_scan_unique_ports_threshold` | Umbral de puertos distintos para escaneo vertical rápido. |
+| `network_slow_scan_window_seconds` | Ventana de inactividad máxima para conservar campañas de escaneo vertical lento (debe superar la ventana rápida). |
+| `network_slow_scan_unique_ports_threshold` | Umbral de puertos distintos para alertar de un escaneo vertical lento. |
 | `network_scan_unique_hosts_threshold` | Umbral de hosts/objetivos distintos para barridos horizontales y ARP. |
 | `network_scan_unique_sources_threshold` | Umbral de fuentes distintas para correlación distribuida. |
 | `arp_gateway_monitor_enabled` | Activa la consulta periódica de la ruta IPv4 por defecto y su vecino ARP. |
