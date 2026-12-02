@@ -80,6 +80,8 @@ struct net_ipv6_nd_observation {
 #define NET_IPV6_ND_SEND_RSA_SIGNATURE   0x02U
 #define NET_IPV6_ND_SEND_TIMESTAMP       0x04U
 #define NET_IPV6_ND_SEND_NONCE           0x08U
+#define NET_IPV6_ND_SEND_TRUST_ANCHOR    0x10U
+#define NET_IPV6_ND_SEND_CERTIFICATE     0x20U
 
 struct net_arp_observation {
     uint16_t operation;
