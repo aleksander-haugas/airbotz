@@ -13,6 +13,12 @@ struct net_ipv4_observation {
     uint8_t tcp_flags;
     uint8_t icmp_type, icmp_code;
     int has_icmp;
+    int has_icmp_quoted_ports;
+    uint8_t icmp_quoted_protocol;
+    uint8_t icmp_quoted_source[4];
+    uint8_t icmp_quoted_destination[4];
+    uint16_t icmp_quoted_source_port;
+    uint16_t icmp_quoted_destination_port;
     uint16_t source_port;
     uint16_t destination_port;
     uint32_t tcp_sequence;
