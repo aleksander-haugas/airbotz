@@ -553,7 +553,7 @@ network_scan_response_observe(const char *interface_name,
                                 scan->tcp_rst_responses,
                     is_synack ? "target_port_open" :
                     (scan->signature == 0x10 ? "target_unfiltered" :
-                     "target_reset_response"));
+                     "target_port_closed"));
             }
             break;
         }
