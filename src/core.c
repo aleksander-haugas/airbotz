@@ -6007,6 +6007,51 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
+        /* Keep inventory-only devices visible even when they have no findings. */
+        for (i = 0; i < network_device_inventory_count; i++) {
+            const struct storage_network_device *d = &network_device_inventory[i];
+            size_t j, trusted_index;
+            int has_findings = 0, trusted = 0;
+            char expected_mac[18];
+            if (strcmp(d->ipv4, canonical) != 0) continue;
+            for (j = 0; j < network_finding_count; j++) {
+                if (strcmp(network_findings[j].ipv4, canonical) == 0 &&
+                    strcmp(network_findings[j].interface_name, d->interface_name) == 0 &&
+                    strcmp(network_findings[j].mac, d->mac) == 0) {
+                    has_findings = 1;
+                    break;
+                }
+            }
+            if (has_findings) continue;
+            for (trusted_index = 0;
+                 trusted_index < cfg.arp_trusted_mapping_count;
+                 trusted_index++) {
+                (void)snprintf(expected_mac, sizeof(expected_mac),
+                    "%02x:%02x:%02x:%02x:%02x:%02x",
+                    cfg.arp_trusted_mapping_mac[trusted_index][0],
+                    cfg.arp_trusted_mapping_mac[trusted_index][1],
+                    cfg.arp_trusted_mapping_mac[trusted_index][2],
+                    cfg.arp_trusted_mapping_mac[trusted_index][3],
+                    cfg.arp_trusted_mapping_mac[trusted_index][4],
+                    cfg.arp_trusted_mapping_mac[trusted_index][5]);
+                if (memcmp(cfg.arp_trusted_mapping_ipv4[trusted_index],
+                           address, sizeof(address)) == 0 &&
+                    strcmp(d->mac, expected_mac) == 0) {
+                    trusted = 1;
+                    break;
+                }
+            }
+            n = snprintf(response + used, response_size - used,
+                "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=0 risk_score_raw=0 risk_decay_half_life_seconds=%u risk_level=no_recorded_findings findings=0 ipv4_findings=0 ipv6_findings=0 risk_first_seen=0 risk_last_seen=0 risk_age_seconds=-1 risk_recency=unknown risk_scope=interface_mac trusted_mapping=%s\\n",
+                d->interface_name, d->ipv4, d->mac,
+                device_label_lookup(d->interface_name, d->ipv4, d->mac),
+                trusted ? "known_trusted" : "unknown",
+                cfg.network_risk_decay_half_life_seconds,
+                trusted ? "yes" : "no");
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+            matches++;
+        }
         for (i = network_finding_count; i > 0 && emitted < 20; i--) {
             const struct storage_network_finding *e = &network_findings[i - 1];
             struct tm tmv;
