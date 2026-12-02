@@ -141,14 +141,32 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [ ] IPv6 Neighbor Discovery y detección de anuncios/vecinos IPv6 falsificados.
 
-## 6. PF y bloqueo
+## 6. Inventario persistente de dispositivos
+
+### Primera fase implementada
+
+- [x] Inventario persistente alimentado por observaciones ARP válidas de las interfaces capturadas.
+- [x] Identidad de observación compuesta por interfaz, IPv4 y MAC; un cambio de MAC no sobrescribe silenciosamente la identidad anterior.
+- [x] Registro de primera observación, última observación y número acumulado de observaciones.
+- [x] Persistencia en `network_devices.list`, dentro del directorio privado de almacenamiento existente, mediante reemplazo atómico.
+- [x] Restauración del inventario al iniciar el daemon y guardado periódico (cada 30 segundos si hubo cambios), además del guardado durante el apagado.
+- [x] Inventario acotado a 512 identidades; al alcanzar el límite se reutiliza la identidad con la observación más antigua.
+- [ ] Exponer consulta/listado del inventario mediante IPC/CLI sin truncar respuestas grandes.
+- [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
+- [ ] Correlacionar actividad de red y alertas con cada identidad del inventario.
+- [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
+- [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
+
+El inventario actual registra identidades observadas en ARP; no descubre por sí solo dispositivos que no sean visibles en la captura, no identifica fabricante/modelo y todavía no calcula reputación ni riesgo.
+
+## 7. PF y bloqueo
 
 - [x] Mantener el gestor PF existente y sus tablas temporales/permanentes.
 - [x] Bloqueo automático SSH según las políticas SSH configuradas.
 - [x] Las alertas de escaneo, descubrimiento y ARP no modifican PF.
 - [ ] No activar bloqueo de red/ARP hasta definir atribución fiable, política explícita, exclusiones y una operación de recuperación segura.
 
-## 7. STATUS, logs y operación
+## 8. STATUS, logs y operación
 
 ### Implementado
 
@@ -164,7 +182,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Añadir episodios/campañas de alerta con supresión de duplicados más amplia y expiración explícita.
 - [ ] Documentar ejemplos operativos de configuración y lectura de alertas para `wlan0`.
 
-## 8. Seguridad, límites y criterios de implementación
+## 9. Seguridad, límites y criterios de implementación
 
 - Estado y buffers de captura deben permanecer acotados.
 - Los parsers deben comprobar longitudes antes de leer campos y tratar los paquetes como datos hostiles.
@@ -177,7 +195,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - No marcar una característica como completa hasta que el daemon la ejecute realmente.
 - No presentar falsos positivos como certezas; cada alerta debe indicar evidencia, severidad, confianza y acción.
 
-## 9. Fuera del alcance actual
+## 10. Fuera del alcance actual
 
 - Escanear activamente con Nmap o ejecutar Nmap en nombre del operador.
 - Explotar vulnerabilidades, ejecutar payloads o recopilar credenciales.
@@ -187,7 +205,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - Garantizar visibilidad de todos los dispositivos o de todo el tráfico de una red conmutada.
 - Afirmar que una alerta demuestra que se utilizó Nmap o que un host fue comprometido.
 
-## 10. Próximas prioridades
+## 11. Próximas prioridades
 
 1. Validar en FreeBSD 15.1 la nueva correlación de respuestas ARP y la comparación de anuncios del gateway con la línea base persistida.
 2. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
