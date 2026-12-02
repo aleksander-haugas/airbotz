@@ -8,6 +8,37 @@ read_be16(const unsigned char *p)
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
 
+static int
+ipv6_icmp6_checksum_valid(const unsigned char *ip6,
+                          const unsigned char *icmp, size_t length)
+{
+    uint32_t sum = 0;
+    size_t i;
+    const unsigned char *parts[3];
+    size_t lengths[3];
+
+    parts[0] = ip6 + 8;
+    lengths[0] = 32;
+    parts[1] = (const unsigned char *)"\0\0\0\0\0\0\0\0";
+    lengths[1] = 8;
+    parts[2] = icmp;
+    lengths[2] = length;
+
+    for (i = 0; i < 3; i++) {
+        size_t j;
+        for (j = 0; j + 1 < lengths[i]; j += 2)
+            sum += read_be16(parts[i] + j);
+        if (j < lengths[i])
+            sum += (uint16_t)((uint16_t)parts[i][j] << 8);
+    }
+    sum += (uint16_t)((length >> 16) & 0xffffU);
+    sum += (uint16_t)(length & 0xffffU);
+    sum += 58U;
+    while (sum >> 16)
+        sum = (sum & 0xffffU) + (sum >> 16);
+    return sum == 0xffffU;
+}
+
 int
 net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation)
@@ -221,6 +252,8 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         return 0;
     if (ip6[7] != 255)
         return -1; /* RFC 4861 requires hop limit 255 for ND. */
+    if (!ipv6_icmp6_checksum_valid(ip6, icmp, payload_length))
+        return -1;
     if ((icmp[0] == 133 && payload_length < 8) ||
         (icmp[0] == 134 && payload_length < 16) ||
         ((icmp[0] == 135 || icmp[0] == 136) && payload_length < 24) ||
