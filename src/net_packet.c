@@ -1,6 +1,8 @@
 #include "net_packet.h"
 
 #include <string.h>
+#include <stdio.h>
+#include <time.h>
 
 static uint16_t
 read_be16(const unsigned char *p)
@@ -38,6 +40,190 @@ ipv6_icmp6_checksum_valid(const unsigned char *ip6,
         sum = (sum & 0xffffU) + (sum >> 16);
     return sum == 0xffffU;
 }
+
+
+#define IPV6_FRAG_CONTEXTS 8
+#define IPV6_FRAG_MAX 65535U
+#define IPV6_FRAG_PREFIX_MAX 256U
+#define IPV6_FRAG_TIMEOUT 30
+
+struct ipv6_frag_context {
+    int used;
+    char interface_name[16];
+    unsigned char source[16], destination[16], next_header;
+    uint32_t identification;
+    unsigned char prefix[IPV6_FRAG_PREFIX_MAX];
+    size_t prefix_length, previous_next_header_offset;
+    unsigned char data[IPV6_FRAG_MAX], seen[IPV6_FRAG_MAX];
+    size_t final_length;
+    int have_final_length;
+    struct timespec last_seen;
+};
+
+static struct ipv6_frag_context ipv6_fragments[IPV6_FRAG_CONTEXTS];
+
+int
+net_packet_reassemble_ipv6(const char *interface_name,
+    const struct net_capture_packet *packet, unsigned char *output,
+    size_t output_capacity, struct net_capture_packet *output_packet)
+{
+    size_t eth = 14, ipoff, available, off = 40, prev_next = 6;
+    size_t frag_offset, frag_length, end, i, output_length;
+    uint16_t ether_type, payload_length, field;
+    uint32_t identification;
+    unsigned char next, fragment_next;
+    const unsigned char *ip6, *fragment_data;
+    struct ipv6_frag_context *entry = NULL, *free_entry = NULL, *oldest = NULL;
+    struct timespec now;
+
+    if (!interface_name || !packet || !packet->data || !output ||
+        !output_packet || packet->link_type != 1U || packet->captured_length < 14)
+        return -1;
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 || ether_type == 0x9100) {
+        if (packet->captured_length < eth + 4)
+            return -1;
+        ether_type = read_be16(packet->data + eth + 2);
+        eth += 4;
+    }
+    if (ether_type != 0x86dd)
+        return 0;
+    ipoff = eth;
+    available = packet->captured_length - ipoff;
+    if (available < 40)
+        return -1;
+    ip6 = packet->data + ipoff;
+    if ((ip6[0] >> 4) != 6)
+        return -1;
+    payload_length = read_be16(ip6 + 4);
+    if ((size_t)payload_length > available - 40)
+        return -1;
+
+    next = ip6[6];
+    while (next == 0 || next == 43 || next == 60 || next == 51) {
+        size_t length;
+        if (off + 2 > 40U + payload_length)
+            return -1;
+        length = next == 51 ? ((size_t)ip6[off + 1] + 2U) * 4U :
+                 ((size_t)ip6[off + 1] + 1U) * 8U;
+        if (length < 8 || length > 40U + payload_length - off)
+            return -1;
+        prev_next = off;
+        next = ip6[off];
+        off += length;
+    }
+    if (next != 44)
+        return 0;
+    if (off + 8 > 40U + payload_length)
+        return -1;
+    fragment_next = ip6[off];
+    field = read_be16(ip6 + off + 2);
+    if (ip6[off + 1] != 0 || (field & 0x0006U) != 0)
+        return -1;
+    frag_offset = (size_t)(field & 0xfff8U);
+    frag_length = 40U + payload_length - off - 8U;
+    if (frag_length == 0 || frag_offset > IPV6_FRAG_MAX ||
+        frag_length > IPV6_FRAG_MAX - frag_offset ||
+        ((field & 1U) && (frag_length & 7U)))
+        return -1;
+    end = frag_offset + frag_length;
+    fragment_data = ip6 + off + 8;
+    identification = ((uint32_t)ip6[off + 4] << 24) |
+        ((uint32_t)ip6[off + 5] << 16) |
+        ((uint32_t)ip6[off + 6] << 8) | ip6[off + 7];
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return -1;
+
+    for (i = 0; i < IPV6_FRAG_CONTEXTS; i++) {
+        struct ipv6_frag_context *candidate = &ipv6_fragments[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec > IPV6_FRAG_TIMEOUT)
+            memset(candidate, 0, sizeof(*candidate));
+        if (!candidate->used) {
+            if (!free_entry) free_entry = candidate;
+        } else if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            candidate->identification == identification &&
+            candidate->next_header == fragment_next &&
+            memcmp(candidate->source, ip6 + 8, 16) == 0 &&
+            memcmp(candidate->destination, ip6 + 24, 16) == 0) {
+            entry = candidate;
+        } else if (!oldest || candidate->last_seen.tv_sec < oldest->last_seen.tv_sec) {
+            oldest = candidate;
+        }
+    }
+    if (!entry) {
+        entry = free_entry ? free_entry : oldest;
+        if (!entry)
+            return -1;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
+                       "%s", interface_name);
+        memcpy(entry->source, ip6 + 8, 16);
+        memcpy(entry->destination, ip6 + 24, 16);
+        entry->identification = identification;
+        entry->next_header = fragment_next;
+        entry->prefix_length = ipoff + off;
+        if (entry->prefix_length > IPV6_FRAG_PREFIX_MAX) {
+            memset(entry, 0, sizeof(*entry));
+            return -1;
+        }
+        memcpy(entry->prefix, packet->data, entry->prefix_length);
+        entry->previous_next_header_offset = ipoff + prev_next;
+    } else {
+        /* Payload length varies per fragment; all other unfragmentable
+         * header bytes must match exactly. */
+        if (entry->prefix_length != ipoff + off ||
+            entry->previous_next_header_offset != ipoff + prev_next ||
+            memcmp(entry->prefix, packet->data, ipoff + 4) != 0 ||
+            memcmp(entry->prefix + ipoff + 6, packet->data + ipoff + 6,
+                   entry->prefix_length - ipoff - 6) != 0) {
+            memset(entry, 0, sizeof(*entry));
+            return -1;
+        }
+    }
+    for (i = frag_offset; i < end; i++) {
+        if (entry->seen[i]) {
+            memset(entry, 0, sizeof(*entry));
+            return -1;
+        }
+    }
+    memcpy(entry->data + frag_offset, fragment_data, frag_length);
+    memset(entry->seen + frag_offset, 1, frag_length);
+    entry->last_seen = now;
+    if ((field & 1U) == 0) {
+        if (entry->have_final_length && entry->final_length != end) {
+            memset(entry, 0, sizeof(*entry));
+            return -1;
+        }
+        entry->final_length = end;
+        entry->have_final_length = 1;
+    }
+    if (!entry->have_final_length)
+        return 2;
+    for (i = 0; i < entry->final_length; i++)
+        if (!entry->seen[i])
+            return 2;
+
+    output_length = entry->prefix_length + entry->final_length;
+    if (output_length > output_capacity ||
+        output_length - ipoff - 40U > 65535U) {
+        memset(entry, 0, sizeof(*entry));
+        return -1;
+    }
+    memcpy(output, entry->prefix, entry->prefix_length);
+    memcpy(output + entry->prefix_length, entry->data, entry->final_length);
+    output[entry->previous_next_header_offset] = entry->next_header;
+    output[ipoff + 4] = (unsigned char)((output_length - ipoff - 40U) >> 8);
+    output[ipoff + 5] = (unsigned char)(output_length - ipoff - 40U);
+    output_packet->data = output;
+    output_packet->captured_length = output_length;
+    output_packet->wire_length = output_length;
+    output_packet->link_type = packet->link_type;
+    memset(entry, 0, sizeof(*entry));
+    return 1;
+}
+
 
 int
 net_packet_parse_ipv4(const struct net_capture_packet *packet,
