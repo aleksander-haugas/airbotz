@@ -484,7 +484,36 @@ network_arp_trusted_mapping_observe(const char *interface_name,
 }
 
 
+static int
+network_device_inventory_lookup(const char *interface_name, const char *ipv4,
+                                char mac[18])
+{
+    const struct storage_network_device *best = NULL;
+    size_t i;
+
+    if (!interface_name || !ipv4 || !mac)
+        return 0;
+    for (i = 0; i < network_device_inventory_count; i++) {
+        const struct storage_network_device *candidate =
+            &network_device_inventory[i];
+        if (strcmp(candidate->interface_name, interface_name) != 0 ||
+            strcmp(candidate->ipv4, ipv4) != 0)
+            continue;
+        if (!best || candidate->last_seen > best->last_seen)
+            best = candidate;
+    }
+    if (!best) {
+        snprintf(mac, 18, "-");
+        return 0;
+    }
+    snprintf(mac, 18, "%s", best->mac);
+    return 1;
+}
+
 static void
+network_device_inventory_observe(const char *interface_name,
+                                 const struct net_arp_observation *arp)
+{static void
 network_device_inventory_observe(const char *interface_name,
                                  const struct net_arp_observation *arp)
 {
@@ -803,12 +832,21 @@ network_scan_horizontal_observe(const char *interface_name,
         (void)inet_ntop(AF_INET, ip->source, source, sizeof(source));
         (void)inet_ntop(AF_INET, entry->destinations[0], first_target,
                         sizeof(first_target));
-        logger_log("WARN",
-            "SCAN_ALERT rule=%s severity=medium confidence=moderate geometry=horizontal interface=%s source=%s first_destination=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
-            signature, interface_name, source, first_target,
-            ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
-            entry->host_count, entry->packets,
-            cfg.network_scan_window_seconds);
+        {
+            char source_mac[18], target_mac[18];
+            int source_known = network_device_inventory_lookup(
+                interface_name, source, source_mac);
+            int target_known = network_device_inventory_lookup(
+                interface_name, first_target, target_mac);
+            logger_log("WARN",
+                "SCAN_ALERT rule=%s severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, source, source_mac,
+                source_known ? "yes" : "no", first_target, target_mac,
+                target_known ? "yes" : "no",
+                ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
+                entry->host_count, entry->packets,
+                cfg.network_scan_window_seconds);
+        }
         entry->alerted = 1;
         network_scan_horizontal_findings++;
     }
@@ -881,12 +919,21 @@ network_scan_distributed_observe(const char *interface_name,
                         sizeof(destination));
         (void)inet_ntop(AF_INET, entry->sources[0], first_source,
                         sizeof(first_source));
-        logger_log("WARN",
-            "SCAN_ALERT rule=%s severity=high confidence=moderate geometry=distributed interface=%s destination=%s first_source=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u window_seconds=%u action=alert_only",
-            signature, interface_name, destination, first_source,
-            ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
-            entry->source_count, entry->packets,
-            cfg.network_scan_window_seconds);
+        {
+            char destination_mac[18], source_mac[18];
+            int destination_known = network_device_inventory_lookup(
+                interface_name, destination, destination_mac);
+            int source_known = network_device_inventory_lookup(
+                interface_name, first_source, source_mac);
+            logger_log("WARN",
+                "SCAN_ALERT rule=%s severity=high confidence=moderate geometry=distributed interface=%s destination=%s destination_device_mac=%s destination_device_known=%s first_source=%s source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, destination, destination_mac,
+                destination_known ? "yes" : "no", first_source, source_mac,
+                source_known ? "yes" : "no",
+                ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
+                entry->source_count, entry->packets,
+                cfg.network_scan_window_seconds);
+        }
         entry->alerted = 1;
         network_scan_distributed_findings++;
     }
@@ -1139,12 +1186,21 @@ network_scan_observe(const char *interface_name,
         (void)inet_ntop(AF_INET, ip->source, source, sizeof(source));
         (void)inet_ntop(AF_INET, ip->destination, destination,
                         sizeof(destination));
-        logger_log("WARN",
-            "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s destination=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
-            signature, interface_name, source, destination,
-            ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
-            entry->port_count, entry->packets,
-            cfg.network_scan_window_seconds);
+        {
+            char source_mac[18], destination_mac[18];
+            int source_known = network_device_inventory_lookup(
+                interface_name, source, source_mac);
+            int destination_known = network_device_inventory_lookup(
+                interface_name, destination, destination_mac);
+            logger_log("WARN",
+                "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, source, source_mac,
+                source_known ? "yes" : "no", destination, destination_mac,
+                destination_known ? "yes" : "no",
+                ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
+                entry->port_count, entry->packets,
+                cfg.network_scan_window_seconds);
+        }
         entry->alerted = 1;
         network_scan_findings++;
     }
@@ -1309,11 +1365,20 @@ network_tcp_connect_observe(const char *interface_name,
             (void)inet_ntop(AF_INET, campaign->source, source, sizeof(source));
             (void)inet_ntop(AF_INET, campaign->destination, destination,
                             sizeof(destination));
-            logger_log("WARN",
-                "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s destination=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshake unique_syn_ports=%u completed_handshake_ports=%u handshakes=%u window_seconds=%u action=alert_only",
-                interface_name, source, destination, syn_scan->port_count,
-                campaign->port_count, campaign->handshakes,
-                cfg.network_scan_window_seconds);
+            {
+                char source_mac[18], destination_mac[18];
+                int source_known = network_device_inventory_lookup(
+                    interface_name, source, source_mac);
+                int destination_known = network_device_inventory_lookup(
+                    interface_name, destination, destination_mac);
+                logger_log("WARN",
+                    "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshake unique_syn_ports=%u completed_handshake_ports=%u handshakes=%u window_seconds=%u action=alert_only",
+                    interface_name, source, source_mac,
+                    source_known ? "yes" : "no", destination, destination_mac,
+                    destination_known ? "yes" : "no", syn_scan->port_count,
+                    campaign->port_count, campaign->handshakes,
+                    cfg.network_scan_window_seconds);
+            }
             campaign->alerted = 1;
         }
     }
@@ -1397,10 +1462,19 @@ network_discovery_observe(const char *interface_name,
         (void)inet_ntop(AF_INET, ip->source, source, sizeof(source));
         (void)inet_ntop(AF_INET, entry->destinations[0], first_target,
                         sizeof(first_target));
-        logger_log("WARN",
-            "DISCOVERY_ALERT rule=network_host_discovery severity=medium confidence=moderate interface=%s source=%s first_destination=%s method=%s unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
-            interface_name, source, first_target, method, entry->host_count,
-            entry->packets, cfg.network_scan_window_seconds);
+        {
+            char source_mac[18], target_mac[18];
+            int source_known = network_device_inventory_lookup(
+                interface_name, source, source_mac);
+            int target_known = network_device_inventory_lookup(
+                interface_name, first_target, target_mac);
+            logger_log("WARN",
+                "DISCOVERY_ALERT rule=network_host_discovery severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s method=%s unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
+                interface_name, source, source_mac,
+                source_known ? "yes" : "no", first_target, target_mac,
+                target_known ? "yes" : "no", method, entry->host_count,
+                entry->packets, cfg.network_scan_window_seconds);
+        }
         entry->alerted = 1;
         network_discovery_findings++;
     }
