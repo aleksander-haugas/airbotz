@@ -862,7 +862,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             return -1;
         if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
              option[0] == 1) ||
-            (icmp[0] == 136 && option[0] == 2)) {
+            ((icmp[0] == 136 || icmp[0] == 137) && option[0] == 2)) {
             if (option_length != 8)
                 return -1;
             /*
