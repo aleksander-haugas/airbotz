@@ -970,6 +970,18 @@ struct network_service_candidate_state {
 static struct network_service_candidate_state
     network_service_candidates[NETWORK_SERVICE_CANDIDATE_MAX];
 
+#define NETWORK_UDP_SERVICE_FLOW_MAX 512
+struct network_udp_service_flow {
+    int used;
+    int response_seen;
+    char interface_name[16];
+    unsigned char client[4], server[4];
+    uint16_t client_port, server_port;
+    struct timespec last_seen;
+};
+static struct network_udp_service_flow
+    network_udp_service_flows[NETWORK_UDP_SERVICE_FLOW_MAX];
+
 #define NETWORK_TCP_FLOW_MAX 4096
 #define NETWORK_TCP_CONNECT_STATE_MAX 1024
 struct network_tcp_flow {
@@ -3240,6 +3252,110 @@ network_service_candidate_observe(const char *interface_name,
         network_service_name(port));
 }
 
+static const char *
+network_udp_service_name(uint16_t port)
+{
+    switch (port) {
+    case 53: return "domain";
+    case 67: return "dhcp-server";
+    case 69: return "tftp";
+    case 123: return "ntp";
+    case 137: return "netbios-ns";
+    case 161: return "snmp";
+    case 162: return "snmp-trap";
+    case 389: return "ldap";
+    case 514: return "syslog";
+    case 5353: return "mdns";
+    case 5683: return "coap";
+    default: return "unknown";
+    }
+}
+
+static int
+network_udp_service_port(uint16_t port)
+{
+    return network_udp_service_name(port)[0] != 'u' ||
+        port == 53 || port == 123 || port == 137 || port == 161 ||
+        port == 389 || port == 514 || port == 5353 || port == 5683;
+}
+
+static void
+network_udp_service_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct network_udp_service_flow *flow = NULL;
+    struct network_udp_service_flow *free_flow = NULL;
+    struct network_udp_service_flow *oldest_flow = NULL;
+    struct timespec now;
+    size_t i;
+    char server_text[INET_ADDRSTRLEN];
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        ip->protocol != 17 || !ip->has_ports ||
+        network_ipv4_is_multicast_or_broadcast(ip->source) ||
+        network_ipv4_is_multicast_or_broadcast(ip->destination) ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_UDP_SERVICE_FLOW_MAX; i++) {
+        struct network_udp_service_flow *candidate =
+            &network_udp_service_flows[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->client, ip->destination, 4) == 0 &&
+            memcmp(candidate->server, ip->source, 4) == 0 &&
+            candidate->client_port == ip->destination_port &&
+            candidate->server_port == ip->source_port) {
+            flow = candidate;
+            break;
+        }
+        if (!candidate->used) {
+            if (!free_flow)
+                free_flow = candidate;
+        } else if (!oldest_flow ||
+            timespec_is_earlier(&candidate->last_seen,
+                                &oldest_flow->last_seen)) {
+            oldest_flow = candidate;
+        }
+    }
+
+    /* A reverse tuple is a response candidate; no payload is inspected. */
+    if (flow) {
+        flow->last_seen = now;
+        if (!flow->response_seen) {
+            flow->response_seen = 1;
+            if (!inet_ntop(AF_INET, flow->server, server_text,
+                           sizeof(server_text)))
+                (void)snprintf(server_text, sizeof(server_text), "0.0.0.0");
+            logger_log("INFO",
+                "SERVICE_CANDIDATE protocol=udp interface=%s server=%s port=%u service_hint=%s evidence=reverse_request_response_tuple confidence=low payload_inspection=none action=observe_only",
+                interface_name, server_text, (unsigned)flow->server_port,
+                network_udp_service_name(flow->server_port));
+        }
+        return;
+    }
+
+    /* Only retain requests aimed at a small, explicit service-port catalog. */
+    if (!network_udp_service_port(ip->destination_port))
+        return;
+    flow = free_flow ? free_flow : oldest_flow;
+    if (!flow)
+        return;
+    memset(flow, 0, sizeof(*flow));
+    flow->used = 1;
+    (void)snprintf(flow->interface_name, sizeof(flow->interface_name),
+                   "%s", interface_name);
+    memcpy(flow->client, ip->source, 4);
+    memcpy(flow->server, ip->destination, 4);
+    flow->client_port = ip->source_port;
+    flow->server_port = ip->destination_port;
+    flow->last_seen = now;
+}
+
 static void
 network_tcp_connect_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -3668,6 +3784,8 @@ network_packet_received(const char *interface_name,
                 slot->udp_packets++;
             if (ipv4.has_ports && ipv4.protocol == 6)
                 network_tcp_connect_observe(interface_name, &ipv4);
+            else if (ipv4.has_ports && ipv4.protocol == 17)
+                network_udp_service_observe(interface_name, &ipv4);
             if (ipv4.has_ports)
                 network_scan_observe(interface_name, &ipv4);
         }
