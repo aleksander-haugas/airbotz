@@ -113,6 +113,21 @@ run_client(int argc, char **argv, const char *config_path)
         n = snprintf(request, sizeof(request), "ARP_DEVICE_LABEL_REMOVE %s %s %s",
                      argv[5], argv[6], argv[7]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "trusted") == 0 &&
+               strcmp(argv[3], "list") == 0) {
+        snprintf(request, sizeof(request), "ARP_TRUSTED_LIST");
+    } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "trusted") == 0 &&
+               strcmp(argv[3], "add") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_TRUSTED_ADD %s %s",
+                     argv[4], argv[5]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "trusted") == 0 &&
+               strcmp(argv[3], "remove") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_TRUSTED_REMOVE %s", argv[4]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "gateway") == 0 &&
                strcmp(argv[3], "confirm") == 0) {
