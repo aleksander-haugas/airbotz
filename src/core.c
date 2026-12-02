@@ -3423,6 +3423,74 @@ network_ipv6_address_is_unspecified(const unsigned char address[16])
 }
 
 static void
+network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
+    const struct net_ipv6_icmp_error_observation *icmp)
+{
+    struct network_ipv6_udp_service_flow *flow = NULL;
+    struct timespec now;
+    size_t i;
+    char server_text[INET6_ADDRSTRLEN], reporter_text[INET6_ADDRSTRLEN];
+    const char *interpretation;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !icmp ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    if (icmp->type == 1) {
+        if (icmp->code == 1)
+            interpretation = "administratively_prohibited";
+        else if (icmp->code == 4)
+            interpretation = "target_port_closed";
+        else if (icmp->code == 0)
+            interpretation = "no_route";
+        else if (icmp->code == 2)
+            interpretation = "beyond_scope";
+        else if (icmp->code == 3)
+            interpretation = "address_unreachable";
+        else
+            interpretation = "destination_unreachable";
+    } else if (icmp->type == 2) {
+        interpretation = "packet_too_big";
+    } else if (icmp->type == 3) {
+        interpretation = "hop_limit_exceeded";
+    } else {
+        interpretation = "parameter_problem";
+    }
+
+    for (i = 0; i < NETWORK_IPV6_UDP_SERVICE_FLOW_MAX; i++) {
+        struct network_ipv6_udp_service_flow *candidate =
+            &network_ipv6_udp_service_flows[i];
+        if (!candidate->used ||
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            continue;
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->client, icmp->quoted_source, 16) == 0 &&
+            memcmp(candidate->server, icmp->quoted_destination, 16) == 0 &&
+            candidate->client_port == icmp->quoted_source_port &&
+            candidate->server_port == icmp->quoted_destination_port) {
+            flow = candidate;
+            break;
+        }
+    }
+    if (!flow || flow->response_seen)
+        return;
+    flow->response_seen = 1;
+    flow->last_seen = now;
+    if (!inet_ntop(AF_INET6, flow->server, server_text, sizeof(server_text)))
+        (void)snprintf(server_text, sizeof(server_text), "::");
+    if (!inet_ntop(AF_INET6, icmp->reporter, reporter_text,
+                   sizeof(reporter_text)))
+        (void)snprintf(reporter_text, sizeof(reporter_text), "::");
+    logger_log("INFO",
+        "SERVICE_PROBE_RESPONSE protocol=udp6 interface=%s client=%s server=%s reporter=%s port=%u service_hint=%s icmpv6_type=%u icmpv6_code=%u interpretation=%s evidence=quoted_original_udp_tuple payload_inspection=none action=observe_only",
+        interface_name, server_text, server_text, reporter_text,
+        (unsigned)flow->server_port,
+        network_udp_service_name(flow->server_port),
+        (unsigned)icmp->type, (unsigned)icmp->code, interpretation);
+}
+
+static void
 network_ipv6_udp_service_observe(const char *interface_name,
     const struct net_ipv6_udp_observation *ip)
 {
@@ -4008,13 +4076,18 @@ network_packet_received(const char *interface_name,
     else if (ether_type == 0x86dd) {
         struct net_ipv6_nd_observation nd;
         struct net_ipv6_udp_observation udp6;
-        int udp6_result, nd_result;
+        struct net_ipv6_icmp_error_observation icmp6_error;
+        int udp6_result, icmp6_result, nd_result;
         slot->ipv6_packets++;
         udp6_result = net_packet_parse_ipv6_udp(packet, &udp6);
         if (udp6_result == 1) {
             slot->udp_packets++;
             network_ipv6_udp_service_observe(interface_name, &udp6);
         }
+        icmp6_result = net_packet_parse_ipv6_icmp_error(packet, &icmp6_error);
+        if (icmp6_result == 1)
+            network_ipv6_udp_service_icmp_error_observe(interface_name,
+                                                        &icmp6_error);
         nd_result = net_packet_parse_ipv6_nd(packet, &nd);
         if (nd_result == 1) {
             slot->ipv6_nd_packets++;
