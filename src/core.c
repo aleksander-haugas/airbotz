@@ -439,9 +439,9 @@ network_arp_trusted_mapping_observe(const char *interface_name,
     size_t i;
     struct timespec now;
     char ip[INET_ADDRSTRLEN], expected[18], observed[18];
-    if (!interface_name || !arp || arp->sender_ipv4[0] == 0 &&
-        arp->sender_ipv4[1] == 0 && arp->sender_ipv4[2] == 0 &&
-        arp->sender_ipv4[3] == 0)
+    if (!interface_name || !arp ||
+        (arp->sender_ipv4[0] == 0 && arp->sender_ipv4[1] == 0 &&
+         arp->sender_ipv4[2] == 0 && arp->sender_ipv4[3] == 0))
         return;
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
         inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip)) == NULL)
