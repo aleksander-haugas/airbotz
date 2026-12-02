@@ -865,6 +865,14 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             (icmp[0] == 136 && option[0] == 2)) {
             if (option_length != 8)
                 return -1;
+            /*
+             * RFC 4861 defines one link-layer address option for the
+             * applicable ND message. Never let a later option overwrite
+             * the first: duplicates (identical or conflicting) make the
+             * advertised IPv6-to-MAC association ambiguous.
+             */
+            if (observation->has_link_layer_address)
+                return -1;
             memcpy(observation->link_layer_address, option + 2, 6);
             observation->has_link_layer_address = 1;
         }
