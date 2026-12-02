@@ -322,3 +322,5 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - [x] Preservar el código de error original de `net_capture_open()` antes de consultar el reloj monotónico para programar el reintento. Así, el WARN `Network capture unavailable` informa el errno real del fallo de apertura BPF y no un valor incidental de una operación posterior. No cambia la cadencia de reintentos ni el comportamiento de captura.
 
 - [x] Preservar el errno de los fallos de configuración BPF al cerrar el descriptor parcialmente inicializado; si el tamaño de buffer devuelto es inválido sin un errno nuevo, informar `EIO`. Los argumentos inválidos de `net_capture_open()` informan `EINVAL`. Esto hace que el WARN de captura indique una causa determinista y evita que `close()` altere el error original. No cambia el comportamiento de captura ni los reintentos.
+
+- [x] Preservar el errno original de `ioctl(SIOCGIFFLAGS)` al cerrar el socket usado para consultar el estado administrativo de una interfaz. Si falla la consulta, el diagnóstico conserva la causa real del sistema; no cambia el estado de captura ni la política de reintentos.
