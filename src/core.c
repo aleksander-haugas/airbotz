@@ -16,6 +16,7 @@
 #include "arp_gateway.h"
 
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
@@ -45,6 +46,9 @@ struct network_capture_slot {
     size_t read_buffer_size;
     char name[16];
     struct timespec retry_after;
+    struct timespec state_check_after;
+    int interface_state_known;
+    int interface_up;
     uint64_t reopen_count;
     struct net_capture_stats stats;
     uint64_t arp_packets;
@@ -5139,6 +5143,36 @@ network_capture_init(void)
         logger_log("WARN", "Network capture enabled but no valid configured interface was supplied");
 }
 
+/*
+ * Poll administrative interface state independently of BPF reads. A BPF
+ * descriptor can remain open while an interface is taken down or removed,
+ * so read errors alone are not sufficient to detect every down/up cycle.
+ * Return 1 when present and IFF_UP, 0 when absent/down, and -1 on query error.
+ */
+static int
+network_capture_interface_up(const char *name)
+{
+    struct ifreq ifr;
+    unsigned index;
+    int fd, result;
+
+    index = if_nametoindex(name);
+    if (index == 0)
+        return 0;
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return -1;
+    memset(&ifr, 0, sizeof(ifr));
+    (void)snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
+    if (ioctl(fd, SIOCGIFFLAGS, &ifr) != 0) {
+        close(fd);
+        return -1;
+    }
+    close(fd);
+    result = (ifr.ifr_flags & IFF_UP) != 0;
+    return result;
+}
+
 static void
 network_capture_process(void)
 {
@@ -5149,6 +5183,38 @@ network_capture_process(void)
         return;
     for (i = 0; i < network_slot_count; i++) {
         struct network_capture_slot *slot = &network_slots[i];
+
+        if (now.tv_sec >= slot->state_check_after.tv_sec) {
+            int up = network_capture_interface_up(slot->name);
+            slot->state_check_after = now;
+            slot->state_check_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
+            if (up >= 0) {
+                if (!slot->interface_state_known ||
+                    slot->interface_up != up) {
+                    logger_log(up ? "INFO" : "WARN",
+                        "Network interface state interface=%s state=%s capture_backend=bpf",
+                        slot->name, up ? "up" : "down_or_missing");
+                    slot->interface_state_known = 1;
+                    slot->interface_up = up;
+                }
+                if (!up) {
+                    if (slot->descriptor >= 0) {
+                        net_capture_close(slot->descriptor);
+                        slot->descriptor = -1;
+                        logger_log("WARN",
+                            "Network capture suspended interface=%s reason=interface_down_or_removed",
+                            slot->name);
+                    }
+                    slot->retry_after = slot->state_check_after;
+                    continue;
+                }
+            } else {
+                logger_log("WARN",
+                    "Could not query interface state interface=%s errno=%d; retaining current capture state",
+                    slot->name, errno);
+            }
+        }
+
         if (slot->descriptor < 0) {
             if (now.tv_sec >= slot->retry_after.tv_sec)
                 (void)network_capture_slot_open(slot, 1);
