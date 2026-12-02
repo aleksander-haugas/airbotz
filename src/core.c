@@ -5439,7 +5439,7 @@ network_packet_received(const char *interface_name,
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -5451,6 +5451,9 @@ network_packet_received(const char *interface_name,
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "not_performed_key_unavailable" :
                             "not_present",
+                        nd.send_signature_key_source == 1U ? "inline_cga" :
+                        nd.send_signature_key_source == 2U ? "cached_key" :
+                            "unavailable",
                         timestamp_state, nonce_state);
                 }
                 network_ipv6_nd_observe(interface_name, &nd);
