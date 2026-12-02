@@ -102,6 +102,11 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[3], "risk") == 0) {
         n = snprintf(request, sizeof(request), "ARP_DEVICES_RISK %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "risk") == 0) {
+        n = snprintf(request, sizeof(request), "IPV6_DEVICES_RISK %s", argv[4]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "labels") == 0) {
@@ -177,6 +182,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp devices list [offset]\n"
             "  %s arp devices show <ipv4>\n"
             "  %s arp devices risk <ipv4>\n"
+            "  %s ipv6 devices risk <ipv6>\\n"
             "  %s arp devices labels\n"
             "  %s arp devices label set <interface> <ipv4> <mac> <label>\n"
             "  %s arp devices label remove <interface> <ipv4> <mac>\n"
@@ -191,7 +197,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
