@@ -188,8 +188,10 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ipv6 routers trusted remove <link-local-ipv6>\n"
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
-argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], a
-            rgv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+argv[0], argv[0], argv[0], argv[0], argv[0],
+            argv[0], argv[0], argv[0], argv[0], argv[0],
+            argv[0], argv[0], argv[0], argv[0], argv[0],
+            argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
