@@ -333,3 +333,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Tratar interrupciones de `read()` BPF (`EINTR`) reintentando la siguiente lectura dentro del lote, sin contarlas como error ni finalizar prematuramente el procesamiento. `EAGAIN`/`EWOULDBLOCK` siguen indicando que no hay más datos disponibles en ese momento; los demás errores incrementan `read_errors` y activan la recuperación existente.
+
+
+- [x] Unificar la puntuación de riesgo IPv4/IPv6 por identidad física observada (interfaz + MAC Ethernet): las consultas `arp devices risk <ipv4>` e `ipv6 devices risk <ipv6>` calculan ahora una puntuación conjunta con los hallazgos persistidos de ambas familias para la misma interfaz/MAC. Se conservan los historiales IPv4 e IPv6 separados y sus consultas de eventos siguen mostrando los hallazgos de la dirección consultada; la fila de identidad indica `risk_scope=interface_mac`. Los pesos y umbrales existentes no cambian (critical=40, high=25, medium=15, low=5; confidence low divide por dos; máximo 100). No modifica etiquetas, confianza, PF ni bloqueos.
