@@ -822,6 +822,7 @@ valid_network_finding(const struct storage_network_finding *entry)
 {
     unsigned char address[4];
     unsigned mac[6];
+    char extra;
     size_t i, n;
     if (!entry || entry->timestamp <= 0 || !entry->interface_name[0] ||
         !entry->ipv4[0] || !entry->mac[0] || !entry->rule[0] ||
@@ -833,11 +834,18 @@ valid_network_finding(const struct storage_network_finding *entry)
         unsigned char ch = (unsigned char)entry->interface_name[i];
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.')) return 0;
     }
-    if (strcmp(entry->mac, "-") != 0 &&
-        (strlen(entry->mac) != 17 ||
-         sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x",
-                &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5]) != 6))
-        return 0;
+    if (strcmp(entry->mac, "-") != 0) {
+        if (strlen(entry->mac) != 17 ||
+            entry->mac[2] != ':' || entry->mac[5] != ':' ||
+            entry->mac[8] != ':' || entry->mac[11] != ':' ||
+            entry->mac[14] != ':' ||
+            sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+                   &extra) != 6)
+            return 0;
+        for (i = 0; i < 6; i++)
+            if (mac[i] > 255) return 0;
+    }
     if (strcmp(entry->severity, "low") != 0 &&
         strcmp(entry->severity, "medium") != 0 &&
         strcmp(entry->severity, "high") != 0) return 0;
