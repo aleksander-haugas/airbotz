@@ -917,6 +917,9 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
                 break;
             }
         }
+        logger_log("INFO",
+            "ARP_TRUSTED_MAPPING_REMOVE ipv4=%s source=runtime durability=%s",
+            canonical, rc == -2 ? "uncertain" : "confirmed");
         if (rc == -2) {
             snprintf(response, response_size,
                      "ERROR mapping removed but directory durability is uncertain\n");
