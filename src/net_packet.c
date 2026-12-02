@@ -76,9 +76,22 @@ net_packet_ipv6_reassembly_get_stats(
     struct net_ipv6_reassembly_stats *stats)
 {
     size_t i;
+    struct timespec now;
+    int have_time;
 
     if (!stats)
         return;
+    have_time = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+    for (i = 0; i < IPV6_FRAG_CONTEXTS; i++) {
+        struct ipv6_frag_context *entry = &ipv6_fragments[i];
+
+        if (entry->used && have_time &&
+            now.tv_sec - entry->last_seen.tv_sec > IPV6_FRAG_TIMEOUT) {
+            ipv6_reassembly_increment(
+                &ipv6_reassembly_stats.datagrams_expired);
+            memset(entry, 0, sizeof(*entry));
+        }
+    }
     *stats = ipv6_reassembly_stats;
     stats->active_datagrams = 0;
     for (i = 0; i < IPV6_FRAG_CONTEXTS; i++)
