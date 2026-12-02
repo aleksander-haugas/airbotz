@@ -981,6 +981,18 @@ struct network_udp_service_flow {
 };
 static struct network_udp_service_flow
     network_udp_service_flows[NETWORK_UDP_SERVICE_FLOW_MAX];
+#define NETWORK_IPV6_UDP_SERVICE_FLOW_MAX 512
+struct network_ipv6_udp_service_flow {
+    int used;
+    int response_seen;
+    char interface_name[16];
+    unsigned char client[16], server[16];
+    uint16_t client_port, server_port;
+    struct timespec last_seen;
+};
+static struct network_ipv6_udp_service_flow
+    network_ipv6_udp_service_flows[NETWORK_IPV6_UDP_SERVICE_FLOW_MAX];
+
 
 #define NETWORK_TCP_FLOW_MAX 4096
 #define NETWORK_TCP_CONNECT_STATE_MAX 1024
@@ -3403,6 +3415,101 @@ network_udp_service_observe(const char *interface_name,
     flow->last_seen = now;
 }
 
+static int
+network_ipv6_address_is_unspecified(const unsigned char address[16])
+{
+    static const unsigned char zero[16] = {0};
+    return memcmp(address, zero, sizeof(zero)) == 0;
+}
+
+static void
+network_ipv6_udp_service_observe(const char *interface_name,
+    const struct net_ipv6_udp_observation *ip)
+{
+    struct network_ipv6_udp_service_flow *flow = NULL;
+    struct network_ipv6_udp_service_flow *same_direction = NULL;
+    struct network_ipv6_udp_service_flow *free_flow = NULL;
+    struct network_ipv6_udp_service_flow *oldest_flow = NULL;
+    struct timespec now;
+    size_t i;
+    char server_text[INET6_ADDRSTRLEN];
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        ip->source[0] == 0xff || ip->destination[0] == 0xff ||
+        network_ipv6_address_is_unspecified(ip->source) ||
+        network_ipv6_address_is_unspecified(ip->destination) ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_UDP_SERVICE_FLOW_MAX; i++) {
+        struct network_ipv6_udp_service_flow *candidate =
+            &network_ipv6_udp_service_flows[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->client, ip->destination, 16) == 0 &&
+            memcmp(candidate->server, ip->source, 16) == 0 &&
+            candidate->client_port == ip->destination_port &&
+            candidate->server_port == ip->source_port) {
+            flow = candidate;
+            break;
+        }
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->client, ip->source, 16) == 0 &&
+            memcmp(candidate->server, ip->destination, 16) == 0 &&
+            candidate->client_port == ip->source_port &&
+            candidate->server_port == ip->destination_port)
+            same_direction = candidate;
+        if (!candidate->used) {
+            if (!free_flow)
+                free_flow = candidate;
+        } else if (!oldest_flow ||
+            timespec_is_earlier(&candidate->last_seen, &oldest_flow->last_seen)) {
+            oldest_flow = candidate;
+        }
+    }
+
+    if (flow) {
+        flow->last_seen = now;
+        if (!flow->response_seen) {
+            flow->response_seen = 1;
+            if (!inet_ntop(AF_INET6, flow->server, server_text,
+                           sizeof(server_text)))
+                (void)snprintf(server_text, sizeof(server_text), "::");
+            logger_log("INFO",
+                "SERVICE_CANDIDATE protocol=udp6 interface=%s server=%s port=%u service_hint=%s evidence=reverse_request_response_tuple confidence=low payload_inspection=none action=observe_only",
+                interface_name, server_text, (unsigned)flow->server_port,
+                network_udp_service_name(flow->server_port));
+        }
+        return;
+    }
+
+    /* Retransmissions refresh the retained tuple instead of allocating again. */
+    if (same_direction) {
+        same_direction->last_seen = now;
+        return;
+    }
+    if (!network_udp_service_port(ip->destination_port))
+        return;
+
+    flow = free_flow ? free_flow : oldest_flow;
+    if (!flow)
+        return;
+    memset(flow, 0, sizeof(*flow));
+    flow->used = 1;
+    (void)snprintf(flow->interface_name, sizeof(flow->interface_name),
+                   "%s", interface_name);
+    memcpy(flow->client, ip->source, 16);
+    memcpy(flow->server, ip->destination, 16);
+    flow->client_port = ip->source_port;
+    flow->server_port = ip->destination_port;
+    flow->last_seen = now;
+}
+
 static void
 network_udp_service_icmp_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -3900,8 +4007,14 @@ network_packet_received(const char *interface_name,
     }
     else if (ether_type == 0x86dd) {
         struct net_ipv6_nd_observation nd;
-        int nd_result;
+        struct net_ipv6_udp_observation udp6;
+        int udp6_result, nd_result;
         slot->ipv6_packets++;
+        udp6_result = net_packet_parse_ipv6_udp(packet, &udp6);
+        if (udp6_result == 1) {
+            slot->udp_packets++;
+            network_ipv6_udp_service_observe(interface_name, &udp6);
+        }
         nd_result = net_packet_parse_ipv6_nd(packet, &nd);
         if (nd_result == 1) {
             slot->ipv6_nd_packets++;
