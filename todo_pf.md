@@ -101,7 +101,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Correlación temporal de Neighbor Advertisement (NA) con campañas distribuidas NS ya alertadas: exige misma interfaz y dirección objetivo, dentro de la ventana configurada; registra MAC del emisor como evidencia `observe_only`, sin afirmar causalidad ni generar bloqueo. Contador `network_ipv6_nd_distributed_responses` en STATUS.
 - [x] Campañas IPv6 Router Solicitation (RS): correlación por interfaz de MAC Ethernet de origen distintas dentro de `network_scan_window_seconds`; umbral `network_scan_unique_sources_threshold`, tabla acotada a 32 interfaces y 64 MAC por interfaz; ignora MAC cero/multicast, incluye RS con origen IPv6 no especificado (DAD/arranque), emite `router_solicitation_campaign` de severidad low/confianza moderate y `alert_only`. No identifica intención maliciosa ni bloquea.
 - [x] Slow vertical scan IPv4: tabla independiente acotada (1024 campañas), correlación por interfaz/origen/destino/protocolo/firma, umbral de puertos y ventana de inactividad configurables (`network_slow_scan_unique_ports_threshold`, `network_slow_scan_window_seconds`). Solo alerta cuando la campaña supera la ventana rápida normal y alcanza el umbral; persiste el hallazgo de origen como `network_slow_vertical_scan`, medium/moderate, `alert_only`. No identifica herramienta ni bloquea.
-- [x] Slow horizontal y distribuido IPv4: tablas independientes acotadas (1024 campañas por geometría), correlación por interfaz/origen o destino/protocolo/firma, cardinalidad de hosts o fuentes según los umbrales rápidos configurados y ventana de inactividad lenta. Solo alerta tras superar la ventana rápida normal; excluye ACK TCP puros de estas geometrías, persiste `network_slow_horizontal_scan` o `network_slow_distributed_scan` como medium/moderate y `alert_only`. No identifica herramienta ni bloquea.
+- [x] Slow horizontal y distribuido IPv4: tablas independientes acotadas (1024 campañas por geometría), correlación por interfaz/origen o destino/protocolo/firma, cardinalidad de hosts o fuentes según los umbrales configurados y expiración por inactividad lenta. Solo alerta tras superar la ventana rápida normal; excluye ACK TCP puros de estas geometrías, persiste `network_slow_horizontal_scan` o `network_slow_distributed_scan` como medium/moderate y `alert_only`. No identifica herramienta ni bloquea.
 - [ ] Correlación de barridos de subred más amplios y campañas distribuidas en ventanas más largas.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
@@ -243,7 +243,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Ampliar slow scan a geometrías horizontal/distribuida, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
+1. Añadir seguimiento de fragmentación IPv4 a las campañas lentas y ampliar la correlación de respuestas para más firmas TCP.
 2. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 3. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
 4. Ampliar el inventario IPv6: identidades observadas, primera/última detección y consulta por dirección, manteniéndolo separado del inventario ARP/IPv4.
