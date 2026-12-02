@@ -13,6 +13,7 @@ const char *arp_gateway_state(void);
 const char *arp_gateway_ip(void);
 const char *arp_gateway_mac(void);
 uint64_t arp_gateway_changes(void);
+uint64_t arp_gateway_mismatch_findings(void);
 void arp_gateway_shutdown(void);
 
 #endif
