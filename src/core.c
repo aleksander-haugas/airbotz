@@ -1007,6 +1007,30 @@ struct network_tcp_flow {
 };
 static struct network_tcp_flow network_tcp_flows[NETWORK_TCP_FLOW_MAX];
 
+#define NETWORK_IPV6_TCP_FLOW_MAX 2048
+#define NETWORK_IPV6_TCP_CANDIDATE_MAX 512
+struct network_ipv6_tcp_flow {
+    int used;
+    char interface_name[16];
+    unsigned char source[16], destination[16];
+    uint16_t source_port, destination_port;
+    uint32_t client_sequence, server_sequence;
+    unsigned stage;
+    struct timespec last_seen;
+};
+static struct network_ipv6_tcp_flow
+    network_ipv6_tcp_flows[NETWORK_IPV6_TCP_FLOW_MAX];
+
+struct network_ipv6_tcp_candidate {
+    int used;
+    char interface_name[16];
+    unsigned char server[16];
+    uint16_t port;
+    struct timespec last_seen;
+};
+static struct network_ipv6_tcp_candidate
+    network_ipv6_tcp_candidates[NETWORK_IPV6_TCP_CANDIDATE_MAX];
+
 struct network_tcp_connect_state {
     int used;
     char interface_name[16];
@@ -3828,6 +3852,159 @@ network_tcp_connect_observe(const char *interface_name,
     }
 }
 
+
+static void
+network_ipv6_tcp_service_candidate_observe(const char *interface_name,
+    const unsigned char *server, uint16_t port, const struct timespec *now)
+{
+    struct network_ipv6_tcp_candidate *entry = NULL, *free_entry = NULL;
+    struct network_ipv6_tcp_candidate *oldest_entry = NULL;
+    char server_text[INET6_ADDRSTRLEN];
+    size_t i;
+
+    if (!interface_name || !server || !now || port == 0 || server[0] == 0xff)
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_TCP_CANDIDATE_MAX; i++) {
+        struct network_ipv6_tcp_candidate *candidate =
+            &network_ipv6_tcp_candidates[i];
+        if (candidate->used &&
+            now->tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->server, server, 16) == 0 &&
+            candidate->port == port) {
+            entry = candidate;
+            break;
+        }
+        if (!candidate->used) {
+            if (!free_entry)
+                free_entry = candidate;
+        } else if (!oldest_entry ||
+            timespec_is_earlier(&candidate->last_seen,
+                                &oldest_entry->last_seen)) {
+            oldest_entry = candidate;
+        }
+    }
+    if (entry) {
+        entry->last_seen = *now;
+        return;
+    }
+    entry = free_entry ? free_entry : oldest_entry;
+    if (!entry)
+        return;
+    memset(entry, 0, sizeof(*entry));
+    entry->used = 1;
+    (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
+                   "%s", interface_name);
+    memcpy(entry->server, server, 16);
+    entry->port = port;
+    entry->last_seen = *now;
+
+    if (!inet_ntop(AF_INET6, server, server_text, sizeof(server_text)))
+        (void)snprintf(server_text, sizeof(server_text), "::");
+    logger_log("INFO",
+        "SERVICE_CANDIDATE protocol=tcp6 interface=%s server=%s port=%u service_hint=%s evidence=completed_three_way_handshake confidence=moderate payload_inspection=none action=observe_only",
+        interface_name, server_text, (unsigned)port, network_service_name(port));
+}
+
+static void
+network_ipv6_tcp_service_observe(const char *interface_name,
+    const struct net_ipv6_tcp_observation *tcp)
+{
+    struct network_ipv6_tcp_flow *flow = NULL, *free_flow = NULL;
+    struct network_ipv6_tcp_flow *oldest_flow = NULL;
+    struct timespec now;
+    size_t i;
+    int is_syn, is_synack, is_final_ack;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !tcp ||
+        tcp->source_port == 0 || tcp->destination_port == 0 ||
+        tcp->destination[0] == 0xff ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    is_syn = tcp->flags == 0x02;
+    is_synack = tcp->flags == 0x12;
+    is_final_ack = (tcp->flags & 0x10U) != 0 &&
+        (tcp->flags & (0x02U | 0x04U | 0x01U)) == 0;
+    if (!is_syn && !is_synack && !is_final_ack)
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_TCP_FLOW_MAX; i++) {
+        struct network_ipv6_tcp_flow *candidate = &network_ipv6_tcp_flows[i];
+        if (candidate->used &&
+            now.tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, tcp->source, 16) == 0 &&
+            memcmp(candidate->destination, tcp->destination, 16) == 0 &&
+            candidate->source_port == tcp->source_port &&
+            candidate->destination_port == tcp->destination_port)
+            flow = candidate;
+        if (!candidate->used) {
+            if (!free_flow)
+                free_flow = candidate;
+        } else if (!oldest_flow ||
+            timespec_is_earlier(&candidate->last_seen, &oldest_flow->last_seen)) {
+            oldest_flow = candidate;
+        }
+    }
+
+    if (is_syn) {
+        if (!flow)
+            flow = free_flow ? free_flow : oldest_flow;
+        if (!flow)
+            return;
+        memset(flow, 0, sizeof(*flow));
+        flow->used = 1;
+        (void)snprintf(flow->interface_name, sizeof(flow->interface_name),
+                       "%s", interface_name);
+        memcpy(flow->source, tcp->source, 16);
+        memcpy(flow->destination, tcp->destination, 16);
+        flow->source_port = tcp->source_port;
+        flow->destination_port = tcp->destination_port;
+        flow->client_sequence = tcp->sequence;
+        flow->stage = 1;
+        flow->last_seen = now;
+        return;
+    }
+
+    if (is_synack) {
+        for (i = 0; i < NETWORK_IPV6_TCP_FLOW_MAX; i++) {
+            struct network_ipv6_tcp_flow *candidate =
+                &network_ipv6_tcp_flows[i];
+            if (candidate->used && candidate->stage == 1 &&
+                strcmp(candidate->interface_name, interface_name) == 0 &&
+                memcmp(candidate->source, tcp->destination, 16) == 0 &&
+                memcmp(candidate->destination, tcp->source, 16) == 0 &&
+                candidate->source_port == tcp->destination_port &&
+                candidate->destination_port == tcp->source_port &&
+                tcp->acknowledgment == candidate->client_sequence + 1U) {
+                candidate->server_sequence = tcp->sequence;
+                candidate->stage = 2;
+                candidate->last_seen = now;
+                return;
+            }
+        }
+        return;
+    }
+
+    if (!flow || flow->stage != 2 ||
+        tcp->sequence != flow->client_sequence + 1U ||
+        tcp->acknowledgment != flow->server_sequence + 1U)
+        return;
+
+    network_ipv6_tcp_service_candidate_observe(interface_name,
+        flow->destination, flow->destination_port, &now);
+    flow->stage = 3;
+    flow->last_seen = now;
+}
+
 static void
 network_discovery_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -4079,13 +4256,19 @@ network_packet_received(const char *interface_name,
     else if (ether_type == 0x86dd) {
         struct net_ipv6_nd_observation nd;
         struct net_ipv6_udp_observation udp6;
+        struct net_ipv6_tcp_observation tcp6;
         struct net_ipv6_icmp_error_observation icmp6_error;
-        int udp6_result, icmp6_result, nd_result;
+        int udp6_result, tcp6_result, icmp6_result, nd_result;
         slot->ipv6_packets++;
         udp6_result = net_packet_parse_ipv6_udp(packet, &udp6);
         if (udp6_result == 1) {
             slot->udp_packets++;
             network_ipv6_udp_service_observe(interface_name, &udp6);
+        }
+        tcp6_result = net_packet_parse_ipv6_tcp(packet, &tcp6);
+        if (tcp6_result == 1) {
+            slot->tcp_packets++;
+            network_ipv6_tcp_service_observe(interface_name, &tcp6);
         }
         icmp6_result = net_packet_parse_ipv6_icmp_error(packet, &icmp6_error);
         if (icmp6_result == 1)
