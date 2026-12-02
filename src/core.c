@@ -3630,6 +3630,9 @@ core_run(void)
 {
     while (!stopping) {
         size_t expired = 0;
+        unsigned capture_tick;
+        struct timespec capture_interval = { 0, 100000000L };
+
         ssh_process();
         network_capture_process();
         network_device_inventory_flush(0);
@@ -3647,8 +3650,17 @@ core_run(void)
             else if (expired)
                 logger_log("INFO", "Expired %zu temporary IP addresses", expired);
         }
-        if (!stopping)
-            (void)sleep(cfg.poll_interval);
+        /*
+         * Keep packet capture responsive without changing the configured
+         * cadence of SSH, IPC, PF expiry, and persistence maintenance.
+         */
+        for (capture_tick = 0;
+             capture_tick < cfg.poll_interval * 10U && !stopping;
+             capture_tick++) {
+            (void)nanosleep(&capture_interval, NULL);
+            if (!stopping)
+                network_capture_process();
+        }
     }
     return 0;
 }
