@@ -341,6 +341,68 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     return 1;
 }
 
+
+int
+net_packet_parse_ipv6_tcp(const struct net_capture_packet *packet,
+    struct net_ipv6_tcp_observation *observation)
+{
+    size_t offset = 14, available, payload_length, transport_offset;
+    size_t transport_length, tcp_header_length;
+    uint16_t ether_type;
+    uint8_t next_header;
+    const unsigned char *ip6, *tcp;
+    int walk_result;
+
+    if (!packet || !observation || !packet->data ||
+        packet->link_type != 1U || packet->captured_length < 14)
+        return -1;
+
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 ||
+           ether_type == 0x9100) {
+        if (packet->captured_length < offset + 4)
+            return -1;
+        ether_type = read_be16(packet->data + offset + 2);
+        offset += 4;
+    }
+    if (ether_type != 0x86dd)
+        return 0;
+    available = packet->captured_length - offset;
+    if (available < 40)
+        return -1;
+    ip6 = packet->data + offset;
+    if ((ip6[0] >> 4) != 6)
+        return -1;
+    payload_length = read_be16(ip6 + 4);
+    if (payload_length > available - 40)
+        return -1;
+    walk_result = ipv6_transport_offset(ip6, payload_length, payload_length,
+                                        &next_header, &transport_offset);
+    if (walk_result <= 0)
+        return walk_result;
+    if (next_header != 6)
+        return 0;
+    transport_length = 40 + payload_length - transport_offset;
+    if (transport_length < 20)
+        return -1;
+    tcp = ip6 + transport_offset;
+    tcp_header_length = (size_t)(tcp[12] >> 4) * 4U;
+    if (tcp_header_length < 20 || tcp_header_length > transport_length)
+        return -1;
+
+    memset(observation, 0, sizeof(*observation));
+    memcpy(observation->source, ip6 + 8, 16);
+    memcpy(observation->destination, ip6 + 24, 16);
+    observation->source_port = read_be16(tcp);
+    observation->destination_port = read_be16(tcp + 2);
+    observation->sequence = ((uint32_t)tcp[4] << 24) |
+        ((uint32_t)tcp[5] << 16) | ((uint32_t)tcp[6] << 8) | tcp[7];
+    observation->acknowledgment = ((uint32_t)tcp[8] << 24) |
+        ((uint32_t)tcp[9] << 16) | ((uint32_t)tcp[10] << 8) | tcp[11];
+    observation->flags = tcp[13];
+    return 1;
+}
+
 int
 net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation)
