@@ -313,6 +313,19 @@ El desarrollo funcional de los analizadores pasivos IPv4/IPv6, la correlación d
 No hay otro daemon, servicio, proceso auxiliar ni ruta de instalación pendiente: AirBotz continúa usando el único servicio y la única instalación en `/usr/local`.
 
 
+
+## 12. Siguiente fase del proyecto: auditoría del sistema
+
+Esta fase queda expresamente fuera del alcance de PF y monitorización de red y no se inicia hasta cerrar los cuatro puntos pendientes de la sección 11.
+
+- [ ] Integrar el comando `airbotz audit` en el CLI/IPC y en el daemon existentes, sin crear otro servicio, proceso permanente ni ruta de instalación.
+- [ ] Definir una auditoría de solo lectura que revise el estado y la configuración efectiva de AirBotz y los controles relevantes del sistema FreeBSD; no cambiar configuración, reglas PF, servicios ni permisos automáticamente.
+- [ ] Presentar resultados estructurados por comprobación, con estado, evidencia concreta, severidad y recomendación; distinguir claramente errores, advertencias e información.
+- [ ] Respetar privilegios mínimos, validar entradas y limitar la información sensible mostrada o registrada; no exponer secretos, credenciales ni contenido privado de logs.
+- [ ] Documentar exactamente qué comprueba `airbotz audit`, qué no comprueba y qué permisos necesita.
+
+La especificación detallada y la implementación de esta fase se abordarán después de completar y actualizar la sección 11. Este apartado registra el compromiso de trabajo futuro; no afirma que el comando exista actualmente.
+
 ## Etiquetas manuales de identidades de red
 
 - [x] Persistir etiquetas de operador por identidad exacta (interfaz + IPv4 + MAC) en `device_labels.list`, usando el almacenamiento privado y escritura atómica existente.
