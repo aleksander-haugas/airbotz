@@ -40,6 +40,16 @@ struct net_ipv6_udp_observation {
     uint16_t destination_port;
 };
 
+struct net_ipv6_icmp_error_observation {
+    uint8_t reporter[16];
+    uint8_t quoted_source[16];
+    uint8_t quoted_destination[16];
+    uint16_t quoted_source_port;
+    uint16_t quoted_destination_port;
+    uint8_t type;
+    uint8_t code;
+};
+
 struct net_ipv6_nd_observation {
     uint8_t source[16];
     uint8_t destination[16];
@@ -70,6 +80,10 @@ int net_packet_parse_ipv4(const struct net_capture_packet *packet,
  * IPv6 extension-header chains and fragmented UDP are not traversed. */
 int net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     struct net_ipv6_udp_observation *observation);
+
+/* Returns 1 for ICMPv6 error with directly quoted IPv6/UDP tuple. */
+int net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
+    struct net_ipv6_icmp_error_observation *observation);
 
 /* Returns 1 for a valid ICMPv6 Neighbor Discovery message, 0 for other
  * traffic, and -1 for malformed/truncated ND. Only direct ICMPv6 packets
