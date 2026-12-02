@@ -1249,11 +1249,19 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
                 break;
             case 13:
-                if (option_length != 16)
+                /* RFC 3971 Timestamp is exactly two 8-byte units. */
+                if (option_length != 16U ||
+                    (observation->send_option_flags &
+                     NET_IPV6_ND_SEND_TIMESTAMP) != 0)
                     return -1;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP;
                 break;
             case 14:
+                /* Nonce carries at least six random bytes after its 2-byte TLV. */
+                if (option_length < 8U ||
+                    (observation->send_option_flags &
+                     NET_IPV6_ND_SEND_NONCE) != 0)
+                    return -1;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
                 break;
             default:
