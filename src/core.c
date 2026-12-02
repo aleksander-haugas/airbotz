@@ -111,6 +111,112 @@ static void network_ipv6_finding_record(const char *, const unsigned char [16], 
 static uint64_t network_ipv6_dad_conflicts;
 static uint64_t network_ipv6_dad_evictions;
 
+/*
+ * RFC 3971 timestamp replay state. Only messages whose RSA signature was
+ * verified can create or advance an entry. Full cache refuses new peers
+ * rather than evicting an established sender under cache-pressure attacks.
+ */
+#define NETWORK_IPV6_SEND_TIMESTAMP_CACHE_MAX 256
+#define NETWORK_IPV6_SEND_TIMESTAMP_DELTA_SECONDS 300
+#define NETWORK_IPV6_SEND_TIMESTAMP_FUZZ_SECONDS 1
+#define NETWORK_IPV6_SEND_TIMESTAMP_DRIFT 0.01L
+struct network_ipv6_send_timestamp_entry {
+    int used;
+    char interface_name[16];
+    unsigned char source[16];
+    unsigned char key_hash[16];
+    long double timestamp;
+    struct timespec received_at;
+};
+static struct network_ipv6_send_timestamp_entry
+    network_ipv6_send_timestamp_cache[NETWORK_IPV6_SEND_TIMESTAMP_CACHE_MAX];
+
+static const char *
+network_ipv6_send_timestamp_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
+{
+    struct network_ipv6_send_timestamp_entry *entry = NULL, *free_slot = NULL;
+    struct timespec realtime_now, monotonic_now;
+    long double received_timestamp, received_clock, elapsed, expected;
+    size_t i;
+
+    if (!interface_name || !nd ||
+        (nd->send_option_flags &
+         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
+          NET_IPV6_ND_SEND_TIMESTAMP)) !=
+         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
+          NET_IPV6_ND_SEND_TIMESTAMP))
+        return "not_verified";
+
+    if (clock_gettime(CLOCK_REALTIME, &realtime_now) != 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &monotonic_now) != 0)
+        return "clock_unavailable";
+
+    received_timestamp = (long double)nd->send_timestamp_seconds +
+        (long double)nd->send_timestamp_fraction / 65536.0L;
+    received_clock = (long double)realtime_now.tv_sec +
+        (long double)realtime_now.tv_nsec / 1000000000.0L;
+
+    for (i = 0; i < NETWORK_IPV6_SEND_TIMESTAMP_CACHE_MAX; i++) {
+        struct network_ipv6_send_timestamp_entry *candidate =
+            &network_ipv6_send_timestamp_cache[i];
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+            continue;
+        }
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, nd->source, 16) == 0 &&
+            memcmp(candidate->key_hash, nd->send_key_hash, 16) == 0) {
+            entry = candidate;
+            break;
+        }
+    }
+
+    if (!entry) {
+        long double difference = received_clock - received_timestamp;
+        if (difference <=
+                -(long double)NETWORK_IPV6_SEND_TIMESTAMP_DELTA_SECONDS ||
+            difference >=
+                (long double)NETWORK_IPV6_SEND_TIMESTAMP_DELTA_SECONDS)
+            return "outside_delta";
+        if (!free_slot)
+            return "cache_full";
+        entry = free_slot;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name),
+                 "%s", interface_name);
+        memcpy(entry->source, nd->source, 16);
+        memcpy(entry->key_hash, nd->send_key_hash, 16);
+        entry->timestamp = received_timestamp;
+        entry->received_at = monotonic_now;
+        return "new_peer";
+    }
+
+    elapsed = (long double)(monotonic_now.tv_sec -
+                            entry->received_at.tv_sec) +
+        (long double)(monotonic_now.tv_nsec -
+                      entry->received_at.tv_nsec) / 1000000000.0L;
+    if (elapsed < 0.0L)
+        return "clock_unavailable";
+
+    expected = entry->timestamp +
+        elapsed * (1.0L - NETWORK_IPV6_SEND_TIMESTAMP_DRIFT) -
+        (long double)NETWORK_IPV6_SEND_TIMESTAMP_FUZZ_SECONDS;
+    if (received_timestamp +
+            (long double)NETWORK_IPV6_SEND_TIMESTAMP_FUZZ_SECONDS <= expected)
+        return "stale_or_replayed";
+
+    if (received_timestamp > entry->timestamp) {
+        entry->timestamp = received_timestamp;
+        entry->received_at = monotonic_now;
+        return "advanced";
+    }
+    return "not_advanced";
+}
+
 static void
 network_ipv6_dad_observe(const char *interface_name,
     const struct net_ipv6_nd_observation *nd, const struct timespec *now)
@@ -5228,9 +5334,11 @@ network_packet_received(const char *interface_name,
                     nd.icmpv6_type, nd.send_option_flags);
             } else {
                 slot->ipv6_nd_packets++;
-                if (nd.send_option_flags != 0)
+                if (nd.send_option_flags != 0) {
+                    const char *timestamp_state =
+                        network_ipv6_send_timestamp_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s timestamp_replay=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -5241,7 +5349,9 @@ network_packet_received(const char *interface_name,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "not_performed_key_unavailable" :
-                            "not_present");
+                            "not_present",
+                        timestamp_state);
+                }
                 network_ipv6_nd_observe(interface_name, &nd);
                 ipv6_device_inventory_observe(interface_name, &nd);
             }
