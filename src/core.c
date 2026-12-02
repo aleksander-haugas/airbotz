@@ -2614,6 +2614,49 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         snprintf(response, response_size, "OK device label removed\n");
         return 0;
     }
+    if (count == 1 && strcmp(tokens[0], "ARP_TRUSTED_LIST") == 0) {
+        size_t mapping_index;
+        int n = snprintf(response, response_size,
+                         "OK trusted_mappings=%u runtime_mappings=%zu\\n",
+                         cfg.arp_trusted_mapping_count, arp_trusted_dynamic_count);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+        for (mapping_index = 0;
+             mapping_index < cfg.arp_trusted_mapping_count;
+             mapping_index++) {
+            char ip[16], mac[18];
+            const char *source = "config";
+            size_t dynamic_index;
+            if (!inet_ntop(AF_INET,
+                    cfg.arp_trusted_mapping_ipv4[mapping_index], ip, sizeof(ip)))
+                continue;
+            (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+                cfg.arp_trusted_mapping_mac[mapping_index][0],
+                cfg.arp_trusted_mapping_mac[mapping_index][1],
+                cfg.arp_trusted_mapping_mac[mapping_index][2],
+                cfg.arp_trusted_mapping_mac[mapping_index][3],
+                cfg.arp_trusted_mapping_mac[mapping_index][4],
+                cfg.arp_trusted_mapping_mac[mapping_index][5]);
+            for (dynamic_index = 0;
+                 dynamic_index < arp_trusted_dynamic_count;
+                 dynamic_index++)
+                if (strcmp(arp_trusted_dynamic[dynamic_index].ipv4, ip) == 0 &&
+                    strcmp(arp_trusted_dynamic[dynamic_index].mac, mac) == 0) {
+                    source = "runtime";
+                    break;
+                }
+            n = snprintf(response + used, response_size - used,
+                         "mapping ipv4=%s mac=%s source=%s\\n", ip, mac, source);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        return 0;
+    }
+    if (count == 3 && strcmp(tokens[0], "ARP_TRUSTED_ADD") == 0)
+        return arp_trusted_mapping_add(tokens[1], tokens[2],
+                                       response, response_size);
+    if (count == 2 && strcmp(tokens[0], "ARP_TRUSTED_REMOVE") == 0)
+        return arp_trusted_mapping_remove(tokens[1], response, response_size);
     if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
         int rc;
         if (!cfg.arp_gateway_monitor_enabled) {
