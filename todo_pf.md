@@ -238,7 +238,35 @@ Los inventarios registran identidades observadas mediante ARP (IPv4) y Neighbor 
 - [x] STATUS expone por interfaz la antigüedad en segundos del último paquete recibido (`never` si aún no se ha recibido ninguno), medida con reloj monotónico; el detalle conserva estado administrativo, captura, paquetes, drops y reaperturas.
 - [ ] Mejorar la gestión del buffer y cuantificar drops bajo carga; la validación debe hacerse con tráfico sostenido en el host FreeBSD real.
 - [x] Agrupar el historial persistente de hallazgos IPv4/IPv6 en episodios por identidad exacta (interfaz + IP + MAC + regla): observaciones repetidas dentro de 30 segundos de inactividad actualizan el episodio existente en vez de añadir eventos y elevar artificialmente el riesgo. Al superar 30 segundos sin repetición, la siguiente observación inicia un episodio nuevo. Se conserva el orden cronológico al refrescar un episodio; la caché está acotada por los límites existentes de 512 hallazgos por familia. Esta coalescencia afecta al historial/puntuación, no silencia las líneas de alerta del log ni cambia las acciones `alert_only`.
-- [ ] Documentar ejemplos operativos de configuración y lectura de alertas para `wlan0`.
+- [x] Documentar ejemplos operativos de comprobación de captura, consulta de inventarios y lectura contextual de alertas para `wlan0`.
+
+## Ejemplos operativos
+
+### Comprobar captura e inventarios
+
+```sh
+sudo airbotz status
+sudo airbotz arp devices list
+sudo airbotz arp devices list-filtered 0 wlan0 - recent
+sudo airbotz ipv6 devices list
+sudo airbotz ipv6 devices list-filtered 0 wlan0 - recent
+```
+
+En `status`, comprobar que `network_capture=active` y que `wlan0` aparece con estado administrativo `up` y captura `active`. `last_packet_age`/la antigüedad final del campo por interfaz indica cuánto tiempo ha pasado desde el último paquete entregado por BPF; `never` significa que aún no se recibió ninguno desde que arrancó el daemon. Los contadores son paquetes vistos por el capturador, no una medida de todo el tráfico de la red.
+
+Los listados de dispositivos muestran `state=active|historical` y `age_seconds`. Es una clasificación temporal basada en `network_device_active_seconds`, no una evaluación de confianza.
+
+### Consultar el contexto de una alerta
+
+Las líneas `SCAN_ALERT`, `ARP_ALERT`, `IPV6_ND_ALERT` y `SERVICE_CANDIDATE` son observaciones pasivas. Leer siempre, cuando estén presentes, `interface`, direcciones origen/destino, puertos, `rule`, `severity`, `confidence`, `evidence` y `action`. `alert_only` y `observe_only` significan que AirBotz registra evidencia, pero no bloquea ni modifica PF. Una etiqueta `*_compatible` no identifica una herramienta ni demuestra intención maliciosa.
+
+Para revisar el historial de riesgo persistido:
+```sh
+sudo airbotz arp devices risk <ipv4>
+sudo airbotz ipv6 devices risk <ipv6>
+```
+
+El historial está limitado y puede agrupar observaciones repetidas en episodios. La puntuación es una heurística explicable, no una probabilidad de compromiso. Un dispositivo sin hallazgos no se considera automáticamente confiable.
 
 ## 9. Seguridad, límites y criterios de implementación
 
