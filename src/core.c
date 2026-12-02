@@ -2324,7 +2324,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         for (j = 0; j < 17; j++)
             entry.mac[j] = (char)tolower((unsigned char)tokens[3][j]);
-        entry.mac[17] = '\\0';
+        entry.mac[17] = '\0';
         snprintf(entry.label, sizeof(entry.label), "%s", tokens[4]);
         for (j = 0; j < device_label_count; j++)
             if (strcmp(device_labels[j].interface_name, entry.interface_name) == 0 &&
@@ -2340,7 +2340,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         rc = device_label_save();
         if (rc == -1) {
-            if (found >= 0) { /* in-memory update is not reported as durable */ }
+            memcpy(device_labels, previous, previous_count * sizeof(device_labels[0]));
+            device_label_count = previous_count;
             snprintf(response, response_size, "ERROR could not persist device label\n");
             return -1;
         }
@@ -2363,7 +2364,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             return -1;
         }
         for (j = 0; j < 17; j++) mac[j] = (char)tolower((unsigned char)tokens[3][j]);
-        mac[17] = '\\0';
+        mac[17] = '\0';
         for (j = 0; j < device_label_count; j++)
             if (strcmp(device_labels[j].interface_name, tokens[1]) == 0 &&
                 strcmp(device_labels[j].ipv4, canonical) == 0 &&
