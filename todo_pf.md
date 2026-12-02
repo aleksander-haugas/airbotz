@@ -93,6 +93,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.
 - [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
 - [x] Detección de Router Advertisements IPv6 no autorizados: fuente link-local + MAC, allowlist estática opcional `ipv6_trusted_routers` y alertas `router_advertisement_untrusted` / `router_advertisement_mac_mismatch` / `router_advertisement_link_layer_mismatch` (Ethernet vs SLLA); solo alert_only.
+- [x] Detección DAD IPv6: correlaciona NS con origen no especificado por interfaz/objetivo; alerta ante dos MAC distintas sondeando la misma dirección y ante NA que responde a un DAD pendiente. Ventana acotada de 60 s, tabla de 128 objetivos y alert_only.
 - [ ] Descubrimiento IPv6 por campañas RS y correlación distribuida.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
@@ -150,7 +151,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [x] Detección inicial de cambios IPv6/MAC en Neighbor Discovery (`neighbor_mac_conflict`), limitada a identidades observadas en la interfaz.
 - [x] Primera línea base explícita de routers IPv6 por IPv6 link-local + MAC, configurable con `ipv6_trusted_routers` (máximo 32).
-- [ ] Gestión dinámica IPC/CLI de routers IPv6 confiables, DAD conflictivo completo y correlación distribuida de Neighbor Discovery.
+- [ ] Gestión dinámica IPC/CLI de routers IPv6 confiables, DAD avanzado (incluyendo expiración/renovación y casos de múltiples anunciantes) y correlación distribuida de Neighbor Discovery.
 
 
 ## 6. Inventario persistente de dispositivos
