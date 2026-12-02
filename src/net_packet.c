@@ -400,6 +400,7 @@ net_packet_parse_ipv6_tcp(const struct net_capture_packet *packet,
     observation->acknowledgment = ((uint32_t)tcp[8] << 24) |
         ((uint32_t)tcp[9] << 16) | ((uint32_t)tcp[10] << 8) | tcp[11];
     observation->flags = tcp[13];
+    memcpy(observation->ethernet_source, packet->data + 6, 6);
     return 1;
 }
 
