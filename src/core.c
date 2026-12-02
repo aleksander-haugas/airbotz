@@ -2303,9 +2303,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     }
     if (count == 5 && strcmp(tokens[0], "ARP_DEVICE_LABEL_SET") == 0) {
         unsigned char ip_bytes[4];
-        size_t j;
+        size_t j, previous_count;
         int found = -1, rc;
-        struct storage_device_label entry;
+        struct storage_device_label previous[DEVICE_LABEL_MAX], entry;
         if (!device_label_valid_token(tokens[1], 15) ||
             inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
             !device_label_valid_token(tokens[4], 32) ||
@@ -2313,6 +2313,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             snprintf(response, response_size, "ERROR invalid interface, IPv4, MAC, or label\n");
             return -1;
         }
+        previous_count = device_label_count;
+        memcpy(previous, device_labels, device_label_count * sizeof(device_labels[0]));
         memset(&entry, 0, sizeof(entry));
         snprintf(entry.interface_name, sizeof(entry.interface_name), "%s", tokens[1]);
         if (!inet_ntop(AF_INET, ip_bytes, entry.ipv4, sizeof(entry.ipv4)) ||
@@ -2350,8 +2352,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     if (count == 4 && strcmp(tokens[0], "ARP_DEVICE_LABEL_REMOVE") == 0) {
         unsigned char ip_bytes[4];
         char canonical[16], mac[18];
-        size_t j;
+        size_t j, previous_count;
         int found = -1, rc;
+        struct storage_device_label previous[DEVICE_LABEL_MAX];
         if (!device_label_valid_token(tokens[1], 15) ||
             inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
             !inet_ntop(AF_INET, ip_bytes, canonical, sizeof(canonical)) ||
@@ -2369,11 +2372,17 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             snprintf(response, response_size, "ERROR device label not found\n");
             return -1;
         }
+        previous_count = device_label_count;
+        memcpy(previous, device_labels, device_label_count * sizeof(device_labels[0]));
         memmove(&device_labels[found], &device_labels[found + 1],
             (device_label_count - (size_t)found - 1) * sizeof(device_labels[0]));
         device_label_count--;
         rc = device_label_save();
         if (rc != 0) {
+            if (rc == -1) {
+                memcpy(device_labels, previous, previous_count * sizeof(device_labels[0]));
+                device_label_count = previous_count;
+            }
             snprintf(response, response_size, rc == -2 ?
                 "ERROR label removed but directory durability is uncertain\n" :
                 "ERROR could not persist label removal\n");
