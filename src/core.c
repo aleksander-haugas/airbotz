@@ -1668,6 +1668,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         rc = arp_gateway_confirm_baseline(tokens[1], tokens[2]);
         snprintf(response, response_size, rc == 0 ?
             "OK gateway baseline confirmed\n" :
+            rc == -2 ?
+            "ERROR baseline confirmed in memory but storage durability is uncertain\n" :
             "ERROR supplied gateway IPv4/MAC does not match the current route, neighbor cache, and stored baseline\n");
         return rc;
     }
@@ -1681,6 +1683,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         rc = arp_gateway_reset_baseline(tokens[1], tokens[2]);
         snprintf(response, response_size, rc == 0 ?
             "OK gateway baseline reset to current identity as unconfirmed\n" :
+            rc == -2 ?
+            "ERROR baseline reset in memory but storage durability is uncertain\n" :
             "ERROR supplied gateway IPv4/MAC does not match the current route and neighbor cache; baseline unchanged\n");
         return rc;
     }
