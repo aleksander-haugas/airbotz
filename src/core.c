@@ -5595,6 +5595,79 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    if (count == 5 && strcmp(tokens[0], "ARP_DEVICES_FILTER") == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        size_t indices[NETWORK_DEVICE_INVENTORY_MAX];
+        size_t matches = 0, emitted = 0, j, limit = 25;
+        int recent_first;
+
+        errno = 0;
+        offset = strtoul(tokens[1], &end, 10);
+        if (errno != 0 || !end || *end != '\\0' || tokens[1][0] == '-' ||
+            offset > NETWORK_DEVICE_INVENTORY_MAX ||
+            (strcmp(tokens[4], "recent") != 0 &&
+             strcmp(tokens[4], "oldest") != 0)) {
+            snprintf(response, response_size, "ERROR invalid inventory filter\\n");
+            return -1;
+        }
+        recent_first = strcmp(tokens[4], "recent") == 0;
+        for (i = 0; i < network_device_inventory_count; i++) {
+            const struct storage_network_device *d = &network_device_inventory[i];
+            if (strcmp(tokens[2], "-") != 0 &&
+                strcmp(d->interface_name, tokens[2]) != 0)
+                continue;
+            if (strcmp(tokens[3], "-") != 0 &&
+                strcasecmp(d->mac, tokens[3]) != 0)
+                continue;
+            indices[matches++] = i;
+        }
+        /* Sort the matching index list only; persistent inventory order is untouched. */
+        for (i = 1; i < matches; i++) {
+            size_t value = indices[i];
+            j = i;
+            while (j > 0) {
+                time_t left = network_device_inventory[indices[j - 1]].last_seen;
+                time_t right = network_device_inventory[value].last_seen;
+                if ((recent_first && left >= right) ||
+                    (!recent_first && left <= right))
+                    break;
+                indices[j] = indices[j - 1];
+                j--;
+            }
+            indices[j] = value;
+        }
+        if (offset > matches) {
+            snprintf(response, response_size,
+                     "ERROR invalid filtered offset (maximum %zu)\\n", matches);
+            return -1;
+        }
+        {
+            int n = snprintf(response, response_size,
+                "OK inventory_count=%zu matched=%zu offset=%lu interface=%s mac=%s order=%s\\n",
+                network_device_inventory_count, matches, offset,
+                tokens[2], tokens[3], tokens[4]);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used = (size_t)n;
+        }
+        for (j = (size_t)offset; j < matches && emitted < limit; j++, emitted++) {
+            if (append_network_device_row(response, response_size, &used,
+                    &network_device_inventory[indices[j]]) != 0) {
+                snprintf(response, response_size,
+                         "ERROR filtered inventory page exceeds response capacity\\n");
+                return -1;
+            }
+        }
+        if ((size_t)offset + emitted < matches) {
+            int n = snprintf(response + used, response_size - used,
+                "next_offset=%zu\\n", (size_t)offset + emitted);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        } else if (matches == 0) {
+            snprintf(response + used, response_size - used,
+                     "No matching ARP devices\\n");
+        }
+        return 0;
+    }
     if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_LIST") == 0) {
         char *end = NULL;
         unsigned long offset;
