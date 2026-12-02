@@ -19,6 +19,8 @@ static char current_mac[18] = "-";
 static char last_alert[96];
 static uint64_t changes;
 static time_t last_poll;
+static time_t last_packet_alert_time;
+static char last_packet_alert[96];
 
 static int
 valid_mac(const char *text)
@@ -110,6 +112,8 @@ arp_gateway_init(void)
     baseline_loaded = 0;
     changes = 0;
     last_poll = 0;
+    last_packet_alert_time = 0;
+    last_packet_alert[0] = '\0';
     last_alert[0] = '\0';
     snprintf(state, sizeof(state), "unresolved");
     snprintf(current_ip, sizeof(current_ip), "-");
@@ -130,6 +134,40 @@ arp_gateway_init(void)
         return -1;
     }
     return 0;
+}
+
+
+void
+arp_gateway_observe_claim(const char *interface_name,
+    const uint8_t ipv4[4], const uint8_t mac[6])
+{
+    char ip[INET_ADDRSTRLEN], observed_mac[18], key[96];
+    time_t now = time(NULL);
+
+    if (baseline_loaded != 1 || !interface_name || !ipv4 || !mac ||
+        strcmp(interface_name, baseline.interface_name) != 0 ||
+        inet_ntop(AF_INET, ipv4, ip, sizeof(ip)) == NULL ||
+        strcmp(ip, baseline.ipv4) != 0)
+        return;
+
+    (void)snprintf(observed_mac, sizeof(observed_mac),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    if (strcmp(observed_mac, baseline.mac) == 0)
+        return;
+
+    (void)snprintf(key, sizeof(key), "%s|%s|%s", interface_name, ip,
+                   observed_mac);
+    if (strcmp(last_packet_alert, key) == 0 && now >= last_packet_alert_time &&
+        now - last_packet_alert_time < 30)
+        return;
+    (void)snprintf(last_packet_alert, sizeof(last_packet_alert), "%s", key);
+    last_packet_alert_time = now;
+    logger_log("WARN",
+        "ARP_ALERT rule=gateway_ip_mac_mismatch severity=high confidence=%s interface=%s gateway_ipv4=%s trusted_baseline_mac=%s observed_sender_mac=%s baseline_trust=%s action=alert_only",
+        baseline.confirmed ? "strong" : "moderate", interface_name, ip,
+        baseline.mac, observed_mac,
+        baseline.confirmed ? "confirmed" : "learned_unconfirmed");
 }
 
 void
