@@ -130,7 +130,10 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Comando root-only `airbotz arp gateway confirm <ipv4> <mac>`: confirma la línea base solo si la IP/MAC suministrada coincide con la ruta por defecto, la caché ARP actual y la línea base persistida.
 - [x] Comando root-only `airbotz arp gateway reset <ipv4> <mac>`: reemplaza explícitamente la línea base por la identidad que coincide con la ruta y caché ARP actuales; la nueva línea base queda como `learned_unconfirmed` y requiere confirmación separada.
 - [x] Ambas operaciones se envían por el socket IPC root-only, quedan registradas en el log y no se ejecutan automáticamente. Si el guardado queda visible pero la durabilidad del directorio es incierta, el estado en memoria se actualiza y se informa del resultado incierto.
-- [ ] Configuración de mappings estáticos de confianza para IP/MAC adicionales.
+- [x] Configuración `arp_trusted_mappings` con hasta 32 pares IPv4=MAC, validación de IPv4/MAC, rechazo de IP duplicadas y MAC multicast.
+- [x] Comparación de cada anuncio ARP (request/reply, incluido gratuitous) contra los mappings configurados; alerta `trusted_ip_mac_mismatch` con confianza fuerte y acción `alert_only`.
+- [x] Contador `arp_trusted_mapping_mismatch_findings` en STATUS; supresión de la misma IP/MAC conflictiva durante 30 segundos.
+- [ ] Añadir gestión IPC/CLI para modificar mappings sin editar el archivo de configuración.
 - [x] Detección específica de anuncios ARP que reclaman una IPv4 configurada localmente con una MAC distinta de la MAC de la interfaz: `ARP_ALERT rule=local_ip_mac_spoof`, confianza fuerte y `alert_only`.
 - [x] Detección de cambios repetidos de MAC para una misma IPv4: `ARP_ALERT rule=arp_mac_flip_flop`, al menos tres transiciones entre MAC distintas dentro de 60 segundos, confianza moderada y `alert_only`.
 - [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
