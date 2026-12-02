@@ -841,6 +841,9 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     for (j = 0; j < 6; j++)
         cfg.arp_trusted_mapping_mac[cfg.arp_trusted_mapping_count][j] =
             (unsigned char)octets[j];
+    memset(&arp_trusted_mapping_last_alert[cfg.arp_trusted_mapping_count], 0,
+           sizeof(arp_trusted_mapping_last_alert[0]));
+    memset(arp_trusted_mapping_last_mac[cfg.arp_trusted_mapping_count], 0, 6);
     cfg.arp_trusted_mapping_count++;
     logger_log("INFO",
         "ARP_TRUSTED_MAPPING_ADD ipv4=%s mac=%s source=runtime durability=%s",
@@ -914,7 +917,19 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
                 memmove(&cfg.arp_trusted_mapping_mac[i],
                         &cfg.arp_trusted_mapping_mac[i + 1],
                         (cfg.arp_trusted_mapping_count - i - 1) * 6);
+                memmove(&arp_trusted_mapping_last_alert[i],
+                        &arp_trusted_mapping_last_alert[i + 1],
+                        (cfg.arp_trusted_mapping_count - i - 1) *
+                        sizeof(arp_trusted_mapping_last_alert[0]));
+                memmove(&arp_trusted_mapping_last_mac[i],
+                        &arp_trusted_mapping_last_mac[i + 1],
+                        (cfg.arp_trusted_mapping_count - i - 1) *
+                        sizeof(arp_trusted_mapping_last_mac[0]));
                 cfg.arp_trusted_mapping_count--;
+                memset(&arp_trusted_mapping_last_alert[cfg.arp_trusted_mapping_count],
+                       0, sizeof(arp_trusted_mapping_last_alert[0]));
+                memset(arp_trusted_mapping_last_mac[cfg.arp_trusted_mapping_count],
+                       0, sizeof(arp_trusted_mapping_last_mac[0]));
                 break;
             }
         }
