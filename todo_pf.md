@@ -107,7 +107,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Slow vertical fragmentado IPv4: reconoce fragmentos iniciales (offset cero + MF), extrae de forma acotada el puerto destino cuando están presentes los primeros cuatro bytes L4 y correlaciona por interfaz/origen/destino/protocolo. Tabla de 512 campañas, hasta 64 puertos distintos; exige el umbral lento de puertos y que la campaña supere la ventana rápida. Registra `network_slow_fragmented_vertical_scan` medium/moderate, `alert_only`; no reconstruye datagramas ni atribuye herramienta.
 - [x] Correlación de respuestas de escaneo IPv4 ampliada: SYN/ACK y RST TCP se correlacionan por tupla inversa + puerto destino y se deduplican por puerto y tipo de respuesta; ICMP Destination Unreachable se correlaciona tanto con sondas UDP como TCP usando la cabecera original citada. Distingue puerto abierto (SYN/ACK), RST en ACK (`target_unfiltered`), RST en otras firmas (`target_port_closed`), `port_unreachable` y filtrado administrativo. No infiere estado a partir del silencio.
 - [ ] Correlación de barridos de subred más amplios y campañas distribuidas en ventanas más largas.
-- [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
+- [x] Primera fase de reconocimiento pasivo de servicios TCP: registra una vez por interfaz/IP/puerto y ventana los destinos que completan un three-way handshake observado (SYN, SYN/ACK y ACK correlacionados). Etiqueta puertos conocidos solo como `service_hint`; evidencia `completed_three_way_handshake`, confianza moderate, tabla acotada a 512 entradas y expiración por `network_scan_window_seconds`. No inspecciona payload, no identifica versión/producto, no realiza probes activos ni modifica PF.
+- [ ] Ampliar el catálogo con protocolos adicionales y correlación de probes/respuestas sin inspección ni almacenamiento de payloads.
 
 ### Interpretación correcta
 
