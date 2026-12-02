@@ -91,7 +91,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Correlación de una fuente contra varios destinos dentro de la ventana.
 - [x] Barrido ARP who-has por interfaz y MAC de origen, con cardinalidad de objetivos configurable.
 - [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.
-- [ ] Descubrimiento IPv6/ICMPv6 por campañas (NS/RS), detección de router advertisements no autorizados y correlación distribuida.
+- [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
+- [ ] Descubrimiento IPv6 por campañas RS, detección de router advertisements no autorizados y correlación distribuida.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
@@ -147,7 +148,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Contadores STATUS dedicados para alertas ARP de respuestas no solicitadas, discrepancias de MAC del gateway y cambios repetidos de MAC (`arp_unsolicited_reply_findings`, `arp_gateway_mismatch_findings`, `arp_mac_flip_flop_findings`).
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [x] Detección inicial de cambios IPv6/MAC en Neighbor Discovery (`neighbor_mac_conflict`), limitada a identidades observadas en la interfaz.
-- [ ] Detección de RA no autorizados con línea base explícita de routers IPv6, DAD conflictivo completo, trusted IPv6 mappings y correlación de Neighbor Discovery.
+- [ ] Detección de RA no autorizados con línea base explícita de routers IPv6, DAD conflictivo completo, trusted IPv6 mappings y correlación distribuida de Neighbor Discovery.
 
 
 ## 6. Inventario persistente de dispositivos
@@ -227,7 +228,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Implementar IPv6, ICMPv6 y Neighbor Discovery, incluidos anuncios/vecinos falsificados y correlación con interfaces.
+1. Completar IPv6/ICMPv6: línea base de routers RA autorizados, trusted IPv6 mappings, DAD completo y correlación distribuida NS/RS.
 2. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
 3. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 4. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
