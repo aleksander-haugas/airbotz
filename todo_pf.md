@@ -342,3 +342,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Exponer la antigüedad de la evidencia más reciente en las consultas de riesgo IPv4/IPv6: `risk_age_seconds` y `risk_recency` (`fresh` hasta 1 h, `recent` hasta 24 h, `stale` por encima de 24 h, `unknown` si no existe una marca temporal válida o el reloj está antes de ella). Es metadato descriptivo: no descuenta puntos, no elimina hallazgos y no cambia la clasificación ni la respuesta PF.
+
+
+- [x] Aplicar decaimiento temporal configurable a la puntuación unificada de riesgo por dispositivo. `network_risk_decay_half_life_seconds` define el intervalo tras el cual el peso de cada hallazgo se reduce a la mitad (por tramos de intervalos completos); rango 3600–31536000 segundos, valor inicial 604800. La confianza baja se aplica antes del decaimiento. El historial persistido y sus marcas temporales no se modifican; los hallazgos siguen visibles aunque su contribución llegue a cero. No activa ni modifica bloqueos PF.
