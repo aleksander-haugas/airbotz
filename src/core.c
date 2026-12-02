@@ -2111,6 +2111,68 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_RISK") == 0) {
+        unsigned char address[4];
+        char canonical[INET_ADDRSTRLEN];
+        size_t i, matches = 0, events = 0, emitted = 0;
+        unsigned max_score = 0;
+        int n;
+        if (inet_pton(AF_INET, tokens[1], address) != 1 ||
+            !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
+            strcmp(canonical, tokens[1]) != 0) {
+            snprintf(response, response_size, "ERROR invalid IPv4 address\n");
+            return -1;
+        }
+        n = snprintf(response, response_size, "OK risk_query_ipv4=%s\n", canonical);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+        for (i = 0; i < network_device_inventory_count; i++) {
+            const struct storage_network_device *d = &network_device_inventory[i];
+            unsigned score;
+            size_t device_events = 0;
+            if (strcmp(d->ipv4, canonical) != 0) continue;
+            score = network_device_risk(d->interface_name, d->ipv4,
+                                        d->mac, &device_events);
+            if (score > max_score) max_score = score;
+            matches++;
+            n = snprintf(response + used, response_size - used,
+                         "device interface=%s ipv4=%s mac=%s risk_score=%u risk_level=%s findings=%zu\n",
+                         d->interface_name, d->ipv4, d->mac, score,
+                         score >= 60 ? "high" : score >= 25 ? "elevated" :
+                         score > 0 ? "observed" : "no_recorded_findings",
+                         device_events);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        for (i = network_finding_count; i > 0 && emitted < 20; i--) {
+            const struct storage_network_finding *e = &network_findings[i - 1];
+            struct tm tmv;
+            char stamp[32] = "unknown";
+            if (strcmp(e->ipv4, canonical) != 0) continue;
+            if (gmtime_r(&e->timestamp, &tmv))
+                (void)strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &tmv);
+            n = snprintf(response + used, response_size - used,
+                         "finding time=%s interface=%s ipv4=%s mac=%s rule=%s severity=%s confidence=%s\n",
+                         stamp, e->interface_name, e->ipv4, e->mac, e->rule,
+                         e->severity, e->confidence);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+            emitted++;
+        }
+        for (i = 0; i < network_finding_count; i++)
+            if (strcmp(network_findings[i].ipv4, canonical) == 0) events++;
+        if (matches == 0 && events == 0) {
+            (void)snprintf(response + used, response_size - used,
+                           "No inventory identity or retained findings for %s\n", canonical);
+        } else {
+            n = snprintf(response + used, response_size - used,
+                         "identities=%zu retained_findings=%zu shown=%zu max_identity_risk=%u history_capacity=%u history_evictions=%llu\n",
+                         matches, events, emitted, max_score, NETWORK_FINDING_MAX,
+                         (unsigned long long)network_finding_evictions);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        }
+        return 0;
+    }
     if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
         int rc;
         if (!cfg.arp_gateway_monitor_enabled) {
