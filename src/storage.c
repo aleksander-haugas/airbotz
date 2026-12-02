@@ -964,6 +964,7 @@ valid_ipv6_network_finding(const struct storage_ipv6_network_finding *entry)
                    &extra) != 6)
             return 0;
         for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    if ((mac[0] & 1U) != 0 || !(mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5])) return 0;
     }
     if (strcmp(entry->severity, "low") != 0 &&
         strcmp(entry->severity, "medium") != 0 &&
