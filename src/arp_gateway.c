@@ -156,13 +156,13 @@ arp_gateway_observe_claim(const char *interface_name,
         "%02x:%02x:%02x:%02x:%02x:%02x",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     if (strcmp(observed_mac, baseline.mac) == 0)
-        return;
+        return 0;
 
     (void)snprintf(key, sizeof(key), "%s|%s|%s", interface_name, ip,
                    observed_mac);
     if (strcmp(last_packet_alert, key) == 0 && now >= last_packet_alert_time &&
         now - last_packet_alert_time < 30)
-        return;
+        return 0;
     (void)snprintf(last_packet_alert, sizeof(last_packet_alert), "%s", key);
     last_packet_alert_time = now;
     mismatch_findings++;
