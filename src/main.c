@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <errno.h>
 
@@ -27,6 +28,9 @@ run_client(int argc, char **argv, const char *config_path)
             ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              strcmp(argv[3], "list") == 0) ||
+            (argc >= 4 && argc <= 7 && strcmp(argv[1], "arp") == 0 &&
+             strcmp(argv[2], "devices") == 0 &&
+             strcmp(argv[3], "list-filtered") == 0) ||
             (argc == 5 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "risk") == 0)) ||
@@ -91,6 +95,38 @@ run_client(int argc, char **argv, const char *config_path)
             return 2;
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_LIST %lu", offset);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc >= 4 && argc <= 7 &&
+               strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "list-filtered") == 0) {
+        char *end = NULL;
+        unsigned long offset = 0;
+        const char *interface_name = argc >= 5 ? argv[4] : "-";
+        const char *mac = argc >= 6 ? argv[5] : "-";
+        const char *order = argc >= 7 ? argv[6] : "recent";
+        if (argc >= 5) {
+            errno = 0;
+            offset = strtoul(argv[4], &end, 10);
+            if (errno == 0 && end && *end == '\\0' && argv[4][0] != '-') {
+                interface_name = argc >= 6 ? argv[5] : "-";
+                mac = argc >= 7 ? argv[6] : "-";
+                order = argc >= 8 ? argv[7] : "recent";
+            } else {
+                offset = 0;
+                interface_name = argv[4];
+                mac = argc >= 6 ? argv[5] : "-";
+                order = argc >= 7 ? argv[6] : "recent";
+            }
+        }
+        if (offset > 512 || strlen(interface_name) >= 32 ||
+            (strcmp(mac, "-") != 0 && strlen(mac) != 17) ||
+            (strcmp(order, "recent") != 0 && strcmp(order, "oldest") != 0)) {
+            fprintf(stderr, "Invalid inventory filter; use offset, interface, MAC and recent|oldest\\n");
+            return 2;
+        }
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_FILTER %lu %s %s %s",
+                     offset, interface_name, mac, order);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
@@ -203,6 +239,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ip add <address> temporary <seconds>\n"
             "  %s ip remove <address> permanent|temporary\n"
             "  %s arp devices list [offset]\n"
+            "  %s arp devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
             "  %s arp devices show <ipv4>\n"
             "  %s arp devices risk <ipv4>\n"
             "  %s ipv6 devices list [offset]\n"
