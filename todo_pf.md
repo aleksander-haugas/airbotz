@@ -94,7 +94,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
 - [x] Detección de Router Advertisements IPv6 no autorizados: fuente link-local + MAC, allowlist estática opcional `ipv6_trusted_routers` y alertas `router_advertisement_untrusted` / `router_advertisement_mac_mismatch` / `router_advertisement_link_layer_mismatch` (Ethernet vs SLLA); solo alert_only.
 - [x] Detección DAD IPv6: correlaciona NS con origen no especificado por interfaz/objetivo; alerta ante dos MAC distintas sondeando la misma dirección y ante NA que responde a un DAD pendiente. Ventana acotada de 60 s, tabla de 128 objetivos y alert_only.
-- [ ] Descubrimiento IPv6 por campañas RS y correlación distribuida.
+- [x] Correlación distribuida IPv6 de Neighbor Solicitation: múltiples fuentes IPv6 distintas consultando el mismo objetivo en la misma interfaz, ventana y umbral de fuentes configurables; tabla acotada y alerta `distributed_neighbor_solicitation` (alert_only). Las sondas DAD con origen no especificado quedan excluidas.
+- [ ] Descubrimiento IPv6 por campañas RS; no se alerta por RS aislados o ráfagas sin una política que distinga arranque normal de actividad anómala.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
