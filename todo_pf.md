@@ -55,7 +55,7 @@ No se debe añadir una opción de configuración hasta que el código la consuma
 - [ ] No se admiten link types distintos de Ethernet.
 - [ ] La visibilidad de `wlan0` depende de que el driver BPF entregue tramas Ethernet compatibles. No se fuerza monitor mode ni se descifra Wi-Fi.
 - [ ] No se garantiza ver todo el tráfico de una LAN conmutada ni todo el tráfico entre clientes Wi-Fi.
-- [ ] Falta detección completa de hotplug y recuperación automática ante todas las transiciones down/up de interfaz.
+- [x] Reintento de apertura BPF cada 10 segundos cuando una interfaz configurada no pudo abrirse al inicio o cuando una lectura falla; el slot se conserva y STATUS refleja `degraded`/`unavailable` hasta recuperar la captura. El contador de reaperturas queda en el log. No detecta todavía todas las transiciones down/up si el descriptor BPF no informa error.
 - [ ] La validación final de visibilidad y link type debe hacerse en el host FreeBSD 15.1 y en el driver WLAN real.
 
 ## 4. Detección de escaneos y reconocimiento
