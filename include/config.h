@@ -52,6 +52,7 @@ struct ab_config {
     unsigned network_scan_unique_hosts_threshold;
     unsigned network_scan_unique_sources_threshold;
     unsigned network_device_active_seconds;
+    unsigned network_risk_decay_half_life_seconds;
     unsigned ssh_block_exempt_count;
     char ssh_block_exempt_addresses[16][46];
     unsigned arp_trusted_mapping_count;
