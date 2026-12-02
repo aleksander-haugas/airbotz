@@ -474,7 +474,7 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
             &quoted_transport_offset);
         if (quoted_walk_result <= 0)
             return quoted_walk_result;
-        if (quoted_next_header != 17 ||
+        if ((quoted_next_header != 6 && quoted_next_header != 17) ||
             quoted_transport_offset > 40 + quoted_available)
             return 0;
         quoted_transport_length =
@@ -488,6 +488,7 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
         observation->code = icmp[1];
         memcpy(observation->quoted_source, quoted + 8, 16);
         memcpy(observation->quoted_destination, quoted + 24, 16);
+        observation->quoted_protocol = quoted_next_header;
         observation->quoted_source_port =
             read_be16(quoted + quoted_transport_offset);
         observation->quoted_destination_port =
