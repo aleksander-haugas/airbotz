@@ -2701,9 +2701,10 @@ network_scan_horizontal_observe(const char *interface_name,
             int target_known = network_device_inventory_lookup(
                 interface_name, first_target, target_mac);
             logger_log_rate_limited("WARN", 30,
-                "SCAN_ALERT rule=%s severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
-                signature, interface_name, source, source_mac,
-                source_known ? "yes" : "no", first_target, target_mac,
+                "SCAN_ALERT rule=%s severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_port=%u source_device_mac=%s source_device_known=%s first_destination=%s destination_port=%u destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, source, (unsigned)ip->source_port, source_mac,
+                source_known ? "yes" : "no", first_target,
+                (unsigned)ip->destination_port, target_mac,
                 target_known ? "yes" : "no",
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->host_count, entry->packets,
@@ -2790,9 +2791,10 @@ network_scan_distributed_observe(const char *interface_name,
             int source_known = network_device_inventory_lookup(
                 interface_name, first_source, source_mac);
             logger_log_rate_limited("WARN", 30,
-                "SCAN_ALERT rule=%s severity=high confidence=moderate geometry=distributed interface=%s destination=%s destination_device_mac=%s destination_device_known=%s first_source=%s source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u window_seconds=%u action=alert_only",
-                signature, interface_name, destination, destination_mac,
-                destination_known ? "yes" : "no", first_source, source_mac,
+                "SCAN_ALERT rule=%s severity=high confidence=moderate geometry=distributed interface=%s destination=%s destination_port=%u destination_device_mac=%s destination_device_known=%s first_source=%s source_port=%u source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, destination, (unsigned)ip->destination_port,
+                destination_mac, destination_known ? "yes" : "no",
+                first_source, (unsigned)ip->source_port, source_mac,
                 source_known ? "yes" : "no",
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->source_count, entry->packets,
@@ -2806,12 +2808,12 @@ network_scan_distributed_observe(const char *interface_name,
 }
 
 static int
-network_tcp_ack_is_established(const char *interface_name,
+network_tcp_flow_is_established(const char *interface_name,
     const struct net_ipv4_observation *ip, const struct timespec *now)
 {
     size_t i;
     for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
-        const struct network_tcp_flow *flow = &network_tcp_flows[i];
+        struct network_tcp_flow *flow = &network_tcp_flows[i];
         if (!flow->used || flow->stage != 3 ||
             now->tv_sec - flow->last_seen.tv_sec >
                 (time_t)cfg.network_scan_window_seconds ||
@@ -2824,8 +2826,11 @@ network_tcp_ack_is_established(const char *interface_name,
             (memcmp(flow->source, ip->destination, 4) == 0 &&
              memcmp(flow->destination, ip->source, 4) == 0 &&
              flow->source_port == ip->destination_port &&
-             flow->destination_port == ip->source_port))
+             flow->destination_port == ip->source_port)) {
+            /* Keep the established tuple alive while traffic is observed. */
+            flow->last_seen = *now;
             return 1;
+        }
     }
     return 0;
 }
@@ -3216,9 +3221,11 @@ network_slow_horizontal_observe(const char *interface_name,
         int target_known = network_device_inventory_lookup(
             interface_name, first_target, target_mac);
         logger_log_rate_limited("WARN", 30,
-            "SCAN_ALERT rule=slow_horizontal_scan severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
-            interface_name, source, source_mac, source_known ? "yes" : "no",
-            first_target, target_mac, target_known ? "yes" : "no",
+            "SCAN_ALERT rule=slow_horizontal_scan severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_port=%u source_device_mac=%s source_device_known=%s first_destination=%s destination_port=%u destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
+            interface_name, source, (unsigned)ip->source_port, source_mac,
+            source_known ? "yes" : "no", first_target,
+            (unsigned)ip->destination_port, target_mac,
+            target_known ? "yes" : "no",
             ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
             entry->host_count, entry->packets,
             (long long)(now->tv_sec - entry->first_seen.tv_sec),
@@ -3299,9 +3306,10 @@ network_slow_distributed_observe(const char *interface_name,
         int source_known = network_device_inventory_lookup(
             interface_name, first_source, source_mac);
         logger_log_rate_limited("WARN", 30,
-            "SCAN_ALERT rule=slow_distributed_scan severity=medium confidence=moderate geometry=distributed interface=%s destination=%s destination_device_mac=%s destination_device_known=%s first_source=%s source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
-            interface_name, destination, destination_mac,
-            destination_known ? "yes" : "no", first_source, source_mac,
+            "SCAN_ALERT rule=slow_distributed_scan severity=medium confidence=moderate geometry=distributed interface=%s destination=%s destination_port=%u destination_device_mac=%s destination_device_known=%s first_source=%s source_port=%u source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
+            interface_name, destination, (unsigned)ip->destination_port,
+            destination_mac, destination_known ? "yes" : "no",
+            first_source, (unsigned)ip->source_port, source_mac,
             source_known ? "yes" : "no",
             ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
             entry->source_count, entry->packets,
@@ -3330,14 +3338,22 @@ network_scan_observe(const char *interface_name,
     network_scan_response_observe(interface_name, ip);
     if (network_ipv4_is_multicast_or_broadcast(ip->destination))
         return;
+    /*
+     * Once a three-way handshake has been observed, suppress all packets
+     * belonging to that established tuple (including FIN+ACK). Refreshing
+     * last_seen keeps long-lived connections out of scan geometry.
+     */
+    if (ip->protocol == 6 &&
+        network_tcp_flow_is_established(interface_name, ip, &now))
+        return;
     signature = network_scan_signature(ip);
     if (!signature)
         return;
     network_slow_scan_observe(interface_name, ip, signature, &now);
-    if (ip->protocol == 6 && ip->tcp_flags == 0x10 &&
-        network_tcp_ack_is_established(interface_name, ip, &now))
-        return;
-    if (ip->protocol != 6 || ip->tcp_flags != 0x10) {
+    /* UDP host geometry is too ambiguous without application-level context.
+     * Keep vertical UDP port sweeps, but do not infer horizontal/distributed
+     * scans from ordinary client datagrams to many remote services. */
+    if (ip->protocol == 6) {
         network_slow_horizontal_observe(interface_name, ip, &now);
         network_slow_distributed_observe(interface_name, ip, &now);
     }
@@ -3347,7 +3363,7 @@ network_scan_observe(const char *interface_name,
      * but host geometry alone is too weak to call them horizontal or
      * distributed scans.
      */
-    if (ip->protocol != 6 || ip->tcp_flags != 0x10) {
+    if (ip->protocol == 6) {
         network_scan_horizontal_observe(interface_name, ip, signature, &now);
         network_scan_distributed_observe(interface_name, ip, signature, &now);
     }
@@ -3416,9 +3432,10 @@ network_scan_observe(const char *interface_name,
             int destination_known = network_device_inventory_lookup(
                 interface_name, destination, destination_mac);
             logger_log_rate_limited("WARN", 30,
-                "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
-                signature, interface_name, source, source_mac,
-                source_known ? "yes" : "no", destination, destination_mac,
+                "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s source_port=%u source_device_mac=%s source_device_known=%s destination=%s destination_port=%u destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
+                signature, interface_name, source, (unsigned)ip->source_port, source_mac,
+                source_known ? "yes" : "no", destination,
+                (unsigned)ip->destination_port, destination_mac,
                 destination_known ? "yes" : "no",
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->port_count, entry->packets,
