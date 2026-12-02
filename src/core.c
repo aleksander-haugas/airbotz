@@ -2327,6 +2327,13 @@ network_scan_signature(const struct net_ipv4_observation *ip)
     case 0x00: return "null_scan_compatible";
     case 0x29: return "xmas_scan_compatible";
     case 0x10: return "ack_scan_compatible";
+    /*
+     * Additional uncommon probe signatures. These identify flag patterns
+     * only; they do not attribute a tool or prove hostile intent.
+     */
+    case 0x11: return "maimon_scan_compatible";       /* FIN + ACK */
+    case 0x03: return "syn_fin_probe_compatible";      /* SYN + FIN */
+    case 0x06: return "syn_rst_probe_compatible";      /* SYN + RST */
     default: return NULL;
     }
 }
