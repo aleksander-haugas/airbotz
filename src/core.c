@@ -403,7 +403,8 @@ network_arp_local_ip_claim(const char *interface_name,
     freeifaddrs(interfaces);
     if (!have_local_ip || !have_local_mac ||
         memcmp(local_mac, arp->sender_mac, 6) == 0 ||
-        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
+        network_arp_alert_suppressed(interface_name, arp, &now))
         return;
 
     (void)inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip));
