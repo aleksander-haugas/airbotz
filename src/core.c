@@ -4127,6 +4127,116 @@ network_ipv6_tcp_horizontal_observe(const char *interface_name,
 }
 
 
+
+#define NETWORK_IPV6_TCP_DISTRIBUTED_MAX 512
+#define NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX 64
+struct network_ipv6_tcp_distributed {
+    int used;
+    int alerted;
+    char interface_name[16];
+    unsigned char destination[16];
+    uint16_t destination_port;
+    unsigned char sources[NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX][16];
+    unsigned char first_source_mac[6];
+    unsigned source_count, packets;
+    struct timespec first_seen, last_seen;
+};
+static struct network_ipv6_tcp_distributed
+    network_ipv6_tcp_distributed[NETWORK_IPV6_TCP_DISTRIBUTED_MAX];
+static uint64_t network_ipv6_tcp_distributed_findings;
+static uint64_t network_ipv6_tcp_distributed_evictions;
+
+static void
+network_ipv6_tcp_distributed_observe(const char *interface_name,
+    const struct net_ipv6_tcp_observation *tcp, const struct timespec *now)
+{
+    struct network_ipv6_tcp_distributed *entry = NULL, *free_entry = NULL;
+    struct network_ipv6_tcp_distributed *oldest_entry = NULL;
+    char destination_text[INET6_ADDRSTRLEN], first_source_text[INET6_ADDRSTRLEN];
+    char source_mac[18];
+    size_t i;
+    unsigned j;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !tcp || !now ||
+        tcp->flags != 0x02 || tcp->source_port == 0 ||
+        tcp->destination_port == 0 || tcp->source[0] == 0xff ||
+        tcp->destination[0] == 0xff ||
+        network_ipv6_is_unspecified(tcp->source) ||
+        network_ipv6_is_unspecified(tcp->destination) ||
+        (tcp->ethernet_source[0] & 1U) != 0 ||
+        !(tcp->ethernet_source[0] | tcp->ethernet_source[1] |
+          tcp->ethernet_source[2] | tcp->ethernet_source[3] |
+          tcp->ethernet_source[4] | tcp->ethernet_source[5]))
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_TCP_DISTRIBUTED_MAX; i++) {
+        struct network_ipv6_tcp_distributed *candidate =
+            &network_ipv6_tcp_distributed[i];
+        if (candidate->used &&
+            now->tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->destination, tcp->destination, 16) == 0 &&
+            candidate->destination_port == tcp->destination_port)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_entry) free_entry = candidate;
+        } else if (!oldest_entry ||
+            timespec_is_earlier(&candidate->last_seen, &oldest_entry->last_seen)) {
+            oldest_entry = candidate;
+        }
+    }
+
+    if (!entry) {
+        entry = free_entry ? free_entry : oldest_entry;
+        if (!entry) return;
+        if (entry->used) network_ipv6_tcp_distributed_evictions++;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
+                       "%s", interface_name);
+        memcpy(entry->destination, tcp->destination, 16);
+        entry->destination_port = tcp->destination_port;
+        entry->first_seen = *now;
+        memcpy(entry->first_source_mac, tcp->ethernet_source, 6);
+    }
+
+    entry->last_seen = *now;
+    if (entry->packets < UINT_MAX) entry->packets++;
+    for (j = 0; j < entry->source_count; j++)
+        if (memcmp(entry->sources[j], tcp->source, 16) == 0)
+            break;
+    if (j == entry->source_count &&
+        entry->source_count < NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX)
+        memcpy(entry->sources[entry->source_count++], tcp->source, 16);
+
+    if (entry->alerted ||
+        entry->source_count < cfg.network_scan_unique_sources_threshold)
+        return;
+
+    (void)inet_ntop(AF_INET6, entry->destination, destination_text,
+                    sizeof(destination_text));
+    (void)inet_ntop(AF_INET6, entry->sources[0], first_source_text,
+                    sizeof(first_source_text));
+    (void)snprintf(source_mac, sizeof(source_mac),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        entry->first_source_mac[0], entry->first_source_mac[1],
+        entry->first_source_mac[2], entry->first_source_mac[3],
+        entry->first_source_mac[4], entry->first_source_mac[5]);
+    logger_log("WARN",
+        "SCAN_ALERT rule=tcp6_syn_distributed_scan_compatible severity=medium confidence=moderate geometry=distributed interface=%s destination=%s destination_port=%u first_source=%s first_source_mac=%s unique_sources=%u packets=%u window_seconds=%u evidence=distinct_tcp_syn_source_ipv6 action=alert_only",
+        interface_name, destination_text, (unsigned)entry->destination_port,
+        first_source_text, source_mac, entry->source_count, entry->packets,
+        cfg.network_scan_window_seconds);
+    network_ipv6_finding_record(interface_name, entry->sources[0],
+        entry->first_source_mac, "tcp6_syn_distributed_scan", "medium", "moderate");
+    entry->alerted = 1;
+    network_ipv6_tcp_distributed_findings++;
+}
+
+
 static void
 network_ipv6_tcp_service_observe(const char *interface_name,
     const struct net_ipv6_tcp_observation *tcp)
