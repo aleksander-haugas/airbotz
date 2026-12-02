@@ -830,8 +830,27 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         return -1;
 
     if (is_cert_discovery) {
+        uint16_t identifier;
+        static const unsigned char all_nodes[16] = {
+            0xff, 0x02, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 1
+        };
+
         fixed_length = message_type == 148 ? 8U : 12U;
         if (icmp_length < fixed_length)
+            return -1;
+        identifier = read_be16(icmp + 4);
+        /*
+         * RFC 3971: CPS identifiers are nonzero. CPA identifiers are zero
+         * only when sent to the link-scoped All-Nodes multicast address.
+         * The CPA Reserved field is deliberately ignored by receivers.
+         */
+        if ((message_type == 148 && identifier == 0) ||
+            (message_type == 149 &&
+             ((memcmp(ip6 + 24, all_nodes, sizeof(all_nodes)) == 0 &&
+               identifier != 0) ||
+              (memcmp(ip6 + 24, all_nodes, sizeof(all_nodes)) != 0 &&
+               identifier == 0))))
             return -1;
     } else {
         if ((message_type == 133 && icmp_length < 8) ||
