@@ -96,7 +96,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Detección DAD IPv6: correlaciona NS con origen no especificado por interfaz/objetivo; alerta ante dos MAC distintas sondeando la misma dirección y ante NA que responde a un DAD pendiente. Ventana acotada de 60 s, tabla de 128 objetivos y alert_only.
 - [x] Correlación distribuida IPv6 de Neighbor Solicitation: múltiples fuentes IPv6 distintas consultando el mismo objetivo en la misma interfaz, ventana y umbral de fuentes configurables; tabla acotada y alerta `distributed_neighbor_solicitation` (alert_only). Las sondas DAD con origen no especificado quedan excluidas.
 - [x] STATUS expone contadores de hallazgos, evicciones y campañas activas tanto para el barrido IPv6 NS como para la correlación distribuida IPv6 NS.
-- [ ] Descubrimiento IPv6 por campañas RS; no se alerta por RS aislados o ráfagas sin una política que distinga arranque normal de actividad anómala.
+- [x] Campañas IPv6 Router Solicitation (RS): correlación por interfaz de MAC Ethernet de origen distintas dentro de `network_scan_window_seconds`; umbral `network_scan_unique_sources_threshold`, tabla acotada a 32 interfaces y 64 MAC por interfaz; ignora MAC cero/multicast, incluye RS con origen IPv6 no especificado (DAD/arranque), emite `router_solicitation_campaign` de severidad low/confianza moderate y `alert_only`. No identifica intención maliciosa ni bloquea.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
@@ -235,7 +235,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Completar IPv6/ICMPv6: gestión dinámica de routers RA autorizados, trusted IPv6 mappings, DAD completo y correlación distribuida NS/RS.
+1. Mejorar cobertura IPv6/ICMPv6: ampliar el historial persistente de riesgo a identidades IPv6, correlacionar respuestas NA con campañas NS y completar casos avanzados de DAD. La detección actual de RA/NS/RS es pasiva y alert-only.
 2. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
 3. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 4. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
