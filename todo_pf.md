@@ -48,7 +48,8 @@ No se debe añadir una opción de configuración hasta que el código la consuma
 
 - [x] Primera fase IPv6: decodificación Ethernet/VLAN IPv6 y mensajes ICMPv6 Neighbor Discovery RS/RA/NS/NA con validación de hop-limit 255, longitudes y opciones link-layer; contador de paquetes ND y malformed.
 - [x] Primera detección pasiva de conflictos ND: correlación por interfaz + dirección IPv6, línea base MAC observada y alerta `IPV6_ND_ALERT rule=neighbor_mac_conflict` ante un cambio de MAC; incluye sondas DAD cuando ya existe una identidad observada. Solo alerta, no modifica PF.
-- [ ] IPv6 general (extensiones, fragmentación, transporte TCP/UDP), checksum ICMPv6 y validación criptográfica SEND todavía no están implementados.
+- [x] Verificación del checksum ICMPv6 mediante pseudo-header IPv6 para los mensajes ND admitidos.
+- [ ] IPv6 general (extensiones, fragmentación y transporte TCP/UDP) y validación criptográfica SEND todavía no están implementados.
 - [ ] No se admiten link types distintos de Ethernet.
 - [ ] La visibilidad de `wlan0` depende de que el driver BPF entregue tramas Ethernet compatibles. No se fuerza monitor mode ni se descifra Wi-Fi.
 - [ ] No se garantiza ver todo el tráfico de una LAN conmutada ni todo el tráfico entre clientes Wi-Fi.
