@@ -166,6 +166,11 @@ net_capture_process(int descriptor, const char *interface_name,
     if (ioctl(descriptor, BIOCGSTATS, &kernel_stats) == 0) {
         stats->kernel_received = kernel_stats.bs_recv;
         stats->kernel_dropped = kernel_stats.bs_drop;
+        stats->kernel_stats_valid = 1;
+    } else {
+        if (stats->kernel_stats_errors < UINT64_MAX)
+            stats->kernel_stats_errors++;
+        stats->kernel_stats_valid = 0;
     }
     return 0;
 }
