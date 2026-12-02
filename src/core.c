@@ -5169,6 +5169,14 @@ network_packet_received(const char *interface_name,
 
 #define NETWORK_CAPTURE_RETRY_SECONDS 10
 
+static void
+network_capture_slot_invalidate_stats(struct network_capture_slot *slot)
+{
+    slot->stats.kernel_received = 0;
+    slot->stats.kernel_dropped = 0;
+    slot->stats.kernel_stats_valid = 0;
+}
+
 static int
 network_capture_slot_open(struct network_capture_slot *slot, int recovered)
 {
@@ -5191,9 +5199,7 @@ network_capture_slot_open(struct network_capture_slot *slot, int recovered)
     slot->descriptor = descriptor;
     slot->read_buffer_size = read_buffer_size;
     /* BPF counters belong to a descriptor lifetime and restart on reopen. */
-    slot->stats.kernel_received = 0;
-    slot->stats.kernel_dropped = 0;
-    slot->stats.kernel_stats_valid = 0;
+    network_capture_slot_invalidate_stats(slot);
     if (recovered) {
         slot->reopen_count++;
         logger_log("INFO",
@@ -5299,6 +5305,7 @@ network_capture_process(void)
                     if (slot->descriptor >= 0) {
                         net_capture_close(slot->descriptor);
                         slot->descriptor = -1;
+                        network_capture_slot_invalidate_stats(slot);
                         logger_log("WARN", "Network capture suspended interface=%s reason=interface_down_or_removed",
                             slot->name);
                     }
@@ -5323,6 +5330,7 @@ network_capture_process(void)
                 slot->name, errno, NETWORK_CAPTURE_RETRY_SECONDS);
             net_capture_close(slot->descriptor);
             slot->descriptor = -1;
+            network_capture_slot_invalidate_stats(slot);
             slot->retry_after = now;
             slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
         }
