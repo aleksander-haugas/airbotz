@@ -28,7 +28,7 @@ run_client(int argc, char **argv, const char *config_path)
             ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              strcmp(argv[3], "list") == 0) ||
-            (argc >= 4 && argc <= 7 && strcmp(argv[1], "arp") == 0 &&
+            (argc >= 4 && argc <= 8 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              strcmp(argv[3], "list-filtered") == 0) ||
             (argc == 5 && strcmp(argv[1], "arp") == 0 &&
@@ -96,7 +96,7 @@ run_client(int argc, char **argv, const char *config_path)
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_LIST %lu", offset);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
-    } else if (argc >= 4 && argc <= 7 &&
+    } else if (argc >= 4 && argc <= 8 &&
                strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list-filtered") == 0) {
