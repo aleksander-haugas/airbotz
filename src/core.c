@@ -845,6 +845,7 @@ struct network_slow_scan_state {
     unsigned char protocol, signature;
     uint16_t ports[NETWORK_SCAN_PORT_MAX];
     unsigned port_count, packets;
+    int alerted;
     struct timespec first_seen, last_seen;
 };
 static struct network_slow_scan_state
@@ -2614,7 +2615,8 @@ network_slow_scan_observe(const char *interface_name,
     if (new_port && entry->port_count < NETWORK_SCAN_PORT_MAX)
         entry->ports[entry->port_count++] = ip->destination_port;
 
-    if (entry->port_count < cfg.network_slow_scan_unique_ports_threshold ||
+    if (entry->alerted ||
+        entry->port_count < cfg.network_slow_scan_unique_ports_threshold ||
         now->tv_sec - entry->first_seen.tv_sec <
             (time_t)cfg.network_scan_window_seconds)
         return;
@@ -2640,7 +2642,7 @@ network_slow_scan_observe(const char *interface_name,
         network_finding_record(interface_name, source, source_mac,
                                "network_slow_vertical_scan", "medium", "moderate");
     }
-    memset(entry, 0, sizeof(*entry));
+    entry->alerted = 1;
 }
 
 static void
