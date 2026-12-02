@@ -5940,16 +5940,26 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         n = snprintf(response, response_size, "OK risk_query_ipv4=%s\n", canonical);
         if (n < 0 || (size_t)n >= response_size) return -1;
         used = (size_t)n;
-        for (i = 0; i < network_device_inventory_count; i++) {
-            const struct storage_network_device *d = &network_device_inventory[i];
+        for (i = 0; i < network_finding_count; i++) {
+            const struct storage_network_finding *d = &network_findings[i];
             unsigned score, raw_score = 0;
-            size_t device_events = 0, ipv4_events = 0, ipv6_events = 0;
+            size_t j, device_events = 0, ipv4_events = 0, ipv6_events = 0;
             size_t trusted_index;
             time_t risk_first_seen = 0, risk_last_seen = 0;
-            int trusted = 0;
+            int trusted = 0, first_identity = 1;
             char expected_mac[18];
             const char *classification;
             if (strcmp(d->ipv4, canonical) != 0) continue;
+            for (j = 0; j < i; j++) {
+                if (strcmp(network_findings[j].ipv4, canonical) == 0 &&
+                    strcmp(network_findings[j].interface_name,
+                           d->interface_name) == 0 &&
+                    strcmp(network_findings[j].mac, d->mac) == 0) {
+                    first_identity = 0;
+                    break;
+                }
+            }
+            if (!first_identity) continue;
             score = network_device_unified_risk(d->interface_name, d->mac,
                 &device_events, &ipv4_events, &ipv6_events,
                 &risk_first_seen, &risk_last_seen, risk_query_now,
