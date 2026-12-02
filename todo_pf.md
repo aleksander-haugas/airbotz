@@ -92,7 +92,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Barrido ARP who-has por interfaz y MAC de origen, con cardinalidad de objetivos configurable.
 - [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.
 - [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
-- [x] Detección de Router Advertisements IPv6 no autorizados: fuente link-local + MAC, allowlist estática opcional `ipv6_trusted_routers` y alertas `router_advertisement_untrusted` / `router_advertisement_mac_mismatch`; solo alert_only.
+- [x] Detección de Router Advertisements IPv6 no autorizados: fuente link-local + MAC, allowlist estática opcional `ipv6_trusted_routers` y alertas `router_advertisement_untrusted` / `router_advertisement_mac_mismatch` / `router_advertisement_link_layer_mismatch` (Ethernet vs SLLA); solo alert_only.
 - [ ] Descubrimiento IPv6 por campañas RS y correlación distribuida.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
