@@ -92,6 +92,7 @@ struct network_ipv6_dad_state {
 static struct network_ipv6_dad_state network_ipv6_dad_states[NETWORK_IPV6_DAD_STATE_MAX];
 static int timespec_is_earlier(const struct timespec *, const struct timespec *);
 static int network_ipv6_is_unspecified(const unsigned char address[16]);
+static void network_ipv6_finding_record(const char *, const unsigned char [16], const unsigned char [6], const char *, const char *, const char *);
 static uint64_t network_ipv6_dad_conflicts;
 static uint64_t network_ipv6_dad_evictions;
 
