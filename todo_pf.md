@@ -222,3 +222,12 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 2. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
 3. Extender el historial persistente a las alertas ARP y barridos ARP; añadir contadores de historial a STATUS.
 4. Completar IPv6/ICMPv6/Neighbor Discovery cuando la captura Ethernet actual esté consolidada.
+
+
+## Etiquetas manuales de identidades de red
+
+- [x] Persistir etiquetas de operador por identidad exacta (interfaz + IPv4 + MAC) en `device_labels.list`, usando el almacenamiento privado y escritura atómica existente.
+- [x] Consultar, asignar/actualizar y eliminar etiquetas con `airbotz arp devices labels` y `airbotz arp devices label`.
+- [x] Mostrar la etiqueta junto a cada identidad en `airbotz arp devices risk <ipv4>`.
+- [x] Limitar etiquetas a 32 caracteres alfanuméricos, guion, guion bajo o punto; capacidad máxima 128 identidades etiquetadas.
+- [x] Las etiquetas no alteran puntuación, clasificación de riesgo, configuración de confianza ARP ni reglas PF.
