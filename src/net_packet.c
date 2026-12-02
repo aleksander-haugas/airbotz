@@ -278,6 +278,61 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
 }
 
 int
+net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
+    struct net_ipv6_icmp_error_observation *observation)
+{
+    size_t offset = 14, available, payload_length;
+    uint16_t ether_type;
+    const unsigned char *ip6, *icmp, *quoted;
+
+    if (!packet || !observation || !packet->data ||
+        packet->link_type != 1U || packet->captured_length < 14)
+        return -1;
+    ether_type = read_be16(packet->data + 12);
+    while (ether_type == 0x8100 || ether_type == 0x88a8 ||
+           ether_type == 0x9100) {
+        if (packet->captured_length < offset + 4)
+            return -1;
+        ether_type = read_be16(packet->data + offset + 2);
+        offset += 4;
+    }
+    if (ether_type != 0x86dd)
+        return 0;
+    available = packet->captured_length - offset;
+    if (available < 40)
+        return -1;
+    ip6 = packet->data + offset;
+    if ((ip6[0] >> 4) != 6)
+        return -1;
+    if (ip6[6] != 58)
+        return 0; /* Extension headers are deliberately not traversed. */
+    payload_length = read_be16(ip6 + 4);
+    if (payload_length < 8 || payload_length > available - 40)
+        return -1;
+    icmp = ip6 + 40;
+    if (icmp[0] < 1 || icmp[0] > 4)
+        return 0;
+    if (!ipv6_icmp6_checksum_valid(ip6, icmp, payload_length))
+        return -1;
+    if (payload_length < 56)
+        return -1;
+    quoted = icmp + 8;
+    if ((quoted[0] >> 4) != 6 || quoted[6] != 17 ||
+        read_be16(quoted + 4) < 8)
+        return 0; /* Only direct IPv6/UDP quotations are correlated. */
+
+    memset(observation, 0, sizeof(*observation));
+    memcpy(observation->reporter, ip6 + 8, 16);
+    observation->type = icmp[0];
+    observation->code = icmp[1];
+    memcpy(observation->quoted_source, quoted + 8, 16);
+    memcpy(observation->quoted_destination, quoted + 24, 16);
+    observation->quoted_source_port = read_be16(quoted + 40);
+    observation->quoted_destination_port = read_be16(quoted + 42);
+    return 1;
+}
+
+int
 net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation)
 {
