@@ -134,7 +134,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Detección específica de anuncios ARP que reclaman una IPv4 configurada localmente con una MAC distinta de la MAC de la interfaz: `ARP_ALERT rule=local_ip_mac_spoof`, confianza fuerte y `alert_only`.
 - [x] Detección de cambios repetidos de MAC para una misma IPv4: `ARP_ALERT rule=arp_mac_flip_flop`, al menos tres transiciones entre MAC distintas dentro de 60 segundos, confianza moderada y `alert_only`.
 - [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
-- [ ] Contadores STATUS dedicados para respuestas ARP no solicitadas, discrepancias del gateway y cambios repetidos.
+- [x] Contadores STATUS dedicados para alertas ARP de respuestas no solicitadas, discrepancias de MAC del gateway y cambios repetidos de MAC (`arp_unsolicited_reply_findings`, `arp_gateway_mismatch_findings`, `arp_mac_flip_flop_findings`).
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [ ] IPv6 Neighbor Discovery y detección de anuncios/vecinos IPv6 falsificados.
 
