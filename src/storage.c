@@ -1173,3 +1173,101 @@ storage_save_device_labels(const struct storage_device_label *entries,
                       count * sizeof(struct storage_device_label));
     return atomic_writer("device_labels.list", write_device_labels, &snapshot);
 }
+
+
+static int
+valid_arp_trusted_mapping(const struct storage_arp_trusted_mapping *entry)
+{
+    unsigned char address[4];
+    unsigned mac[6];
+    char extra;
+    size_t i;
+    if (!entry || inet_pton(AF_INET, entry->ipv4, address) != 1 ||
+        strlen(entry->mac) != 17 ||
+        entry->mac[2] != ':' || entry->mac[5] != ':' ||
+        entry->mac[8] != ':' || entry->mac[11] != ':' ||
+        entry->mac[14] != ':' ||
+        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+               &extra) != 6)
+        return 0;
+    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    if ((mac[0] & 1U) || (mac[0] == 0 && mac[1] == 0 &&
+        mac[2] == 0 && mac[3] == 0 && mac[4] == 0 && mac[5] == 0))
+        return 0;
+    return 1;
+}
+
+int
+storage_load_arp_trusted(struct storage_arp_trusted_mapping *entries,
+                         size_t capacity, size_t *count)
+{
+    char line[96], ip[16], mac[18], extra;
+    FILE *f;
+    size_t used = 0, i;
+    int fd, line_rc;
+    if (!count || (!entries && capacity)) { errno = EINVAL; return -1; }
+    fd = secure_file("arp_trusted.list", 0);
+    if (fd < 0 && errno == ENOENT) { *count = 0; return 0; }
+    if (fd < 0) return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_arp_trusted_mapping candidate;
+        unsigned char address[4];
+        if (sscanf(line, "%15s %17s %c", ip, mac, &extra) != 2 ||
+            inet_pton(AF_INET, ip, address) != 1 || used >= capacity) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        memset(&candidate, 0, sizeof(candidate));
+        snprintf(candidate.ipv4, sizeof(candidate.ipv4), "%s", ip);
+        snprintf(candidate.mac, sizeof(candidate.mac), "%s", mac);
+        if (!valid_arp_trusted_mapping(&candidate)) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        for (i = 0; i < used; i++) {
+            if (strcmp(entries[i].ipv4, candidate.ipv4) == 0) {
+                errno = EINVAL; storage_cleanup_stream(f); return -1;
+            }
+        }
+        entries[used++] = candidate;
+    }
+    if (line_rc < 0) { storage_cleanup_stream(f); return -1; }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) return -1;
+    *count = used;
+    return 0;
+}
+
+struct arp_trusted_data {
+    size_t count;
+    struct storage_arp_trusted_mapping entries[STORAGE_ARP_TRUSTED_MAX];
+};
+
+static int
+write_arp_trusted(FILE *f, const void *data)
+{
+    const struct arp_trusted_data *snapshot = data;
+    size_t i, j;
+    for (i = 0; i < snapshot->count; i++) {
+        if (!valid_arp_trusted_mapping(&snapshot->entries[i])) return -1;
+        for (j = 0; j < i; j++)
+            if (strcmp(snapshot->entries[i].ipv4, snapshot->entries[j].ipv4) == 0)
+                return -1;
+        if (fprintf(f, "%s %s\\n", snapshot->entries[i].ipv4,
+                    snapshot->entries[i].mac) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_arp_trusted(const struct storage_arp_trusted_mapping *entries,
+                         size_t count)
+{
+    struct arp_trusted_data snapshot;
+    if ((!entries && count) || count > STORAGE_ARP_TRUSTED_MAX) return -1;
+    snapshot.count = count;
+    if (count) memcpy(snapshot.entries, entries,
+                      count * sizeof(struct storage_arp_trusted_mapping));
+    return atomic_writer("arp_trusted.list", write_arp_trusted, &snapshot);
+}
