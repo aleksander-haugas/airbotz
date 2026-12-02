@@ -339,3 +339,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Ampliar las filas de riesgo unificado por interfaz/MAC con desglose `ipv4_findings`/`ipv6_findings` y marcas temporales `risk_first_seen`/`risk_last_seen` (epoch Unix). Los tiempos se calculan sobre los hallazgos persistidos de ambas familias para esa identidad; los valores quedan en cero si no hay marcas temporales válidas. La puntuación y los umbrales permanecen sin cambios; los eventos históricos siguen consultándose desde sus comandos actuales.
+
+
+- [x] Exponer la antigüedad de la evidencia más reciente en las consultas de riesgo IPv4/IPv6: `risk_age_seconds` y `risk_recency` (`fresh` hasta 1 h, `recent` hasta 24 h, `stale` por encima de 24 h, `unknown` si no existe una marca temporal válida o el reloj está antes de ella). Es metadato descriptivo: no descuenta puntos, no elimina hallazgos y no cambia la clasificación ni la respuesta PF.
