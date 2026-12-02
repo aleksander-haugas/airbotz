@@ -760,6 +760,108 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     return 1;
 }
 
+/*
+ * Read one DER SEQUENCE header without decoding its ASN.1 contents.
+ * Returns 1 when a complete, minimally encoded definite-length object fits,
+ * otherwise 0. The caller decides whether trailing option padding is valid.
+ */
+static int
+ipv6_send_der_sequence_length(const unsigned char *data, size_t available,
+    size_t *object_length)
+{
+    size_t header_length = 2, content_length = 0, count, i;
+
+    if (!data || !object_length || available < 2 || data[0] != 0x30)
+        return 0;
+    if ((data[1] & 0x80U) == 0) {
+        content_length = data[1];
+    } else {
+        count = (size_t)(data[1] & 0x7fU);
+        if (count == 0 || count > sizeof(size_t) ||
+            count > available - 2 || data[2] == 0)
+            return 0;
+        header_length += count;
+        for (i = 0; i < count; i++) {
+            if (content_length > (SIZE_MAX - data[2 + i]) / 256U)
+                return 0;
+            content_length = content_length * 256U + data[2 + i];
+        }
+        if (content_length < 128U)
+            return 0;
+    }
+    if (content_length > available - header_length)
+        return 0;
+    *object_length = header_length + content_length;
+    return 1;
+}
+
+/* Validate an uncompressed DNS wire-format FQDN (including root label). */
+static int
+ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
+{
+    size_t offset = 0;
+
+    if (!name || length < 2 || length > 255)
+        return 0;
+    while (offset < length) {
+        size_t label_length = name[offset++];
+        size_t i;
+
+        if (label_length == 0)
+            return offset == length;
+        if (label_length > 63 || label_length > length - offset)
+            return 0;
+        for (i = 0; i < label_length; i++) {
+            if (name[offset + i] == 0 || name[offset + i] > 0x7fU)
+                return 0;
+        }
+        offset += label_length;
+    }
+    return 0;
+}
+
+static int
+ipv6_send_trust_anchor_option_valid(const unsigned char *option,
+    size_t option_length)
+{
+    size_t padding_length, name_length, der_length;
+
+    if (!option || option_length < 8 || option[0] != 15)
+        return 0;
+    padding_length = option[3];
+    if (padding_length > option_length - 4U)
+        return 0;
+    name_length = option_length - 4U - padding_length;
+    if (name_length == 0)
+        return 0;
+
+    if (option[2] == 1) {
+        return ipv6_send_der_sequence_length(option + 4, name_length,
+            &der_length) && der_length == name_length;
+    }
+    if (option[2] == 2)
+        return ipv6_send_dns_name_valid(option + 4, name_length);
+    return 0;
+}
+
+static int
+ipv6_send_certificate_option_valid(const unsigned char *option,
+    size_t option_length)
+{
+    size_t der_length, padding_length;
+
+    if (!option || option_length < 8 || option[0] != 16 ||
+        option[2] != 1)
+        return 0;
+    /* Reserved byte option[3] is ignored as required by RFC 3971. */
+    if (!ipv6_send_der_sequence_length(option + 4, option_length - 4U,
+            &der_length))
+        return 0;
+    padding_length = option_length - 4U - der_length;
+    return padding_length ==
+        ((8U - ((4U + der_length) & 7U)) & 7U);
+}
+
 int
 net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation)
@@ -890,13 +992,19 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         if (option_length > icmp_length - option_offset)
             return -1;
         if (is_cert_discovery) {
-            /* Presence only: no parsing or trust of names/certificates. */
-            if (option[0] == 15)
+            if (option[0] == 15) {
+                if (!ipv6_send_trust_anchor_option_valid(option,
+                        option_length))
+                    return -1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
-            else if (message_type == 149 && option[0] == 16)
+            } else if (message_type == 149 && option[0] == 16) {
+                if (!ipv6_send_certificate_option_valid(option,
+                        option_length))
+                    return -1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_CERTIFICATE;
+            }
         } else {
             switch (option[0]) {
             case 11:
