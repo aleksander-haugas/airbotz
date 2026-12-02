@@ -1275,10 +1275,14 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     (observation->send_option_flags &
                      NET_IPV6_ND_SEND_NONCE) != 0)
                     return -1;
-                if (EVP_Digest(option + 2, option_length - 2U,
-                        observation->send_nonce_digest, NULL,
-                        EVP_sha256(), NULL) != 1)
-                    return -1;
+                {
+                    unsigned int digest_length = 0;
+                    if (EVP_Digest(option + 2, option_length - 2U,
+                            observation->send_nonce_digest, &digest_length,
+                            EVP_sha256(), NULL) != 1 ||
+                        digest_length != sizeof(observation->send_nonce_digest))
+                        return -1;
+                }
                 observation->send_nonce_length =
                     (uint16_t)(option_length - 2U);
                 observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
