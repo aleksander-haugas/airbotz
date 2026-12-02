@@ -59,6 +59,18 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[4], "temporary") == 0) {
         n = snprintf(request, sizeof(request), "DEL_TEMP %s temporary", argv[3]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "gateway") == 0 &&
+               strcmp(argv[3], "confirm") == 0) {
+        n = snprintf(request, sizeof(request),
+                     "ARP_GATEWAY_CONFIRM %s %s", argv[4], argv[5]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "gateway") == 0 &&
+               strcmp(argv[3], "reset") == 0) {
+        n = snprintf(request, sizeof(request),
+                     "ARP_GATEWAY_RESET %s %s", argv[4], argv[5]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else {
         fprintf(stderr,
             "Usage:\n"
@@ -67,8 +79,11 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
             "  %s ip add <address> temporary <seconds>\n"
-            "  %s ip remove <address> permanent|temporary\n",
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            "  %s ip remove <address> permanent|temporary\\n"
+            "  %s arp gateway confirm <ipv4> <mac>\\n"
+            "  %s arp gateway reset <ipv4> <mac>\\n",
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
+            argv[0], argv[0]);
         return 2;
     }
 
