@@ -85,10 +85,11 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
     snprintf(copy, sizeof(copy), "%s", value);
     cursor = copy;
     while (cursor && *cursor) {
-        char *entry, *equals, *end;
+        char *entry, *equals;
+        char trailing;
         unsigned char ip[4], mac[6];
         unsigned int octets[6];
-        size_t i;
+        size_t i, mac_length;
         comma = strchr(cursor, ',');
         if (comma)
             *comma = '\0';
@@ -99,12 +100,28 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
         *equals++ = '\0';
         entry = trim(entry);
         equals = trim(equals);
+        mac_length = strlen(equals);
         if (inet_pton(AF_INET, entry, ip) != 1 ||
             ip[0] == 0 || ip[0] >= 224 ||
             (ip[0] == 255 && ip[1] == 255 && ip[2] == 255 && ip[3] == 255) ||
+            mac_length != 17 ||
+            equals[2] != ':' || equals[5] != ':' ||
+            equals[8] != ':' || equals[11] != ':' || equals[14] != ':' ||
+            !isxdigit((unsigned char)equals[0]) ||
+            !isxdigit((unsigned char)equals[1]) ||
+            !isxdigit((unsigned char)equals[3]) ||
+            !isxdigit((unsigned char)equals[4]) ||
+            !isxdigit((unsigned char)equals[6]) ||
+            !isxdigit((unsigned char)equals[7]) ||
+            !isxdigit((unsigned char)equals[9]) ||
+            !isxdigit((unsigned char)equals[10]) ||
+            !isxdigit((unsigned char)equals[12]) ||
+            !isxdigit((unsigned char)equals[13]) ||
+            !isxdigit((unsigned char)equals[15]) ||
+            !isxdigit((unsigned char)equals[16]) ||
             sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
                 &octets[0], &octets[1], &octets[2],
-                &octets[3], &octets[4], &octets[5], &end) != 6 ||
+                &octets[3], &octets[4], &octets[5], &trailing) != 6 ||
             cfg->arp_trusted_mapping_count >= ARP_TRUSTED_MAPPING_MAX)
             return -1;
         for (i = 0; i < 6; i++) {
