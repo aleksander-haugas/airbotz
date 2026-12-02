@@ -183,7 +183,8 @@ net_packet_reassemble_ipv6(const char *interface_name,
             return -1;
         }
     }
-    if (entry->fragment_count >= 256U) {
+    if (entry->fragment_count >= 256U ||
+        (entry->have_final_length && end > entry->final_length)) {
         memset(entry, 0, sizeof(*entry));
         return -1;
     }
@@ -198,7 +199,7 @@ net_packet_reassemble_ipv6(const char *interface_name,
     memset(entry->seen + frag_offset, 1, frag_length);
     entry->last_seen = now;
     if ((field & 1U) == 0) {
-        if (entry->have_final_length && entry->final_length != end) {
+        if (entry->have_final_length) {
             memset(entry, 0, sizeof(*entry));
             return -1;
         }
