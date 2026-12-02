@@ -1850,7 +1850,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
 
         errno = 0;
         offset = strtoul(tokens[1], &end, 10);
-        if (errno != 0 || !end || *end != '\\0' || tokens[1][0] == '-' ||
+        if (errno != 0 || !end || *end != '\0' || tokens[1][0] == '-' ||
             offset > network_device_inventory_count) {
             snprintf(response, response_size,
                      "ERROR invalid inventory offset (maximum %zu)\n",
@@ -1861,9 +1861,6 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         end_index = (size_t)offset + limit;
         if (end_index > network_device_inventory_count)
             end_index = network_device_inventory_count;
-        if (append_text(response, response_size, &used,
-                        "OK inventory_count=%s\n", "", "") != 0)
-            return -1;
         {
             int n = snprintf(response, response_size,
                              "OK inventory_count=%zu offset=%lu\n",
@@ -1941,7 +1938,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
-    if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {    if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
+    if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
         int rc;
         if (!cfg.arp_gateway_monitor_enabled) {
             snprintf(response, response_size,
