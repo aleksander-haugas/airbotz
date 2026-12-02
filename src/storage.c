@@ -1253,7 +1253,7 @@ write_arp_trusted(FILE *f, const void *data)
         for (j = 0; j < i; j++)
             if (strcmp(snapshot->entries[i].ipv4, snapshot->entries[j].ipv4) == 0)
                 return -1;
-        if (fprintf(f, "%s %s\\n", snapshot->entries[i].ipv4,
+        if (fprintf(f, "%s %s\n", snapshot->entries[i].ipv4,
                     snapshot->entries[i].mac) < 0)
             return -1;
     }
