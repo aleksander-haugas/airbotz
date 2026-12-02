@@ -180,6 +180,8 @@ network_ipv6_dad_observe(const char *interface_name,
         "IPV6_ND_ALERT rule=%s severity=high confidence=strong interface=%s target=%s first_probe_mac=%s observed_mac=%s nd_type=%u window_seconds=%u action=alert_only",
         rule, interface_name, target_text, first_mac, observed_mac,
         nd->icmpv6_type, NETWORK_IPV6_DAD_WINDOW_SECONDS);
+    network_ipv6_finding_record(interface_name, nd->target, mac,
+                                rule, "high", "strong");
     entry->conflict_reported = 1;
     entry->last_alert = *now;
     network_ipv6_dad_conflicts++;
@@ -295,6 +297,8 @@ network_ipv6_ra_observe(const char *interface_name,
         rule, severity, confidence, interface_name, source_text, mac_text,
         nd->router_lifetime, (nd->router_flags >> 7) & 1U,
         (nd->router_flags >> 6) & 1U, (nd->router_flags >> 3) & 3U);
+    network_ipv6_finding_record(interface_name, nd->source, mac,
+                                rule, severity, confidence);
     if (link_layer_mismatch)
         network_ipv6_ra_link_layer_mismatch_findings++;
     else if (trusted_address_seen)
@@ -395,6 +399,9 @@ network_ipv6_nd_distributed_observe(const char *interface_name,
             interface_name, target_text, first_source_text,
             entry->source_count, entry->packets,
             cfg.network_scan_window_seconds);
+        network_ipv6_finding_record(interface_name, nd->source,
+            nd->ethernet_source, "distributed_neighbor_solicitation",
+            "medium", "moderate");
         entry->alerted = 1;
         network_ipv6_nd_distributed_findings++;
     }
@@ -484,6 +491,10 @@ network_ipv6_rs_observe(const char *interface_name,
             "IPV6_ND_ALERT rule=router_solicitation_campaign severity=low confidence=moderate geometry=multi_source interface=%s sample_source_ipv6=%s first_source_mac=%s unique_source_macs=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_ipv6, source_mac, entry->source_count,
             entry->packets, cfg.network_scan_window_seconds);
+        if (!network_ipv6_is_unspecified(nd->source))
+            network_ipv6_finding_record(interface_name, nd->source,
+                nd->ethernet_source, "router_solicitation_campaign",
+                "low", "moderate");
         entry->alerted = 1;
         network_ipv6_rs_findings++;
     }
@@ -524,6 +535,9 @@ network_ipv6_nd_distributed_response_observe(const char *interface_name,
         logger_log("INFO",
             "IPV6_ND_RESPONSE rule=neighbor_advertisement_after_distributed_ns interface=%s target=%s responder_mac=%s requesting_sources=%u evidence=temporal_target_match action=observe_only",
             interface_name, target_text, responder_mac, entry->source_count);
+        network_ipv6_finding_record(interface_name, nd->target,
+            nd->ethernet_source, "neighbor_advertisement_after_distributed_ns",
+            "low", "low");
         network_ipv6_nd_distributed_responses++;
         /* One response observation per campaign; later advertisements may
          * be unsolicited or periodic and are not treated as new evidence. */
@@ -627,6 +641,9 @@ network_ipv6_nd_sweep_observe(const char *interface_name,
             "IPV6_ND_ALERT rule=neighbor_solicitation_sweep severity=medium confidence=moderate geometry=horizontal interface=%s source=%s first_target=%s unique_targets=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_text, target_text, entry->target_count,
             entry->packets, cfg.network_scan_window_seconds);
+        network_ipv6_finding_record(interface_name, nd->source,
+            nd->ethernet_source, "neighbor_solicitation_sweep",
+            "medium", "moderate");
         entry->alerted = 1;
         network_ipv6_nd_sweep_findings++;
     }
@@ -738,6 +755,8 @@ network_ipv6_nd_observe(const char *interface_name,
         "IPV6_ND_ALERT rule=neighbor_mac_conflict severity=high confidence=moderate interface=%s ipv6=%s baseline_mac=%s observed_mac=%s nd_type=%u dad_probe=%u action=alert_only",
         interface_name, address_text, baseline, observed,
         nd->icmpv6_type, dad_probe);
+    network_ipv6_finding_record(interface_name, address, mac,
+                                "neighbor_mac_conflict", "high", "moderate");
     memcpy(entry->last_conflict_mac, mac, 6);
     entry->last_alert = now;
     network_ipv6_nd_conflicts++;
