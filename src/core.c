@@ -5183,8 +5183,7 @@ network_capture_slot_open(struct network_capture_slot *slot, int recovered)
             slot->retry_after = now;
             slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
         }
-        logger_log_rate_limited("WARN", 30,
-            "Network capture unavailable interface=%s retry_seconds=%u errno=%d",
+        logger_log("WARN", "Network capture unavailable interface=%s retry_seconds=%u errno=%d",
             slot->name, NETWORK_CAPTURE_RETRY_SECONDS, errno);
         return -1;
     }
@@ -5235,7 +5234,7 @@ network_capture_init(void)
         (void)network_capture_slot_open(slot, 0);
     }
     if (network_slot_count == 0)
-        logger_log_rate_limited("WARN", 30, "Network capture enabled but no valid configured interface was supplied");
+        logger_log("WARN", "Network capture enabled but no valid configured interface was supplied");
 }
 
 /*
@@ -5296,16 +5295,14 @@ network_capture_process(void)
                     if (slot->descriptor >= 0) {
                         net_capture_close(slot->descriptor);
                         slot->descriptor = -1;
-                        logger_log_rate_limited("WARN", 30,
-                            "Network capture suspended interface=%s reason=interface_down_or_removed",
+                        logger_log("WARN", "Network capture suspended interface=%s reason=interface_down_or_removed",
                             slot->name);
                     }
                     slot->retry_after = slot->state_check_after;
                     continue;
                 }
             } else {
-                logger_log_rate_limited("WARN", 30,
-                    "Could not query interface state interface=%s errno=%d; retaining current capture state",
+                logger_log("WARN", "Could not query interface state interface=%s errno=%d; retaining current capture state",
                     slot->name, errno);
             }
         }
@@ -5318,8 +5315,7 @@ network_capture_process(void)
         if (net_capture_process(slot->descriptor, slot->name,
                 slot->read_buffer_size, network_packet_received, NULL,
                 &slot->stats) != 0) {
-            logger_log_rate_limited("WARN", 30,
-                "Network capture read failed interface=%s errno=%d retry_seconds=%u",
+            logger_log("WARN", "Network capture read failed interface=%s errno=%d retry_seconds=%u",
                 slot->name, errno, NETWORK_CAPTURE_RETRY_SECONDS);
             net_capture_close(slot->descriptor);
             slot->descriptor = -1;
@@ -6774,7 +6770,7 @@ core_init(const char *path)
                 manager_rc = -1;
         }
         if (manager_rc == -3) {
-            logger_log_rate_limited("WARN", 30, "Managed IP expiry cleanup committed; storage durability is uncertain");
+            logger_log("WARN", "Managed IP expiry cleanup committed; storage durability is uncertain");
         } else if (manager_rc != 0) {
             logger_log("ERROR", "Cannot initialize or restore managed IP addresses");
             core_shutdown();
