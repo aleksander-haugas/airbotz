@@ -1276,3 +1276,100 @@ storage_save_arp_trusted(const struct storage_arp_trusted_mapping *entries,
                       count * sizeof(struct storage_arp_trusted_mapping));
     return atomic_writer("arp_trusted.list", write_arp_trusted, &snapshot);
 }
+
+
+static int
+valid_ipv6_trusted_router(const struct storage_ipv6_trusted_router *entry)
+{
+    struct in6_addr address;
+    unsigned mac[6];
+    char extra;
+    size_t i;
+    if (!entry || inet_pton(AF_INET6, entry->address, &address) != 1 ||
+        !IN6_IS_ADDR_LINKLOCAL(&address) ||
+        strlen(entry->mac) != 17 || entry->mac[2] != ':' ||
+        entry->mac[5] != ':' || entry->mac[8] != ':' ||
+        entry->mac[11] != ':' || entry->mac[14] != ':' ||
+        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+               &extra) != 6)
+        return 0;
+    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    if ((mac[0] & 1U) || !(mac[0] | mac[1] | mac[2] |
+        mac[3] | mac[4] | mac[5])) return 0;
+    return 1;
+}
+
+int
+storage_load_ipv6_trusted_routers(struct storage_ipv6_trusted_router *entries,
+                                  size_t capacity, size_t *count)
+{
+    char line[INET6_ADDRSTRLEN + 1 + 18], address[INET6_ADDRSTRLEN], mac[18], extra;
+    FILE *f;
+    size_t used = 0, i;
+    int fd, line_rc;
+    if (!count || (!entries && capacity)) { errno = EINVAL; return -1; }
+    fd = secure_file("ipv6_trusted_routers.list", 0);
+    if (fd < 0 && errno == ENOENT) { *count = 0; return 0; }
+    if (fd < 0) return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_ipv6_trusted_router candidate;
+        struct in6_addr parsed;
+        if (sscanf(line, "%45s %17s %c", address, mac, &extra) != 2 ||
+            inet_pton(AF_INET6, address, &parsed) != 1 ||
+            !inet_ntop(AF_INET6, &parsed, candidate.address, sizeof(candidate.address)) ||
+            used >= capacity) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        memset(candidate.mac, 0, sizeof(candidate.mac));
+        snprintf(candidate.mac, sizeof(candidate.mac), "%s", mac);
+        if (!valid_ipv6_trusted_router(&candidate)) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        for (i = 0; i < used; i++)
+            if (strcmp(entries[i].address, candidate.address) == 0) {
+                errno = EINVAL; storage_cleanup_stream(f); return -1;
+            }
+        entries[used++] = candidate;
+    }
+    if (line_rc < 0) { storage_cleanup_stream(f); return -1; }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) return -1;
+    *count = used;
+    return 0;
+}
+
+struct ipv6_trusted_router_data {
+    size_t count;
+    struct storage_ipv6_trusted_router entries[STORAGE_IPV6_TRUSTED_ROUTER_MAX];
+};
+
+static int
+write_ipv6_trusted_routers(FILE *f, const void *data)
+{
+    const struct ipv6_trusted_router_data *snapshot = data;
+    size_t i, j;
+    for (i = 0; i < snapshot->count; i++) {
+        if (!valid_ipv6_trusted_router(&snapshot->entries[i])) return -1;
+        for (j = 0; j < i; j++)
+            if (strcmp(snapshot->entries[i].address, snapshot->entries[j].address) == 0)
+                return -1;
+        if (fprintf(f, "%s %s\n", snapshot->entries[i].address,
+                    snapshot->entries[i].mac) < 0) return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_ipv6_trusted_routers(const struct storage_ipv6_trusted_router *entries,
+                                  size_t count)
+{
+    struct ipv6_trusted_router_data snapshot;
+    if ((!entries && count) || count > STORAGE_IPV6_TRUSTED_ROUTER_MAX) return -1;
+    snapshot.count = count;
+    if (count) memcpy(snapshot.entries, entries,
+                      count * sizeof(struct storage_ipv6_trusted_router));
+    return atomic_writer("ipv6_trusted_routers.list",
+                         write_ipv6_trusted_routers, &snapshot);
+}
