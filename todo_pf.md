@@ -151,7 +151,9 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [x] Detección inicial de cambios IPv6/MAC en Neighbor Discovery (`neighbor_mac_conflict`), limitada a identidades observadas en la interfaz.
 - [x] Primera línea base explícita de routers IPv6 por IPv6 link-local + MAC, configurable con `ipv6_trusted_routers` (máximo 32).
-- [ ] Gestión dinámica IPC/CLI de routers IPv6 confiables, DAD avanzado (incluyendo expiración/renovación y casos de múltiples anunciantes) y correlación distribuida de Neighbor Discovery.
+- [x] Gestión dinámica IPC/CLI root-only de routers IPv6 confiables: `ipv6 routers trusted list|add|remove`; almacenamiento atómico separado `ipv6_trusted_routers.list`, restauración al iniciar y combinación con `ipv6_trusted_routers` de configuración.
+- [x] Las entradas definidas en configuración no se pueden eliminar por CLI; se valida IPv6 link-local `fe80::/10`, MAC unicast, conflictos de dirección y máximo combinado de 32 routers.
+- [ ] DAD avanzado (expiración/renovación y casos de múltiples anunciantes) y correlación distribuida de Neighbor Discovery.
 
 
 ## 6. Inventario persistente de dispositivos
