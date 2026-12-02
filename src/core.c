@@ -79,13 +79,18 @@ static uint64_t arp_neighbor_evictions;
 #define NETWORK_IPV6_ND_SUPPRESS_SECONDS 30
 #define NETWORK_IPV6_DAD_STATE_MAX 128
 #define NETWORK_IPV6_DAD_WINDOW_SECONDS 60
+#define NETWORK_IPV6_DAD_PROBE_MAC_MAX 8
 struct network_ipv6_dad_state {
     int used;
     char interface_name[16];
     unsigned char target[16];
     unsigned char probe_mac[6];
+    unsigned char probe_macs[NETWORK_IPV6_DAD_PROBE_MAC_MAX][6];
     unsigned char responder_mac[6];
+    unsigned probe_mac_count;
+    unsigned probe_count;
     struct timespec first_seen;
+    struct timespec last_seen;
     struct timespec last_alert;
     int conflict_reported;
 };
@@ -105,6 +110,8 @@ network_ipv6_dad_observe(const char *interface_name,
     char target_text[INET6_ADDRSTRLEN], first_mac[18], observed_mac[18];
     const char *rule = NULL;
     size_t i;
+    unsigned j;
+    int new_probe_mac = 0;
 
     if (!interface_name || !nd || !now ||
         (nd->icmpv6_type != 135 && nd->icmpv6_type != 136))
@@ -114,8 +121,7 @@ network_ipv6_dad_observe(const char *interface_name,
             return;
         mac = nd->ethernet_source;
     } else {
-        /* Only a Neighbor Advertisement for a currently probed target
-         * is evidence that a DAD address is already in use. */
+        /* Only an NA for a currently probed target is DAD conflict evidence. */
         mac = nd->has_link_layer_address ? nd->link_layer_address :
               nd->ethernet_source;
     }
@@ -129,7 +135,8 @@ network_ipv6_dad_observe(const char *interface_name,
             if (!free_slot) free_slot = candidate;
             continue;
         }
-        if (now->tv_sec - candidate->first_seen.tv_sec >
+        /* The DAD window is an inactivity window, refreshed by every probe. */
+        if (now->tv_sec - candidate->last_seen.tv_sec >
             NETWORK_IPV6_DAD_WINDOW_SECONDS) {
             memset(candidate, 0, sizeof(*candidate));
             if (!free_slot) free_slot = candidate;
@@ -140,7 +147,7 @@ network_ipv6_dad_observe(const char *interface_name,
             entry = candidate;
             break;
         }
-        if (!oldest || candidate->first_seen.tv_sec < oldest->first_seen.tv_sec)
+        if (!oldest || candidate->last_seen.tv_sec < oldest->last_seen.tv_sec)
             oldest = candidate;
     }
 
@@ -156,18 +163,35 @@ network_ipv6_dad_observe(const char *interface_name,
                  interface_name);
         memcpy(entry->target, nd->target, 16);
         memcpy(entry->probe_mac, mac, 6);
+        memcpy(entry->probe_macs[0], mac, 6);
+        entry->probe_mac_count = 1;
+        entry->probe_count = 1;
         entry->first_seen = *now;
+        entry->last_seen = *now;
         return;
     }
 
+    entry->last_seen = *now;
     if (nd->icmpv6_type == 136) {
         rule = "dad_address_in_use";
         memcpy(entry->responder_mac, mac, 6);
-    } else if (memcmp(entry->probe_mac, mac, 6) != 0) {
-        rule = "dad_probe_conflict";
     } else {
-        return;
+        for (j = 0; j < entry->probe_mac_count; j++) {
+            if (memcmp(entry->probe_macs[j], mac, 6) == 0)
+                break;
+        }
+        if (entry->probe_count < UINT_MAX)
+            entry->probe_count++;
+        if (j < entry->probe_mac_count)
+            return;
+        new_probe_mac = 1;
+        if (entry->probe_mac_count < NETWORK_IPV6_DAD_PROBE_MAC_MAX) {
+            memcpy(entry->probe_macs[entry->probe_mac_count], mac, 6);
+            entry->probe_mac_count++;
+        }
+        rule = "dad_probe_conflict";
     }
+
     if (entry->conflict_reported &&
         now->tv_sec - entry->last_alert.tv_sec < NETWORK_IPV6_ND_SUPPRESS_SECONDS)
         return;
@@ -178,14 +202,16 @@ network_ipv6_dad_observe(const char *interface_name,
     (void)snprintf(observed_mac, sizeof(observed_mac), "%02x:%02x:%02x:%02x:%02x:%02x",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     logger_log("WARN",
-        "IPV6_ND_ALERT rule=%s severity=high confidence=strong interface=%s target=%s first_probe_mac=%s observed_mac=%s nd_type=%u window_seconds=%u action=alert_only",
+        "IPV6_ND_ALERT rule=%s severity=high confidence=strong interface=%s target=%s first_probe_mac=%s observed_mac=%s distinct_probe_macs=%u probe_observations=%u nd_type=%u window_seconds=%u action=alert_only",
         rule, interface_name, target_text, first_mac, observed_mac,
-        nd->icmpv6_type, NETWORK_IPV6_DAD_WINDOW_SECONDS);
+        entry->probe_mac_count, entry->probe_count, nd->icmpv6_type,
+        NETWORK_IPV6_DAD_WINDOW_SECONDS);
     network_ipv6_finding_record(interface_name, nd->target, mac,
                                 rule, "high", "strong");
     entry->conflict_reported = 1;
     entry->last_alert = *now;
     network_ipv6_dad_conflicts++;
+    (void)new_probe_mac;
 }
 
 #define NETWORK_IPV6_ND_NEIGHBOR_MAX 256
