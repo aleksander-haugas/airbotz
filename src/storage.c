@@ -105,6 +105,7 @@ static const char *temporary_name = "temporary.list";
 static const char *blocking_name = "ssh_blocking.list";
 static const char *arp_gateway_name = "arp_gateway.baseline";
 static const char *network_devices_name = "network_devices.list";
+static const char *ipv6_devices_name = "ipv6_devices.list";
 
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
@@ -1172,6 +1173,114 @@ write_network_devices(FILE *f, const void *data)
             return -1;
     }
     return 0;
+}
+
+
+static int
+valid_ipv6_device(const struct storage_ipv6_device *entry)
+{
+    struct in6_addr address;
+    unsigned mac[6];
+    char extra;
+    size_t i, n;
+    if (!entry || !entry->interface_name[0] || !entry->ipv6[0] ||
+        !entry->mac[0] || entry->first_seen <= 0 ||
+        entry->last_seen < entry->first_seen || entry->observations == 0 ||
+        inet_pton(AF_INET6, entry->ipv6, &address) != 1 ||
+        IN6_IS_ADDR_UNSPECIFIED(&address) || IN6_IS_ADDR_MULTICAST(&address) ||
+        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
+               &extra) != 6 || strlen(entry->mac) != 17 ||
+        entry->mac[2] != ':' || entry->mac[5] != ':' ||
+        entry->mac[8] != ':' || entry->mac[11] != ':' ||
+        entry->mac[14] != ':')
+        return 0;
+    n = strlen(entry->interface_name);
+    if (n >= sizeof(entry->interface_name)) return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)entry->interface_name[i];
+        if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+    }
+    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
+    return 1;
+}
+
+int
+storage_load_ipv6_devices(struct storage_ipv6_device *entries,
+                          size_t capacity, size_t *count)
+{
+    char line[192], interface_name[16], ipv6[INET6_ADDRSTRLEN], mac[18], extra;
+    long long first_seen, last_seen;
+    unsigned long long observations;
+    FILE *f;
+    size_t used = 0;
+    int fd, line_rc;
+    if (!count || (!entries && capacity)) { errno = EINVAL; return -1; }
+    fd = secure_file(ipv6_devices_name, 0);
+    if (fd < 0 && errno == ENOENT) { *count = 0; return 0; }
+    if (fd < 0) return -1;
+    f = fdopen(fd, "r");
+    if (!f) { storage_cleanup_fd(fd); return -1; }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_ipv6_device *entry;
+        if (sscanf(line, "%15s %45s %17s %lld %lld %llu %c",
+                   interface_name, ipv6, mac, &first_seen, &last_seen,
+                   &observations, &extra) != 6 || used >= capacity) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        entry = &entries[used];
+        memset(entry, 0, sizeof(*entry));
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
+        snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", ipv6);
+        snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+        entry->first_seen = (time_t)first_seen;
+        entry->last_seen = (time_t)last_seen;
+        entry->observations = (uint64_t)observations;
+        if ((long long)entry->first_seen != first_seen ||
+            (long long)entry->last_seen != last_seen ||
+            (unsigned long long)entry->observations != observations ||
+            !valid_ipv6_device(entry)) {
+            errno = EINVAL; storage_cleanup_stream(f); return -1;
+        }
+        used++;
+    }
+    if (line_rc < 0) { storage_cleanup_stream(f); return -1; }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0) return -1;
+    *count = used;
+    return 0;
+}
+
+struct ipv6_devices_data {
+    size_t count;
+    struct storage_ipv6_device entries[STORAGE_IPV6_DEVICE_MAX];
+};
+
+static int
+write_ipv6_devices(FILE *f, const void *data)
+{
+    const struct ipv6_devices_data *snapshot = data;
+    size_t i;
+    for (i = 0; i < snapshot->count; i++) {
+        const struct storage_ipv6_device *entry = &snapshot->entries[i];
+        if (!valid_ipv6_device(entry) ||
+            fprintf(f, "%s %s %s %lld %lld %llu\\n",
+                    entry->interface_name, entry->ipv6, entry->mac,
+                    (long long)entry->first_seen, (long long)entry->last_seen,
+                    (unsigned long long)entry->observations) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_ipv6_devices(const struct storage_ipv6_device *entries, size_t count)
+{
+    struct ipv6_devices_data snapshot;
+    if ((!entries && count) || count > STORAGE_IPV6_DEVICE_MAX) return -1;
+    snapshot.count = count;
+    if (count) memcpy(snapshot.entries, entries, count * sizeof(*entries));
+    return atomic_writer(ipv6_devices_name, write_ipv6_devices, &snapshot);
 }
 
 int
