@@ -6282,6 +6282,7 @@ core_init(const char *path)
     }
     if (ipv6_device_inventory_restore() != 0) {
         logger_log("ERROR", "Could not restore IPv6 device inventory");
+        core_shutdown();
         return -1;
     }
     if (device_labels_restore() != 0) {
