@@ -44,6 +44,8 @@ struct network_capture_slot {
     int descriptor;
     size_t read_buffer_size;
     char name[16];
+    struct timespec retry_after;
+    uint64_t reopen_count;
     struct net_capture_stats stats;
     uint64_t arp_packets;
     uint64_t arp_malformed_packets;
@@ -3500,6 +3502,43 @@ network_packet_received(const char *interface_name,
     }
 }
 
+#define NETWORK_CAPTURE_RETRY_SECONDS 10
+
+static int
+network_capture_slot_open(struct network_capture_slot *slot, int recovered)
+{
+    int descriptor;
+    size_t read_buffer_size = 0;
+
+    descriptor = net_capture_open(slot->name, cfg.network_capture_buffer_bytes,
+                                  &read_buffer_size);
+    if (descriptor < 0) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
+            slot->retry_after = now;
+            slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
+        }
+        logger_log("WARN",
+            "Network capture unavailable interface=%s retry_seconds=%u errno=%d",
+            slot->name, NETWORK_CAPTURE_RETRY_SECONDS, errno);
+        return -1;
+    }
+
+    slot->descriptor = descriptor;
+    slot->read_buffer_size = read_buffer_size;
+    if (recovered) {
+        slot->reopen_count++;
+        logger_log("INFO",
+            "Network capture recovered interface=%s reopen_count=%llu backend=bpf link_type=ethernet",
+            slot->name, (unsigned long long)slot->reopen_count);
+    } else {
+        logger_log("INFO",
+            "Network capture active interface=%s backend=bpf link_type=ethernet",
+            slot->name);
+    }
+    return 0;
+}
+
 static void
 network_capture_init(void)
 {
@@ -3514,8 +3553,6 @@ network_capture_init(void)
          name = strtok_r(NULL, ",", &save)) {
         struct network_capture_slot *slot;
         network_configured_count++;
-        int descriptor;
-        size_t read_buffer_size = 0;
         while (*name == ' ' || *name == '\t')
             name++;
         {
@@ -3526,38 +3563,41 @@ network_capture_init(void)
         }
         if (!*name || network_slot_count >= NET_CAPTURE_INTERFACE_MAX)
             continue;
-        descriptor = net_capture_open(name, cfg.network_capture_buffer_bytes,
-                                      &read_buffer_size);
-        if (descriptor < 0) {
-            logger_log("WARN", "Network capture unavailable interface=%s errno=%d",
-                       name, errno);
-            continue;
-        }
         slot = &network_slots[network_slot_count++];
         memset(slot, 0, sizeof(*slot));
-        slot->descriptor = descriptor;
-        slot->read_buffer_size = read_buffer_size;
+        slot->descriptor = -1;
         snprintf(slot->name, sizeof(slot->name), "%s", name);
-        logger_log("INFO", "Network capture active interface=%s backend=bpf link_type=ethernet",
-                   slot->name);
+        (void)network_capture_slot_open(slot, 0);
     }
     if (network_slot_count == 0)
-        logger_log("WARN", "Network capture enabled but no configured interface could be opened");
+        logger_log("WARN", "Network capture enabled but no valid configured interface was supplied");
 }
 
 static void
 network_capture_process(void)
 {
     size_t i;
+    struct timespec now;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
     for (i = 0; i < network_slot_count; i++) {
         struct network_capture_slot *slot = &network_slots[i];
-        if (slot->descriptor >= 0 &&
-            net_capture_process(slot->descriptor, slot->name,
-                slot->read_buffer_size, network_packet_received, NULL, &slot->stats) != 0) {
-            logger_log("WARN", "Network capture read failed interface=%s errno=%d",
-                       slot->name, errno);
+        if (slot->descriptor < 0) {
+            if (now.tv_sec >= slot->retry_after.tv_sec)
+                (void)network_capture_slot_open(slot, 1);
+            continue;
+        }
+        if (net_capture_process(slot->descriptor, slot->name,
+                slot->read_buffer_size, network_packet_received, NULL,
+                &slot->stats) != 0) {
+            logger_log("WARN",
+                "Network capture read failed interface=%s errno=%d retry_seconds=%u",
+                slot->name, errno, NETWORK_CAPTURE_RETRY_SECONDS);
             net_capture_close(slot->descriptor);
             slot->descriptor = -1;
+            slot->retry_after = now;
+            slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
         }
     }
 }
