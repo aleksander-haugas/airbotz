@@ -18,6 +18,7 @@ static char current_ip[16] = "-";
 static char current_mac[18] = "-";
 static char last_alert[96];
 static uint64_t changes;
+static uint64_t mismatch_findings;
 static time_t last_poll;
 static time_t last_packet_alert_time;
 static char last_packet_alert[96];
@@ -111,6 +112,7 @@ arp_gateway_init(void)
     memset(&baseline, 0, sizeof(baseline));
     baseline_loaded = 0;
     changes = 0;
+    mismatch_findings = 0;
     last_poll = 0;
     last_packet_alert_time = 0;
     last_packet_alert[0] = '\0';
@@ -163,6 +165,7 @@ arp_gateway_observe_claim(const char *interface_name,
         return;
     (void)snprintf(last_packet_alert, sizeof(last_packet_alert), "%s", key);
     last_packet_alert_time = now;
+    mismatch_findings++;
     logger_log("WARN",
         "ARP_ALERT rule=gateway_ip_mac_mismatch severity=high confidence=%s interface=%s gateway_ipv4=%s trusted_baseline_mac=%s observed_sender_mac=%s baseline_trust=%s action=alert_only",
         baseline.confirmed ? "strong" : "moderate", interface_name, ip,
@@ -352,4 +355,5 @@ const char *arp_gateway_state(void) { return state; }
 const char *arp_gateway_ip(void) { return current_ip; }
 const char *arp_gateway_mac(void) { return current_mac; }
 uint64_t arp_gateway_changes(void) { return changes; }
+uint64_t arp_gateway_mismatch_findings(void) { return mismatch_findings; }
 void arp_gateway_shutdown(void) { baseline_loaded = 0; last_poll = 0; }
