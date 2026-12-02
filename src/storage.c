@@ -1264,7 +1264,7 @@ write_ipv6_devices(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_ipv6_device *entry = &snapshot->entries[i];
         if (!valid_ipv6_device(entry) ||
-            fprintf(f, "%s %s %s %lld %lld %llu\\n",
+            fprintf(f, "%s %s %s %lld %lld %llu\n",
                     entry->interface_name, entry->ipv6, entry->mac,
                     (long long)entry->first_seen, (long long)entry->last_seen,
                     (unsigned long long)entry->observations) < 0)
