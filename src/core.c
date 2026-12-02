@@ -76,6 +76,14 @@ static uint64_t arp_unsolicited_reply_findings;
 static uint64_t arp_mac_flip_flop_findings;
 static uint64_t arp_trusted_mapping_mismatch_findings;
 
+#define NETWORK_FINDING_MAX STORAGE_NETWORK_FINDING_MAX
+#define NETWORK_FINDING_SAVE_SECONDS 30
+static struct storage_network_finding network_findings[NETWORK_FINDING_MAX];
+static size_t network_finding_count;
+static int network_findings_dirty;
+static time_t network_findings_last_save;
+static uint64_t network_finding_evictions;
+
 #define NETWORK_DEVICE_INVENTORY_MAX STORAGE_NETWORK_DEVICE_MAX
 #define NETWORK_DEVICE_INVENTORY_SAVE_SECONDS 30
 static struct storage_network_device network_device_inventory[NETWORK_DEVICE_INVENTORY_MAX];
@@ -484,6 +492,90 @@ network_arp_trusted_mapping_observe(const char *interface_name,
 }
 
 
+static void
+network_finding_record(const char *interface_name, const char *ipv4,
+                       const char *mac, const char *rule,
+                       const char *severity, const char *confidence)
+{
+    struct storage_network_finding *entry;
+    time_t now = time(NULL);
+    if (!interface_name || !ipv4 || !mac || !rule || !severity ||
+        !confidence || now <= 0)
+        return;
+    if (network_finding_count < NETWORK_FINDING_MAX) {
+        entry = &network_findings[network_finding_count++];
+    } else {
+        memmove(&network_findings[0], &network_findings[1],
+                (NETWORK_FINDING_MAX - 1) * sizeof(network_findings[0]));
+        entry = &network_findings[NETWORK_FINDING_MAX - 1];
+        network_finding_evictions++;
+    }
+    memset(entry, 0, sizeof(*entry));
+    entry->timestamp = now;
+    snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
+    snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ipv4);
+    snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+    snprintf(entry->rule, sizeof(entry->rule), "%s", rule);
+    snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
+    snprintf(entry->confidence, sizeof(entry->confidence), "%s", confidence);
+    network_findings_dirty = 1;
+}
+
+static int
+network_findings_restore(void)
+{
+    size_t count = 0;
+    if (storage_load_network_findings(network_findings, NETWORK_FINDING_MAX,
+                                      &count) != 0)
+        return -1;
+    network_finding_count = count;
+    network_findings_dirty = 0;
+    network_findings_last_save = time(NULL);
+    return 0;
+}
+
+static void
+network_findings_flush(int force)
+{
+    time_t now = time(NULL);
+    int rc;
+    if (!network_findings_dirty || now <= 0) return;
+    if (!force && network_findings_last_save > 0 &&
+        now - network_findings_last_save < NETWORK_FINDING_SAVE_SECONDS)
+        return;
+    rc = storage_save_network_findings(network_findings, network_finding_count);
+    if (rc == 0 || rc == -2) {
+        network_findings_dirty = 0;
+        network_findings_last_save = now;
+        if (rc == -2)
+            logger_log("ERROR", "Network finding history is visible but directory durability is uncertain");
+    } else {
+        logger_log("ERROR", "Could not persist network finding history");
+    }
+}
+
+static unsigned
+network_device_risk(const char *interface_name, const char *ipv4,
+                    const char *mac, size_t *event_count)
+{
+    unsigned score = 0;
+    size_t i, count = 0;
+    for (i = 0; i < network_finding_count; i++) {
+        const struct storage_network_finding *e = &network_findings[i];
+        unsigned weight;
+        if (strcmp(e->interface_name, interface_name) != 0 ||
+            strcmp(e->ipv4, ipv4) != 0 || strcmp(e->mac, mac) != 0)
+            continue;
+        weight = strcmp(e->severity, "high") == 0 ? 25 :
+                 strcmp(e->severity, "medium") == 0 ? 15 : 5;
+        if (strcmp(e->confidence, "low") == 0) weight /= 2;
+        score = score > 100 - weight ? 100 : score + weight;
+        count++;
+    }
+    if (event_count) *event_count = count;
+    return score;
+}
+
 static int
 network_device_inventory_lookup(const char *interface_name, const char *ipv4,
                                 char mac[18])
@@ -843,6 +935,8 @@ network_scan_horizontal_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->host_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_finding_record(interface_name, source, source_mac,
+                                   "network_horizontal_scan", "medium", "moderate");
         }
         entry->alerted = 1;
         network_scan_horizontal_findings++;
@@ -930,6 +1024,8 @@ network_scan_distributed_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->source_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_finding_record(interface_name, first_source, source_mac,
+                                   "network_distributed_scan", "high", "moderate");
         }
         entry->alerted = 1;
         network_scan_distributed_findings++;
@@ -1197,6 +1293,8 @@ network_scan_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->port_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_finding_record(interface_name, source, source_mac,
+                                   "network_vertical_scan", "medium", "moderate");
         }
         entry->alerted = 1;
         network_scan_findings++;
@@ -1375,6 +1473,8 @@ network_tcp_connect_observe(const char *interface_name,
                     destination_known ? "yes" : "no", syn_scan->port_count,
                     campaign->port_count, campaign->handshakes,
                     cfg.network_scan_window_seconds);
+                network_finding_record(interface_name, source, source_mac,
+                                       "tcp_connect_scan", "medium", "strong");
             }
             campaign->alerted = 1;
         }
@@ -1471,6 +1571,8 @@ network_discovery_observe(const char *interface_name,
                 source_known ? "yes" : "no", first_target, target_mac,
                 target_known ? "yes" : "no", method, entry->host_count,
                 entry->packets, cfg.network_scan_window_seconds);
+            network_finding_record(interface_name, source, source_mac,
+                                   "network_host_discovery", "medium", "moderate");
         }
         entry->alerted = 1;
         network_discovery_findings++;
@@ -2392,6 +2494,11 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    if (network_findings_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent network finding history");
+        core_shutdown();
+        return -1;
+    }
     if (stopping) {
         core_shutdown();
         return -1;
@@ -2470,6 +2577,7 @@ core_run(void)
         ssh_process();
         network_capture_process();
         network_device_inventory_flush(0);
+        network_findings_flush(0);
         if (cfg.arp_gateway_monitor_enabled)
             arp_gateway_poll();
         if (ipc_process() != 0)
@@ -2493,6 +2601,7 @@ void
 core_shutdown(void)
 {
     network_device_inventory_flush(1);
+    network_findings_flush(1);
     network_capture_shutdown();
     arp_gateway_shutdown();
     if (ipc_ready) {
