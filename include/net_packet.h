@@ -40,6 +40,16 @@ struct net_ipv6_udp_observation {
     uint16_t destination_port;
 };
 
+struct net_ipv6_tcp_observation {
+    uint8_t source[16];
+    uint8_t destination[16];
+    uint16_t source_port;
+    uint16_t destination_port;
+    uint32_t sequence;
+    uint32_t acknowledgment;
+    uint8_t flags;
+};
+
 struct net_ipv6_icmp_error_observation {
     uint8_t reporter[16];
     uint8_t quoted_source[16];
@@ -75,6 +85,11 @@ struct net_arp_observation {
 /* Returns 1 for valid IPv4; ports are absent for fragments/truncated L4 headers. */
 int net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation);
+
+/* Returns 1 for IPv6 TCP, 0 for other/unsupported traffic, -1 malformed.
+ * Uses the same bounded extension-header parser as IPv6 UDP. */
+int net_packet_parse_ipv6_tcp(const struct net_capture_packet *packet,
+    struct net_ipv6_tcp_observation *observation);
 
 /* Returns 1 for IPv6 UDP, 0 for other/unsupported traffic, -1 malformed.
  * Walks up to 8 Hop-by-Hop, Routing, Destination Options, AH and atomic
