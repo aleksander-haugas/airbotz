@@ -226,13 +226,70 @@ net_packet_parse_arp(const struct net_capture_packet *packet,
 }
 
 
+/*
+ * Walk a bounded IPv6 extension-header chain. Fragmented datagrams are
+ * intentionally excluded (including first fragments): no reassembly is
+ * attempted, so transport tuples are only emitted for complete packets.
+ * Returns 1 with next-header/offset, 0 for unsupported traffic, -1 malformed.
+ */
+static int
+ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
+    uint8_t *next_header, size_t *transport_offset)
+{
+    size_t offset = 40, walked = 0;
+    uint8_t next;
+
+    if (!ip6 || !next_header || !transport_offset || payload_length > 65535U)
+        return -1;
+    next = ip6[6];
+    while (next == 0 || next == 43 || next == 60 || next == 51 ||
+           next == 44) {
+        size_t header_length;
+        uint8_t following;
+
+        if (++walked > 8 || offset > 40 + payload_length)
+            return -1;
+        if (next == 44) {
+            uint16_t fragment;
+            if (40 + payload_length - offset < 8)
+                return -1;
+            following = ip6[offset];
+            fragment = read_be16(ip6 + offset + 2);
+            /* Do not correlate fragmented traffic without full reassembly. */
+            if ((fragment & 0xfff9U) != 0)
+                return 0;
+            header_length = 8;
+        } else {
+            if (40 + payload_length - offset < 2)
+                return -1;
+            following = ip6[offset];
+            header_length = next == 51 ?
+                ((size_t)ip6[offset + 1] + 2U) * 4U :
+                ((size_t)ip6[offset + 1] + 1U) * 8U;
+            if (header_length < 8 ||
+                header_length > 40 + payload_length - offset)
+                return -1;
+        }
+        offset += header_length;
+        next = following;
+    }
+    if (next == 50 || next == 59)
+        return 0; /* ESP is encrypted; No Next Header has no transport. */
+    *next_header = next;
+    *transport_offset = offset;
+    return 1;
+}
+
 int
 net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     struct net_ipv6_udp_observation *observation)
 {
-    size_t offset = 14, available, payload_length;
+    size_t offset = 14, available, payload_length, transport_offset;
+    size_t transport_length;
     uint16_t ether_type, udp_length;
+    uint8_t next_header;
     const unsigned char *ip6, *udp;
+    int walk_result;
 
     if (!packet || !observation || !packet->data ||
         packet->link_type != 1U || packet->captured_length < 14)
@@ -254,18 +311,22 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     ip6 = packet->data + offset;
     if ((ip6[0] >> 4) != 6)
         return -1;
-
-    /* Keep this first implementation deliberately bounded: no extension
-     * header traversal, fragment reassembly, or payload inspection. */
-    if (ip6[6] != 17)
-        return 0;
     payload_length = read_be16(ip6 + 4);
-    if (payload_length < 8 || payload_length > available - 40)
+    if (payload_length > available - 40)
         return -1;
-    udp = ip6 + 40;
+    walk_result = ipv6_transport_offset(ip6, payload_length, &next_header,
+                                        &transport_offset);
+    if (walk_result <= 0)
+        return walk_result;
+    if (next_header != 17)
+        return 0;
+    transport_length = 40 + payload_length - transport_offset;
+    if (transport_length < 8)
+        return -1;
+    udp = ip6 + transport_offset;
     udp_length = read_be16(udp + 4);
     /* UDP checksum is mandatory and must not be zero in IPv6. */
-    if (udp_length < 8 || udp_length > payload_length ||
+    if (udp_length < 8 || udp_length > transport_length ||
         read_be16(udp + 6) == 0)
         return -1;
 
@@ -281,9 +342,12 @@ int
 net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation)
 {
-    size_t offset = 14, available, payload_length;
+    size_t offset = 14, available, payload_length, transport_offset;
+    size_t icmp_length;
     uint16_t ether_type;
+    uint8_t next_header;
     const unsigned char *ip6, *icmp, *quoted;
+    int walk_result;
 
     if (!packet || !observation || !packet->data ||
         packet->link_type != 1U || packet->captured_length < 14)
@@ -304,22 +368,29 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     ip6 = packet->data + offset;
     if ((ip6[0] >> 4) != 6)
         return -1;
-    if (ip6[6] != 58)
-        return 0; /* Extension headers are deliberately not traversed. */
     payload_length = read_be16(ip6 + 4);
-    if (payload_length < 8 || payload_length > available - 40)
+    if (payload_length > available - 40)
         return -1;
-    icmp = ip6 + 40;
+    walk_result = ipv6_transport_offset(ip6, payload_length, &next_header,
+                                        &transport_offset);
+    if (walk_result <= 0)
+        return walk_result;
+    if (next_header != 58)
+        return 0;
+    icmp_length = 40 + payload_length - transport_offset;
+    if (icmp_length < 8)
+        return -1;
+    icmp = ip6 + transport_offset;
     if (icmp[0] < 1 || icmp[0] > 4)
         return 0;
-    if (!ipv6_icmp6_checksum_valid(ip6, icmp, payload_length))
+    if (!ipv6_icmp6_checksum_valid(ip6, icmp, icmp_length))
         return -1;
-    if (payload_length < 56)
+    if (icmp_length < 56)
         return -1;
     quoted = icmp + 8;
     if ((quoted[0] >> 4) != 6 || quoted[6] != 17 ||
         read_be16(quoted + 4) < 8)
-        return 0; /* Only direct IPv6/UDP quotations are correlated. */
+        return 0; /* Quoted packets with extension headers remain unsupported. */
 
     memset(observation, 0, sizeof(*observation));
     memcpy(observation->reporter, ip6 + 8, 16);
