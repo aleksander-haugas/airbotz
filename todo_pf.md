@@ -303,13 +303,14 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 ## 11. Próximas prioridades reales
 
-1. [x] Ampliar firmas TCP no convencionales: se reconoce el patrón ECN SYN (SYN+ECE+CWR, flags 0xc2) como `ecn_syn_probe_compatible`; clasifica únicamente la combinación de flags, no atribuye herramienta ni intención. La correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
-2. [x] Correlacionar respuestas SYN/ACK y RST con sondas TCP IPv4/IPv6 por tupla inversa; registrar puerto abierto/cerrado solo cuando existe respuesta correlacionada. La identificación de aplicación sigue siendo un `service_hint`, no atribución de herramienta.
-3. [x] Ampliar el catálogo de `service_hint` TCP para servicios habituales de infraestructura y aplicaciones: PPTP (1723), MQTT (1883), Docker API (2375/2376), UPnP/aplicación (5000), Kubernetes API (6443), Prometheus/aplicación (9090), Elasticsearch (9200) y Memcached (11211). Se emite únicamente tras el three-way handshake TCP completo ya correlacionado; los nombres son pistas por puerto, no identificación de protocolo/producto. No inspecciona payload, no hace probes activos ni modifica PF.
-4. [~] Resiliencia/observabilidad de captura: reintento BPF, fallback de buffer ante fallo de asignación, detección down/up/hotplug administrativa y detalle por interfaz en STATUS implementados, incluida antigüedad del último paquete; pendiente medir drops bajo carga.
-5. [x] Inventario IPv6 separado: identidades observadas por ND, primera/última detección y consulta paginada/por dirección.
-6. Validar en FreeBSD 15.1 la visibilidad real de BPF/ND en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
-7. Mantener el bloqueo de escaneos/ARP/ND desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
+El desarrollo funcional de los analizadores pasivos IPv4/IPv6, la correlación de respuestas, el inventario dual-stack, el historial de riesgo, la resiliencia básica de BPF y la validación estructural de opciones IPv6 ND descritos arriba está implementado. Las siguientes tareas pendientes son límites reales, no funciones que deban simularse mediante opciones de configuración:
+
+1. [ ] Validación operativa en FreeBSD 15.1: confirmar que BPF en `wlan0` entrega el tipo de enlace y las tramas Ethernet esperadas, y que se observan RS/RA/NS/NA en condiciones reales. La visibilidad depende del driver, del modo de operación y de la red; AirBotz no fuerza monitor mode ni descifra Wi-Fi.
+2. [ ] Medición de drops bajo carga sostenida: observar `bpf_recv`, `drop_pct`, `bpf_buf` y `bpf_stats` durante tráfico real. Ajustar recomendaciones de buffer solo a partir de esas mediciones; los contadores actuales no demuestran por sí solos que no haya pérdidas.
+3. [ ] Evaluar validación criptográfica SEND para IPv6 ND (CGA y firmas RSA). No aceptar anuncios como autenticados ni elevar confianza hasta implementar y verificar la cadena criptográfica completa; el parser ND actual valida estructura y checksum, no identidad criptográfica.
+4. [ ] Mantener escaneos, ARP y ND en modo observacional (`alert_only`/`observe_only`). No habilitar bloqueo automático por estos hallazgos sin una política PF independiente, explícita, con umbrales, exclusiones, caducidad y recuperación manual.
+
+No hay otro daemon, servicio, proceso auxiliar ni ruta de instalación pendiente: AirBotz continúa usando el único servicio y la única instalación en `/usr/local`.
 
 
 ## Etiquetas manuales de identidades de red
