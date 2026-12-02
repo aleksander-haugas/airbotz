@@ -231,7 +231,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ### Pendiente
 
-- [ ] Añadir visibilidad explícita de ARP por interfaz y completar contadores para las subcategorías ARP restantes.
+- [x] STATUS amplía el detalle por interfaz con contadores de ARP válido/malformado, IPv4, IPv6, ND válido/malformado, TCP y UDP, además de paquetes totales, drops, reaperturas y antigüedad del último paquete. Los contadores son observaciones del parser, no estimaciones del tráfico que la interfaz no entrega a BPF.
 - [x] STATUS expone por interfaz la antigüedad en segundos del último paquete recibido (`never` si aún no se ha recibido ninguno), medida con reloj monotónico; el detalle conserva estado administrativo, captura, paquetes, drops y reaperturas.
 - [ ] Mejorar la gestión del buffer y cuantificar drops bajo carga; la validación debe hacerse con tráfico sostenido en el host FreeBSD real.
 - [ ] Añadir episodios/campañas de alerta con supresión de duplicados más amplia y expiración explícita.
