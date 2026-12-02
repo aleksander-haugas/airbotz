@@ -209,7 +209,7 @@ network_ipv6_dad_observe(const char *interface_name,
         entry->probe_mac[3], entry->probe_mac[4], entry->probe_mac[5]);
     (void)snprintf(observed_mac, sizeof(observed_mac), "%02x:%02x:%02x:%02x:%02x:%02x",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "IPV6_ND_ALERT rule=%s severity=high confidence=strong interface=%s target=%s first_probe_mac=%s observed_mac=%s distinct_probe_macs=%u probe_observations=%u nd_type=%u window_seconds=%u action=alert_only",
         rule, interface_name, target_text, first_mac, observed_mac,
         entry->probe_mac_count, entry->probe_count, nd->icmpv6_type,
@@ -326,7 +326,7 @@ network_ipv6_ra_observe(const char *interface_name,
     (void)inet_ntop(AF_INET6, nd->source, source_text, sizeof(source_text));
     (void)snprintf(mac_text, sizeof(mac_text), "%02x:%02x:%02x:%02x:%02x:%02x",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "IPV6_ND_ALERT rule=%s severity=%s confidence=%s interface=%s router_ipv6=%s router_mac=%s router_lifetime=%u managed=%u other=%u preference=%u action=alert_only",
         rule, severity, confidence, interface_name, source_text, mac_text,
         nd->router_lifetime, (nd->router_flags >> 7) & 1U,
@@ -428,7 +428,7 @@ network_ipv6_nd_distributed_observe(const char *interface_name,
                         sizeof(target_text));
         (void)inet_ntop(AF_INET6, entry->sources[0], first_source_text,
                         sizeof(first_source_text));
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "IPV6_ND_ALERT rule=distributed_neighbor_solicitation severity=medium confidence=moderate geometry=distributed interface=%s target=%s first_source=%s unique_sources=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, target_text, first_source_text,
             entry->source_count, entry->packets,
@@ -521,7 +521,7 @@ network_ipv6_rs_observe(const char *interface_name,
             entry->source_macs[0][0], entry->source_macs[0][1],
             entry->source_macs[0][2], entry->source_macs[0][3],
             entry->source_macs[0][4], entry->source_macs[0][5]);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "IPV6_ND_ALERT rule=router_solicitation_campaign severity=low confidence=moderate geometry=multi_source interface=%s sample_source_ipv6=%s first_source_mac=%s unique_source_macs=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_ipv6, source_mac, entry->source_count,
             entry->packets, cfg.network_scan_window_seconds);
@@ -674,7 +674,7 @@ network_ipv6_nd_sweep_observe(const char *interface_name,
                         sizeof(source_text));
         (void)inet_ntop(AF_INET6, entry->targets[0], target_text,
                         sizeof(target_text));
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "IPV6_ND_ALERT rule=neighbor_solicitation_sweep severity=medium confidence=moderate geometry=horizontal interface=%s source=%s first_target=%s unique_targets=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_text, target_text, entry->target_count,
             entry->packets, cfg.network_scan_window_seconds);
@@ -852,7 +852,7 @@ network_ipv6_nd_observe(const char *interface_name,
     (void)snprintf(observed, sizeof(observed),
         "%02x:%02x:%02x:%02x:%02x:%02x",
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "IPV6_ND_ALERT rule=neighbor_mac_conflict severity=high confidence=moderate interface=%s ipv6=%s baseline_mac=%s observed_mac=%s nd_type=%u dad_probe=%u action=alert_only",
         interface_name, address_text, baseline, observed,
         nd->icmpv6_type, dad_probe);
@@ -1324,7 +1324,7 @@ network_arp_reply_observe(const char *interface_name,
         arp->target_mac[0], arp->target_mac[1], arp->target_mac[2],
         arp->target_mac[3], arp->target_mac[4], arp->target_mac[5]);
     arp_unsolicited_reply_findings++;
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "ARP_ALERT rule=unsolicited_arp_reply severity=low confidence=low interface=%s sender_ipv4=%s sender_mac=%s target_ipv4=%s target_mac=%s evidence=no_matching_request_within_seconds=%u action=alert_only",
         interface_name, sender_ip, sender_mac, target_ip, target_mac,
         NETWORK_ARP_REPLY_WINDOW_SECONDS);
@@ -1384,7 +1384,7 @@ network_arp_local_ip_claim(const char *interface_name,
         "%02x:%02x:%02x:%02x:%02x:%02x",
         local_mac[0], local_mac[1], local_mac[2], local_mac[3],
         local_mac[4], local_mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "ARP_ALERT rule=local_ip_mac_spoof severity=critical confidence=strong interface=%s local_ipv4=%s expected_local_mac=%s observed_sender_mac=%s operation=%s gratuitous=%u action=alert_only",
         interface_name, ip, local_mac_text, sender_mac,
         arp->operation == 2 ? "reply" : "request", arp->gratuitous);
@@ -1426,7 +1426,7 @@ network_arp_trusted_mapping_observe(const char *interface_name,
         arp_trusted_mapping_last_alert[i] = now;
         memcpy(arp_trusted_mapping_last_mac[i], arp->sender_mac, 6);
         arp_trusted_mapping_mismatch_findings++;
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "ARP_ALERT rule=trusted_ip_mac_mismatch severity=high confidence=strong interface=%s ipv4=%s expected_mac=%s observed_mac=%s operation=%s gratuitous=%u action=alert_only",
             interface_name, ip, expected, observed,
             arp->operation == 2 ? "reply" : "request", arp->gratuitous);
@@ -2498,7 +2498,7 @@ network_arp_observed(const char *interface_name,
                 arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
                 arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
             arp_mac_flip_flop_findings++;
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "ARP_ALERT rule=arp_mac_flip_flop severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s latest_mac=%s transitions=%u window_seconds=%u action=alert_only",
                 interface_name, ip, first_mac, current_mac, entry->mac_flips,
                 NETWORK_ARP_FLIP_WINDOW_SECONDS);
@@ -2528,7 +2528,7 @@ network_arp_observed(const char *interface_name,
             "%02x:%02x:%02x:%02x:%02x:%02x",
             arp->target_mac[0], arp->target_mac[1], arp->target_mac[2],
             arp->target_mac[3], arp->target_mac[4], arp->target_mac[5]);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "ARP_ALERT rule=%s severity=high confidence=moderate interface=%s ipv4=%s target_ipv4=%s baseline_mac=%s observed_mac=%s target_mac=%s operation=%s gratuitous=%u baseline=learned observations=%u conflict_count=%u",
             arp->gratuitous ? "arp_gratuitous_mapping_conflict" :
                               "arp_ip_mac_conflict",
@@ -2663,7 +2663,7 @@ network_scan_horizontal_observe(const char *interface_name,
                 interface_name, source, source_mac);
             int target_known = network_device_inventory_lookup(
                 interface_name, first_target, target_mac);
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "SCAN_ALERT rule=%s severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
                 signature, interface_name, source, source_mac,
                 source_known ? "yes" : "no", first_target, target_mac,
@@ -2752,7 +2752,7 @@ network_scan_distributed_observe(const char *interface_name,
                 interface_name, destination, destination_mac);
             int source_known = network_device_inventory_lookup(
                 interface_name, first_source, source_mac);
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "SCAN_ALERT rule=%s severity=high confidence=moderate geometry=distributed interface=%s destination=%s destination_device_mac=%s destination_device_known=%s first_source=%s source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u window_seconds=%u action=alert_only",
                 signature, interface_name, destination, destination_mac,
                 destination_known ? "yes" : "no", first_source, source_mac,
@@ -3002,7 +3002,7 @@ network_slow_scan_observe(const char *interface_name,
             interface_name, source, source_mac);
         int destination_known = network_device_inventory_lookup(
             interface_name, destination, destination_mac);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "SCAN_ALERT rule=slow_vertical_scan severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
             interface_name, source, source_mac,
             source_known ? "yes" : "no", destination, destination_mac,
@@ -3096,7 +3096,7 @@ network_slow_fragment_observe(const char *interface_name,
             interface_name, source, source_mac);
         int destination_known = network_device_inventory_lookup(
             interface_name, destination, destination_mac);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "SCAN_ALERT rule=slow_fragmented_vertical_scan severity=medium confidence=moderate geometry=fragmented_vertical interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s unique_ports=%u fragmented_packets=%u campaign_seconds=%lld inactivity_window_seconds=%u evidence=ipv4_initial_fragments action=alert_only",
             interface_name, source, source_mac, source_known ? "yes" : "no",
             destination, destination_mac, destination_known ? "yes" : "no",
@@ -3178,7 +3178,7 @@ network_slow_horizontal_observe(const char *interface_name,
             interface_name, source, source_mac);
         int target_known = network_device_inventory_lookup(
             interface_name, first_target, target_mac);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "SCAN_ALERT rule=slow_horizontal_scan severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_hosts=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
             interface_name, source, source_mac, source_known ? "yes" : "no",
             first_target, target_mac, target_known ? "yes" : "no",
@@ -3261,7 +3261,7 @@ network_slow_distributed_observe(const char *interface_name,
             interface_name, destination, destination_mac);
         int source_known = network_device_inventory_lookup(
             interface_name, first_source, source_mac);
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "SCAN_ALERT rule=slow_distributed_scan severity=medium confidence=moderate geometry=distributed interface=%s destination=%s destination_device_mac=%s destination_device_known=%s first_source=%s source_device_mac=%s source_device_known=%s protocol=%s tcp_flags=0x%02x unique_sources=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
             interface_name, destination, destination_mac,
             destination_known ? "yes" : "no", first_source, source_mac,
@@ -3378,7 +3378,7 @@ network_scan_observe(const char *interface_name,
                 interface_name, source, source_mac);
             int destination_known = network_device_inventory_lookup(
                 interface_name, destination, destination_mac);
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "SCAN_ALERT rule=%s severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u window_seconds=%u action=alert_only",
                 signature, interface_name, source, source_mac,
                 source_known ? "yes" : "no", destination, destination_mac,
@@ -4093,7 +4093,7 @@ network_tcp_connect_observe(const char *interface_name,
                     interface_name, source, source_mac);
                 int destination_known = network_device_inventory_lookup(
                     interface_name, destination, destination_mac);
-                logger_log("WARN",
+                logger_log_rate_limited("WARN", 30,
                     "SCAN_ALERT rule=tcp_connect_scan_compatible severity=medium confidence=strong geometry=vertical interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=tcp method=tcp_connect evidence=completed_three_way_handshake unique_syn_ports=%u completed_handshake_ports=%u handshakes=%u window_seconds=%u action=alert_only",
                     interface_name, source, source_mac,
                     source_known ? "yes" : "no", destination, destination_mac,
@@ -4193,7 +4193,7 @@ network_ipv6_tcp_scan_observe(const char *interface_name,
         "%02x:%02x:%02x:%02x:%02x:%02x",
         entry->source_mac[0], entry->source_mac[1], entry->source_mac[2],
         entry->source_mac[3], entry->source_mac[4], entry->source_mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "SCAN_ALERT rule=tcp6_syn_vertical_scan_compatible severity=medium confidence=moderate geometry=vertical interface=%s source=%s source_mac=%s destination=%s tcp_flags=0x02 unique_ports=%u packets=%u window_seconds=%u evidence=distinct_tcp_syn_destination_ports action=alert_only",
         interface_name, source_text, source_mac, destination_text,
         entry->port_count, entry->packets, cfg.network_scan_window_seconds);
@@ -4357,7 +4357,7 @@ network_ipv6_tcp_horizontal_observe(const char *interface_name,
         "%02x:%02x:%02x:%02x:%02x:%02x",
         entry->source_mac[0], entry->source_mac[1], entry->source_mac[2],
         entry->source_mac[3], entry->source_mac[4], entry->source_mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "SCAN_ALERT rule=tcp6_syn_horizontal_scan_compatible severity=medium confidence=moderate geometry=horizontal interface=%s source=%s source_mac=%s destination_port=%u first_destination=%s unique_destinations=%u packets=%u window_seconds=%u evidence=distinct_tcp_syn_destination_ipv6 action=alert_only",
         interface_name, source_text, source_mac, (unsigned)entry->destination_port,
         first_destination, entry->destination_count, entry->packets,
@@ -4586,7 +4586,7 @@ network_ipv6_tcp_distributed_observe(const char *interface_name,
         entry->first_source_mac[0], entry->first_source_mac[1],
         entry->first_source_mac[2], entry->first_source_mac[3],
         entry->first_source_mac[4], entry->first_source_mac[5]);
-    logger_log("WARN",
+    logger_log_rate_limited("WARN", 30,
         "SCAN_ALERT rule=tcp6_syn_distributed_scan_compatible severity=medium confidence=moderate geometry=distributed interface=%s destination=%s destination_port=%u first_source=%s first_source_mac=%s unique_sources=%u packets=%u window_seconds=%u evidence=distinct_tcp_syn_source_ipv6 action=alert_only",
         interface_name, destination_text, (unsigned)entry->destination_port,
         first_source_text, source_mac, entry->source_count, entry->packets,
@@ -4965,7 +4965,7 @@ network_discovery_observe(const char *interface_name,
                 interface_name, source, source_mac);
             int target_known = network_device_inventory_lookup(
                 interface_name, first_target, target_mac);
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "DISCOVERY_ALERT rule=network_host_discovery severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s first_destination=%s destination_device_mac=%s destination_device_known=%s method=%s unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
                 interface_name, source, source_mac,
                 source_known ? "yes" : "no", first_target, target_mac,
@@ -5044,7 +5044,7 @@ network_arp_sweep_observe(const char *interface_name,
             arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
         (void)inet_ntop(AF_INET, entry->targets[0], first_target,
                         sizeof(first_target));
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "DISCOVERY_ALERT rule=arp_host_discovery severity=medium confidence=moderate interface=%s source_mac=%s first_target=%s method=arp_who_has unique_hosts=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_mac, first_target, entry->target_count,
             entry->packets, cfg.network_scan_window_seconds);
@@ -5183,7 +5183,7 @@ network_capture_slot_open(struct network_capture_slot *slot, int recovered)
             slot->retry_after = now;
             slot->retry_after.tv_sec += NETWORK_CAPTURE_RETRY_SECONDS;
         }
-        logger_log("WARN",
+        logger_log_rate_limited("WARN", 30,
             "Network capture unavailable interface=%s retry_seconds=%u errno=%d",
             slot->name, NETWORK_CAPTURE_RETRY_SECONDS, errno);
         return -1;
@@ -5235,7 +5235,7 @@ network_capture_init(void)
         (void)network_capture_slot_open(slot, 0);
     }
     if (network_slot_count == 0)
-        logger_log("WARN", "Network capture enabled but no valid configured interface was supplied");
+        logger_log_rate_limited("WARN", 30, "Network capture enabled but no valid configured interface was supplied");
 }
 
 /*
@@ -5296,7 +5296,7 @@ network_capture_process(void)
                     if (slot->descriptor >= 0) {
                         net_capture_close(slot->descriptor);
                         slot->descriptor = -1;
-                        logger_log("WARN",
+                        logger_log_rate_limited("WARN", 30,
                             "Network capture suspended interface=%s reason=interface_down_or_removed",
                             slot->name);
                     }
@@ -5304,7 +5304,7 @@ network_capture_process(void)
                     continue;
                 }
             } else {
-                logger_log("WARN",
+                logger_log_rate_limited("WARN", 30,
                     "Could not query interface state interface=%s errno=%d; retaining current capture state",
                     slot->name, errno);
             }
@@ -5318,7 +5318,7 @@ network_capture_process(void)
         if (net_capture_process(slot->descriptor, slot->name,
                 slot->read_buffer_size, network_packet_received, NULL,
                 &slot->stats) != 0) {
-            logger_log("WARN",
+            logger_log_rate_limited("WARN", 30,
                 "Network capture read failed interface=%s errno=%d retry_seconds=%u",
                 slot->name, errno, NETWORK_CAPTURE_RETRY_SECONDS);
             net_capture_close(slot->descriptor);
@@ -6774,7 +6774,7 @@ core_init(const char *path)
                 manager_rc = -1;
         }
         if (manager_rc == -3) {
-            logger_log("WARN", "Managed IP expiry cleanup committed; storage durability is uncertain");
+            logger_log_rate_limited("WARN", 30, "Managed IP expiry cleanup committed; storage durability is uncertain");
         } else if (manager_rc != 0) {
             logger_log("ERROR", "Cannot initialize or restore managed IP addresses");
             core_shutdown();
