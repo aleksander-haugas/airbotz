@@ -304,6 +304,8 @@ network_ipv6_ra_observe(const char *interface_name,
 
 
 
+static int network_ipv6_is_unspecified(const unsigned char address[16]);
+
 #define NETWORK_IPV6_ND_DISTRIBUTED_MAX 128
 #define NETWORK_IPV6_ND_DISTRIBUTED_SOURCE_MAX 64
 struct network_ipv6_nd_distributed {
