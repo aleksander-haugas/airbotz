@@ -345,3 +345,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Aplicar decaimiento temporal configurable a la puntuación unificada de riesgo por dispositivo. `network_risk_decay_half_life_seconds` define el intervalo tras el cual el peso de cada hallazgo se reduce a la mitad (por tramos de intervalos completos); rango 3600–31536000 segundos, valor inicial 604800. La confianza baja se aplica antes del decaimiento. El historial persistido y sus marcas temporales no se modifican; los hallazgos siguen visibles aunque su contribución llegue a cero. No activa ni modifica bloqueos PF.
+
+
+- [x] Hacer transparente el decaimiento en las consultas de riesgo: cada identidad expone `risk_score` (puntuación efectiva tras decaimiento), `risk_score_raw` (suma ponderada antes del decaimiento) y `risk_decay_half_life_seconds` (intervalo realmente cargado). Ambos scores conservan el límite de 100; clasificación y nivel siguen basándose en `risk_score` efectivo.
