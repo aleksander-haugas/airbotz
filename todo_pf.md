@@ -330,3 +330,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - [x] Limpiar `errno` antes de `if_nametoindex()` para que una consulta que devuelve índice cero no herede un `ENXIO` residual de una operación anterior. Si la función devuelve cero sin establecer errno, clasificarlo como error de consulta (`EIO`) en lugar de asumir que la interfaz desapareció.
 
 - [x] Hacer deterministas los errores de lectura BPF: `net_capture_process()` devuelve `EINVAL` ante argumentos o tamaños inválidos; la consulta `BIOCGBLEN` limpia errno residual y devuelve `EIO` si el kernel informa un tamaño fuera de rango sin fallar el ioctl. Así el WARN de recuperación identifica la causa real y no un errno heredado de un intento anterior de reducir el buffer.
+
+
+- [x] Tratar interrupciones de `read()` BPF (`EINTR`) reintentando la siguiente lectura dentro del lote, sin contarlas como error ni finalizar prematuramente el procesamiento. `EAGAIN`/`EWOULDBLOCK` siguen indicando que no hay más datos disponibles en ese momento; los demás errores incrementan `read_errors` y activan la recuperación existente.
