@@ -1034,7 +1034,7 @@ write_ipv6_network_findings(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_ipv6_network_finding *e = &snapshot->entries[i];
         if (!valid_ipv6_network_finding(e) ||
-            fprintf(f, "%lld %s %s %s %s %s %s\\n",
+            fprintf(f, "%lld %s %s %s %s %s %s\n",
                     (long long)e->timestamp, e->interface_name, e->ipv6,
                     e->mac, e->rule, e->severity, e->confidence) < 0)
             return -1;
