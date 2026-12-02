@@ -72,7 +72,14 @@ struct net_ipv6_nd_observation {
     uint8_t router_flags;
     uint16_t router_lifetime;
     int has_link_layer_address;
+    /* SEND option presence only; these flags do not imply authentication. */
+    uint8_t send_option_flags;
 };
+
+#define NET_IPV6_ND_SEND_CGA             0x01U
+#define NET_IPV6_ND_SEND_RSA_SIGNATURE   0x02U
+#define NET_IPV6_ND_SEND_TIMESTAMP       0x04U
+#define NET_IPV6_ND_SEND_NONCE           0x08U
 
 struct net_arp_observation {
     uint16_t operation;
