@@ -172,6 +172,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 - [x] STATUS informa estado y contadores principales de captura, interfaces, paquetes, bytes, drops, errores y truncamientos.
 - [x] STATUS informa observaciones/conflictos de vecinos ARP, ocupación/evicciones, hallazgos de escaneo y descubrimiento, y estado/cambios del monitor de gateway.
+- [x] STATUS informa el número de identidades del inventario persistente y sus evicciones (`network_device_inventory_count`, `network_device_inventory_evictions`).
 - [x] Alertas con campos clave/valor y acción explícita `alert_only`.
 - [x] No se registran cargas útiles completas ni credenciales.
 
