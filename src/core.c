@@ -3792,7 +3792,7 @@ network_tcp_connect_observe(const char *interface_name,
     struct network_tcp_connect_state *free_campaign = NULL, *oldest_campaign = NULL;
     struct timespec now;
     size_t i;
-    int is_syn, is_synack, is_final_ack;
+    int is_syn, is_synack, is_final_ack, is_rst;
 
     if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
         ip->protocol != 6 || !ip->has_ports || !ip->has_tcp_sequence ||
@@ -3802,9 +3802,10 @@ network_tcp_connect_observe(const char *interface_name,
 
     is_syn = ip->tcp_flags == 0x02;
     is_synack = ip->tcp_flags == 0x12;
+    is_rst = (ip->tcp_flags & 0x04U) != 0;
     is_final_ack = (ip->tcp_flags & 0x10U) != 0 &&
         (ip->tcp_flags & (0x02U | 0x04U | 0x01U)) == 0;
-    if (!is_syn && !is_synack && !is_final_ack)
+    if (!is_syn && !is_synack && !is_final_ack && !is_rst)
         return;
 
     for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
@@ -3857,11 +3858,50 @@ network_tcp_connect_observe(const char *interface_name,
                 candidate->source_port == ip->destination_port &&
                 candidate->destination_port == ip->source_port &&
                 ip->tcp_acknowledgment == candidate->client_sequence + 1U) {
+                char client_text[INET_ADDRSTRLEN], server_text[INET_ADDRSTRLEN];
                 candidate->server_sequence = ip->tcp_sequence;
                 candidate->stage = 2;
                 candidate->last_seen = now;
+                if (inet_ntop(AF_INET, candidate->source, client_text,
+                              sizeof(client_text)) &&
+                    inet_ntop(AF_INET, candidate->destination, server_text,
+                              sizeof(server_text)))
+                    logger_log("INFO",
+                        "SERVICE_PROBE_RESPONSE protocol=tcp interface=%s client=%s server=%s port=%u service_hint=%s response=syn_ack interpretation=target_port_open evidence=reverse_tuple_and_acknowledged_syn confidence=moderate payload_inspection=none action=observe_only",
+                        interface_name, client_text, server_text,
+                        (unsigned)candidate->destination_port,
+                        network_service_name(candidate->destination_port));
                 return;
             }
+        }
+        return;
+    }
+
+    if (is_rst) {
+        for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
+            struct network_tcp_flow *candidate = &network_tcp_flows[i];
+            char client_text[INET_ADDRSTRLEN], server_text[INET_ADDRSTRLEN];
+            if (!candidate->used || candidate->stage != 1 ||
+                strcmp(candidate->interface_name, interface_name) != 0 ||
+                memcmp(candidate->source, ip->destination, 4) != 0 ||
+                memcmp(candidate->destination, ip->source, 4) != 0 ||
+                candidate->source_port != ip->destination_port ||
+                candidate->destination_port != ip->source_port ||
+                ((ip->tcp_flags & 0x10U) != 0 &&
+                 ip->tcp_acknowledgment != candidate->client_sequence + 1U))
+                continue;
+            candidate->stage = 4;
+            candidate->last_seen = now;
+            if (inet_ntop(AF_INET, candidate->source, client_text,
+                          sizeof(client_text)) &&
+                inet_ntop(AF_INET, candidate->destination, server_text,
+                          sizeof(server_text)))
+                logger_log("INFO",
+                    "SERVICE_PROBE_RESPONSE protocol=tcp interface=%s client=%s server=%s port=%u service_hint=%s response=rst interpretation=target_port_closed evidence=reverse_tuple_and_reset confidence=moderate payload_inspection=none action=observe_only",
+                    interface_name, client_text, server_text,
+                    (unsigned)candidate->destination_port,
+                    network_service_name(candidate->destination_port));
+            return;
         }
         return;
     }
@@ -4609,7 +4649,7 @@ network_ipv6_tcp_service_observe(const char *interface_name,
     struct network_ipv6_tcp_flow *oldest_flow = NULL;
     struct timespec now;
     size_t i;
-    int is_syn, is_synack, is_final_ack;
+    int is_syn, is_synack, is_final_ack, is_rst;
 
     if (!cfg.network_scan_detection_enabled || !interface_name || !tcp ||
         tcp->source_port == 0 || tcp->destination_port == 0 ||
@@ -4626,9 +4666,10 @@ network_ipv6_tcp_service_observe(const char *interface_name,
     }
     network_ipv6_tcp_scan_observe(interface_name, tcp);
     is_synack = tcp->flags == 0x12;
+    is_rst = (tcp->flags & 0x04U) != 0;
     is_final_ack = (tcp->flags & 0x10U) != 0 &&
         (tcp->flags & (0x02U | 0x04U | 0x01U)) == 0;
-    if (!is_syn && !is_synack && !is_final_ack)
+    if (!is_syn && !is_synack && !is_final_ack && !is_rst)
         return;
 
     for (i = 0; i < NETWORK_IPV6_TCP_FLOW_MAX; i++) {
@@ -4683,11 +4724,51 @@ network_ipv6_tcp_service_observe(const char *interface_name,
                 candidate->source_port == tcp->destination_port &&
                 candidate->destination_port == tcp->source_port &&
                 tcp->acknowledgment == candidate->client_sequence + 1U) {
+                char client_text[INET6_ADDRSTRLEN], server_text[INET6_ADDRSTRLEN];
                 candidate->server_sequence = tcp->sequence;
                 candidate->stage = 2;
                 candidate->last_seen = now;
+                if (inet_ntop(AF_INET6, candidate->source, client_text,
+                              sizeof(client_text)) &&
+                    inet_ntop(AF_INET6, candidate->destination, server_text,
+                              sizeof(server_text)))
+                    logger_log("INFO",
+                        "SERVICE_PROBE_RESPONSE protocol=tcp6 interface=%s client=%s server=%s port=%u service_hint=%s response=syn_ack interpretation=target_port_open evidence=reverse_tuple_and_acknowledged_syn confidence=moderate payload_inspection=none action=observe_only",
+                        interface_name, client_text, server_text,
+                        (unsigned)candidate->destination_port,
+                        network_service_name(candidate->destination_port));
                 return;
             }
+        }
+        return;
+    }
+
+    if (is_rst) {
+        for (i = 0; i < NETWORK_IPV6_TCP_FLOW_MAX; i++) {
+            struct network_ipv6_tcp_flow *candidate =
+                &network_ipv6_tcp_flows[i];
+            char client_text[INET6_ADDRSTRLEN], server_text[INET6_ADDRSTRLEN];
+            if (!candidate->used || candidate->stage != 1 ||
+                strcmp(candidate->interface_name, interface_name) != 0 ||
+                memcmp(candidate->source, tcp->destination, 16) != 0 ||
+                memcmp(candidate->destination, tcp->source, 16) != 0 ||
+                candidate->source_port != tcp->destination_port ||
+                candidate->destination_port != tcp->source_port ||
+                ((tcp->flags & 0x10U) != 0 &&
+                 tcp->acknowledgment != candidate->client_sequence + 1U))
+                continue;
+            candidate->stage = 4;
+            candidate->last_seen = now;
+            if (inet_ntop(AF_INET6, candidate->source, client_text,
+                          sizeof(client_text)) &&
+                inet_ntop(AF_INET6, candidate->destination, server_text,
+                          sizeof(server_text)))
+                logger_log("INFO",
+                    "SERVICE_PROBE_RESPONSE protocol=tcp6 interface=%s client=%s server=%s port=%u service_hint=%s response=rst interpretation=target_port_closed evidence=reverse_tuple_and_reset confidence=moderate payload_inspection=none action=observe_only",
+                    interface_name, client_text, server_text,
+                    (unsigned)candidate->destination_port,
+                    network_service_name(candidate->destination_port));
+            return;
         }
         return;
     }
