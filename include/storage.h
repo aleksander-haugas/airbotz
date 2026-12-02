@@ -67,6 +67,20 @@ struct storage_network_finding {
     char severity[12];
     char confidence[12];
 };
+struct storage_ipv6_network_finding {
+    time_t timestamp;
+    char interface_name[16];
+    char ipv6[INET6_ADDRSTRLEN];
+    char mac[18];
+    char rule[40];
+    char severity[12];
+    char confidence[12];
+};
+int storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
+                                       size_t capacity, size_t *count);
+int storage_save_ipv6_network_findings(const struct storage_ipv6_network_finding *entries,
+                                       size_t count);
+
 struct storage_network_device {
     char interface_name[16];
     char ipv4[16];
