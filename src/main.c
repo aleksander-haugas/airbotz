@@ -23,7 +23,7 @@ run_client(int argc, char **argv, const char *config_path)
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
              strcmp(argv[2], "list") == 0);
         if (!readonly_query) {
-            fprintf(stderr, "Cannot read AirBotz configuration: %s\\n", config_path);
+            fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
             return 1;
         }
         snprintf(cfg.socket_path, sizeof(cfg.socket_path), "/var/run/airbotz.sock");
@@ -79,9 +79,9 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
             "  %s ip add <address> temporary <seconds>\n"
-            "  %s ip remove <address> permanent|temporary\\n"
-            "  %s arp gateway confirm <ipv4> <mac>\\n"
-            "  %s arp gateway reset <ipv4> <mac>\\n",
+            "  %s ip remove <address> permanent|temporary\n"
+            "  %s arp gateway confirm <ipv4> <mac>\n"
+            "  %s arp gateway reset <ipv4> <mac>\n",
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0]);
         return 2;
