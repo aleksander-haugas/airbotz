@@ -73,6 +73,62 @@ static char *trim(char *s) {
     return s;
 }
 
+#define IPV6_TRUSTED_ROUTER_MAX 32U
+static int
+parse_ipv6_trusted_routers(const char *value, struct ab_config *cfg)
+{
+    char copy[2048], *cursor, *comma;
+    if (!value || strlen(value) >= sizeof(copy))
+        return -1;
+    if (!*value)
+        return 0;
+    snprintf(copy, sizeof(copy), "%s", value);
+    cursor = copy;
+    while (cursor && *cursor) {
+        char *entry, *equals;
+        unsigned char address[16], mac[6];
+        unsigned int octets[6];
+        char extra;
+        size_t i;
+        comma = strchr(cursor, ',');
+        if (comma) *comma = '\0';
+        entry = trim(cursor);
+        equals = strchr(entry, '=');
+        if (!equals || strchr(equals + 1, '='))
+            return -1;
+        *equals++ = '\0';
+        entry = trim(entry);
+        equals = trim(equals);
+        if (inet_pton(AF_INET6, entry, address) != 1 ||
+            address[0] != 0xfe || (address[1] & 0xc0U) != 0x80U ||
+            strlen(equals) != 17 || equals[2] != ':' || equals[5] != ':' ||
+            equals[8] != ':' || equals[11] != ':' || equals[14] != ':' ||
+            sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                &octets[0], &octets[1], &octets[2],
+                &octets[3], &octets[4], &octets[5], &extra) != 6 ||
+            cfg->ipv6_trusted_router_count >= IPV6_TRUSTED_ROUTER_MAX)
+            return -1;
+        for (i = 0; i < 6; i++) {
+            if (octets[i] > 255) return -1;
+            mac[i] = (unsigned char)octets[i];
+        }
+        if ((mac[0] & 1U) || !(mac[0] | mac[1] | mac[2] |
+            mac[3] | mac[4] | mac[5]))
+            return -1;
+        for (i = 0; i < cfg->ipv6_trusted_router_count; i++)
+            if (memcmp(cfg->ipv6_trusted_router_address[i], address, 16) == 0)
+                return -1;
+        memcpy(cfg->ipv6_trusted_router_address[cfg->ipv6_trusted_router_count],
+               address, 16);
+        memcpy(cfg->ipv6_trusted_router_mac[cfg->ipv6_trusted_router_count],
+               mac, 6);
+        cfg->ipv6_trusted_router_count++;
+        cursor = comma ? comma + 1 : NULL;
+        if (cursor && !*cursor) return -1;
+    }
+    return cfg->ipv6_trusted_router_count ? 0 : -1;
+}
+
 #define ARP_TRUSTED_MAPPING_MAX 32U
 static int
 parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
@@ -457,6 +513,13 @@ int config_load(const char *path, struct ab_config *c) {
                 fclose(f);
                 return -1;
             }
+        } else if (!strcmp(k, "ipv6_trusted_routers")) {
+            bit = UINT64_C(1) << 50;
+            if ((seen & bit) || parse_ipv6_trusted_routers(v, c) != 0) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
         } else if (!strcmp(k, "arp_trusted_mappings")) {
             bit = UINT64_C(1) << 49;
             if ((seen & bit) || parse_arp_trusted_mappings(v, c) != 0) {
