@@ -3295,6 +3295,7 @@ network_udp_service_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
     struct network_udp_service_flow *flow = NULL;
+    struct network_udp_service_flow *same_direction = NULL;
     struct network_udp_service_flow *free_flow = NULL;
     struct network_udp_service_flow *oldest_flow = NULL;
     struct timespec now;
@@ -3324,6 +3325,13 @@ network_udp_service_observe(const char *interface_name,
             flow = candidate;
             break;
         }
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->client, ip->source, 4) == 0 &&
+            memcmp(candidate->server, ip->destination, 4) == 0 &&
+            candidate->client_port == ip->source_port &&
+            candidate->server_port == ip->destination_port)
+            same_direction = candidate;
         if (!candidate->used) {
             if (!free_flow)
                 free_flow = candidate;
@@ -3347,6 +3355,15 @@ network_udp_service_observe(const char *interface_name,
                 interface_name, server_text, (unsigned)flow->server_port,
                 network_udp_service_name(flow->server_port));
         }
+        return;
+    }
+
+    /*
+     * A retransmitted request has the same direction as its retained flow.
+     * Refresh it instead of allocating duplicate entries until the table fills.
+     */
+    if (same_direction) {
+        same_direction->last_seen = now;
         return;
     }
 
