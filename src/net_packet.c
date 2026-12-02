@@ -264,7 +264,9 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
         return -1;
     udp = ip6 + 40;
     udp_length = read_be16(udp + 4);
-    if (udp_length < 8 || udp_length > payload_length)
+    /* UDP checksum is mandatory and must not be zero in IPv6. */
+    if (udp_length < 8 || udp_length > payload_length ||
+        read_be16(udp + 6) == 0)
         return -1;
 
     memset(observation, 0, sizeof(*observation));
