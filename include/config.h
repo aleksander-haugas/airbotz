@@ -54,6 +54,9 @@ struct ab_config {
     unsigned arp_trusted_mapping_count;
     unsigned char arp_trusted_mapping_ipv4[32][4];
     unsigned char arp_trusted_mapping_mac[32][6];
+    unsigned ipv6_trusted_router_count;
+    unsigned char ipv6_trusted_router_address[32][16];
+    unsigned char ipv6_trusted_router_mac[32][6];
 };
 int config_load(const char *path, struct ab_config *cfg);
 #endif
