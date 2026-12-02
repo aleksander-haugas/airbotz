@@ -3357,11 +3357,23 @@ network_service_name(uint16_t port)
     case 3306: return "mysql";
     case 3389: return "rdp";
     case 5432: return "postgresql";
+    case 1723: return "pptp";
+    case 1883: return "mqtt";
+    case 2375: return "docker-api";
+    case 2376: return "docker-api-tls";
+    case 3306: return "mysql";
+    case 3389: return "rdp";
+    case 5000: return "upnp-or-app";
+    case 5432: return "postgresql";
     case 5900: return "vnc";
     case 6379: return "redis";
+    case 6443: return "kubernetes-api";
     case 8080: return "http-alt";
     case 8443: return "https-alt";
-    case 9000: return "unknown-app";
+    case 9000: return "application";
+    case 9090: return "prometheus-or-app";
+    case 9200: return "elasticsearch";
+    case 11211: return "memcached";
     case 27017: return "mongodb";
     default: return "unknown";
     }
