@@ -5915,6 +5915,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         char canonical[INET_ADDRSTRLEN];
         size_t i, matches = 0, events = 0, emitted = 0;
         unsigned max_score = 0;
+        time_t risk_query_now = time(NULL);
         int n;
         if (inet_pton(AF_INET, tokens[1], address) != 1 ||
             !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
@@ -5962,7 +5963,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_scope=interface_mac trusted_mapping=%s\n",
+                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac trusted_mapping=%s\n",
                          d->interface_name, d->ipv4, d->mac,
                          device_label_lookup(d->interface_name, d->ipv4, d->mac),
                          classification, score,
@@ -5970,6 +5971,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                          score > 0 ? "observed" : "no_recorded_findings",
                          device_events, ipv4_events, ipv6_events,
                          (long long)risk_first_seen, (long long)risk_last_seen,
+                         risk_last_seen > 0 && risk_query_now >= risk_last_seen ?
+                         (long long)(risk_query_now - risk_last_seen) : -1LL,
+                         risk_last_seen <= 0 || risk_query_now < risk_last_seen ?
+                         "unknown" : risk_query_now - risk_last_seen <= 3600 ?
+                         "fresh" : risk_query_now - risk_last_seen <= 86400 ?
+                         "recent" : "stale",
                          trusted ? "yes" : "no");
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
@@ -6156,6 +6163,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         char canonical[INET6_ADDRSTRLEN];
         size_t i, matches = 0, events = 0, emitted = 0;
         unsigned max_score = 0;
+        time_t risk_query_now = time(NULL);
         int n;
         if (inet_pton(AF_INET6, tokens[1], &address) != 1 ||
             !inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) ||
@@ -6187,13 +6195,19 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_scope=interface_mac\n",
+                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac\n",
                 e->interface_name, canonical, e->mac,
                 score >= 60 ? "dangerous" : score >= 25 ? "suspicious" : "unknown",
                 score, score >= 60 ? "high" : score >= 25 ? "elevated" :
                 score > 0 ? "observed" : "no_recorded_findings",
                 device_events, ipv4_events, ipv6_events,
-                (long long)risk_first_seen, (long long)risk_last_seen);
+                (long long)risk_first_seen, (long long)risk_last_seen,
+                risk_last_seen > 0 && risk_query_now >= risk_last_seen ?
+                (long long)(risk_query_now - risk_last_seen) : -1LL,
+                risk_last_seen <= 0 || risk_query_now < risk_last_seen ?
+                "unknown" : risk_query_now - risk_last_seen <= 3600 ?
+                "fresh" : risk_query_now - risk_last_seen <= 86400 ?
+                "recent" : "stale");
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
