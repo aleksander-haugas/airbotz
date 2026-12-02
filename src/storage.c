@@ -914,19 +914,20 @@ storage_load_network_devices(struct storage_network_device *entries,
     return 0;
 }
 
+struct network_devices_data {
+    size_t count;
+    struct storage_network_device entries[STORAGE_NETWORK_DEVICE_MAX];
+};
+
 static int
 write_network_devices(FILE *f, const void *data)
 {
-    const struct storage_network_device *entries = data;
-    size_t i, count;
-    /* The count is carried in the first member-sized prefix below. */
-    memcpy(&count, entries, sizeof(count));
-    entries = (const struct storage_network_device *)
-        ((const unsigned char *)data + sizeof(count));
-    for (i = 0; i < count; i++) {
-        const struct storage_network_device *entry = &entries[i];
+    const struct network_devices_data *snapshot = data;
+    size_t i;
+    for (i = 0; i < snapshot->count; i++) {
+        const struct storage_network_device *entry = &snapshot->entries[i];
         if (!valid_network_device(entry) ||
-            fprintf(f, "%s %s %s %lld %lld %llu\\n",
+            fprintf(f, "%s %s %s %lld %lld %llu\n",
                     entry->interface_name, entry->ipv4, entry->mac,
                     (long long)entry->first_seen, (long long)entry->last_seen,
                     (unsigned long long)entry->observations) < 0)
@@ -939,13 +940,12 @@ int
 storage_save_network_devices(const struct storage_network_device *entries,
                              size_t count)
 {
-    unsigned char buffer[sizeof(size_t) +
-        STORAGE_NETWORK_DEVICE_MAX * sizeof(struct storage_network_device)];
+    struct network_devices_data snapshot;
     if ((!entries && count) || count > STORAGE_NETWORK_DEVICE_MAX)
         return -1;
-    memcpy(buffer, &count, sizeof(count));
+    snapshot.count = count;
     if (count)
-        memcpy(buffer + sizeof(count), entries,
+        memcpy(snapshot.entries, entries,
                count * sizeof(struct storage_network_device));
-    return atomic_writer(network_devices_name, write_network_devices, buffer);
+    return atomic_writer(network_devices_name, write_network_devices, &snapshot);
 }
