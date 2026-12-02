@@ -4031,6 +4031,7 @@ struct network_ipv6_tcp_horizontal {
     unsigned char source[16], source_mac[6];
     uint16_t destination_port;
     unsigned char destinations[NETWORK_IPV6_TCP_HORIZONTAL_HOST_MAX][16];
+    unsigned char response_flags[NETWORK_IPV6_TCP_HORIZONTAL_HOST_MAX];
     unsigned destination_count, packets;
     struct timespec first_seen, last_seen;
 };
@@ -4139,6 +4140,7 @@ struct network_ipv6_tcp_distributed {
     unsigned char destination[16];
     uint16_t destination_port;
     unsigned char sources[NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX][16];
+    unsigned char response_flags[NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX];
     unsigned char first_source_mac[6];
     unsigned source_count, packets;
     struct timespec first_seen, last_seen;
@@ -4240,6 +4242,86 @@ network_ipv6_tcp_distributed_observe(const char *interface_name,
 
 
 /*
+ * Correlate TCP replies with alerted horizontal and distributed IPv6 SYN
+ * campaigns. Responses are evidence for the observed endpoint only.
+ */
+static void
+network_ipv6_tcp_geometry_response_observe(const char *interface_name,
+    const struct net_ipv6_tcp_observation *tcp, const struct timespec *now)
+{
+    size_t i;
+    unsigned j;
+    int is_rst, is_synack;
+    unsigned char bit;
+    const char *response, *interpretation;
+
+    if (!interface_name || !tcp || !now || tcp->source_port == 0 ||
+        tcp->destination_port == 0)
+        return;
+    is_rst = (tcp->flags & 0x04U) != 0;
+    is_synack = tcp->flags == 0x12;
+    if (!is_rst && !is_synack)
+        return;
+    bit = is_synack ? 0x02U : 0x01U;
+    response = is_synack ? "syn_ack" : "reset";
+    interpretation = is_synack ? "target_port_open" : "target_port_closed";
+
+    for (i = 0; i < NETWORK_IPV6_TCP_HORIZONTAL_MAX; i++) {
+        struct network_ipv6_tcp_horizontal *entry =
+            &network_ipv6_tcp_horizontals[i];
+        if (!entry->used || !entry->alerted ||
+            now->tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->source, tcp->destination, 16) != 0 ||
+            entry->destination_port != tcp->source_port)
+            continue;
+        for (j = 0; j < entry->destination_count; j++) {
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+            if (memcmp(entry->destinations[j], tcp->source, 16) != 0 ||
+                (entry->response_flags[j] & bit) != 0)
+                continue;
+            entry->response_flags[j] |= bit;
+            (void)inet_ntop(AF_INET6, entry->source, source, sizeof(source));
+            (void)inet_ntop(AF_INET6, tcp->source, destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 geometry=horizontal interface=%s source=%s destination=%s response=%s response_tcp_flags=0x%02x destination_port=%u interpretation=%s evidence=reverse_ipv6_tuple_and_campaign_target",
+                interface_name, source, destination, response, tcp->flags,
+                (unsigned)tcp->source_port, interpretation);
+            break;
+        }
+    }
+
+    for (i = 0; i < NETWORK_IPV6_TCP_DISTRIBUTED_MAX; i++) {
+        struct network_ipv6_tcp_distributed *entry =
+            &network_ipv6_tcp_distributed[i];
+        if (!entry->used || !entry->alerted ||
+            now->tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->destination, tcp->source, 16) != 0 ||
+            entry->destination_port != tcp->source_port)
+            continue;
+        for (j = 0; j < entry->source_count; j++) {
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+            if (memcmp(entry->sources[j], tcp->destination, 16) != 0 ||
+                (entry->response_flags[j] & bit) != 0)
+                continue;
+            entry->response_flags[j] |= bit;
+            (void)inet_ntop(AF_INET6, tcp->destination, source, sizeof(source));
+            (void)inet_ntop(AF_INET6, entry->destination, destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 geometry=distributed interface=%s source=%s destination=%s response=%s response_tcp_flags=0x%02x destination_port=%u interpretation=%s evidence=reverse_ipv6_tuple_and_campaign_source",
+                interface_name, source, destination, response, tcp->flags,
+                (unsigned)tcp->source_port, interpretation);
+            break;
+        }
+    }
+}
+
+/*
  * Correlate reverse TCP replies with an already-alerted IPv6 SYN campaign.
  * The response describes the observed port response, not scanner identity.
  */
@@ -4316,6 +4398,7 @@ network_ipv6_tcp_service_observe(const char *interface_name,
         return;
 
     network_ipv6_tcp_scan_response_observe(interface_name, tcp, &now);
+    network_ipv6_tcp_geometry_response_observe(interface_name, tcp, &now);
     is_syn = tcp->flags == 0x02;
     if (is_syn) {
         network_ipv6_tcp_horizontal_observe(interface_name, tcp, &now);
