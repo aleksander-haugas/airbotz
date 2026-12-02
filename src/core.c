@@ -6042,7 +6042,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
             }
             n = snprintf(response + used, response_size - used,
-                "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=0 risk_score_raw=0 risk_decay_half_life_seconds=%u risk_level=no_recorded_findings findings=0 ipv4_findings=0 ipv6_findings=0 risk_first_seen=0 risk_last_seen=0 risk_age_seconds=-1 risk_recency=unknown risk_scope=interface_mac trusted_mapping=%s\\n",
+                "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=0 risk_score_raw=0 risk_decay_half_life_seconds=%u risk_level=no_recorded_findings findings=0 ipv4_findings=0 ipv6_findings=0 risk_first_seen=0 risk_last_seen=0 risk_age_seconds=-1 risk_recency=unknown risk_scope=interface_mac trusted_mapping=%s\n",
                 d->interface_name, d->ipv4, d->mac,
                 device_label_lookup(d->interface_name, d->ipv4, d->mac),
                 trusted ? "known_trusted" : "unknown",
