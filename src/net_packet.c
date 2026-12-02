@@ -1245,6 +1245,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                         observation->send_option_flags |=
                             NET_IPV6_ND_SEND_SIGNATURE_INVALID;
                 }
+                memcpy(observation->send_key_hash, option + 4, 16);
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
                 break;
@@ -1254,6 +1255,18 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     (observation->send_option_flags &
                      NET_IPV6_ND_SEND_TIMESTAMP) != 0)
                     return -1;
+                {
+                    size_t i;
+                    uint64_t seconds = 0;
+                    /* The first 48 bits of the Timestamp value are seconds;
+                     * the final 16 bits are 1/65536-second fractions.
+                     * The preceding 48 Reserved bits are ignored (RFC 3971). */
+                    for (i = 0; i < 6; i++)
+                        seconds = (seconds << 8) | option[8U + i];
+                    observation->send_timestamp_seconds = seconds;
+                    observation->send_timestamp_fraction =
+                        read_be16(option + 14);
+                }
                 observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP;
                 break;
             case 14:
