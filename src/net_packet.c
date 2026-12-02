@@ -5,7 +5,6 @@
 #include <time.h>
 #include <limits.h>
 #include <sys/types.h>
-#include <sha.h>
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
@@ -833,6 +832,33 @@ ipv6_send_cga_option_valid(const unsigned char *option,
 }
 
 static int
+ipv6_send_sha1_parts(const unsigned char *part1, size_t length1,
+    const unsigned char *part2, size_t length2,
+    const unsigned char *part3, size_t length3,
+    unsigned char digest[20])
+{
+    EVP_MD_CTX *context;
+    unsigned int digest_length = 0;
+    int ok = 0;
+
+    context = EVP_MD_CTX_new();
+    if (!context)
+        return 0;
+    if (EVP_DigestInit_ex(context, EVP_sha1(), NULL) != 1 ||
+        (length1 != 0 && EVP_DigestUpdate(context, part1, length1) != 1) ||
+        (length2 != 0 && EVP_DigestUpdate(context, part2, length2) != 1) ||
+        (length3 != 0 && EVP_DigestUpdate(context, part3, length3) != 1) ||
+        EVP_DigestFinal_ex(context, digest, &digest_length) != 1 ||
+        digest_length != 20U)
+        goto done;
+    ok = 1;
+
+done:
+    EVP_MD_CTX_free(context);
+    return ok;
+}
+
+static int
 ipv6_send_cga_matches_address(const unsigned char *parameters,
     size_t parameters_length, const unsigned char *address)
 {
@@ -840,7 +866,6 @@ ipv6_send_cga_matches_address(const unsigned char *parameters,
     static const unsigned char mask1[8] = {
         0x1c, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
     };
-    SHA_CTX context;
     unsigned char hash1[20], hash2[20];
     unsigned int security_parameter;
     size_t i, hash2_zero_bytes;
@@ -848,10 +873,9 @@ ipv6_send_cga_matches_address(const unsigned char *parameters,
     if (!parameters || !address || parameters_length < 27U ||
         parameters[24] > 2U || memcmp(parameters + 16, address, 8) != 0)
         return 0;
-
-    SHA1_Init(&context);
-    SHA1_Update(&context, parameters, parameters_length);
-    SHA1_Final(hash1, &context);
+    if (!ipv6_send_sha1_parts(parameters, parameters_length,
+            NULL, 0, NULL, 0, hash1))
+        return 0;
     for (i = 0; i < 8U; i++) {
         if ((hash1[i] & mask1[i]) != (address[8U + i] & mask1[i]))
             return 0;
@@ -860,13 +884,9 @@ ipv6_send_cga_matches_address(const unsigned char *parameters,
     security_parameter = (unsigned int)(address[8] >> 5);
     if (security_parameter == 0U)
         return 1;
-
-    SHA1_Init(&context);
-    SHA1_Update(&context, parameters, 16U);
-    SHA1_Update(&context, zeroes, sizeof(zeroes));
-    SHA1_Update(&context, parameters + 25U, parameters_length - 25U);
-    SHA1_Final(hash2, &context);
-
+    if (!ipv6_send_sha1_parts(parameters, 16U, zeroes, sizeof(zeroes),
+            parameters + 25U, parameters_length - 25U, hash2))
+        return 0;
     hash2_zero_bytes = (size_t)security_parameter * 2U;
     for (i = 0; i < hash2_zero_bytes; i++) {
         if (hash2[i] != 0)
@@ -879,14 +899,12 @@ static int
 ipv6_send_key_hash_matches(const unsigned char *public_key,
     size_t public_key_length, const unsigned char *rsa_option)
 {
-    SHA_CTX context;
     unsigned char digest[20];
 
-    if (!public_key || !rsa_option || public_key_length == 0)
+    if (!public_key || !rsa_option || public_key_length == 0 ||
+        !ipv6_send_sha1_parts(public_key, public_key_length,
+            NULL, 0, NULL, 0, digest))
         return 0;
-    SHA1_Init(&context);
-    SHA1_Update(&context, public_key, public_key_length);
-    SHA1_Final(digest, &context);
     /* RFC 3971: leftmost 128 bits of SHA-1 over the DER SPKI field. */
     return memcmp(digest, rsa_option + 4, 16) == 0;
 }
