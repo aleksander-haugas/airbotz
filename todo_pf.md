@@ -46,7 +46,9 @@ No se debe añadir una opción de configuración hasta que el código la consuma
 
 ### Limitaciones conocidas
 
-- [ ] IPv6/ICMPv6 y Neighbor Discovery todavía no están implementados.
+- [x] Primera fase IPv6: decodificación Ethernet/VLAN IPv6 y mensajes ICMPv6 Neighbor Discovery RS/RA/NS/NA con validación de hop-limit 255, longitudes y opciones link-layer; contador de paquetes ND y malformed.
+- [x] Primera detección pasiva de conflictos ND: correlación por interfaz + dirección IPv6, línea base MAC observada y alerta `IPV6_ND_ALERT rule=neighbor_mac_conflict` ante un cambio de MAC; incluye sondas DAD cuando ya existe una identidad observada. Solo alerta, no modifica PF.
+- [ ] IPv6 general (extensiones, fragmentación, transporte TCP/UDP), checksum ICMPv6 y validación criptográfica SEND todavía no están implementados.
 - [ ] No se admiten link types distintos de Ethernet.
 - [ ] La visibilidad de `wlan0` depende de que el driver BPF entregue tramas Ethernet compatibles. No se fuerza monitor mode ni se descifra Wi-Fi.
 - [ ] No se garantiza ver todo el tráfico de una LAN conmutada ni todo el tráfico entre clientes Wi-Fi.
@@ -87,7 +89,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Sondeos UDP.
 - [x] Correlación de una fuente contra varios destinos dentro de la ventana.
 - [x] Barrido ARP who-has por interfaz y MAC de origen, con cardinalidad de objetivos configurable.
-- [ ] Descubrimiento IPv6/ICMPv6.
+- [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.
+- [ ] Descubrimiento IPv6/ICMPv6 por campañas (NS/RS), detección de router advertisements no autorizados y correlación distribuida.
 - [ ] Patrones de slow scan y correlación de barridos de subred más amplios.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
@@ -142,7 +145,9 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
 - [x] Contadores STATUS dedicados para alertas ARP de respuestas no solicitadas, discrepancias de MAC del gateway y cambios repetidos de MAC (`arp_unsolicited_reply_findings`, `arp_gateway_mismatch_findings`, `arp_mac_flip_flop_findings`).
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
-- [ ] IPv6 Neighbor Discovery y detección de anuncios/vecinos IPv6 falsificados.
+- [x] Detección inicial de cambios IPv6/MAC en Neighbor Discovery (`neighbor_mac_conflict`), limitada a identidades observadas en la interfaz.
+- [ ] Detección de RA no autorizados con línea base explícita de routers IPv6, DAD conflictivo completo, trusted IPv6 mappings y correlación de Neighbor Discovery.
+
 
 ## 6. Inventario persistente de dispositivos
 
