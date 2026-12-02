@@ -336,3 +336,6 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 
 
 - [x] Unificar la puntuación de riesgo IPv4/IPv6 por identidad física observada (interfaz + MAC Ethernet): las consultas `arp devices risk <ipv4>` e `ipv6 devices risk <ipv6>` calculan ahora una puntuación conjunta con los hallazgos persistidos de ambas familias para la misma interfaz/MAC. Se conservan los historiales IPv4 e IPv6 separados y sus consultas de eventos siguen mostrando los hallazgos de la dirección consultada; la fila de identidad indica `risk_scope=interface_mac`. Los pesos y umbrales existentes no cambian (critical=40, high=25, medium=15, low=5; confidence low divide por dos; máximo 100). No modifica etiquetas, confianza, PF ni bloqueos.
+
+
+- [x] Ampliar las filas de riesgo unificado por interfaz/MAC con desglose `ipv4_findings`/`ipv6_findings` y marcas temporales `risk_first_seen`/`risk_last_seen` (epoch Unix). Los tiempos se calculan sobre los hallazgos persistidos de ambas familias para esa identidad; los valores quedan en cero si no hay marcas temporales válidas. La puntuación y los umbrales permanecen sin cambios; los eventos históricos siguen consultándose desde sus comandos actuales.
