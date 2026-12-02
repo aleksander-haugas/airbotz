@@ -5186,23 +5186,33 @@ network_packet_received(const char *interface_name,
         }
     }
     else if (ether_type == 0x86dd) {
+        unsigned char reassembled_data[65601];
+        struct net_capture_packet reassembled_packet;
+        const struct net_capture_packet *analysis_packet = packet;
+        int reassembly_result = net_packet_reassemble_ipv6(interface_name,
+            packet, reassembled_data, sizeof(reassembled_data),
+            &reassembled_packet);
+        if (reassembly_result == 2 || reassembly_result < 0)
+            return;
+        if (reassembly_result == 1)
+            analysis_packet = &reassembled_packet;
         struct net_ipv6_nd_observation nd;
         struct net_ipv6_udp_observation udp6;
         struct net_ipv6_tcp_observation tcp6;
         struct net_ipv6_icmp_error_observation icmp6_error;
         int udp6_result, tcp6_result, icmp6_result, nd_result;
         slot->ipv6_packets++;
-        udp6_result = net_packet_parse_ipv6_udp(packet, &udp6);
+        udp6_result = net_packet_parse_ipv6_udp(analysis_packet, &udp6);
         if (udp6_result == 1) {
             slot->udp_packets++;
             network_ipv6_udp_service_observe(interface_name, &udp6);
         }
-        tcp6_result = net_packet_parse_ipv6_tcp(packet, &tcp6);
+        tcp6_result = net_packet_parse_ipv6_tcp(analysis_packet, &tcp6);
         if (tcp6_result == 1) {
             slot->tcp_packets++;
             network_ipv6_tcp_service_observe(interface_name, &tcp6);
         }
-        icmp6_result = net_packet_parse_ipv6_icmp_error(packet, &icmp6_error);
+        icmp6_result = net_packet_parse_ipv6_icmp_error(analysis_packet, &icmp6_error);
         if (icmp6_result == 1) {
             network_ipv6_tcp_scan_icmp_error_observe(interface_name,
                                                      &icmp6_error);
@@ -5210,7 +5220,7 @@ network_packet_received(const char *interface_name,
                 network_ipv6_udp_service_icmp_error_observe(interface_name,
                                                             &icmp6_error);
         }
-        nd_result = net_packet_parse_ipv6_nd(packet, &nd);
+        nd_result = net_packet_parse_ipv6_nd(analysis_packet, &nd);
         if (nd_result == 1) {
             slot->ipv6_nd_packets++;
             network_ipv6_nd_observe(interface_name, &nd);
