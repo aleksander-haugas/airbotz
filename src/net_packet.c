@@ -1021,10 +1021,19 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             }
         } else {
             switch (option[0]) {
-            case 11:
+            case 11: {
+                size_t pad_length = option[2];
+                if (option_length < 8 || pad_length > 7U ||
+                    pad_length > option_length - 4U ||
+                    option_length == 4U + pad_length)
+                    return -1;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
                 break;
+            }
             case 12:
+                /* Header + 128-bit Key Hash + non-empty signature. */
+                if (option_length < 24)
+                    return -1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
                 break;
