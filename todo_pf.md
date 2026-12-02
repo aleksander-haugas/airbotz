@@ -28,6 +28,7 @@ Las opciones siguientes se leen desde el archivo activo de configuración; los v
 | `network_scan_unique_hosts_threshold` | Umbral de hosts/objetivos distintos para barridos horizontales y ARP. |
 | `network_scan_unique_sources_threshold` | Umbral de fuentes distintas para correlación distribuida. |
 | `arp_gateway_monitor_enabled` | Activa la consulta periódica de la ruta IPv4 por defecto y su vecino ARP. |
+| `network_device_active_seconds` | Clasifica las identidades de inventario IPv4/IPv6 como `active` o `historical` según el tiempo desde `last_seen` (60–2592000 s; valor predeterminado 86400). |
 
 No se debe añadir una opción de configuración hasta que el código la consuma. No se debe reemplazar una opción activa por un valor codificado en el código.
 
@@ -192,7 +193,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Exponer listado paginado del inventario mediante `airbotz arp devices list [offset]` (25 entradas por página) y consulta por IPv4 mediante `airbotz arp devices show <ipv4>`; devuelve interfaz, IPv4, MAC, primera/última observación y contador acumulado. Las consultas son de solo lectura y usan el socket IPC existente.
 - [x] Inventario IPv6 separado del inventario ARP/IPv4, alimentado por ND válido: NS con origen especificado, DAD NS (objetivo) y NA (objetivo), identidad interfaz/IPv6/MAC Ethernet. Conserva primera/última observación y contador; almacenamiento privado independiente `ipv6_devices.list`, escritura atómica, restauración al iniciar, guardado periódico y al apagar; máximo 512 identidades con evicción por antigüedad. CLI de solo lectura `ipv6 devices list [offset]` (25 por página) y `ipv6 devices show <ipv6>`. Solo registra identidades visibles mediante ND; no descubre hosts silenciosos ni deduce fabricante/modelo.
 - [x] Consultas filtradas de inventarios ARP e IPv6 mediante `arp devices list-filtered` e `ipv6 devices list-filtered`; admiten filtro por interfaz y MAC (sin distinguir mayúsculas/minúsculas), orden por última observación reciente/antigua y páginas de 25 resultados. Informan el total coincidente y no alteran el orden ni los registros persistidos.
-- [x] Clasificar identidades IPv4/IPv6 como `active` o `historical` según `network_device_active_seconds` (60–2592000 s; valor por defecto 86400). Las consultas de inventario muestran también `age_seconds`; las identidades históricas se conservan y no se eliminan automáticamente, evitando pérdida silenciosa de historial.
+- [x] Clasificar identidades IPv4/IPv6 como `active` o `historical` según `network_device_active_seconds` (60–2592000 s; valor por defecto 86400). Las consultas `arp devices list`, `arp devices list-filtered`, `ipv6 devices list` e `ipv6 devices list-filtered` muestran también `age_seconds`; las identidades históricas se conservan y no se eliminan automáticamente, evitando pérdida silenciosa de historial.
 - [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
 - [x] Historial persistente IPv6 separado en `ipv6_network_findings.list`, limitado a 512 eventos, restaurado al iniciar y guardado atómicamente cada 30 segundos si hay cambios y durante apagado. Registra conflictos de vecino IPv6/MAC, DAD, RA no confiables o inconsistentes, barridos NS, NS distribuidos, RS con origen IPv6 especificado y NA correlacionadas temporalmente. Identidad de riesgo: interfaz + IPv6 + MAC Ethernet; no se mezclan direcciones IPv4 e IPv6.
 - [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect, descubrimiento IP y alertas ARP; restauración al iniciar, guardado atómico periódico y durante apagado.
@@ -205,7 +206,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Clasificar identidades en `arp devices risk`: `known_trusted` solo si IPv4/MAC coincide con `arp_trusted_mappings`; `suspicious` desde 25 puntos; `dangerous` desde 60; el resto `unknown`. Una identidad observada sin alertas no se considera automáticamente confiable.
 - [x] Etiquetas manuales persistentes por interfaz/IPv4/MAC; comandos `arp devices labels` y `arp devices label set|remove` (detallado en la sección final).
 
-El inventario actual registra identidades observadas en ARP; no descubre por sí solo dispositivos que no sean visibles en la captura, no identifica fabricante/modelo y todavía no calcula reputación ni riesgo.
+Los inventarios registran identidades observadas mediante ARP (IPv4) y Neighbor Discovery (IPv6). No descubren dispositivos que no sean visibles en la captura ni identifican fabricante/modelo. El inventario IPv4 dispone de puntuación e historial de riesgo por identidad; el inventario IPv6 mantiene un historial de hallazgos independiente. `active`/`historical` describe antigüedad de observación, no confianza ni riesgo.
 
 ## 7. PF y bloqueo
 
