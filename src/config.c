@@ -261,6 +261,7 @@ int config_load(const char *path, struct ab_config *c) {
     c->network_scan_unique_ports_threshold = 8;
     c->network_scan_unique_hosts_threshold = 8;
     c->network_scan_unique_sources_threshold = 5;
+    c->network_device_active_seconds = 86400;
     c->ssh_block_threshold = 8;
     c->ssh_block_window_seconds = 300;
     c->ssh_block_temp_seconds = 600;
@@ -573,6 +574,21 @@ int config_load(const char *path, struct ab_config *c) {
             else if (bit == (UINT64_C(1) << 48)) c->network_scan_unique_sources_threshold = (unsigned)x;
             else if (bit == (UINT64_C(1) << 51)) c->network_slow_scan_window_seconds = (unsigned)x;
             else c->network_slow_scan_unique_ports_threshold = (unsigned)x;
+        } else if (!strcmp(k, "network_device_active_seconds")) {
+            const char *digit;
+            unsigned long x = 0;
+            bit = UINT64_C(1) << 53;
+            if ((seen & bit) || !*v) { fclose(f); return -1; }
+            seen |= bit;
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9' ||
+                    x > (2592000UL - (unsigned long)(*digit - '0')) / 10UL) {
+                    fclose(f); return -1;
+                }
+                x = x * 10UL + (unsigned long)(*digit - '0');
+            }
+            if (x < 60 || x > 2592000) { fclose(f); return -1; }
+            c->network_device_active_seconds = (unsigned)x;
         } else if (!strcmp(k, "network_capture_enabled")) {
             bit = UINT64_C(1) << 40;
             if (seen & bit) { fclose(f); return -1; }
