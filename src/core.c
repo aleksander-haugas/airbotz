@@ -499,7 +499,11 @@ network_ipv6_nd_distributed_response_observe(const char *interface_name,
     size_t i;
     char target_text[INET6_ADDRSTRLEN], responder_mac[18];
 
-    if (!interface_name || !nd || !now || nd->icmpv6_type != 136)
+    if (!cfg.network_scan_detection_enabled || !interface_name || !nd || !now ||
+        nd->icmpv6_type != 136 || (nd->ethernet_source[0] & 1U) != 0 ||
+        (nd->ethernet_source[0] | nd->ethernet_source[1] |
+         nd->ethernet_source[2] | nd->ethernet_source[3] |
+         nd->ethernet_source[4] | nd->ethernet_source[5]) == 0)
         return;
     for (i = 0; i < NETWORK_IPV6_ND_DISTRIBUTED_MAX; i++) {
         struct network_ipv6_nd_distributed *entry =
