@@ -744,7 +744,7 @@ arp_trusted_dynamic_restore(void)
         for (j = 0; j < i; j++)
             if (strcmp(loaded[j].ipv4, loaded[i].ipv4) == 0)
                 return -1;
-        memcpy(arp_trusted_dynamic[arp_trusted_dynamic_count++],
+        memcpy(&arp_trusted_dynamic[arp_trusted_dynamic_count++],
                &loaded[i], sizeof(loaded[i]));
         memcpy(cfg.arp_trusted_mapping_ipv4[cfg.arp_trusted_mapping_count],
                address, 4);
@@ -778,7 +778,7 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     size_t i, j;
     int rc;
     if (arp_trusted_parse_identity(ipv4, mac, canonical_ip, canonical_mac) != 0) {
-        snprintf(response, response_size, "ERROR invalid IPv4 or unicast MAC\\n");
+        snprintf(response, response_size, "ERROR invalid IPv4 or unicast MAC\n");
         return -1;
     }
     if (inet_pton(AF_INET, canonical_ip, address) != 1 ||
@@ -789,22 +789,22 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
         if (memcmp(cfg.arp_trusted_mapping_ipv4[i], address, 4) != 0)
             continue;
-        if (memcmp(cfg.arp_trusted_mapping_mac[i], octets, 6) == 0) {
-            snprintf(response, response_size, "OK mapping already trusted\\n");
+        if (cfg.arp_trusted_mapping_mac[i][0] == octets[0] &&\n            cfg.arp_trusted_mapping_mac[i][1] == octets[1] &&\n            cfg.arp_trusted_mapping_mac[i][2] == octets[2] &&\n            cfg.arp_trusted_mapping_mac[i][3] == octets[3] &&\n            cfg.arp_trusted_mapping_mac[i][4] == octets[4] &&\n            cfg.arp_trusted_mapping_mac[i][5] == octets[5]) {
+            snprintf(response, response_size, "OK mapping already trusted\n");
             return 0;
         }
         snprintf(response, response_size,
-                 "ERROR IPv4 already has a different trusted MAC; remove it first if intentional\\n");
+                 "ERROR IPv4 already has a different trusted MAC; remove it first if intentional\n");
         return -1;
     }
     if (cfg.arp_trusted_mapping_count >= STORAGE_ARP_TRUSTED_MAX ||
         arp_trusted_dynamic_count >= STORAGE_ARP_TRUSTED_MAX) {
-        snprintf(response, response_size, "ERROR trusted mapping capacity reached\\n");
+        snprintf(response, response_size, "ERROR trusted mapping capacity reached\n");
         return -1;
     }
     for (i = 0; i < arp_trusted_dynamic_count; i++)
         if (strcmp(arp_trusted_dynamic[i].ipv4, canonical_ip) == 0) {
-            snprintf(response, response_size, "ERROR IPv4 already exists in dynamic trust store\\n");
+            snprintf(response, response_size, "ERROR IPv4 already exists in dynamic trust store\n");
             return -1;
         }
     memset(&entry, 0, sizeof(entry));
@@ -814,7 +814,7 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     rc = storage_save_arp_trusted(arp_trusted_dynamic,
                                   arp_trusted_dynamic_count + 1);
     if (rc == -1) {
-        snprintf(response, response_size, "ERROR could not persist trusted mapping\\n");
+        snprintf(response, response_size, "ERROR could not persist trusted mapping\n");
         return -1;
     }
     arp_trusted_dynamic_count++;
@@ -826,10 +826,10 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     cfg.arp_trusted_mapping_count++;
     if (rc == -2) {
         snprintf(response, response_size,
-                 "ERROR mapping saved but directory durability is uncertain\\n");
+                 "ERROR mapping saved but directory durability is uncertain\n");
         return -1;
     }
-    snprintf(response, response_size, "OK trusted mapping added\\n");
+    snprintf(response, response_size, "OK trusted mapping added\n");
     return 0;
 }
 
@@ -844,7 +844,7 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
     if (inet_pton(AF_INET, ipv4, address) != 1 ||
         !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
         strcmp(ipv4, canonical) != 0) {
-        snprintf(response, response_size, "ERROR invalid canonical IPv4\\n");
+        snprintf(response, response_size, "ERROR invalid canonical IPv4\n");
         return -1;
     }
     for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
@@ -855,7 +855,7 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
                     break;
             if (d == arp_trusted_dynamic_count) {
                 snprintf(response, response_size,
-                         "ERROR mapping comes from airbotz.conf and cannot be removed by this command\\n");
+                         "ERROR mapping comes from airbotz.conf and cannot be removed by this command\n");
                 return -1;
             }
             break;
@@ -865,7 +865,7 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
         if (strcmp(arp_trusted_dynamic[index].ipv4, canonical) == 0)
             break;
     if (index == arp_trusted_dynamic_count) {
-        snprintf(response, response_size, "ERROR trusted mapping not found\\n");
+        snprintf(response, response_size, "ERROR trusted mapping not found\n");
         return -1;
     }
     {
@@ -882,7 +882,7 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
             memcpy(arp_trusted_dynamic, previous,
                    previous_count * sizeof(previous[0]));
             arp_trusted_dynamic_count = previous_count;
-            snprintf(response, response_size, "ERROR could not persist mapping removal\\n");
+            snprintf(response, response_size, "ERROR could not persist mapping removal\n");
             return -1;
         }
         for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
@@ -899,11 +899,11 @@ arp_trusted_mapping_remove(const char *ipv4, char *response,
         }
         if (rc == -2) {
             snprintf(response, response_size,
-                     "ERROR mapping removed but directory durability is uncertain\\n");
+                     "ERROR mapping removed but directory durability is uncertain\n");
             return -1;
         }
     }
-    snprintf(response, response_size, "OK trusted mapping removed\\n");
+    snprintf(response, response_size, "OK trusted mapping removed\n");
     return 0;
 }
 
