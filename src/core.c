@@ -3361,10 +3361,7 @@ network_service_name(uint16_t port)
     case 1883: return "mqtt";
     case 2375: return "docker-api";
     case 2376: return "docker-api-tls";
-    case 3306: return "mysql";
-    case 3389: return "rdp";
     case 5000: return "upnp-or-app";
-    case 5432: return "postgresql";
     case 5900: return "vnc";
     case 6379: return "redis";
     case 6443: return "kubernetes-api";
