@@ -139,7 +139,7 @@ arp_gateway_init(void)
 }
 
 
-void
+int
 arp_gateway_observe_claim(const char *interface_name,
     const uint8_t ipv4[4], const uint8_t mac[6])
 {
@@ -150,7 +150,7 @@ arp_gateway_observe_claim(const char *interface_name,
         strcmp(interface_name, baseline.interface_name) != 0 ||
         inet_ntop(AF_INET, ipv4, ip, sizeof(ip)) == NULL ||
         strcmp(ip, baseline.ipv4) != 0)
-        return;
+        return 0;
 
     (void)snprintf(observed_mac, sizeof(observed_mac),
         "%02x:%02x:%02x:%02x:%02x:%02x",
@@ -171,6 +171,7 @@ arp_gateway_observe_claim(const char *interface_name,
         baseline.confirmed ? "strong" : "moderate", interface_name, ip,
         baseline.mac, observed_mac,
         baseline.confirmed ? "confirmed" : "learned_unconfirmed");
+    return baseline.confirmed ? 2 : 1;
 }
 
 
