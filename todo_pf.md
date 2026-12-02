@@ -219,6 +219,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 ### Implementado
 
 - [x] STATUS informa estado y contadores principales de captura, interfaces, paquetes, bytes, drops, errores y truncamientos.
+- [x] STATUS añade detalle por interfaz configurada: nombre, estado administrativo conocido (`up`/`down`/`unknown`), captura (`active`/`unavailable`), paquetes recibidos por BPF, drops del kernel y reaperturas; expone el link type (`ethernet`) usado por el parser.
 - [x] STATUS informa observaciones/conflictos de vecinos ARP, ocupación/evicciones, hallazgos de escaneo y descubrimiento, y estado/cambios del monitor de gateway.
 - [x] STATUS informa el número de identidades del inventario persistente y sus evicciones (`network_device_inventory_count`, `network_device_inventory_evictions`).
 - [x] CLI/IPC permite consultar el inventario persistente por páginas o por dirección IPv4.
@@ -263,7 +264,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 1. Ampliar las firmas TCP no convencionales todavía no clasificadas; la correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
 2. [x] Correlacionar respuestas SYN/ACK y RST con sondas TCP IPv4/IPv6 por tupla inversa; registrar puerto abierto/cerrado solo cuando existe respuesta correlacionada. La identificación de aplicación sigue siendo un `service_hint`, no atribución de herramienta.
 3. Ampliar reconocimiento pasivo con más evidencia protocolar segura sin inspección de payload ni probes activos.
-4. [~] Resiliencia de captura: reintento BPF y detección down/up/hotplug administrativa implementados; pendiente exponer link type/último paquete por interfaz y cuantificar drops bajo carga.
+4. [~] Resiliencia/observabilidad de captura: reintento BPF, detección down/up/hotplug administrativa y detalle por interfaz en STATUS implementados; pendiente medir drops bajo carga y exponer timestamp del último paquete.
 5. [x] Inventario IPv6 separado: identidades observadas por ND, primera/última detección y consulta paginada/por dirección.
 6. Validar en FreeBSD 15.1 la visibilidad real de BPF/ND en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
 7. Mantener el bloqueo de escaneos/ARP/ND desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
