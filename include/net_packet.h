@@ -48,6 +48,7 @@ struct net_ipv6_tcp_observation {
     uint32_t sequence;
     uint32_t acknowledgment;
     uint8_t flags;
+    uint8_t ethernet_source[6];
 };
 
 struct net_ipv6_icmp_error_observation {
