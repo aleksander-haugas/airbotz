@@ -729,13 +729,25 @@ arp_trusted_dynamic_restore(void)
         return -1;
     for (i = 0; i < count; i++) {
         unsigned char address[4];
+        unsigned mac_bytes[6];
+        char canonical_ip[16], canonical_mac[18], extra;
         int duplicate = 0;
-        if (inet_pton(AF_INET, loaded[i].ipv4, address) != 1)
+        if (arp_trusted_parse_identity(loaded[i].ipv4, loaded[i].mac,
+                                       canonical_ip, canonical_mac) != 0 ||
+            inet_pton(AF_INET, canonical_ip, address) != 1 ||
+            sscanf(canonical_mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                   &mac_bytes[0], &mac_bytes[1], &mac_bytes[2],
+                   &mac_bytes[3], &mac_bytes[4], &mac_bytes[5], &extra) != 6)
             return -1;
         for (j = 0; j < cfg.arp_trusted_mapping_count; j++) {
             if (memcmp(cfg.arp_trusted_mapping_ipv4[j], address, 4) != 0)
                 continue;
-            if (memcmp(cfg.arp_trusted_mapping_mac[j], loaded[i].mac, 6) != 0)
+            if (cfg.arp_trusted_mapping_mac[j][0] != mac_bytes[0] ||
+                cfg.arp_trusted_mapping_mac[j][1] != mac_bytes[1] ||
+                cfg.arp_trusted_mapping_mac[j][2] != mac_bytes[2] ||
+                cfg.arp_trusted_mapping_mac[j][3] != mac_bytes[3] ||
+                cfg.arp_trusted_mapping_mac[j][4] != mac_bytes[4] ||
+                cfg.arp_trusted_mapping_mac[j][5] != mac_bytes[5])
                 return -1;
             duplicate = 1;
             break;
@@ -789,7 +801,12 @@ arp_trusted_mapping_add(const char *ipv4, const char *mac,
     for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
         if (memcmp(cfg.arp_trusted_mapping_ipv4[i], address, 4) != 0)
             continue;
-        if (cfg.arp_trusted_mapping_mac[i][0] == octets[0] &&\n            cfg.arp_trusted_mapping_mac[i][1] == octets[1] &&\n            cfg.arp_trusted_mapping_mac[i][2] == octets[2] &&\n            cfg.arp_trusted_mapping_mac[i][3] == octets[3] &&\n            cfg.arp_trusted_mapping_mac[i][4] == octets[4] &&\n            cfg.arp_trusted_mapping_mac[i][5] == octets[5]) {
+        if (cfg.arp_trusted_mapping_mac[i][0] == octets[0] &&
+            cfg.arp_trusted_mapping_mac[i][1] == octets[1] &&
+            cfg.arp_trusted_mapping_mac[i][2] == octets[2] &&
+            cfg.arp_trusted_mapping_mac[i][3] == octets[3] &&
+            cfg.arp_trusted_mapping_mac[i][4] == octets[4] &&
+            cfg.arp_trusted_mapping_mac[i][5] == octets[5]) {
             snprintf(response, response_size, "OK mapping already trusted\n");
             return 0;
         }
@@ -2617,7 +2634,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     if (count == 1 && strcmp(tokens[0], "ARP_TRUSTED_LIST") == 0) {
         size_t mapping_index;
         int n = snprintf(response, response_size,
-                         "OK trusted_mappings=%u runtime_mappings=%zu\\n",
+                         "OK trusted_mappings=%u runtime_mappings=%zu\n",
                          cfg.arp_trusted_mapping_count, arp_trusted_dynamic_count);
         if (n < 0 || (size_t)n >= response_size) return -1;
         used = (size_t)n;
