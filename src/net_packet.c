@@ -796,6 +796,36 @@ ipv6_send_der_sequence_length(const unsigned char *data, size_t available,
 }
 
 /* Validate an uncompressed DNS wire-format FQDN (including root label). */
+/*
+ * Validate the fixed CGA Parameters prefix and the bounded DER
+ * SubjectPublicKeyInfo object. Unknown extension bytes after the public key
+ * are retained as opaque data, as required for forward compatibility.
+ * This is structural validation only; it does not verify either CGA hash.
+ */
+static int
+ipv6_send_cga_option_valid(const unsigned char *option,
+    size_t option_length)
+{
+    size_t padding_length, parameters_length, public_key_length;
+
+    if (!option || option_length < 32U || option[0] != 11)
+        return 0;
+    padding_length = option[2];
+    if (padding_length > 7U || padding_length > option_length - 4U)
+        return 0;
+
+    parameters_length = option_length - 4U - padding_length;
+    /* Modifier (16), subnet prefix (8), collision count (1), SPKI (DER). */
+    if (parameters_length < 27U || option[28] > 2U)
+        return 0;
+    if (!ipv6_send_der_sequence_length(option + 29,
+            parameters_length - 25U, &public_key_length))
+        return 0;
+    if (public_key_length > parameters_length - 25U)
+        return 0;
+    return 1;
+}
+
 static int
 ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
 {
@@ -1021,15 +1051,11 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             }
         } else {
             switch (option[0]) {
-            case 11: {
-                size_t pad_length = option[2];
-                if (option_length < 8 || pad_length > 7U ||
-                    pad_length > option_length - 4U ||
-                    option_length == 4U + pad_length)
+            case 11:
+                if (!ipv6_send_cga_option_valid(option, option_length))
                     return -1;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
                 break;
-            }
             case 12:
                 /* Header + 128-bit Key Hash + non-empty signature. */
                 if (option_length < 24)
