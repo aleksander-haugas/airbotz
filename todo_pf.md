@@ -49,7 +49,7 @@ No se debe añadir una opción de configuración hasta que el código la consuma
 
 ### Limitaciones conocidas
 
-- [x] Primera fase IPv6: decodificación Ethernet/VLAN IPv6 y mensajes ICMPv6 Neighbor Discovery RS/RA/NS/NA con validación de hop-limit 255, longitudes y opciones link-layer; atraviesa hasta 8 cabeceras Hop-by-Hop, Routing, Destination Options y AH; rechaza Fragment headers en ND conforme a RFC 6980; contador de paquetes ND y malformed.
+- [x] Primera fase IPv6: decodificación Ethernet/VLAN IPv6 y mensajes ICMPv6 Neighbor Discovery RS/RA/NS/NA con validación de hop-limit 255, longitudes y opciones link-layer; atraviesa hasta 8 cabeceras Hop-by-Hop, Routing, Destination Options y AH; deja el tratamiento de fragmentos al reensamblador IPv6 acotado antes del análisis ND; contador de paquetes ND y malformed.
 - [x] Primera detección pasiva de conflictos ND: correlación por interfaz + dirección IPv6, línea base MAC observada y alerta `IPV6_ND_ALERT rule=neighbor_mac_conflict` ante un cambio de MAC; incluye sondas DAD cuando ya existe una identidad observada. Solo alerta, no modifica PF.
 - [x] Verificación del checksum ICMPv6 mediante pseudo-header IPv6 para los mensajes ND admitidos.
 - [x] Transporte IPv6 TCP/UDP para los analizadores pasivos descritos en esta hoja de ruta, con soporte acotado de cabeceras de extensión.
