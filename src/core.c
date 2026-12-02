@@ -503,10 +503,12 @@ network_scan_response_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
     size_t i, p;
+    struct timespec now;
     const char *response;
     int is_rst, is_synack;
 
-    if (!interface_name || !ip || ip->protocol != 6 || !ip->has_ports)
+    if (!interface_name || !ip || ip->protocol != 6 || !ip->has_ports ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
     is_rst = (ip->tcp_flags & 0x04U) != 0;
     is_synack = ip->tcp_flags == 0x12;
@@ -517,6 +519,9 @@ network_scan_response_observe(const char *interface_name,
     for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
         struct network_scan_state *scan = &network_scans[i];
         if (!scan->used || scan->protocol != 6 ||
+            now.tv_sec - scan->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            (is_synack && scan->signature != 0x02) ||
             strcmp(scan->interface_name, interface_name) != 0 ||
             memcmp(scan->source, ip->destination, 4) != 0 ||
             memcmp(scan->destination, ip->source, 4) != 0)
