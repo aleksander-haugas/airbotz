@@ -1011,7 +1011,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
             } else if (message_type == 149 && option[0] == 16) {
-                if (!ipv6_send_certificate_option_valid(option,
+                if (read_be16(icmp + 6) == 0 ||
+                    read_be16(icmp + 8) >= read_be16(icmp + 6) ||
+                    !ipv6_send_certificate_option_valid(option,
                         option_length))
                     return -1;
                 observation->send_option_flags |=
