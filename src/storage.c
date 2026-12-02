@@ -1180,9 +1180,14 @@ valid_arp_trusted_mapping(const struct storage_arp_trusted_mapping *entry)
 {
     unsigned char address[4];
     unsigned mac[6];
-    char extra;
+    char canonical[16], extra;
     size_t i;
     if (!entry || inet_pton(AF_INET, entry->ipv4, address) != 1 ||
+        !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
+        strcmp(entry->ipv4, canonical) != 0 ||
+        address[0] == 0 || address[0] >= 224 ||
+        (address[0] == 255 && address[1] == 255 &&
+         address[2] == 255 && address[3] == 255) ||
         strlen(entry->mac) != 17 ||
         entry->mac[2] != ':' || entry->mac[5] != ':' ||
         entry->mac[8] != ':' || entry->mac[11] != ':' ||
