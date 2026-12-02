@@ -130,8 +130,9 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Comando root-only para confirmar explícitamente una línea base de gateway tras verificarla fuera de AirBotz.
 - [ ] Operación root-only de reset/relearn de la línea base, validada, registrada y nunca ejecutada automáticamente.
 - [ ] Configuración de mappings estáticos de confianza para IP/MAC adicionales.
-- [ ] Detección específica de conflictos con las direcciones IPv4 locales del propio host, diferenciada de los conflictos genéricos.
-- [ ] Correlación temporal de cambios repetidos A→B→A (flip-flop) como indicador separado, con supresión de duplicados.
+- [x] Detección específica de anuncios ARP que reclaman una IPv4 configurada localmente con una MAC distinta de la MAC de la interfaz: `ARP_ALERT rule=local_ip_mac_spoof`, confianza fuerte y `alert_only`.
+- [x] Detección de cambios repetidos de MAC para una misma IPv4: `ARP_ALERT rule=arp_mac_flip_flop`, al menos tres transiciones entre MAC distintas dentro de 60 segundos, confianza moderada y `alert_only`.
+- [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
 - [ ] Contadores STATUS dedicados para respuestas ARP no solicitadas, discrepancias del gateway y cambios repetidos.
 - [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
 - [ ] IPv6 Neighbor Discovery y detección de anuncios/vecinos IPv6 falsificados.
@@ -185,7 +186,6 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 ## 10. Próximas prioridades
 
 1. Validar en FreeBSD 15.1 la nueva correlación de respuestas ARP y la comparación de anuncios del gateway con la línea base persistida.
-2. Añadir detección explícita de flip-flop y conflictos con IPs locales, sin bloquear.
-3. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
-4. Mejorar STATUS para que las alertas ARP y la visibilidad por interfaz puedan inspeccionarse sin buscar manualmente en logs.
-5. Completar IPv6/ICMPv6/Neighbor Discovery cuando la captura Ethernet actual esté consolidada.
+2. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
+3. Mejorar STATUS para que las alertas ARP y la visibilidad por interfaz puedan inspeccionarse sin buscar manualmente en logs.
+4. Completar IPv6/ICMPv6/Neighbor Discovery cuando la captura Ethernet actual esté consolidada.
