@@ -3385,6 +3385,65 @@ network_udp_service_observe(const char *interface_name,
 }
 
 static void
+network_udp_service_icmp_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    struct timespec now;
+    size_t i;
+    const char *interpretation;
+    char client_text[INET_ADDRSTRLEN], server_text[INET_ADDRSTRLEN];
+    char reporter_text[INET_ADDRSTRLEN];
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        ip->protocol != 1 || !ip->has_icmp || ip->icmp_type != 3 ||
+        !ip->has_icmp_quoted_ports || ip->icmp_quoted_protocol != 17 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    if (ip->icmp_code == 3)
+        interpretation = "target_port_closed";
+    else if (ip->icmp_code == 9 || ip->icmp_code == 10 ||
+             ip->icmp_code == 13)
+        interpretation = "administratively_filtered";
+    else
+        interpretation = "destination_unreachable";
+
+    for (i = 0; i < NETWORK_UDP_SERVICE_FLOW_MAX; i++) {
+        struct network_udp_service_flow *flow = &network_udp_service_flows[i];
+
+        if (!flow->used || flow->response_seen ||
+            strcmp(flow->interface_name, interface_name) != 0 ||
+            now.tv_sec - flow->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            memcmp(flow->client, ip->icmp_quoted_source, 4) != 0 ||
+            memcmp(flow->server, ip->icmp_quoted_destination, 4) != 0 ||
+            flow->client_port != ip->icmp_quoted_source_port ||
+            flow->server_port != ip->icmp_quoted_destination_port)
+            continue;
+
+        flow->response_seen = 1;
+        flow->last_seen = now;
+        if (!inet_ntop(AF_INET, flow->client, client_text,
+                       sizeof(client_text)))
+            (void)snprintf(client_text, sizeof(client_text), "0.0.0.0");
+        if (!inet_ntop(AF_INET, flow->server, server_text,
+                       sizeof(server_text)))
+            (void)snprintf(server_text, sizeof(server_text), "0.0.0.0");
+        if (!inet_ntop(AF_INET, ip->source, reporter_text,
+                       sizeof(reporter_text)))
+            (void)snprintf(reporter_text, sizeof(reporter_text), "0.0.0.0");
+
+        logger_log("INFO",
+            "SERVICE_PROBE_RESPONSE protocol=udp interface=%s client=%s server=%s reporter=%s port=%u service_hint=%s icmp_type=%u icmp_code=%u interpretation=%s evidence=quoted_original_udp_tuple payload_inspection=none action=observe_only",
+            interface_name, client_text, server_text, reporter_text,
+            (unsigned)flow->server_port,
+            network_udp_service_name(flow->server_port),
+            ip->icmp_type, ip->icmp_code, interpretation);
+        return;
+    }
+}
+
+static void
 network_tcp_connect_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
@@ -3804,8 +3863,10 @@ network_packet_received(const char *interface_name,
         if (net_packet_parse_ipv4(packet, &ipv4) == 1) {
             network_slow_fragment_observe(interface_name, &ipv4);
             network_discovery_observe(interface_name, &ipv4);
-            if (ipv4.protocol == 1 && ipv4.has_icmp)
+            if (ipv4.protocol == 1 && ipv4.has_icmp) {
+                network_udp_service_icmp_observe(interface_name, &ipv4);
                 network_scan_icmp_response_observe(interface_name, &ipv4);
+            }
             if (ipv4.has_ports && ipv4.protocol == 6)
                 slot->tcp_packets++;
             else if (ipv4.has_ports && ipv4.protocol == 17)
