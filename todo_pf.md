@@ -237,7 +237,7 @@ Los inventarios registran identidades observadas mediante ARP (IPv4) y Neighbor 
 - [x] STATUS expone el tamaño efectivo del buffer BPF asignado a cada interfaz (`bpf_buf=`), obtenido de `BIOCGBLEN` después de abrir el descriptor; permite comprobar el tamaño realmente concedido por FreeBSD, no solo el solicitado en configuración.
 - [x] STATUS expone por interfaz la antigüedad en segundos del último paquete recibido (`never` si aún no se ha recibido ninguno), medida con reloj monotónico; el detalle conserva estado administrativo, captura, paquetes, drops y reaperturas.
 - [ ] Mejorar la gestión del buffer y cuantificar drops bajo carga; la validación debe hacerse con tráfico sostenido en el host FreeBSD real.
-- [ ] Añadir episodios/campañas de alerta con supresión de duplicados más amplia y expiración explícita.
+- [x] Agrupar el historial persistente de hallazgos IPv4/IPv6 en episodios por identidad exacta (interfaz + IP + MAC + regla): observaciones repetidas dentro de 30 segundos de inactividad actualizan el episodio existente en vez de añadir eventos y elevar artificialmente el riesgo. Al superar 30 segundos sin repetición, la siguiente observación inicia un episodio nuevo. Se conserva el orden cronológico al refrescar un episodio; la caché está acotada por los límites existentes de 512 hallazgos por familia. Esta coalescencia afecta al historial/puntuación, no silencia las líneas de alerta del log ni cambia las acciones `alert_only`.
 - [ ] Documentar ejemplos operativos de configuración y lectura de alertas para `wlan0`.
 
 ## 9. Seguridad, límites y criterios de implementación
