@@ -755,6 +755,14 @@ static size_t network_finding_count;
 static int network_findings_dirty;
 static time_t network_findings_last_save;
 static uint64_t network_finding_evictions;
+#define IPV6_NETWORK_FINDING_MAX STORAGE_NETWORK_FINDING_MAX
+static struct storage_ipv6_network_finding
+    ipv6_network_findings[IPV6_NETWORK_FINDING_MAX];
+static size_t ipv6_network_finding_count;
+static int ipv6_network_findings_dirty;
+static time_t ipv6_network_findings_last_save;
+static uint64_t ipv6_network_finding_evictions;
+
 static void network_arp_finding_record(const char *, const struct net_arp_observation *, const char *, const char *, const char *);
 
 #define NETWORK_DEVICE_INVENTORY_MAX STORAGE_NETWORK_DEVICE_MAX
@@ -1246,6 +1254,101 @@ network_findings_flush(int force)
     } else {
         logger_log("ERROR", "Could not persist network finding history");
     }
+}
+
+static void
+network_ipv6_finding_record(const char *interface_name,
+    const unsigned char address[16], const unsigned char mac_bytes[6],
+    const char *rule, const char *severity, const char *confidence)
+{
+    struct storage_ipv6_network_finding *entry;
+    char address_text[INET6_ADDRSTRLEN], mac[18];
+    time_t now = time(NULL);
+    if (!interface_name || !address || !mac_bytes || !rule || !severity ||
+        !confidence || now <= 0 || network_ipv6_is_unspecified(address) ||
+        (mac_bytes[0] & 1U) != 0 ||
+        !(mac_bytes[0] | mac_bytes[1] | mac_bytes[2] |
+          mac_bytes[3] | mac_bytes[4] | mac_bytes[5]) ||
+        !inet_ntop(AF_INET6, address, address_text, sizeof(address_text)))
+        return;
+    if (ipv6_network_finding_count < IPV6_NETWORK_FINDING_MAX) {
+        entry = &ipv6_network_findings[ipv6_network_finding_count++];
+    } else {
+        memmove(&ipv6_network_findings[0], &ipv6_network_findings[1],
+            (IPV6_NETWORK_FINDING_MAX - 1) * sizeof(ipv6_network_findings[0]));
+        entry = &ipv6_network_findings[IPV6_NETWORK_FINDING_MAX - 1];
+        ipv6_network_finding_evictions++;
+    }
+    memset(entry, 0, sizeof(*entry));
+    entry->timestamp = now;
+    snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+             interface_name);
+    snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", address_text);
+    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        mac_bytes[0], mac_bytes[1], mac_bytes[2], mac_bytes[3],
+        mac_bytes[4], mac_bytes[5]);
+    snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+    snprintf(entry->rule, sizeof(entry->rule), "%s", rule);
+    snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
+    snprintf(entry->confidence, sizeof(entry->confidence), "%s", confidence);
+    ipv6_network_findings_dirty = 1;
+}
+
+static int
+network_ipv6_findings_restore(void)
+{
+    size_t count = 0;
+    if (storage_load_ipv6_network_findings(ipv6_network_findings,
+            IPV6_NETWORK_FINDING_MAX, &count) != 0)
+        return -1;
+    ipv6_network_finding_count = count;
+    ipv6_network_findings_dirty = 0;
+    ipv6_network_findings_last_save = time(NULL);
+    return 0;
+}
+
+static void
+network_ipv6_findings_flush(int force)
+{
+    time_t now = time(NULL);
+    int rc;
+    if (!ipv6_network_findings_dirty || now <= 0) return;
+    if (!force && ipv6_network_findings_last_save > 0 &&
+        now - ipv6_network_findings_last_save < NETWORK_FINDING_SAVE_SECONDS)
+        return;
+    rc = storage_save_ipv6_network_findings(ipv6_network_findings,
+                                             ipv6_network_finding_count);
+    if (rc == 0 || rc == -2) {
+        ipv6_network_findings_dirty = 0;
+        ipv6_network_findings_last_save = now;
+        if (rc == -2)
+            logger_log("ERROR", "IPv6 finding history is visible but directory durability is uncertain");
+    } else {
+        logger_log("ERROR", "Could not persist IPv6 network finding history");
+    }
+}
+
+static unsigned
+network_ipv6_device_risk(const char *interface_name, const char *ipv6,
+                         const char *mac, size_t *event_count)
+{
+    unsigned score = 0;
+    size_t i, count = 0;
+    for (i = 0; i < ipv6_network_finding_count; i++) {
+        const struct storage_ipv6_network_finding *e = &ipv6_network_findings[i];
+        unsigned weight;
+        if (strcmp(e->interface_name, interface_name) != 0 ||
+            strcmp(e->ipv6, ipv6) != 0 || strcmp(e->mac, mac) != 0)
+            continue;
+        weight = strcmp(e->severity, "critical") == 0 ? 40 :
+                 strcmp(e->severity, "high") == 0 ? 25 :
+                 strcmp(e->severity, "medium") == 0 ? 15 : 5;
+        if (strcmp(e->confidence, "low") == 0) weight /= 2;
+        score = score > 100 - weight ? 100 : score + weight;
+        count++;
+    }
+    if (event_count) *event_count = count;
+    return score;
 }
 
 static unsigned
