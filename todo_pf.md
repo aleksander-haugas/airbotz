@@ -154,7 +154,8 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Exponer listado paginado del inventario mediante `airbotz arp devices list [offset]` (25 entradas por página) y consulta por IPv4 mediante `airbotz arp devices show <ipv4>`; devuelve interfaz, IPv4, MAC, primera/última observación y contador acumulado. Las consultas son de solo lectura y usan el socket IPC existente.
 - [ ] Añadir filtros por interfaz/MAC y orden por última observación al listado.
 - [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
-- [ ] Correlacionar actividad de red y alertas con cada identidad del inventario.
+- [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
+- [ ] Mantener un historial persistente de hallazgos y una puntuación de riesgo por identidad (sin bloqueo automático).
 - [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
 - [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
 
