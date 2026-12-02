@@ -1,5 +1,5 @@
-#ifndef __BSD_VISIBLE
-#define __BSD_VISIBLE 1
+#ifdef _POSIX_C_SOURCE
+#undef _POSIX_C_SOURCE
 #endif
 
 #include "core.h"
