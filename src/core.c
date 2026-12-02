@@ -21,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <stdint.h>
@@ -2278,20 +2279,20 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
-    if (count == 2 && strcmp(tokens[0], "ARP_DEVICE_LABEL_LIST") == 0) {
+    if (count == 1 && strcmp(tokens[0], "ARP_DEVICE_LABEL_LIST") == 0) {
         for (i = 0; i < device_label_count; i++) {
             int n = snprintf(response + used, response_size - used,
-                "label interface=%s ipv4=%s mac=%s name=%s\\n",
+                "label interface=%s ipv4=%s mac=%s name=%s\n",
                 device_labels[i].interface_name, device_labels[i].ipv4,
                 device_labels[i].mac, device_labels[i].label);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
         if (device_label_count == 0)
-            snprintf(response, response_size, "OK no_device_labels\\n");
+            snprintf(response, response_size, "OK no_device_labels\n");
         else
             snprintf(response + used, response_size - used,
-                     "labels=%zu\\n", device_label_count);
+                     "labels=%zu\n", device_label_count);
         return 0;
     }
     if (count == 5 && strcmp(tokens[0], "ARP_DEVICE_LABEL_SET") == 0) {
@@ -2303,14 +2304,14 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
             !device_label_valid_token(tokens[4], 32) ||
             strlen(tokens[3]) != 17) {
-            snprintf(response, response_size, "ERROR invalid interface, IPv4, MAC, or label\\n");
+            snprintf(response, response_size, "ERROR invalid interface, IPv4, MAC, or label\n");
             return -1;
         }
         memset(&entry, 0, sizeof(entry));
         snprintf(entry.interface_name, sizeof(entry.interface_name), "%s", tokens[1]);
         if (!inet_ntop(AF_INET, ip_bytes, entry.ipv4, sizeof(entry.ipv4)) ||
             strcmp(entry.ipv4, tokens[2]) != 0) {
-            snprintf(response, response_size, "ERROR IPv4 must be canonical\\n");
+            snprintf(response, response_size, "ERROR IPv4 must be canonical\n");
             return -1;
         }
         for (j = 0; j < 17; j++)
@@ -2324,7 +2325,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         if (found >= 0) device_labels[found] = entry;
         else {
             if (device_label_count >= DEVICE_LABEL_MAX) {
-                snprintf(response, response_size, "ERROR device label capacity reached\\n");
+                snprintf(response, response_size, "ERROR device label capacity reached\n");
                 return -1;
             }
             device_labels[device_label_count++] = entry;
@@ -2332,12 +2333,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         rc = device_label_save();
         if (rc == -1) {
             if (found >= 0) { /* in-memory update is not reported as durable */ }
-            snprintf(response, response_size, "ERROR could not persist device label\\n");
+            snprintf(response, response_size, "ERROR could not persist device label\n");
             return -1;
         }
         snprintf(response, response_size, rc == -2 ?
-            "ERROR label saved but directory durability is uncertain\\n" :
-            "OK device label saved\\n");
+            "ERROR label saved but directory durability is uncertain\n" :
+            "OK device label saved\n");
         return rc == -2 ? -1 : 0;
     }
     if (count == 4 && strcmp(tokens[0], "ARP_DEVICE_LABEL_REMOVE") == 0) {
@@ -2349,7 +2350,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             inet_pton(AF_INET, tokens[2], ip_bytes) != 1 ||
             !inet_ntop(AF_INET, ip_bytes, canonical, sizeof(canonical)) ||
             strcmp(canonical, tokens[2]) != 0 || strlen(tokens[3]) != 17) {
-            snprintf(response, response_size, "ERROR invalid interface, IPv4, or MAC\\n");
+            snprintf(response, response_size, "ERROR invalid interface, IPv4, or MAC\n");
             return -1;
         }
         for (j = 0; j < 17; j++) mac[j] = (char)tolower((unsigned char)tokens[3][j]);
@@ -2359,7 +2360,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 strcmp(device_labels[j].ipv4, canonical) == 0 &&
                 strcmp(device_labels[j].mac, mac) == 0) { found = (int)j; break; }
         if (found < 0) {
-            snprintf(response, response_size, "ERROR device label not found\\n");
+            snprintf(response, response_size, "ERROR device label not found\n");
             return -1;
         }
         memmove(&device_labels[found], &device_labels[found + 1],
@@ -2368,11 +2369,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         rc = device_label_save();
         if (rc != 0) {
             snprintf(response, response_size, rc == -2 ?
-                "ERROR label removed but directory durability is uncertain\\n" :
-                "ERROR could not persist label removal\\n");
+                "ERROR label removed but directory durability is uncertain\n" :
+                "ERROR could not persist label removal\n");
             return -1;
         }
-        snprintf(response, response_size, "OK device label removed\\n");
+        snprintf(response, response_size, "OK device label removed\n");
         return 0;
     }
     if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
