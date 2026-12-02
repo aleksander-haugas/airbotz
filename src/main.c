@@ -37,6 +37,9 @@ run_client(int argc, char **argv, const char *config_path)
             (argc == 4 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "trusted") == 0 &&
              strcmp(argv[3], "list") == 0) ||
+            (argc >= 4 && argc <= 8 && strcmp(argv[1], "ipv6") == 0 &&
+             strcmp(argv[2], "devices") == 0 &&
+             strcmp(argv[3], "list-filtered") == 0) ||
             (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
              strcmp(argv[2], "routers") == 0 &&
              strcmp(argv[3], "trusted") == 0 &&
@@ -156,6 +159,38 @@ run_client(int argc, char **argv, const char *config_path)
         }
         n = snprintf(request, sizeof(request), "IPV6_DEVICES_LIST %lu", offset);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc >= 4 && argc <= 8 &&
+               strcmp(argv[1], "ipv6") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "list-filtered") == 0) {
+        char *end = NULL;
+        unsigned long offset = 0;
+        const char *interface_name = "-";
+        const char *mac = "-";
+        const char *order = "recent";
+        if (argc >= 5) {
+            errno = 0;
+            offset = strtoul(argv[4], &end, 10);
+            if (errno == 0 && end && *end == '\0' && argv[4][0] != '-') {
+                interface_name = argc >= 6 ? argv[5] : "-";
+                mac = argc >= 7 ? argv[6] : "-";
+                order = argc >= 8 ? argv[7] : "recent";
+            } else {
+                offset = 0;
+                interface_name = argv[4];
+                mac = argc >= 6 ? argv[5] : "-";
+                order = argc >= 7 ? argv[6] : "recent";
+            }
+        }
+        if (offset > 512 || strlen(interface_name) >= 32 ||
+            (strcmp(mac, "-") != 0 && strlen(mac) != 17) ||
+            (strcmp(order, "recent") != 0 && strcmp(order, "oldest") != 0)) {
+            fprintf(stderr, "Invalid IPv6 inventory filter; use offset, interface, MAC and recent|oldest\n");
+            return 2;
+        }
+        n = snprintf(request, sizeof(request), "IPV6_DEVICES_FILTER %lu %s %s %s",
+                     offset, interface_name, mac, order);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show") == 0) {
@@ -243,6 +278,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp devices show <ipv4>\n"
             "  %s arp devices risk <ipv4>\n"
             "  %s ipv6 devices list [offset]\n"
+            "  %s ipv6 devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
             "  %s ipv6 devices show <ipv6>\n"
             "  %s ipv6 devices risk <ipv6>\n"
             "  %s arp devices labels\n"
