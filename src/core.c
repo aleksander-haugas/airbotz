@@ -869,6 +869,7 @@ static struct storage_arp_trusted_mapping arp_trusted_dynamic[STORAGE_ARP_TRUSTE
 static size_t arp_trusted_dynamic_count;
 
 #define NETWORK_FINDING_MAX STORAGE_NETWORK_FINDING_MAX
+#define NETWORK_FINDING_EPISODE_SECONDS 30
 #define NETWORK_FINDING_SAVE_SECONDS 30
 static struct storage_network_finding network_findings[NETWORK_FINDING_MAX];
 static size_t network_finding_count;
@@ -1441,10 +1442,43 @@ network_finding_record(const char *interface_name, const char *ipv4,
                        const char *severity, const char *confidence)
 {
     struct storage_network_finding *entry;
+    size_t i;
     time_t now = time(NULL);
     if (!interface_name || !ipv4 || !mac || !rule || !severity ||
         !confidence || now <= 0)
         return;
+
+    /*
+     * Coalesce repeated observations into one finding episode for the same
+     * interface/IP/MAC/rule while activity continues within the inactivity
+     * window. Move the refreshed episode to the tail to preserve chronology.
+     */
+    for (i = network_finding_count; i > 0; i--) {
+        struct storage_network_finding *candidate = &network_findings[i - 1];
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            strcmp(candidate->ipv4, ipv4) == 0 &&
+            strcmp(candidate->mac, mac) == 0 &&
+            strcmp(candidate->rule, rule) == 0 &&
+            now >= candidate->timestamp &&
+            now - candidate->timestamp <= NETWORK_FINDING_EPISODE_SECONDS) {
+            if (i < network_finding_count) {
+                memmove(candidate, candidate + 1,
+                    (network_finding_count - i) * sizeof(*candidate));
+            }
+            entry = &network_findings[network_finding_count - 1];
+            memset(entry, 0, sizeof(*entry));
+            entry->timestamp = now;
+            snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
+            snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ipv4);
+            snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+            snprintf(entry->rule, sizeof(entry->rule), "%s", rule);
+            snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
+            snprintf(entry->confidence, sizeof(entry->confidence), "%s", confidence);
+            network_findings_dirty = 1;
+            return;
+        }
+    }
+
     if (network_finding_count < NETWORK_FINDING_MAX) {
         entry = &network_findings[network_finding_count++];
     } else {
@@ -1519,6 +1553,7 @@ network_ipv6_finding_record(const char *interface_name,
 {
     struct storage_ipv6_network_finding *entry;
     char address_text[INET6_ADDRSTRLEN], mac[18];
+    size_t i;
     time_t now = time(NULL);
     if (!interface_name || !address || !mac_bytes || !rule || !severity ||
         !confidence || now <= 0 || network_ipv6_is_unspecified(address) ||
@@ -1527,6 +1562,37 @@ network_ipv6_finding_record(const char *interface_name,
           mac_bytes[3] | mac_bytes[4] | mac_bytes[5]) ||
         !inet_ntop(AF_INET6, address, address_text, sizeof(address_text)))
         return;
+    /*
+     * Keep one persistent episode per interface/IPv6/MAC/rule during the
+     * same inactivity window used by the IPv4 finding history.
+     */
+    for (i = ipv6_network_finding_count; i > 0; i--) {
+        struct storage_ipv6_network_finding *candidate =
+            &ipv6_network_findings[i - 1];
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            strcmp(candidate->ipv6, address_text) == 0 &&
+            strcmp(candidate->mac, mac) == 0 &&
+            strcmp(candidate->rule, rule) == 0 &&
+            now >= candidate->timestamp &&
+            now - candidate->timestamp <= NETWORK_FINDING_EPISODE_SECONDS) {
+            if (i < ipv6_network_finding_count) {
+                memmove(candidate, candidate + 1,
+                    (ipv6_network_finding_count - i) * sizeof(*candidate));
+            }
+            entry = &ipv6_network_findings[ipv6_network_finding_count - 1];
+            memset(entry, 0, sizeof(*entry));
+            entry->timestamp = now;
+            snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                     interface_name);
+            snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", address_text);
+            snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+            snprintf(entry->rule, sizeof(entry->rule), "%s", rule);
+            snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
+            snprintf(entry->confidence, sizeof(entry->confidence), "%s", confidence);
+            ipv6_network_findings_dirty = 1;
+            return;
+        }
+    }
     if (ipv6_network_finding_count < IPV6_NETWORK_FINDING_MAX) {
         entry = &ipv6_network_findings[ipv6_network_finding_count++];
     } else {
