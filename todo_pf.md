@@ -262,7 +262,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Ampliar las firmas TCP no convencionales todavía no clasificadas; la correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
+1. [x] Ampliar firmas TCP no convencionales: se reconoce el patrón ECN SYN (SYN+ECE+CWR, flags 0xc2) como `ecn_syn_probe_compatible`; clasifica únicamente la combinación de flags, no atribuye herramienta ni intención. La correlación de respuestas IPv6 NA con barridos NS y campañas NS distribuidas ya está implementada de forma temporal y observacional.
 2. [x] Correlacionar respuestas SYN/ACK y RST con sondas TCP IPv4/IPv6 por tupla inversa; registrar puerto abierto/cerrado solo cuando existe respuesta correlacionada. La identificación de aplicación sigue siendo un `service_hint`, no atribución de herramienta.
 3. Ampliar reconocimiento pasivo con más evidencia protocolar segura sin inspección de payload ni probes activos.
 4. [~] Resiliencia/observabilidad de captura: reintento BPF, detección down/up/hotplug administrativa y detalle por interfaz en STATUS implementados, incluida antigüedad del último paquete; pendiente medir drops bajo carga.
