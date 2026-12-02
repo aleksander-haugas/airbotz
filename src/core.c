@@ -5503,7 +5503,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             double net_kernel_drop_percent = 0.0;
             size_t net_kernel_stats_interfaces = 0;
             const char *net_state = "disabled";
-            char net_interface_detail[2048] = "";
+            char net_interface_detail[8192] = "";
             size_t net_interface_used = 0;
             size_t ni, net_active = 0, arp_neighbor_count = 0;
             size_t scan_active = 0, scan_i, scan_host_active = 0, scan_distributed_active = 0, discovery_active = 0, arp_sweep_active = 0;
