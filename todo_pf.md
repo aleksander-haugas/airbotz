@@ -102,6 +102,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Campañas IPv6 Router Solicitation (RS): correlación por interfaz de MAC Ethernet de origen distintas dentro de `network_scan_window_seconds`; umbral `network_scan_unique_sources_threshold`, tabla acotada a 32 interfaces y 64 MAC por interfaz; ignora MAC cero/multicast, incluye RS con origen IPv6 no especificado (DAD/arranque), emite `router_solicitation_campaign` de severidad low/confianza moderate y `alert_only`. No identifica intención maliciosa ni bloquea.
 - [x] Slow vertical scan IPv4: tabla independiente acotada (1024 campañas), correlación por interfaz/origen/destino/protocolo/firma, umbral de puertos y ventana de inactividad configurables (`network_slow_scan_unique_ports_threshold`, `network_slow_scan_window_seconds`). Solo alerta cuando la campaña supera la ventana rápida normal y alcanza el umbral; persiste el hallazgo de origen como `network_slow_vertical_scan`, medium/moderate, `alert_only`. No identifica herramienta ni bloquea.
 - [x] Slow horizontal y distribuido IPv4: tablas independientes acotadas (1024 campañas por geometría), correlación por interfaz/origen o destino/protocolo/firma, cardinalidad de hosts o fuentes según los umbrales configurados y expiración por inactividad lenta. Solo alerta tras superar la ventana rápida normal; excluye ACK TCP puros de estas geometrías, persiste `network_slow_horizontal_scan` o `network_slow_distributed_scan` como medium/moderate y `alert_only`. No identifica herramienta ni bloquea.
+- [x] Slow vertical fragmentado IPv4: reconoce fragmentos iniciales (offset cero + MF), extrae de forma acotada el puerto destino cuando están presentes los primeros cuatro bytes L4 y correlaciona por interfaz/origen/destino/protocolo. Tabla de 512 campañas, hasta 64 puertos distintos; exige el umbral lento de puertos y que la campaña supere la ventana rápida. Registra `network_slow_fragmented_vertical_scan` medium/moderate, `alert_only`; no reconstruye datagramas ni atribuye herramienta.
 - [ ] Correlación de barridos de subred más amplios y campañas distribuidas en ventanas más largas.
 - [ ] Catálogo progresivo de reconocimiento de servicios y probes de vulnerabilidades con evidencia documentada.
 
@@ -243,7 +244,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Añadir seguimiento de fragmentación IPv4 a las campañas lentas y ampliar la correlación de respuestas para más firmas TCP.
+1. Ampliar la correlación de respuestas para más firmas TCP; la detección de campañas lentas fragmentadas IPv4 ya está implementada.
 2. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
 3. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
 4. Ampliar el inventario IPv6: identidades observadas, primera/última detección y consulta por dirección, manteniéndolo separado del inventario ARP/IPv4.
