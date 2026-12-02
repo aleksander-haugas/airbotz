@@ -2282,6 +2282,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         return 0;
     }
     if (count == 1 && strcmp(tokens[0], "ARP_DEVICE_LABEL_LIST") == 0) {
+        int header_n = snprintf(response, response_size,
+                                "OK device_labels=%zu\n", device_label_count);
+        if (header_n < 0 || (size_t)header_n >= response_size) return -1;
+        used = (size_t)header_n;
         for (i = 0; i < device_label_count; i++) {
             int n = snprintf(response + used, response_size - used,
                 "label interface=%s ipv4=%s mac=%s name=%s\n",
