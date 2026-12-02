@@ -3429,7 +3429,8 @@ network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
     struct network_ipv6_udp_service_flow *flow = NULL;
     struct timespec now;
     size_t i;
-    char server_text[INET6_ADDRSTRLEN], reporter_text[INET6_ADDRSTRLEN];
+    char client_text[INET6_ADDRSTRLEN], server_text[INET6_ADDRSTRLEN];
+    char reporter_text[INET6_ADDRSTRLEN];
     const char *interpretation;
 
     if (!cfg.network_scan_detection_enabled || !interface_name || !icmp ||
@@ -3477,6 +3478,8 @@ network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
         return;
     flow->response_seen = 1;
     flow->last_seen = now;
+    if (!inet_ntop(AF_INET6, flow->client, client_text, sizeof(client_text)))
+        (void)snprintf(client_text, sizeof(client_text), "::");
     if (!inet_ntop(AF_INET6, flow->server, server_text, sizeof(server_text)))
         (void)snprintf(server_text, sizeof(server_text), "::");
     if (!inet_ntop(AF_INET6, icmp->reporter, reporter_text,
@@ -3484,7 +3487,7 @@ network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
         (void)snprintf(reporter_text, sizeof(reporter_text), "::");
     logger_log("INFO",
         "SERVICE_PROBE_RESPONSE protocol=udp6 interface=%s client=%s server=%s reporter=%s port=%u service_hint=%s icmpv6_type=%u icmpv6_code=%u interpretation=%s evidence=quoted_original_udp_tuple payload_inspection=none action=observe_only",
-        interface_name, server_text, server_text, reporter_text,
+        interface_name, client_text, server_text, reporter_text,
         (unsigned)flow->server_port,
         network_udp_service_name(flow->server_port),
         (unsigned)icmp->type, (unsigned)icmp->code, interpretation);
