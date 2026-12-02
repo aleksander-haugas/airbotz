@@ -4,6 +4,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <errno.h>
 
 static int
 run_client(int argc, char **argv, const char *config_path)
@@ -21,7 +23,13 @@ run_client(int argc, char **argv, const char *config_path)
         int readonly_query =
             (argc == 2 && strcmp(argv[1], "status") == 0) ||
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
-             strcmp(argv[2], "list") == 0);
+             strcmp(argv[2], "list") == 0) ||
+            (argc == 4 && strcmp(argv[1], "arp") == 0 &&
+             strcmp(argv[2], "devices") == 0 &&
+             strcmp(argv[3], "list") == 0) ||
+            (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+             strcmp(argv[2], "devices") == 0 &&
+             strcmp(argv[3], "show") == 0);
         if (!readonly_query) {
             fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
             return 1;
@@ -59,6 +67,29 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[4], "temporary") == 0) {
         n = snprintf(request, sizeof(request), "DEL_TEMP %s temporary", argv[3]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "list") == 0) {
+        snprintf(request, sizeof(request), "ARP_DEVICES_LIST 0");
+    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "list") == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        errno = 0;
+        offset = strtoul(argv[4], &end, 10);
+        if (errno != 0 || !end || *end != '\0' || argv[4][0] == '-' ||
+            offset > 512) {
+            fprintf(stderr, "Invalid inventory offset (0-512)\n");
+            return 2;
+        }
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_LIST %lu", offset);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "show") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW %s", argv[4]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "gateway") == 0 &&
                strcmp(argv[3], "confirm") == 0) {
@@ -80,10 +111,12 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ip add <address> permanent\n"
             "  %s ip add <address> temporary <seconds>\n"
             "  %s ip remove <address> permanent|temporary\n"
+            "  %s arp devices list [offset]\n"
+            "  %s arp devices show <ipv4>\n"
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
