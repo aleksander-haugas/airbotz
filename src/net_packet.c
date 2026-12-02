@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#include <limits.h>
 #include <sys/types.h>
 #include <sha.h>
 #include <openssl/evp.h>
