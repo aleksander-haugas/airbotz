@@ -1685,7 +1685,7 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     if (*used >= response_size)
         return -1;
     n = snprintf(response + *used, response_size - *used,
-                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu\\n",
+                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu\n",
                  device->interface_name, device->ipv4, device->mac,
                  first, last, (unsigned long long)device->observations);
     if (n < 0 || (size_t)n >= response_size - *used)
@@ -1853,7 +1853,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         if (errno != 0 || !end || *end != '\\0' || tokens[1][0] == '-' ||
             offset > network_device_inventory_count) {
             snprintf(response, response_size,
-                     "ERROR invalid inventory offset (maximum %zu)\\n",
+                     "ERROR invalid inventory offset (maximum %zu)\n",
                      network_device_inventory_count);
             return -1;
         }
@@ -1862,11 +1862,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         if (end_index > network_device_inventory_count)
             end_index = network_device_inventory_count;
         if (append_text(response, response_size, &used,
-                        "OK inventory_count=%s\\n", "", "") != 0)
+                        "OK inventory_count=%s\n", "", "") != 0)
             return -1;
         {
             int n = snprintf(response, response_size,
-                             "OK inventory_count=%zu offset=%lu\\n",
+                             "OK inventory_count=%zu offset=%lu\n",
                              network_device_inventory_count, offset);
             if (n < 0 || (size_t)n >= response_size)
                 return -1;
@@ -1876,18 +1876,18 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (append_network_device_row(response, response_size, &used,
                                           &network_device_inventory[i]) != 0) {
                 snprintf(response, response_size,
-                         "ERROR inventory page exceeds response capacity\\n");
+                         "ERROR inventory page exceeds response capacity\n");
                 return -1;
             }
         }
         if (end_index < network_device_inventory_count) {
             int n = snprintf(response + used, response_size - used,
-                             "next_offset=%zu\\n", end_index);
+                             "next_offset=%zu\n", end_index);
             if (n < 0 || (size_t)n >= response_size - used)
                 return -1;
         } else if (network_device_inventory_count == 0) {
             snprintf(response + used, response_size - used,
-                     "No ARP devices recorded yet\\n");
+                     "No ARP devices recorded yet\n");
         }
         return 0;
     }
@@ -1901,10 +1901,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
             strcmp(canonical, tokens[1]) != 0) {
             snprintf(response, response_size,
-                     "ERROR invalid IPv4 address\\n");
+                     "ERROR invalid IPv4 address\n");
             return -1;
         }
-        n = snprintf(response, response_size, "OK device_ipv4=%s\\n", canonical);
+        n = snprintf(response, response_size, "OK device_ipv4=%s\n", canonical);
         if (n < 0 || (size_t)n >= response_size)
             return -1;
         used = (size_t)n;
@@ -1917,25 +1917,25 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (append_network_device_row(response, response_size, &used,
                                           &network_device_inventory[i]) != 0) {
                 snprintf(response, response_size,
-                         "ERROR device history exceeds response capacity\\n");
+                         "ERROR device history exceeds response capacity\n");
                 return -1;
             }
             emitted++;
         }
         if (matches == 0) {
             snprintf(response + used, response_size - used,
-                     "No inventory entry for %s\\n", canonical);
+                     "No inventory entry for %s\n", canonical);
             return 0;
         }
         if (matches > emitted) {
             n = snprintf(response + used, response_size - used,
-                         "matching_entries=%zu emitted=%zu truncated=yes\\n",
+                         "matching_entries=%zu emitted=%zu truncated=yes\n",
                          matches, emitted);
             if (n < 0 || (size_t)n >= response_size - used)
                 return -1;
         } else {
             n = snprintf(response + used, response_size - used,
-                         "matching_entries=%zu\\n", matches);
+                         "matching_entries=%zu\n", matches);
             if (n < 0 || (size_t)n >= response_size - used)
                 return -1;
         }
