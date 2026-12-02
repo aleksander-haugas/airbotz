@@ -28,6 +28,17 @@ struct storage_arp_gateway {
 
 #define STORAGE_NETWORK_DEVICE_MAX 512
 #define STORAGE_NETWORK_FINDING_MAX 512
+#define STORAGE_DEVICE_LABEL_MAX 128
+struct storage_device_label {
+    char interface_name[16];
+    char ipv4[16];
+    char mac[18];
+    char label[33];
+};
+int storage_load_device_labels(struct storage_device_label *entries,
+                               size_t capacity, size_t *count);
+int storage_save_device_labels(const struct storage_device_label *entries,
+                               size_t count);
 struct storage_network_finding {
     time_t timestamp;
     char interface_name[16];
