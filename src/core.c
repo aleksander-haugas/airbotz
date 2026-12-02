@@ -76,6 +76,112 @@ static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
 static uint64_t arp_neighbor_evictions;
 
+#define NETWORK_IPV6_DAD_STATE_MAX 128
+#define NETWORK_IPV6_DAD_WINDOW_SECONDS 60
+struct network_ipv6_dad_state {
+    int used;
+    char interface_name[16];
+    unsigned char target[16];
+    unsigned char probe_mac[6];
+    unsigned char responder_mac[6];
+    struct timespec first_seen;
+    struct timespec last_alert;
+    int conflict_reported;
+};
+static struct network_ipv6_dad_state network_ipv6_dad_states[NETWORK_IPV6_DAD_STATE_MAX];
+static uint64_t network_ipv6_dad_conflicts;
+static uint64_t network_ipv6_dad_evictions;
+
+static void
+network_ipv6_dad_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd, const struct timespec *now)
+{
+    struct network_ipv6_dad_state *entry = NULL, *free_slot = NULL, *oldest = NULL;
+    const unsigned char *mac;
+    char target_text[INET6_ADDRSTRLEN], first_mac[18], observed_mac[18];
+    const char *rule = NULL;
+    size_t i;
+
+    if (!interface_name || !nd || !now ||
+        (nd->icmpv6_type != 135 && nd->icmpv6_type != 136))
+        return;
+    if (nd->icmpv6_type == 135) {
+        if (!network_ipv6_is_unspecified(nd->source))
+            return;
+        mac = nd->ethernet_source;
+    } else {
+        /* Only a Neighbor Advertisement for a currently probed target
+         * is evidence that a DAD address is already in use. */
+        mac = nd->has_link_layer_address ? nd->link_layer_address :
+              nd->ethernet_source;
+    }
+    if ((mac[0] & 1U) || !(mac[0] | mac[1] | mac[2] |
+        mac[3] | mac[4] | mac[5]))
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_DAD_STATE_MAX; i++) {
+        struct network_ipv6_dad_state *candidate = &network_ipv6_dad_states[i];
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+            continue;
+        }
+        if (now->tv_sec - candidate->first_seen.tv_sec >
+            NETWORK_IPV6_DAD_WINDOW_SECONDS) {
+            memset(candidate, 0, sizeof(*candidate));
+            if (!free_slot) free_slot = candidate;
+            continue;
+        }
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->target, nd->target, 16) == 0) {
+            entry = candidate;
+            break;
+        }
+        if (!oldest || candidate->first_seen.tv_sec < oldest->first_seen.tv_sec)
+            oldest = candidate;
+    }
+
+    if (!entry && nd->icmpv6_type == 136)
+        return;
+    if (!entry) {
+        entry = free_slot ? free_slot : oldest;
+        if (!entry) return;
+        if (entry->used) network_ipv6_dad_evictions++;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->target, nd->target, 16);
+        memcpy(entry->probe_mac, mac, 6);
+        entry->first_seen = *now;
+        return;
+    }
+
+    if (nd->icmpv6_type == 136) {
+        rule = "dad_address_in_use";
+        memcpy(entry->responder_mac, mac, 6);
+    } else if (memcmp(entry->probe_mac, mac, 6) != 0) {
+        rule = "dad_probe_conflict";
+    } else {
+        return;
+    }
+    if (entry->conflict_reported &&
+        now->tv_sec - entry->last_alert.tv_sec < NETWORK_IPV6_ND_SUPPRESS_SECONDS)
+        return;
+    (void)inet_ntop(AF_INET6, nd->target, target_text, sizeof(target_text));
+    (void)snprintf(first_mac, sizeof(first_mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        entry->probe_mac[0], entry->probe_mac[1], entry->probe_mac[2],
+        entry->probe_mac[3], entry->probe_mac[4], entry->probe_mac[5]);
+    (void)snprintf(observed_mac, sizeof(observed_mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    logger_log("WARN",
+        "IPV6_ND_ALERT rule=%s severity=high confidence=strong interface=%s target=%s first_probe_mac=%s observed_mac=%s nd_type=%u window_seconds=%u action=alert_only",
+        rule, interface_name, target_text, first_mac, observed_mac,
+        nd->icmpv6_type, NETWORK_IPV6_DAD_WINDOW_SECONDS);
+    entry->conflict_reported = 1;
+    entry->last_alert = *now;
+    network_ipv6_dad_conflicts++;
+}
+
 #define NETWORK_IPV6_ND_NEIGHBOR_MAX 256
 #define NETWORK_IPV6_ND_SUPPRESS_SECONDS 30
 struct network_ipv6_nd_neighbor {
@@ -311,6 +417,7 @@ network_ipv6_nd_observe(const char *interface_name,
     if (!interface_name || !nd || clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
     network_ipv6_nd_sweep_observe(interface_name, nd, &now);
+    network_ipv6_dad_observe(interface_name, nd, &now);
     if (nd->icmpv6_type == 134) {
         network_ipv6_ra_packets++;
         network_ipv6_ra_observe(interface_name, nd);
@@ -2647,7 +2754,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_dad_conflicts=%llu network_ipv6_dad_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -2670,6 +2777,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)network_ipv6_nd_evictions,
                 (unsigned long long)network_ipv6_nd_sweep_findings,
                 (unsigned long long)network_ipv6_nd_sweep_evictions,
+                (unsigned long long)network_ipv6_dad_conflicts,
+                (unsigned long long)network_ipv6_dad_evictions,
                 (unsigned long long)network_ipv6_ra_packets,
                 (unsigned long long)network_ipv6_ra_untrusted_findings,
                 (unsigned long long)network_ipv6_ra_mac_mismatch_findings,
