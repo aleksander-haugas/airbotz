@@ -137,6 +137,8 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
 {
     struct network_ipv6_send_timestamp_entry *entry = NULL, *free_slot = NULL;
     struct timespec realtime_now, monotonic_now;
+    const unsigned char *peer_address;
+    static const unsigned char unspecified[16] = { 0 };
     long double received_timestamp, received_clock, elapsed, expected;
     size_t i;
 
@@ -149,6 +151,11 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
           NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
           NET_IPV6_ND_SEND_TIMESTAMP))
         return "not_verified";
+
+    /* DAD Neighbor Solicitations claim the target address, not ::. */
+    peer_address = nd->icmpv6_type == 135 &&
+        memcmp(nd->source, unspecified, sizeof(unspecified)) == 0 ?
+        nd->target : nd->source;
 
     if (clock_gettime(CLOCK_REALTIME, &realtime_now) != 0 ||
         clock_gettime(CLOCK_MONOTONIC, &monotonic_now) != 0)
@@ -167,7 +174,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
             continue;
         }
         if (strcmp(candidate->interface_name, interface_name) == 0 &&
-            memcmp(candidate->source, nd->source, 16) == 0 &&
+            memcmp(candidate->source, peer_address, 16) == 0 &&
             memcmp(candidate->key_hash, nd->send_key_hash, 16) == 0) {
             entry = candidate;
             break;
@@ -188,7 +195,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
         entry->used = 1;
         snprintf(entry->interface_name, sizeof(entry->interface_name),
                  "%s", interface_name);
-        memcpy(entry->source, nd->source, 16);
+        memcpy(entry->source, peer_address, 16);
         memcpy(entry->key_hash, nd->send_key_hash, 16);
         entry->timestamp = received_timestamp;
         entry->received_at = monotonic_now;
