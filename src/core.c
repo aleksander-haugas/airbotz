@@ -4144,6 +4144,8 @@ network_ipv6_tcp_service_observe(const char *interface_name,
         return;
 
     is_syn = tcp->flags == 0x02;
+    if (is_syn)
+        network_ipv6_tcp_horizontal_observe(interface_name, tcp, &now);
     network_ipv6_tcp_scan_observe(interface_name, tcp);
     is_synack = tcp->flags == 0x12;
     is_final_ack = (tcp->flags & 0x10U) != 0 &&
