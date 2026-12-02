@@ -5262,8 +5262,14 @@ network_capture_interface_up(const char *name)
     int fd, result;
 
     index = if_nametoindex(name);
-    if (index == 0)
-        return 0;
+    if (index == 0) {
+        int query_error = errno;
+
+        if (query_error == ENXIO)
+            return 0;
+        errno = query_error;
+        return -1;
+    }
     fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0)
         return -1;
