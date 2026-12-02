@@ -76,12 +76,14 @@ struct net_arp_observation {
 int net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation);
 
-/* Returns 1 for direct IPv6 UDP, 0 for other traffic, -1 malformed.
- * IPv6 extension-header chains and fragmented UDP are not traversed. */
+/* Returns 1 for IPv6 UDP, 0 for other/unsupported traffic, -1 malformed.
+ * Walks up to 8 Hop-by-Hop, Routing, Destination Options, AH and atomic
+ * Fragment headers. Fragmented datagrams are excluded (no reassembly). */
 int net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     struct net_ipv6_udp_observation *observation);
 
-/* Returns 1 for ICMPv6 error with directly quoted IPv6/UDP tuple. */
+/* Returns 1 for ICMPv6 error (including outer extension headers) quoting a
+ * direct IPv6/UDP tuple. Quoted extension-header chains are not traversed. */
 int net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation);
 
