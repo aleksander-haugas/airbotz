@@ -837,6 +837,20 @@ struct network_scan_state {
 };
 static struct network_scan_state network_scans[NETWORK_SCAN_STATE_MAX];
 
+#define NETWORK_SLOW_SCAN_STATE_MAX 1024
+struct network_slow_scan_state {
+    int used;
+    char interface_name[16];
+    unsigned char source[4], destination[4];
+    unsigned char protocol, signature;
+    uint16_t ports[NETWORK_SCAN_PORT_MAX];
+    unsigned port_count, packets;
+    struct timespec first_seen, last_seen;
+};
+static struct network_slow_scan_state
+    network_slow_scans[NETWORK_SLOW_SCAN_STATE_MAX];
+static uint64_t network_slow_scan_findings, network_slow_scan_evictions;
+
 #define NETWORK_TCP_FLOW_MAX 4096
 #define NETWORK_TCP_CONNECT_STATE_MAX 1024
 struct network_tcp_flow {
@@ -2540,6 +2554,99 @@ network_scan_icmp_response_observe(const char *interface_name,
 }
 
 static void
+network_slow_scan_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip, const char *signature,
+    const struct timespec *now)
+{
+    struct network_slow_scan_state *entry = NULL, *free_slot = NULL;
+    struct network_slow_scan_state *oldest = NULL;
+    char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+    size_t i;
+    int new_port = 1;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+        !signature || !now || !ip->has_ports ||
+        cfg.network_slow_scan_window_seconds <= cfg.network_scan_window_seconds)
+        return;
+
+    for (i = 0; i < NETWORK_SLOW_SCAN_STATE_MAX; i++) {
+        struct network_slow_scan_state *candidate = &network_slow_scans[i];
+        if (candidate->used &&
+            now->tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_slow_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, ip->source, 4) == 0 &&
+            memcmp(candidate->destination, ip->destination, 4) == 0 &&
+            candidate->protocol == ip->protocol &&
+            candidate->signature == ip->tcp_flags)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+        } else if (!oldest ||
+            timespec_is_earlier(&candidate->last_seen, &oldest->last_seen)) {
+            oldest = candidate;
+        }
+    }
+
+    if (!entry) {
+        entry = free_slot ? free_slot : oldest;
+        if (!entry) return;
+        if (entry->used) network_slow_scan_evictions++;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->source, ip->source, 4);
+        memcpy(entry->destination, ip->destination, 4);
+        entry->protocol = ip->protocol;
+        entry->signature = ip->tcp_flags;
+        entry->first_seen = *now;
+    }
+
+    entry->last_seen = *now;
+    if (entry->packets < UINT_MAX) entry->packets++;
+    for (i = 0; i < entry->port_count; i++) {
+        if (entry->ports[i] == ip->destination_port) {
+            new_port = 0;
+            break;
+        }
+    }
+    if (new_port && entry->port_count < NETWORK_SCAN_PORT_MAX)
+        entry->ports[entry->port_count++] = ip->destination_port;
+
+    if (entry->port_count < cfg.network_slow_scan_unique_ports_threshold ||
+        now->tv_sec - entry->first_seen.tv_sec <
+            (time_t)cfg.network_scan_window_seconds)
+        return;
+
+    (void)inet_ntop(AF_INET, entry->source, source, sizeof(source));
+    (void)inet_ntop(AF_INET, entry->destination, destination,
+                    sizeof(destination));
+    {
+        char source_mac[18], destination_mac[18];
+        int source_known = network_device_inventory_lookup(
+            interface_name, source, source_mac);
+        int destination_known = network_device_inventory_lookup(
+            interface_name, destination, destination_mac);
+        logger_log("WARN",
+            "SCAN_ALERT rule=slow_vertical_scan severity=medium confidence=moderate interface=%s source=%s source_device_mac=%s source_device_known=%s destination=%s destination_device_mac=%s destination_device_known=%s protocol=%s tcp_flags=0x%02x unique_ports=%u packets=%u campaign_seconds=%lld inactivity_window_seconds=%u action=alert_only",
+            interface_name, source, source_mac,
+            source_known ? "yes" : "no", destination, destination_mac,
+            destination_known ? "yes" : "no",
+            ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
+            entry->port_count, entry->packets,
+            (long long)(now->tv_sec - entry->first_seen.tv_sec),
+            cfg.network_slow_scan_window_seconds);
+        network_finding_record(interface_name, source, source_mac,
+                               "network_slow_vertical_scan", "medium", "moderate");
+    }
+    network_slow_scan_findings++;
+    memset(entry, 0, sizeof(*entry));
+}
+
+static void
 network_scan_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
@@ -2559,6 +2666,7 @@ network_scan_observe(const char *interface_name,
     signature = network_scan_signature(ip);
     if (!signature)
         return;
+    network_slow_scan_observe(interface_name, ip, signature, &now);
     if (ip->protocol == 6 && ip->tcp_flags == 0x10 &&
         network_tcp_ack_is_established(interface_name, ip, &now))
         return;
