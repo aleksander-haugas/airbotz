@@ -57,6 +57,7 @@ struct ipv6_frag_context {
     unsigned char data[IPV6_FRAG_MAX], seen[IPV6_FRAG_MAX];
     size_t final_length;
     int have_final_length;
+    unsigned fragment_count;
     struct timespec last_seen;
 };
 
@@ -182,6 +183,10 @@ net_packet_reassemble_ipv6(const char *interface_name,
             return -1;
         }
     }
+    if (entry->fragment_count >= 256U) {
+        memset(entry, 0, sizeof(*entry));
+        return -1;
+    }
     for (i = frag_offset; i < end; i++) {
         if (entry->seen[i]) {
             memset(entry, 0, sizeof(*entry));
@@ -189,12 +194,19 @@ net_packet_reassemble_ipv6(const char *interface_name,
         }
     }
     memcpy(entry->data + frag_offset, fragment_data, frag_length);
+    entry->fragment_count++;
     memset(entry->seen + frag_offset, 1, frag_length);
     entry->last_seen = now;
     if ((field & 1U) == 0) {
         if (entry->have_final_length && entry->final_length != end) {
             memset(entry, 0, sizeof(*entry));
             return -1;
+        }
+        for (i = end; i < IPV6_FRAG_MAX; i++) {
+            if (entry->seen[i]) {
+                memset(entry, 0, sizeof(*entry));
+                return -1;
+            }
         }
         entry->final_length = end;
         entry->have_final_length = 1;
