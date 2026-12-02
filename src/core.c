@@ -725,8 +725,6 @@ arp_trusted_dynamic_restore(void)
     size_t count = 0, i, j;
     if (storage_load_arp_trusted(loaded, STORAGE_ARP_TRUSTED_MAX, &count) != 0)
         return -1;
-    if (count + cfg.arp_trusted_mapping_count > STORAGE_ARP_TRUSTED_MAX)
-        return -1;
     for (i = 0; i < count; i++) {
         unsigned char address[4];
         unsigned mac_bytes[6];
@@ -753,6 +751,9 @@ arp_trusted_dynamic_restore(void)
             break;
         }
         if (duplicate) continue;
+        if (cfg.arp_trusted_mapping_count >= STORAGE_ARP_TRUSTED_MAX ||
+            arp_trusted_dynamic_count >= STORAGE_ARP_TRUSTED_MAX)
+            return -1;
         for (j = 0; j < i; j++)
             if (strcmp(loaded[j].ipv4, loaded[i].ipv4) == 0)
                 return -1;
