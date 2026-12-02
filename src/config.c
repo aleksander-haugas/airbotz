@@ -73,6 +73,58 @@ static char *trim(char *s) {
     return s;
 }
 
+#define ARP_TRUSTED_MAPPING_MAX 32U
+static int
+parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
+{
+    char copy[2048], *cursor, *comma;
+    if (!value || strlen(value) >= sizeof(copy))
+        return -1;
+    if (!*value)
+        return 0;
+    snprintf(copy, sizeof(copy), "%s", value);
+    cursor = copy;
+    while (cursor && *cursor) {
+        char *entry, *equals, *end;
+        unsigned char ip[4], mac[6];
+        unsigned int octets[6];
+        size_t i;
+        comma = strchr(cursor, ',');
+        if (comma)
+            *comma = '\0';
+        entry = trim(cursor);
+        equals = strchr(entry, '=');
+        if (!equals || strchr(equals + 1, '='))
+            return -1;
+        *equals++ = '\0';
+        entry = trim(entry);
+        equals = trim(equals);
+        if (inet_pton(AF_INET, entry, ip) != 1 ||
+            sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                &octets[0], &octets[1], &octets[2],
+                &octets[3], &octets[4], &octets[5], &end) != 6 ||
+            cfg->arp_trusted_mapping_count >= ARP_TRUSTED_MAPPING_MAX)
+            return -1;
+        for (i = 0; i < 6; i++) {
+            if (octets[i] > 255)
+                return -1;
+            mac[i] = (unsigned char)octets[i];
+        }
+        if ((mac[0] & 1U) != 0)
+            return -1;
+        for (i = 0; i < cfg->arp_trusted_mapping_count; i++)
+            if (memcmp(cfg->arp_trusted_mapping_ipv4[i], ip, 4) == 0)
+                return -1;
+        memcpy(cfg->arp_trusted_mapping_ipv4[cfg->arp_trusted_mapping_count], ip, 4);
+        memcpy(cfg->arp_trusted_mapping_mac[cfg->arp_trusted_mapping_count], mac, 6);
+        cfg->arp_trusted_mapping_count++;
+        cursor = comma ? comma + 1 : NULL;
+        if (cursor && !*cursor)
+            return -1;
+    }
+    return cfg->arp_trusted_mapping_count ? 0 : -1;
+}
+
 static int
 valid_interface_list(const char *value)
 {
@@ -384,6 +436,13 @@ int config_load(const char *path, struct ab_config *c) {
                 fclose(f);
                 return -1;
             }
+        } else if (!strcmp(k, "arp_trusted_mappings")) {
+            bit = UINT64_C(1) << 49;
+            if ((seen & bit) || parse_arp_trusted_mappings(v, c) != 0) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
         } else if (!strcmp(k, "network_scan_detection_enabled")) {
             bit = UINT64_C(1) << 44;
             if (seen & bit) { fclose(f); return -1; }
