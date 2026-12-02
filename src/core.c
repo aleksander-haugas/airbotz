@@ -5453,7 +5453,9 @@ network_packet_received(const char *interface_name,
                             "not_present",
                         nd.send_signature_key_source == 1U ? "inline_cga" :
                         nd.send_signature_key_source == 2U ? "cached_key" :
-                            "unavailable",
+                        (nd.send_option_flags &
+                         NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
+                            "unavailable" : "not_applicable",
                         timestamp_state, nonce_state);
                 }
                 network_ipv6_nd_observe(interface_name, &nd);
