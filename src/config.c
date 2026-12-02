@@ -256,6 +256,8 @@ int config_load(const char *path, struct ab_config *c) {
     c->network_capture_buffer_bytes = 65535;
     c->network_scan_detection_enabled = 0;
     c->network_scan_window_seconds = 60;
+    c->network_slow_scan_window_seconds = 7200;
+    c->network_slow_scan_unique_ports_threshold = 8;
     c->network_scan_unique_ports_threshold = 8;
     c->network_scan_unique_hosts_threshold = 8;
     c->network_scan_unique_sources_threshold = 5;
@@ -537,7 +539,9 @@ int config_load(const char *path, struct ab_config *c) {
         } else if (!strcmp(k, "network_scan_window_seconds") ||
                    !strcmp(k, "network_scan_unique_ports_threshold") ||
                    !strcmp(k, "network_scan_unique_hosts_threshold") ||
-                   !strcmp(k, "network_scan_unique_sources_threshold")) {
+                   !strcmp(k, "network_scan_unique_sources_threshold") ||
+                   !strcmp(k, "network_slow_scan_window_seconds") ||
+                   !strcmp(k, "network_slow_scan_unique_ports_threshold")) {
             const char *digit;
             unsigned long x = 0, maximum;
             if (!strcmp(k, "network_scan_window_seconds")) {
@@ -546,8 +550,12 @@ int config_load(const char *path, struct ab_config *c) {
                 bit = UINT64_C(1) << 46; maximum = 64;
             } else if (!strcmp(k, "network_scan_unique_hosts_threshold")) {
                 bit = UINT64_C(1) << 47; maximum = 64;
-            } else {
+            } else if (!strcmp(k, "network_scan_unique_sources_threshold")) {
                 bit = UINT64_C(1) << 48; maximum = 64;
+            } else if (!strcmp(k, "network_slow_scan_window_seconds")) {
+                bit = UINT64_C(1) << 49; maximum = 86400;
+            } else {
+                bit = UINT64_C(1) << 50; maximum = 64;
             }
             if ((seen & bit) || !*v) { fclose(f); return -1; }
             seen |= bit;
@@ -562,7 +570,9 @@ int config_load(const char *path, struct ab_config *c) {
             if (bit == (UINT64_C(1) << 45)) c->network_scan_window_seconds = (unsigned)x;
             else if (bit == (UINT64_C(1) << 46)) c->network_scan_unique_ports_threshold = (unsigned)x;
             else if (bit == (UINT64_C(1) << 47)) c->network_scan_unique_hosts_threshold = (unsigned)x;
-            else c->network_scan_unique_sources_threshold = (unsigned)x;
+            else if (bit == (UINT64_C(1) << 48)) c->network_scan_unique_sources_threshold = (unsigned)x;
+            else if (bit == (UINT64_C(1) << 49)) c->network_slow_scan_window_seconds = (unsigned)x;
+            else c->network_slow_scan_unique_ports_threshold = (unsigned)x;
         } else if (!strcmp(k, "network_capture_enabled")) {
             bit = UINT64_C(1) << 40;
             if (seen & bit) { fclose(f); return -1; }
@@ -610,6 +620,8 @@ int config_load(const char *path, struct ab_config *c) {
     if (ferror(f)) { fclose(f); return -1; }
     /* A successful parse also requires a successful stream close. */
     if (fclose(f) != 0) return -1;
+    if (c->network_slow_scan_window_seconds <= c->network_scan_window_seconds)
+        return -1;
     if (seen & (UINT64_C(1) << 17)) {
         const unsigned global_window = c->ssh_detection_window_seconds;
         if (!(seen & (UINT64_C(1) << 34))) c->ssh_bruteforce_window_seconds = global_window;
