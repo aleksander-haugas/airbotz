@@ -326,3 +326,5 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - [x] Preservar el errno original de `ioctl(SIOCGIFFLAGS)` al cerrar el socket usado para consultar el estado administrativo de una interfaz. Si falla la consulta, el diagnóstico conserva la causa real del sistema; no cambia el estado de captura ni la política de reintentos.
 
 - [x] Distinguir en FreeBSD 15.1 una interfaz realmente inexistente (`if_nametoindex()` devuelve 0 con `ENXIO`) de un fallo al obtener la lista de interfaces (cualquier otro errno). Solo el primer caso se clasifica como `down_or_missing`; los errores reales conservan su errno y mantienen el estado de captura actual para reintentar en el siguiente ciclo.
+
+- [x] Limpiar `errno` antes de `if_nametoindex()` para que una consulta que devuelve índice cero no herede un `ENXIO` residual de una operación anterior. Si la función devuelve cero sin establecer errno, clasificarlo como error de consulta (`EIO`) en lugar de asumir que la interfaz desapareció.
