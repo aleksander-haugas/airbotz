@@ -84,6 +84,12 @@ struct net_arp_observation {
     int probe;
 };
 
+/* Reassemble IPv6 fragments for passive analysis.
+ * 0=unfragmented, 1=complete output, 2=queued/incomplete, -1=invalid or overlap. */
+int net_packet_reassemble_ipv6(const char *interface_name,
+    const struct net_capture_packet *packet, unsigned char *output,
+    size_t output_capacity, struct net_capture_packet *output_packet);
+
 /* Returns 1 for valid IPv4; ports are absent for fragments/truncated L4 headers. */
 int net_packet_parse_ipv4(const struct net_capture_packet *packet,
     struct net_ipv4_observation *observation);
