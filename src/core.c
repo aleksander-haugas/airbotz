@@ -90,6 +90,7 @@ struct network_ipv6_dad_state {
     int conflict_reported;
 };
 static struct network_ipv6_dad_state network_ipv6_dad_states[NETWORK_IPV6_DAD_STATE_MAX];
+static int timespec_is_earlier(const struct timespec *, const struct timespec *);
 static int network_ipv6_is_unspecified(const unsigned char address[16]);
 static uint64_t network_ipv6_dad_conflicts;
 static uint64_t network_ipv6_dad_evictions;
@@ -417,7 +418,7 @@ static struct network_ipv6_nd_sweep
 static uint64_t network_ipv6_nd_sweep_findings;
 static uint64_t network_ipv6_nd_sweep_evictions;
 
-static int timespec_is_earlier(const struct timespec *, const struct timespec *);
+
 
 static int
 network_ipv6_is_unspecified(const unsigned char address[16])
