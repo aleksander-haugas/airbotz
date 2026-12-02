@@ -172,7 +172,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Incluir severidad `critical` en la persistencia y ponderarla con 40 puntos; high=25, medium=15, low=5, confianza low reduce el peso a la mitad, máximo 100.
 - [x] Exponer en STATUS el número de hallazgos retenidos (`network_findings_retained`) y las evicciones desde el arranque (`network_findings_evictions`).
 - [x] Clasificar identidades en `arp devices risk`: `known_trusted` solo si IPv4/MAC coincide con `arp_trusted_mappings`; `suspicious` desde 25 puntos; `dangerous` desde 60; el resto `unknown`. Una identidad observada sin alertas no se considera automáticamente confiable.
-- [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
+- [x] Etiquetas manuales persistentes por interfaz/IPv4/MAC; comandos `arp devices labels` y `arp devices label set|remove` (detallado en la sección final).
 
 El inventario actual registra identidades observadas en ARP; no descubre por sí solo dispositivos que no sean visibles en la captura, no identifica fabricante/modelo y todavía no calcula reputación ni riesgo.
 
@@ -197,7 +197,7 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ### Pendiente
 
-- [ ] Añadir contadores separados para cada nueva subcategoría ARP y visibilidad explícita de ARP por interfaz.
+- [ ] Añadir visibilidad explícita de ARP por interfaz y completar contadores para las subcategorías ARP restantes.
 - [ ] Exponer de forma más detallada el estado BPF/link type de cada interfaz y la última hora de paquete recibido.
 - [ ] Añadir episodios/campañas de alerta con supresión de duplicados más amplia y expiración explícita.
 - [ ] Documentar ejemplos operativos de configuración y lectura de alertas para `wlan0`.
