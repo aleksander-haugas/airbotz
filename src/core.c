@@ -2646,7 +2646,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     break;
                 }
             n = snprintf(response + used, response_size - used,
-                         "mapping ipv4=%s mac=%s source=%s\\n", ip, mac, source);
+                         "mapping ipv4=%s mac=%s source=%s\n", ip, mac, source);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
@@ -3042,6 +3042,11 @@ core_init(const char *path)
     }
     if (device_labels_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent device labels");
+        core_shutdown();
+        return -1;
+    }
+    if (arp_trusted_dynamic_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent dynamic ARP trusted mappings");
         core_shutdown();
         return -1;
     }
