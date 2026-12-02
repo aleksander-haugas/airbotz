@@ -224,6 +224,92 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
     return "not_advanced";
 }
 
+/*
+ * RFC 3971 Nonce correlation. Entries represent signed RS/NS solicitations
+ * awaiting a matching signed RA/NA. A response consumes the entry once.
+ * The nonce itself is never retained; only its SHA-256 digest is stored.
+ */
+#define NETWORK_IPV6_SEND_NONCE_CACHE_MAX 256
+#define NETWORK_IPV6_SEND_NONCE_LIFETIME_SECONDS 300
+struct network_ipv6_send_nonce_entry {
+    int used;
+    uint8_t solicitation_type;
+    uint8_t target[16];
+    uint8_t digest[32];
+    uint16_t nonce_length;
+    struct timespec created_at;
+};
+static struct network_ipv6_send_nonce_entry
+    network_ipv6_send_nonce_cache[NETWORK_IPV6_SEND_NONCE_CACHE_MAX];
+
+static const char *
+network_ipv6_send_nonce_observe(const struct net_ipv6_nd_observation *nd)
+{
+    struct timespec now;
+    struct network_ipv6_send_nonce_entry *free_slot = NULL;
+    size_t i;
+
+    if (!nd ||
+        (nd->send_option_flags &
+         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
+          NET_IPV6_ND_SEND_NONCE)) !=
+         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
+          NET_IPV6_ND_SEND_NONCE))
+        return "not_verified";
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return "clock_unavailable";
+
+    for (i = 0; i < NETWORK_IPV6_SEND_NONCE_CACHE_MAX; i++) {
+        struct network_ipv6_send_nonce_entry *entry =
+            &network_ipv6_send_nonce_cache[i];
+        time_t age;
+        if (!entry->used) {
+            if (!free_slot) free_slot = entry;
+            continue;
+        }
+        age = now.tv_sec - entry->created_at.tv_sec;
+        if (age > NETWORK_IPV6_SEND_NONCE_LIFETIME_SECONDS) {
+            memset(entry, 0, sizeof(*entry));
+            if (!free_slot) free_slot = entry;
+            continue;
+        }
+        if (nd->icmpv6_type == 133 || nd->icmpv6_type == 135) {
+            if (entry->nonce_length == nd->send_nonce_length &&
+                memcmp(entry->digest, nd->send_nonce_digest, 32) == 0)
+                return "duplicate_solicitation_nonce";
+        } else if ((nd->icmpv6_type == 134 &&
+                    entry->solicitation_type == 133) ||
+                   (nd->icmpv6_type == 136 &&
+                    entry->solicitation_type == 135)) {
+            if (entry->nonce_length == nd->send_nonce_length &&
+                memcmp(entry->digest, nd->send_nonce_digest, 32) == 0 &&
+                (entry->solicitation_type != 135 ||
+                 memcmp(entry->target, nd->target, 16) == 0)) {
+                memset(entry, 0, sizeof(*entry));
+                return "matched";
+            }
+        }
+    }
+
+    if (nd->icmpv6_type == 134 || nd->icmpv6_type == 136)
+        return "unmatched_response";
+    if (nd->icmpv6_type != 133 && nd->icmpv6_type != 135)
+        return "not_applicable";
+    if (!free_slot)
+        return "cache_full";
+
+    memset(free_slot, 0, sizeof(*free_slot));
+    free_slot->used = 1;
+    free_slot->solicitation_type = nd->icmpv6_type;
+    memcpy(free_slot->target, nd->target, 16);
+    memcpy(free_slot->digest, nd->send_nonce_digest, 32);
+    free_slot->nonce_length = nd->send_nonce_length;
+    free_slot->created_at = now;
+    return "solicitation_cached";
+}
+
 static void
 network_ipv6_dad_observe(const char *interface_name,
     const struct net_ipv6_nd_observation *nd, const struct timespec *now)
@@ -5344,8 +5430,10 @@ network_packet_received(const char *interface_name,
                 if (nd.send_option_flags != 0) {
                     const char *timestamp_state =
                         network_ipv6_send_timestamp_observe(interface_name, &nd);
+                    const char *nonce_state =
+                        network_ipv6_send_nonce_observe(&nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s timestamp_replay=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -5357,7 +5445,7 @@ network_packet_received(const char *interface_name,
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "not_performed_key_unavailable" :
                             "not_present",
-                        timestamp_state);
+                        timestamp_state, nonce_state);
                 }
                 network_ipv6_nd_observe(interface_name, &nd);
                 ipv6_device_inventory_observe(interface_name, &nd);
