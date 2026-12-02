@@ -155,10 +155,13 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [ ] Añadir filtros por interfaz/MAC y orden por última observación al listado.
 - [ ] Añadir expiración/retención configurable y distinguir dispositivos activos de dispositivos históricos.
 - [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
-- [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP; restauración al iniciar, guardado atómico periódico y durante apagado.
+- [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect, descubrimiento IP y alertas ARP; restauración al iniciar, guardado atómico periódico y durante apagado.
 - [x] Consulta CLI/IPC `airbotz arp devices risk <ipv4>`: muestra puntuación por identidad interfaz/IP/MAC e historial retenido (hasta 20 eventos por consulta).
-- [x] Puntuación explicable: high=25, medium=15, low=5; confianza low reduce el peso a la mitad; máximo 100. No modifica PF ni bloquea.
-- [ ] Extender el registro persistente a alertas ARP y barridos ARP; todavía no forman parte del historial.
+- [x] Puntuación explicable: critical=40, high=25, medium=15, low=5; confianza low reduce el peso a la mitad; máximo 100. No modifica PF ni bloquea.
+- [x] Registrar en el mismo historial persistente las alertas ARP: respuestas no solicitadas, discrepancias de mappings confiables, suplantación de IP local, conflictos IP/MAC y gratuitous ARP, cambios repetidos de MAC, discrepancias del gateway y barridos ARP who-has.
+- [x] Asociar cada hallazgo ARP a la identidad observada interfaz/IPv4/MAC del emisor; las sondas ARP con IPv4 de origen 0.0.0.0 se excluyen de la identidad de riesgo.
+- [x] Incluir severidad `critical` en la persistencia y ponderarla con 40 puntos; high=25, medium=15, low=5, confianza low reduce el peso a la mitad, máximo 100.
+- [ ] Añadir contadores separados del historial retenido y evicciones a STATUS.
 - [ ] Construir clasificación explicable basada en evidencia e historial: conocido/confiable, desconocido, sospechoso y peligroso. La ausencia de alertas no debe equivaler automáticamente a dispositivo seguro.
 - [ ] Permitir al operador etiquetar dispositivos conocidos y gestionar esas etiquetas de forma persistente.
 
