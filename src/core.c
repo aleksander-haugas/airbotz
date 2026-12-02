@@ -1652,10 +1652,13 @@ network_ipv6_findings_flush(int force)
 
 static unsigned
 network_device_unified_risk(const char *interface_name, const char *mac,
-                            size_t *event_count)
+                            size_t *event_count, size_t *ipv4_events,
+                            size_t *ipv6_events, time_t *first_seen,
+                            time_t *last_seen)
 {
     unsigned score = 0;
-    size_t i, count = 0;
+    size_t i, count = 0, v4_count = 0, v6_count = 0;
+    time_t first = 0, last = 0;
 
     /*
      * A device may be observed through both IPv4/ARP and IPv6/ND.
@@ -1674,6 +1677,11 @@ network_device_unified_risk(const char *interface_name, const char *mac,
         if (strcmp(e->confidence, "low") == 0) weight /= 2;
         score = score > 100 - weight ? 100 : score + weight;
         count++;
+        v4_count++;
+        if (e->timestamp > 0) {
+            if (first == 0 || e->timestamp < first) first = e->timestamp;
+            if (e->timestamp > last) last = e->timestamp;
+        }
     }
 
     for (i = 0; i < ipv6_network_finding_count; i++) {
@@ -1689,9 +1697,18 @@ network_device_unified_risk(const char *interface_name, const char *mac,
         if (strcmp(e->confidence, "low") == 0) weight /= 2;
         score = score > 100 - weight ? 100 : score + weight;
         count++;
+        v6_count++;
+        if (e->timestamp > 0) {
+            if (first == 0 || e->timestamp < first) first = e->timestamp;
+            if (e->timestamp > last) last = e->timestamp;
+        }
     }
 
     if (event_count) *event_count = count;
+    if (ipv4_events) *ipv4_events = v4_count;
+    if (ipv6_events) *ipv6_events = v6_count;
+    if (first_seen) *first_seen = first;
+    if (last_seen) *last_seen = last;
     return score;
 }
 
@@ -5911,13 +5928,16 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         for (i = 0; i < network_device_inventory_count; i++) {
             const struct storage_network_device *d = &network_device_inventory[i];
             unsigned score;
-            size_t device_events = 0, trusted_index;
+            size_t device_events = 0, ipv4_events = 0, ipv6_events = 0;
+            size_t trusted_index;
+            time_t risk_first_seen = 0, risk_last_seen = 0;
             int trusted = 0;
             char expected_mac[18];
             const char *classification;
             if (strcmp(d->ipv4, canonical) != 0) continue;
-            score = network_device_unified_risk(d->interface_name,
-                                                    d->mac, &device_events);
+            score = network_device_unified_risk(d->interface_name, d->mac,
+                &device_events, &ipv4_events, &ipv6_events,
+                &risk_first_seen, &risk_last_seen);
             for (trusted_index = 0;
                  trusted_index < cfg.arp_trusted_mapping_count;
                  trusted_index++) {
@@ -5942,13 +5962,15 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_level=%s findings=%zu risk_scope=interface_mac trusted_mapping=%s\n",
+                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_scope=interface_mac trusted_mapping=%s\n",
                          d->interface_name, d->ipv4, d->mac,
                          device_label_lookup(d->interface_name, d->ipv4, d->mac),
                          classification, score,
                          score >= 60 ? "high" : score >= 25 ? "elevated" :
                          score > 0 ? "observed" : "no_recorded_findings",
-                         device_events, trusted ? "yes" : "no");
+                         device_events, ipv4_events, ipv6_events,
+                         (long long)risk_first_seen, (long long)risk_last_seen,
+                         trusted ? "yes" : "no");
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
@@ -6146,7 +6168,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         used = (size_t)n;
         for (i = 0; i < ipv6_network_finding_count; i++) {
             const struct storage_ipv6_network_finding *e = &ipv6_network_findings[i];
-            size_t j, device_events = 0;
+            size_t j, device_events = 0, ipv4_events = 0, ipv6_events = 0;
+            time_t risk_first_seen = 0, risk_last_seen = 0;
             unsigned score;
             int first_identity = 1;
             if (strcmp(e->ipv6, canonical) != 0) continue;
@@ -6158,16 +6181,19 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     break;
                 }
             if (!first_identity) continue;
-            score = network_device_unified_risk(e->interface_name,
-                                                e->mac, &device_events);
+            score = network_device_unified_risk(e->interface_name, e->mac,
+                &device_events, &ipv4_events, &ipv6_events,
+                &risk_first_seen, &risk_last_seen);
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu risk_scope=interface_mac\n",
+                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_scope=interface_mac\n",
                 e->interface_name, canonical, e->mac,
                 score >= 60 ? "dangerous" : score >= 25 ? "suspicious" : "unknown",
                 score, score >= 60 ? "high" : score >= 25 ? "elevated" :
-                score > 0 ? "observed" : "no_recorded_findings", device_events);
+                score > 0 ? "observed" : "no_recorded_findings",
+                device_events, ipv4_events, ipv6_events,
+                (long long)risk_first_seen, (long long)risk_last_seen);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
