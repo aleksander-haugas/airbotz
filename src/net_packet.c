@@ -5,6 +5,9 @@
 #include <time.h>
 #include <sys/types.h>
 #include <sha.h>
+#include <openssl/evp.h>
+#include <openssl/rsa.h>
+#include <openssl/x509.h>
 
 static uint16_t
 read_be16(const unsigned char *p)
@@ -887,6 +890,66 @@ ipv6_send_key_hash_matches(const unsigned char *public_key,
     return memcmp(digest, rsa_option + 4, 16) == 0;
 }
 
+/*
+ * Verify the RFC 3971 SEND signature when its CGA key is carried in this
+ * message. The signature covers the fixed SEND tag, IPv6 addresses, ICMPv6
+ * header, ND fixed header, and options preceding the RSA Signature option.
+ */
+static int
+ipv6_send_signature_valid(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char *rsa_option,
+    size_t rsa_option_length, const unsigned char *ip6,
+    const unsigned char *icmp)
+{
+    static const unsigned char send_tag[16] = {
+        0x08, 0x6f, 0xca, 0x5e, 0x10, 0xb2, 0x00, 0xc9,
+        0x9c, 0x8c, 0xe0, 0x01, 0x64, 0x27, 0x7c, 0x08
+    };
+    const unsigned char *der_cursor = public_key;
+    EVP_PKEY *key = NULL;
+    EVP_MD_CTX *context = NULL;
+    EVP_PKEY_CTX *key_context = NULL;
+    int signature_length, result = 0;
+
+    if (!public_key || !rsa_option || !ip6 || !icmp ||
+        public_key_length == 0 || public_key_length > LONG_MAX)
+        return 0;
+
+    key = d2i_PUBKEY(NULL, &der_cursor, (long)public_key_length);
+    if (!key || der_cursor != public_key + public_key_length ||
+        EVP_PKEY_base_id(key) != EVP_PKEY_RSA)
+        goto done;
+
+    signature_length = EVP_PKEY_get_size(key);
+    if (signature_length < 128 || signature_length > 1024 ||
+        rsa_option_length < 20U + (size_t)signature_length ||
+        rsa_option_length - 20U - (size_t)signature_length > 7U)
+        goto done;
+
+    context = EVP_MD_CTX_new();
+    if (!context ||
+        EVP_DigestVerifyInit(context, &key_context, EVP_sha1(), NULL,
+            key) != 1 ||
+        !key_context ||
+        EVP_PKEY_CTX_set_rsa_padding(key_context, RSA_PKCS1_PADDING) <= 0)
+        goto done;
+
+    if (EVP_DigestVerifyUpdate(context, send_tag, sizeof(send_tag)) != 1 ||
+        EVP_DigestVerifyUpdate(context, ip6 + 8, 32U) != 1 ||
+        EVP_DigestVerifyUpdate(context, icmp, 4U) != 1 ||
+        EVP_DigestVerifyUpdate(context, icmp + 4,
+            (size_t)(rsa_option - (icmp + 4))) != 1)
+        goto done;
+
+    result = EVP_DigestVerifyFinal(context, rsa_option + 20,
+        (size_t)signature_length) == 1;
+
+done:
+    EVP_MD_CTX_free(context);
+    EVP_PKEY_free(key);
+    return result;
+}
+
 static int
 ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
 {
@@ -1120,9 +1183,23 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     !ipv6_send_cga_option_valid(option, option_length))
                     return -1;
                 parameters_length = option_length - 4U - option[2];
-                if (!ipv6_send_cga_matches_address(option + 4,
-                        parameters_length, ip6 + 8))
-                    return -1;
+                {
+                    static const unsigned char unspecified[16] = { 0 };
+                    const unsigned char *claimed_address = ip6 + 8;
+                    if (message_type == 135 &&
+                        memcmp(ip6 + 8, unspecified,
+                            sizeof(unspecified)) == 0)
+                        claimed_address = icmp + 8;
+                    else if ((message_type == 133 || message_type == 134 ||
+                              message_type == 135 || message_type == 136 ||
+                              message_type == 137) &&
+                             memcmp(ip6 + 8, unspecified,
+                                 sizeof(unspecified)) == 0)
+                        return -1;
+                    if (!ipv6_send_cga_matches_address(option + 4,
+                            parameters_length, claimed_address))
+                        return -1;
+                }
                 if (!ipv6_send_der_sequence_length(option + 29,
                         parameters_length - 25U,
                         &cga_public_key_length))
@@ -1136,10 +1213,19 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 if (option_length < 24)
                     return -1;
                 if ((observation->send_option_flags &
-                     NET_IPV6_ND_SEND_CGA) != 0 &&
-                    !ipv6_send_key_hash_matches(cga_public_key,
-                        cga_public_key_length, option))
-                    return -1;
+                     NET_IPV6_ND_SEND_CGA) != 0) {
+                    if (!ipv6_send_key_hash_matches(cga_public_key,
+                            cga_public_key_length, option))
+                        return -1;
+                    if (ipv6_send_signature_valid(cga_public_key,
+                            cga_public_key_length, option, option_length,
+                            ip6, icmp))
+                        observation->send_option_flags |=
+                            NET_IPV6_ND_SEND_SIGNATURE_VERIFIED;
+                    else
+                        observation->send_option_flags |=
+                            NET_IPV6_ND_SEND_SIGNATURE_INVALID;
+                }
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
                 break;
