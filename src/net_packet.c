@@ -249,7 +249,8 @@ ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
         size_t header_length;
         uint8_t following;
 
-        if (++walked > 8 || offset > 40 + payload_length)
+        if (++walked > 8 || offset > 40 + payload_length ||
+            offset > 40 + available_payload_length)
             return -1;
         if (next == 44) {
             uint16_t fragment;
@@ -373,7 +374,7 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     payload_length = read_be16(ip6 + 4);
     if (payload_length > available - 40)
         return -1;
-    walk_result = ipv6_transport_offset(ip6, payload_length, &next_header,
+    walk_result = ipv6_transport_offset(ip6, payload_length, payload_length, &next_header,
                                         &transport_offset);
     if (walk_result <= 0)
         return walk_result;
