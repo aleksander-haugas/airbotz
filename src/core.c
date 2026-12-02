@@ -1562,6 +1562,9 @@ network_ipv6_finding_record(const char *interface_name,
           mac_bytes[3] | mac_bytes[4] | mac_bytes[5]) ||
         !inet_ntop(AF_INET6, address, address_text, sizeof(address_text)))
         return;
+    (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
+        mac_bytes[0], mac_bytes[1], mac_bytes[2], mac_bytes[3],
+        mac_bytes[4], mac_bytes[5]);
     /*
      * Keep one persistent episode per interface/IPv6/MAC/rule during the
      * same inactivity window used by the IPv4 finding history.
@@ -1606,9 +1609,6 @@ network_ipv6_finding_record(const char *interface_name,
     snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
              interface_name);
     snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", address_text);
-    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
-        mac_bytes[0], mac_bytes[1], mac_bytes[2], mac_bytes[3],
-        mac_bytes[4], mac_bytes[5]);
     snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
     snprintf(entry->rule, sizeof(entry->rule), "%s", rule);
     snprintf(entry->severity, sizeof(entry->severity), "%s", severity);
