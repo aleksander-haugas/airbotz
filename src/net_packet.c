@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#include <sha.h>
 
 static uint16_t
 read_be16(const unsigned char *p)
@@ -827,6 +828,22 @@ ipv6_send_cga_option_valid(const unsigned char *option,
 }
 
 static int
+ipv6_send_key_hash_matches(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char *rsa_option)
+{
+    SHA_CTX context;
+    unsigned char digest[20];
+
+    if (!public_key || !rsa_option || public_key_length == 0)
+        return 0;
+    SHA1_Init(&context);
+    SHA1_Update(&context, public_key, public_key_length);
+    SHA1_Final(digest, &context);
+    /* RFC 3971: leftmost 128 bits of SHA-1 over the DER SPKI field. */
+    return memcmp(digest, rsa_option + 4, 16) == 0;
+}
+
+static int
 ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
 {
     size_t offset = 0;
@@ -901,7 +918,8 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     unsigned extension_count = 0;
     uint16_t ether_type;
     uint8_t next_header, message_type;
-    const unsigned char *ip6, *icmp;
+    const unsigned char *ip6, *icmp, *cga_public_key = NULL;
+    size_t cga_public_key_length = 0;
     int is_cert_discovery, trust_anchor_seen = 0;
 
     if (!packet || !observation || !packet->data ||
@@ -1052,13 +1070,25 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         } else {
             switch (option[0]) {
             case 11:
-                if (!ipv6_send_cga_option_valid(option, option_length))
+                if ((observation->send_option_flags &
+                     NET_IPV6_ND_SEND_CGA) != 0 ||
+                    !ipv6_send_cga_option_valid(option, option_length))
                     return -1;
+                if (!ipv6_send_der_sequence_length(option + 29,
+                        option_length - 4U - option[2] - 29U,
+                        &cga_public_key_length))
+                    return -1;
+                cga_public_key = option + 29;
                 observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
                 break;
             case 12:
                 /* Header + 128-bit Key Hash + non-empty signature. */
                 if (option_length < 24)
+                    return -1;
+                if ((observation->send_option_flags &
+                     NET_IPV6_ND_SEND_CGA) != 0 &&
+                    !ipv6_send_key_hash_matches(cga_public_key,
+                        cga_public_key_length, option))
                     return -1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
