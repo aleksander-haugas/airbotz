@@ -481,7 +481,7 @@ network_ipv6_rs_observe(const char *interface_name,
             entry->source_macs[0][2], entry->source_macs[0][3],
             entry->source_macs[0][4], entry->source_macs[0][5]);
         logger_log("WARN",
-            "IPV6_ND_ALERT rule=router_solicitation_campaign severity=low confidence=moderate geometry=multi_source interface=%s first_source_ipv6=%s first_source_mac=%s unique_source_macs=%u packets=%u window_seconds=%u action=alert_only",
+            "IPV6_ND_ALERT rule=router_solicitation_campaign severity=low confidence=moderate geometry=multi_source interface=%s sample_source_ipv6=%s first_source_mac=%s unique_source_macs=%u packets=%u window_seconds=%u action=alert_only",
             interface_name, source_ipv6, source_mac, entry->source_count,
             entry->packets, cfg.network_scan_window_seconds);
         entry->alerted = 1;
