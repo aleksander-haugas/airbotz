@@ -3337,7 +3337,6 @@ network_service_name(uint16_t port)
     case 23: return "telnet";
     case 25: return "smtp";
     case 53: return "domain";
-    case 53: return "domain";
     case 80: return "http";
     case 88: return "kerberos";
     case 110: return "pop3";
