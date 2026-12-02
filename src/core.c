@@ -71,7 +71,8 @@ struct network_scan_state {
     unsigned char protocol, signature;
     uint16_t ports[NETWORK_SCAN_PORT_MAX];
     unsigned port_count, packets;
-    int alerted;
+    unsigned tcp_rst_responses, tcp_synack_responses;
+    int alerted, rst_response_reported, synack_response_reported;
     struct timespec first_seen, last_seen;
 };
 static struct network_scan_state network_scans[NETWORK_SCAN_STATE_MAX];
@@ -492,6 +493,68 @@ network_tcp_ack_is_established(const char *interface_name,
     return 0;
 }
 
+/*
+ * Correlate reverse-direction TCP replies with previously observed scan
+ * probes. A response is evidence about the target port state, not proof of
+ * scanner identity. Silence is deliberately not interpreted as a port state.
+ */
+static void
+network_scan_response_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    size_t i, p;
+    const char *response;
+    int is_rst, is_synack;
+
+    if (!interface_name || !ip || ip->protocol != 6 || !ip->has_ports)
+        return;
+    is_rst = (ip->tcp_flags & 0x04U) != 0;
+    is_synack = ip->tcp_flags == 0x12;
+    if (!is_rst && !is_synack)
+        return;
+
+    response = is_synack ? "syn_ack" : "reset";
+    for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
+        struct network_scan_state *scan = &network_scans[i];
+        if (!scan->used || scan->protocol != 6 ||
+            strcmp(scan->interface_name, interface_name) != 0 ||
+            memcmp(scan->source, ip->destination, 4) != 0 ||
+            memcmp(scan->destination, ip->source, 4) != 0)
+            continue;
+        for (p = 0; p < scan->port_count; p++) {
+            if (scan->ports[p] != ip->source_port)
+                continue;
+            if (is_synack) {
+                scan->tcp_synack_responses++;
+                if (scan->synack_response_reported)
+                    break;
+                scan->synack_response_reported = 1;
+            } else {
+                scan->tcp_rst_responses++;
+                if (scan->rst_response_reported)
+                    break;
+                scan->rst_response_reported = 1;
+            }
+            {
+                char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+                (void)inet_ntop(AF_INET, scan->source, source, sizeof(source));
+                (void)inet_ntop(AF_INET, scan->destination, destination,
+                                sizeof(destination));
+                logger_log("INFO",
+                    "SCAN_RESPONSE interface=%s source=%s destination=%s scan_signature=0x%02x response=%s destination_port=%u response_count=%u interpretation=%s",
+                    interface_name, source, destination, scan->signature,
+                    response, ip->source_port,
+                    is_synack ? scan->tcp_synack_responses :
+                                scan->tcp_rst_responses,
+                    is_synack ? "target_port_open" :
+                    (scan->signature == 0x10 ? "target_unfiltered" :
+                     "target_reset_response"));
+            }
+            break;
+        }
+    }
+}
+
 static void
 network_scan_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -504,8 +567,10 @@ network_scan_observe(const char *interface_name,
     int new_port = 1;
 
     if (!cfg.network_scan_detection_enabled || !ip || !ip->has_ports ||
-        network_ipv4_is_multicast_or_broadcast(ip->destination) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    network_scan_response_observe(interface_name, ip);
+    if (network_ipv4_is_multicast_or_broadcast(ip->destination))
         return;
     signature = network_scan_signature(ip);
     if (!signature)
