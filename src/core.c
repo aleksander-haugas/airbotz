@@ -829,10 +829,11 @@ struct network_scan_state {
     unsigned char source[4], destination[4];
     unsigned char protocol, signature;
     uint16_t ports[NETWORK_SCAN_PORT_MAX];
-    uint16_t udp_response_ports[NETWORK_SCAN_PORT_MAX];
-    unsigned port_count, packets, udp_response_count;
+    uint16_t icmp_response_ports[NETWORK_SCAN_PORT_MAX];
+    unsigned char tcp_response_flags[NETWORK_SCAN_PORT_MAX];
+    unsigned port_count, packets, icmp_response_count;
     unsigned tcp_rst_responses, tcp_synack_responses;
-    int alerted, rst_response_reported, synack_response_reported;
+    int alerted;
     struct timespec first_seen, last_seen;
 };
 static struct network_scan_state network_scans[NETWORK_SCAN_STATE_MAX];
@@ -2494,33 +2495,30 @@ network_scan_response_observe(const char *interface_name,
             memcmp(scan->destination, ip->source, 4) != 0)
             continue;
         for (p = 0; p < scan->port_count; p++) {
-            if (scan->ports[p] != ip->source_port)
+            unsigned char response_bit = is_synack ? 0x02U : 0x01U;
+            const char *interpretation;
+            if (scan->ports[p] != ip->source_port ||
+                (scan->tcp_response_flags[p] & response_bit) != 0)
                 continue;
-            if (is_synack) {
+            scan->tcp_response_flags[p] |= response_bit;
+            if (is_synack)
                 scan->tcp_synack_responses++;
-                if (scan->synack_response_reported)
-                    break;
-                scan->synack_response_reported = 1;
-            } else {
+            else
                 scan->tcp_rst_responses++;
-                if (scan->rst_response_reported)
-                    break;
-                scan->rst_response_reported = 1;
-            }
+            interpretation = is_synack ? "target_port_open" :
+                (scan->signature == 0x10 ? "target_unfiltered" :
+                 "target_port_closed");
             {
                 char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
                 (void)inet_ntop(AF_INET, scan->source, source, sizeof(source));
                 (void)inet_ntop(AF_INET, scan->destination, destination,
                                 sizeof(destination));
                 logger_log("INFO",
-                    "SCAN_RESPONSE interface=%s source=%s destination=%s scan_signature=0x%02x response=%s destination_port=%u response_count=%u interpretation=%s",
+                    "SCAN_RESPONSE interface=%s source=%s destination=%s scan_signature=0x%02x response=%s response_tcp_flags=0x%02x destination_port=%u response_count=%u interpretation=%s evidence=reverse_tuple_and_destination_port",
                     interface_name, source, destination, scan->signature,
-                    response, ip->source_port,
+                    response, ip->tcp_flags, ip->source_port,
                     is_synack ? scan->tcp_synack_responses :
-                                scan->tcp_rst_responses,
-                    is_synack ? "target_port_open" :
-                    (scan->signature == 0x10 ? "target_unfiltered" :
-                     "target_port_closed"));
+                                scan->tcp_rst_responses, interpretation);
             }
             break;
         }
@@ -2537,12 +2535,14 @@ network_scan_icmp_response_observe(const char *interface_name,
 
     if (!interface_name || !ip || ip->protocol != 1 || !ip->has_icmp ||
         ip->icmp_type != 3 || !ip->has_icmp_quoted_ports ||
-        ip->icmp_quoted_protocol != 17 ||
+        (ip->icmp_quoted_protocol != 17 &&
+         ip->icmp_quoted_protocol != 6) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
 
     if (ip->icmp_code == 3)
-        interpretation = "target_port_closed";
+        interpretation = ip->icmp_quoted_protocol == 17 ?
+            "target_port_closed" : "port_unreachable";
     else if (ip->icmp_code == 9 || ip->icmp_code == 10 ||
              ip->icmp_code == 13)
         interpretation = "administratively_filtered";
@@ -2553,7 +2553,8 @@ network_scan_icmp_response_observe(const char *interface_name,
         struct network_scan_state *scan = &network_scans[i];
         char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
         int matched = 0;
-        if (!scan->used || !scan->alerted || scan->protocol != 17 ||
+        if (!scan->used || !scan->alerted ||
+            scan->protocol != ip->icmp_quoted_protocol ||
             now.tv_sec - scan->last_seen.tv_sec >
                 (time_t)cfg.network_scan_window_seconds ||
             strcmp(scan->interface_name, interface_name) != 0 ||
@@ -2570,23 +2571,24 @@ network_scan_icmp_response_observe(const char *interface_name,
 
         /* One response record per probed destination port; retransmitted
          * ICMP errors must not inflate the campaign's evidence count. */
-        for (p = 0; p < scan->udp_response_count; p++)
-            if (scan->udp_response_ports[p] ==
+        for (p = 0; p < scan->icmp_response_count; p++)
+            if (scan->icmp_response_ports[p] ==
                 ip->icmp_quoted_destination_port)
                 return;
-        if (scan->udp_response_count >= NETWORK_SCAN_PORT_MAX)
+        if (scan->icmp_response_count >= NETWORK_SCAN_PORT_MAX)
             return;
-        scan->udp_response_ports[scan->udp_response_count++] =
+        scan->icmp_response_ports[scan->icmp_response_count++] =
             ip->icmp_quoted_destination_port;
 
         (void)inet_ntop(AF_INET, scan->source, source, sizeof(source));
         (void)inet_ntop(AF_INET, scan->destination, destination,
                         sizeof(destination));
         logger_log("INFO",
-            "UDP_SCAN_RESPONSE interface=%s source=%s destination=%s destination_port=%u icmp_type=%u icmp_code=%u interpretation=%s unique_response_ports=%u evidence=quoted_original_udp_packet",
+            "IPV4_SCAN_ICMP_RESPONSE interface=%s source=%s destination=%s probed_protocol=%s destination_port=%u icmp_type=%u icmp_code=%u interpretation=%s unique_response_ports=%u evidence=quoted_original_packet",
             interface_name, source, destination,
+            ip->icmp_quoted_protocol == 17 ? "udp" : "tcp",
             ip->icmp_quoted_destination_port, ip->icmp_type, ip->icmp_code,
-            interpretation, scan->udp_response_count);
+            interpretation, scan->icmp_response_count);
         break;
     }
 }
