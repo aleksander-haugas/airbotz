@@ -78,6 +78,37 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
         observation->icmp_type = transport[0];
         observation->icmp_code = transport[1];
         observation->has_icmp = 1;
+        /*
+         * ICMP destination-unreachable includes the original IP header and
+         * at least eight bytes of its transport header. Preserve only the
+         * quoted tuple needed to correlate UDP scan responses; never inspect
+         * payload beyond the captured and declared IPv4/ICMP lengths.
+         */
+        if (observation->icmp_type == 3 && transport_length >= 8 + 20) {
+            const unsigned char *quoted = transport + 8;
+            size_t quoted_available = transport_length - 8;
+            size_t quoted_ihl;
+            uint16_t quoted_total;
+            if ((quoted[0] >> 4) == 4) {
+                quoted_ihl = (size_t)(quoted[0] & 0x0fU) * 4U;
+                quoted_total = read_be16(quoted + 2);
+                if (quoted_ihl >= 20 && quoted_ihl <= quoted_available &&
+                    quoted_total >= quoted_ihl + 8 &&
+                    quoted_available >= quoted_ihl + 8 &&
+                    (read_be16(quoted + 6) & 0x1fffU) == 0 &&
+                    (quoted[9] == 6 || quoted[9] == 17)) {
+                    const unsigned char *quoted_transport = quoted + quoted_ihl;
+                    memcpy(observation->icmp_quoted_source, quoted + 12, 4);
+                    memcpy(observation->icmp_quoted_destination, quoted + 16, 4);
+                    observation->icmp_quoted_protocol = quoted[9];
+                    observation->icmp_quoted_source_port =
+                        read_be16(quoted_transport);
+                    observation->icmp_quoted_destination_port =
+                        read_be16(quoted_transport + 2);
+                    observation->has_icmp_quoted_ports = 1;
+                }
+            }
+        }
     } else if (observation->protocol == 17) {
         uint16_t udp_length;
         if (transport_length < 8)
