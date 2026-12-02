@@ -25,6 +25,16 @@ struct storage_arp_gateway {
     int confirmed;
 };
 
+#define STORAGE_NETWORK_DEVICE_MAX 512
+struct storage_network_device {
+    char interface_name[16];
+    char ipv4[16];
+    char mac[18];
+    time_t first_seen;
+    time_t last_seen;
+    uint64_t observations;
+};
+
 /* Creates/validates a private, owner-only persistence directory. */
 int storage_init(const char *directory);
 /* Releases the process-global validated directory descriptor; safe to repeat. */
@@ -51,6 +61,10 @@ int storage_save_blocking_state(const struct storage_blocking_state *entries,
 /* ARP gateway baseline: load returns 1 when no baseline exists. */
 int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
+int storage_load_network_devices(struct storage_network_device *entries,
+                                 size_t capacity, size_t *count);
+int storage_save_network_devices(const struct storage_network_device *entries,
+                                 size_t count);
 
 /* Internal stage identifiers are harmless in production builds; the
  * setter that activates fault injection exists only in test builds. */
