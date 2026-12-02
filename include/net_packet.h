@@ -77,6 +77,8 @@ struct net_ipv6_nd_observation {
     uint64_t send_timestamp_seconds;
     uint16_t send_timestamp_fraction;
     uint8_t send_key_hash[16];
+    uint8_t send_nonce_digest[32];
+    uint16_t send_nonce_length;
 };
 
 #define NET_IPV6_ND_SEND_CGA             0x01U
