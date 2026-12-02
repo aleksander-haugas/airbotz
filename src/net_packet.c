@@ -765,16 +765,16 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation)
 {
     size_t offset = 14, available, payload_length, transport_offset = 40;
-    size_t icmp_length, option_offset;
+    size_t icmp_length, option_offset, fixed_length;
     unsigned extension_count = 0;
     uint16_t ether_type;
-    uint8_t next_header;
+    uint8_t next_header, message_type;
     const unsigned char *ip6, *icmp;
+    int is_cert_discovery;
 
     if (!packet || !observation || !packet->data ||
         packet->link_type != 1U || packet->captured_length < 14)
         return -1;
-
     ether_type = read_be16(packet->data + 12);
     while (ether_type == 0x8100 || ether_type == 0x88a8 ||
            ether_type == 0x9100) {
@@ -794,7 +794,6 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     payload_length = read_be16(ip6 + 4);
     if (payload_length > available - 40)
         return -1;
-
     next_header = ip6[6];
     while (next_header == 0 || next_header == 43 ||
            next_header == 60 || next_header == 51) {
@@ -811,47 +810,58 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         next_header = ip6[transport_offset];
         transport_offset += extension_length;
     }
-    /* Fragmented traffic is handled by the IPv6 reassembler, not this parser. */
     if (next_header == 44)
         return 0;
     if (next_header != 58)
         return 0;
     if (transport_offset + 8 > 40U + payload_length)
         return -1;
-
     icmp_length = 40U + payload_length - transport_offset;
     icmp = ip6 + transport_offset;
+    message_type = icmp[0];
+    is_cert_discovery = message_type == 148 || message_type == 149;
     if (icmp[1] != 0)
         return 0;
-    if (icmp[0] < 133 || icmp[0] > 137)
+    if (!is_cert_discovery && (message_type < 133 || message_type > 137))
         return 0;
     if (ip6[7] != 255)
-        return -1; /* RFC 4861 requires hop limit 255 for ND. */
+        return -1;
     if (!ipv6_icmp6_checksum_valid(ip6, icmp, icmp_length))
         return -1;
-    if ((icmp[0] == 133 && icmp_length < 8) ||
-        (icmp[0] == 134 && icmp_length < 16) ||
-        ((icmp[0] == 135 || icmp[0] == 136) && icmp_length < 24) ||
-        (icmp[0] == 137 && icmp_length < 40))
-        return -1;
+
+    if (is_cert_discovery) {
+        fixed_length = message_type == 148 ? 8U : 12U;
+        if (icmp_length < fixed_length)
+            return -1;
+    } else {
+        if ((message_type == 133 && icmp_length < 8) ||
+            (message_type == 134 && icmp_length < 16) ||
+            ((message_type == 135 || message_type == 136) &&
+             icmp_length < 24) ||
+            (message_type == 137 && icmp_length < 40))
+            return -1;
+        fixed_length = message_type == 133 ? 8U :
+                       message_type == 134 ? 16U :
+                       message_type == 137 ? 40U : 24U;
+    }
 
     memset(observation, 0, sizeof(*observation));
     memcpy(observation->source, ip6 + 8, 16);
     memcpy(observation->destination, ip6 + 24, 16);
     memcpy(observation->ethernet_source, packet->data + 6, 6);
-    observation->icmpv6_type = icmp[0];
-    if (icmp[0] == 134) {
-        observation->router_flags = icmp[5];
-        observation->router_lifetime = read_be16(icmp + 6);
+    observation->icmpv6_type = message_type;
+    if (!is_cert_discovery) {
+        if (message_type == 134) {
+            observation->router_flags = icmp[5];
+            observation->router_lifetime = read_be16(icmp + 6);
+        }
+        if (message_type == 135 || message_type == 136)
+            memcpy(observation->target, icmp + 8, 16);
+        else if (message_type == 134)
+            memcpy(observation->target, ip6 + 8, 16);
     }
-    if (icmp[0] == 135 || icmp[0] == 136)
-        memcpy(observation->target, icmp + 8, 16);
-    else if (icmp[0] == 134)
-        memcpy(observation->target, ip6 + 8, 16);
 
-    option_offset = (icmp[0] == 133 ? 8 :
-                     icmp[0] == 134 ? 16 :
-                     icmp[0] == 137 ? 40 : 24);
+    option_offset = fixed_length;
     while (option_offset < icmp_length) {
         const unsigned char *option = icmp + option_offset;
         size_t option_length;
@@ -860,45 +870,46 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         option_length = (size_t)option[1] * 8U;
         if (option_length > icmp_length - option_offset)
             return -1;
-        /*
-         * RFC 3971: options after the first RSA Signature option are ignored
-         * for both signature verification and NDP processing. Record the
-         * signature option, then stop interpreting the remainder.
-         */
-        switch (option[0]) {
-        case 11: observation->send_option_flags |= NET_IPV6_ND_SEND_CGA; break;
-        case 12:
-            observation->send_option_flags |= NET_IPV6_ND_SEND_RSA_SIGNATURE;
-            break;
-        case 13:
-            if (option_length != 16)
-                return -1; /* Timestamp option is exactly two 8-byte units. */
-            observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP;
-            break;
-        case 14:
-            /* Generic ND length already guarantees at least 8 bytes. */
-            observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
-            break;
-        default: break;
+        if (is_cert_discovery) {
+            /* Presence only: no parsing or trust of names/certificates. */
+            if (option[0] == 15)
+                observation->send_option_flags |=
+                    NET_IPV6_ND_SEND_TRUST_ANCHOR;
+            else if (message_type == 149 && option[0] == 16)
+                observation->send_option_flags |=
+                    NET_IPV6_ND_SEND_CERTIFICATE;
+        } else {
+            switch (option[0]) {
+            case 11:
+                observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
+                break;
+            case 12:
+                observation->send_option_flags |=
+                    NET_IPV6_ND_SEND_RSA_SIGNATURE;
+                break;
+            case 13:
+                if (option_length != 16)
+                    return -1;
+                observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP;
+                break;
+            case 14:
+                observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
+                break;
+            default:
+                break;
+            }
+            if (((message_type == 133 || message_type == 134 ||
+                  message_type == 135) && option[0] == 1) ||
+                ((message_type == 136 || message_type == 137) &&
+                 option[0] == 2)) {
+                if (option_length != 8 || observation->has_link_layer_address)
+                    return -1;
+                memcpy(observation->link_layer_address, option + 2, 6);
+                observation->has_link_layer_address = 1;
+            }
+            if (option[0] == 12)
+                break;
         }
-        if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
-             option[0] == 1) ||
-            ((icmp[0] == 136 || icmp[0] == 137) && option[0] == 2)) {
-            if (option_length != 8)
-                return -1;
-            /*
-             * RFC 4861 defines one link-layer address option for the
-             * applicable ND message. Never let a later option overwrite
-             * the first: duplicates (identical or conflicting) make the
-             * advertised IPv6-to-MAC association ambiguous.
-             */
-            if (observation->has_link_layer_address)
-                return -1;
-            memcpy(observation->link_layer_address, option + 2, 6);
-            observation->has_link_layer_address = 1;
-        }
-        if (option[0] == 12)
-            break;
         option_offset += option_length;
     }
     return 1;
