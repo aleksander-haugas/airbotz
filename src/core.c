@@ -959,6 +959,17 @@ struct network_slow_distributed_state {
 static struct network_slow_distributed_state
     network_slow_distributed[NETWORK_SLOW_GEOMETRY_STATE_MAX];
 
+#define NETWORK_SERVICE_CANDIDATE_MAX 512
+struct network_service_candidate_state {
+    int used;
+    char interface_name[16];
+    unsigned char server[4];
+    uint16_t port;
+    struct timespec last_seen;
+};
+static struct network_service_candidate_state
+    network_service_candidates[NETWORK_SERVICE_CANDIDATE_MAX];
+
 #define NETWORK_TCP_FLOW_MAX 4096
 #define NETWORK_TCP_CONNECT_STATE_MAX 1024
 struct network_tcp_flow {
@@ -3138,6 +3149,97 @@ network_scan_observe(const char *interface_name,
     }
 }
 
+static const char *
+network_service_name(uint16_t port)
+{
+    switch (port) {
+    case 20: return "ftp-data";
+    case 21: return "ftp";
+    case 22: return "ssh";
+    case 23: return "telnet";
+    case 25: return "smtp";
+    case 53: return "domain";
+    case 80: return "http";
+    case 110: return "pop3";
+    case 143: return "imap";
+    case 443: return "https";
+    case 465: return "smtps";
+    case 587: return "submission";
+    case 993: return "imaps";
+    case 995: return "pop3s";
+    case 3306: return "mysql";
+    case 5432: return "postgresql";
+    case 5900: return "vnc";
+    case 6379: return "redis";
+    case 8080: return "http-alt";
+    case 8443: return "https-alt";
+    case 9000: return "unknown-app";
+    case 27017: return "mongodb";
+    default: return "unknown";
+    }
+}
+
+static void
+network_service_candidate_observe(const char *interface_name,
+    const unsigned char *server, uint16_t port, const struct timespec *now)
+{
+    struct network_service_candidate_state *entry = NULL;
+    struct network_service_candidate_state *free_entry = NULL;
+    struct network_service_candidate_state *oldest_entry = NULL;
+    char server_text[INET_ADDRSTRLEN];
+    size_t i;
+
+    if (!interface_name || !server || !now || port == 0 ||
+        network_ipv4_is_multicast_or_broadcast(server))
+        return;
+
+    for (i = 0; i < NETWORK_SERVICE_CANDIDATE_MAX; i++) {
+        struct network_service_candidate_state *candidate =
+            &network_service_candidates[i];
+        if (candidate->used &&
+            now->tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->server, server, 4) == 0 &&
+            candidate->port == port) {
+            entry = candidate;
+            break;
+        }
+        if (!candidate->used) {
+            if (!free_entry)
+                free_entry = candidate;
+        } else if (!oldest_entry ||
+            timespec_is_earlier(&candidate->last_seen,
+                                &oldest_entry->last_seen)) {
+            oldest_entry = candidate;
+        }
+    }
+
+    if (entry) {
+        entry->last_seen = *now;
+        return;
+    }
+    entry = free_entry ? free_entry : oldest_entry;
+    if (!entry)
+        return;
+    memset(entry, 0, sizeof(*entry));
+    entry->used = 1;
+    (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
+                   "%s", interface_name);
+    memcpy(entry->server, server, 4);
+    entry->port = port;
+    entry->last_seen = *now;
+
+    if (!inet_ntop(AF_INET, server, server_text, sizeof(server_text)))
+        (void)snprintf(server_text, sizeof(server_text), "0.0.0.0");
+    logger_log("INFO",
+        "SERVICE_CANDIDATE protocol=tcp interface=%s server=%s port=%u service_hint=%s evidence=completed_three_way_handshake confidence=moderate payload_inspection=none action=observe_only",
+        interface_name, server_text, (unsigned)port,
+        network_service_name(port));
+}
+
 static void
 network_tcp_connect_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
@@ -3225,6 +3327,14 @@ network_tcp_connect_observe(const char *interface_name,
         ip->tcp_sequence != flow->client_sequence + 1U ||
         ip->tcp_acknowledgment != flow->server_sequence + 1U)
         return;
+
+    /*
+     * A completed three-way handshake is evidence that the remote endpoint
+     * accepted a TCP connection. The port label is only a service hint;
+     * no application protocol or product is fingerprinted.
+     */
+    network_service_candidate_observe(interface_name, flow->destination,
+                                      flow->destination_port, &now);
 
     /* Keep completed flows briefly so ordinary ACK traffic is not called a scan. */
     flow->stage = 3;
