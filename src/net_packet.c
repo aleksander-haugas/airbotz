@@ -860,6 +860,14 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         option_length = (size_t)option[1] * 8U;
         if (option_length > icmp_length - option_offset)
             return -1;
+        /* RFC 3971 SEND options: record presence, never authentication. */
+        switch (option[0]) {
+        case 11: observation->send_option_flags |= NET_IPV6_ND_SEND_CGA; break;
+        case 12: observation->send_option_flags |= NET_IPV6_ND_SEND_RSA_SIGNATURE; break;
+        case 13: observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP; break;
+        case 14: observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE; break;
+        default: break;
+        }
         if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
              option[0] == 1) ||
             ((icmp[0] == 136 || icmp[0] == 137) && option[0] == 2)) {
