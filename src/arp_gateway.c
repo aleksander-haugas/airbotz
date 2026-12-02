@@ -170,6 +170,109 @@ arp_gateway_observe_claim(const char *interface_name,
         baseline.confirmed ? "confirmed" : "learned_unconfirmed");
 }
 
+
+/*
+ * Operator actions are accepted only when the supplied IPv4/MAC pair matches
+ * the gateway and neighbor currently observed by the host. This prevents a
+ * stale or mistyped command from blessing an unrelated ARP identity.
+ */
+static int
+resolve_operator_gateway(const char *requested_ip, const char *requested_mac,
+                         char *interface_name, size_t interface_size,
+                         char *canonical_ip, size_t ip_size,
+                         char *canonical_mac, size_t mac_size)
+{
+    unsigned char address[4];
+    unsigned octets[6];
+    char gateway[16], observed_mac[18];
+    char extra;
+    size_t i;
+
+    if (!requested_ip || !requested_mac ||
+        inet_pton(AF_INET, requested_ip, address) != 1 ||
+        !inet_ntop(AF_INET, address, canonical_ip, (socklen_t)ip_size) ||
+        sscanf(requested_mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &octets[0], &octets[1], &octets[2], &octets[3],
+               &octets[4], &octets[5], &extra) != 6)
+        return -1;
+    for (i = 0; i < 6; i++)
+        if (octets[i] > 255)
+            return -1;
+    if (snprintf(canonical_mac, mac_size,
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            octets[0], octets[1], octets[2], octets[3],
+            octets[4], octets[5]) >= (int)mac_size)
+        return -1;
+
+    if (discover_default_route(gateway, sizeof(gateway),
+            interface_name, interface_size) != 0 ||
+        lookup_gateway_mac(gateway, interface_name,
+            observed_mac, sizeof(observed_mac)) != 0 ||
+        strcmp(gateway, canonical_ip) != 0 ||
+        strcmp(observed_mac, canonical_mac) != 0)
+        return -1;
+    return 0;
+}
+
+int
+arp_gateway_confirm_baseline(const char *ipv4, const char *mac)
+{
+    struct storage_arp_gateway candidate;
+    char interface_name[16], canonical_ip[16], canonical_mac[18];
+
+    if (resolve_operator_gateway(ipv4, mac, interface_name,
+            sizeof(interface_name), canonical_ip, sizeof(canonical_ip),
+            canonical_mac, sizeof(canonical_mac)) != 0 ||
+        baseline_loaded != 1 ||
+        strcmp(baseline.interface_name, interface_name) != 0 ||
+        strcmp(baseline.ipv4, canonical_ip) != 0 ||
+        strcmp(baseline.mac, canonical_mac) != 0)
+        return -1;
+
+    candidate = baseline;
+    candidate.confirmed = 1;
+    if (storage_save_arp_gateway(&candidate) != 0)
+        return -1;
+    baseline = candidate;
+    snprintf(state, sizeof(state), "monitoring");
+    last_alert[0] = '\0';
+    logger_log("WARN",
+        "ARP_GATEWAY_BASELINE_CONFIRMED interface=%s ipv4=%s mac=%s trust=operator_confirmed",
+        candidate.interface_name, candidate.ipv4, candidate.mac);
+    return 0;
+}
+
+int
+arp_gateway_reset_baseline(const char *ipv4, const char *mac)
+{
+    struct storage_arp_gateway candidate;
+    char interface_name[16], canonical_ip[16], canonical_mac[18];
+
+    if (resolve_operator_gateway(ipv4, mac, interface_name,
+            sizeof(interface_name), canonical_ip, sizeof(canonical_ip),
+            canonical_mac, sizeof(canonical_mac)) != 0)
+        return -1;
+
+    memset(&candidate, 0, sizeof(candidate));
+    snprintf(candidate.interface_name, sizeof(candidate.interface_name),
+             "%s", interface_name);
+    snprintf(candidate.ipv4, sizeof(candidate.ipv4), "%s", canonical_ip);
+    snprintf(candidate.mac, sizeof(candidate.mac), "%s", canonical_mac);
+    candidate.confirmed = 0;
+    if (storage_save_arp_gateway(&candidate) != 0)
+        return -1;
+    baseline = candidate;
+    baseline_loaded = 1;
+    snprintf(current_ip, sizeof(current_ip), "%s", canonical_ip);
+    snprintf(current_mac, sizeof(current_mac), "%s", canonical_mac);
+    snprintf(state, sizeof(state), "monitoring");
+    last_alert[0] = '\0';
+    logger_log("WARN",
+        "ARP_GATEWAY_BASELINE_RESET interface=%s ipv4=%s mac=%s trust=learned_unconfirmed",
+        candidate.interface_name, candidate.ipv4, candidate.mac);
+    return 0;
+}
+
 void
 arp_gateway_poll(void)
 {
