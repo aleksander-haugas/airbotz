@@ -76,6 +76,8 @@ static uint64_t arp_neighbor_evictions;
 static uint64_t arp_unsolicited_reply_findings;
 static uint64_t arp_mac_flip_flop_findings;
 static uint64_t arp_trusted_mapping_mismatch_findings;
+static struct storage_arp_trusted_mapping arp_trusted_dynamic[STORAGE_ARP_TRUSTED_MAX];
+static size_t arp_trusted_dynamic_count;
 
 #define NETWORK_FINDING_MAX STORAGE_NETWORK_FINDING_MAX
 #define NETWORK_FINDING_SAVE_SECONDS 30
@@ -682,6 +684,226 @@ device_labels_restore(void)
     if (storage_load_device_labels(device_labels, DEVICE_LABEL_MAX, &count) != 0)
         return -1;
     device_label_count = count;
+    return 0;
+}
+
+static int
+arp_trusted_parse_identity(const char *ipv4, const char *mac,
+                           char canonical_ip[16], char canonical_mac[18])
+{
+    unsigned char address[4];
+    unsigned octets[6];
+    char extra;
+    size_t i;
+    if (!ipv4 || !mac || inet_pton(AF_INET, ipv4, address) != 1 ||
+        !inet_ntop(AF_INET, address, canonical_ip, 16) ||
+        strcmp(ipv4, canonical_ip) != 0 ||
+        address[0] == 0 || address[0] >= 224 ||
+        (address[0] == 255 && address[1] == 255 &&
+         address[2] == 255 && address[3] == 255) ||
+        strlen(mac) != 17 || mac[2] != ':' || mac[5] != ':' ||
+        mac[8] != ':' || mac[11] != ':' || mac[14] != ':' ||
+        sscanf(mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &octets[0], &octets[1], &octets[2], &octets[3],
+               &octets[4], &octets[5], &extra) != 6)
+        return -1;
+    for (i = 0; i < 6; i++) if (octets[i] > 255) return -1;
+    if ((octets[0] & 1U) || (octets[0] == 0 && octets[1] == 0 &&
+        octets[2] == 0 && octets[3] == 0 && octets[4] == 0 &&
+        octets[5] == 0))
+        return -1;
+    for (i = 0; i < 6; i++)
+        (void)snprintf(canonical_mac + i * 3, 4,
+                       i == 5 ? "%02x" : "%02x:", octets[i]);
+    return 0;
+}
+
+static int
+arp_trusted_dynamic_restore(void)
+{
+    struct storage_arp_trusted_mapping loaded[STORAGE_ARP_TRUSTED_MAX];
+    size_t count = 0, i, j;
+    if (storage_load_arp_trusted(loaded, STORAGE_ARP_TRUSTED_MAX, &count) != 0)
+        return -1;
+    if (count + cfg.arp_trusted_mapping_count > STORAGE_ARP_TRUSTED_MAX)
+        return -1;
+    for (i = 0; i < count; i++) {
+        unsigned char address[4];
+        int duplicate = 0;
+        if (inet_pton(AF_INET, loaded[i].ipv4, address) != 1)
+            return -1;
+        for (j = 0; j < cfg.arp_trusted_mapping_count; j++) {
+            if (memcmp(cfg.arp_trusted_mapping_ipv4[j], address, 4) != 0)
+                continue;
+            if (memcmp(cfg.arp_trusted_mapping_mac[j], loaded[i].mac, 6) != 0)
+                return -1;
+            duplicate = 1;
+            break;
+        }
+        if (duplicate) continue;
+        for (j = 0; j < i; j++)
+            if (strcmp(loaded[j].ipv4, loaded[i].ipv4) == 0)
+                return -1;
+        memcpy(arp_trusted_dynamic[arp_trusted_dynamic_count++],
+               &loaded[i], sizeof(loaded[i]));
+        memcpy(cfg.arp_trusted_mapping_ipv4[cfg.arp_trusted_mapping_count],
+               address, 4);
+        if (inet_pton(AF_INET, loaded[i].ipv4,
+                      cfg.arp_trusted_mapping_ipv4[cfg.arp_trusted_mapping_count]) != 1)
+            return -1;
+        {
+            unsigned octets[6];
+            char extra;
+            if (sscanf(loaded[i].mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+                       &octets[0], &octets[1], &octets[2], &octets[3],
+                       &octets[4], &octets[5], &extra) != 6)
+                return -1;
+            for (j = 0; j < 6; j++)
+                cfg.arp_trusted_mapping_mac[cfg.arp_trusted_mapping_count][j] =
+                    (unsigned char)octets[j];
+        }
+        cfg.arp_trusted_mapping_count++;
+    }
+    return 0;
+}
+
+static int
+arp_trusted_mapping_add(const char *ipv4, const char *mac,
+                        char *response, size_t response_size)
+{
+    struct storage_arp_trusted_mapping entry;
+    unsigned char address[4];
+    unsigned octets[6];
+    char canonical_ip[16], canonical_mac[18], extra;
+    size_t i, j;
+    int rc;
+    if (arp_trusted_parse_identity(ipv4, mac, canonical_ip, canonical_mac) != 0) {
+        snprintf(response, response_size, "ERROR invalid IPv4 or unicast MAC\\n");
+        return -1;
+    }
+    if (inet_pton(AF_INET, canonical_ip, address) != 1 ||
+        sscanf(canonical_mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &octets[0], &octets[1], &octets[2], &octets[3],
+               &octets[4], &octets[5], &extra) != 6)
+        return -1;
+    for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
+        if (memcmp(cfg.arp_trusted_mapping_ipv4[i], address, 4) != 0)
+            continue;
+        if (memcmp(cfg.arp_trusted_mapping_mac[i], octets, 6) == 0) {
+            snprintf(response, response_size, "OK mapping already trusted\\n");
+            return 0;
+        }
+        snprintf(response, response_size,
+                 "ERROR IPv4 already has a different trusted MAC; remove it first if intentional\\n");
+        return -1;
+    }
+    if (cfg.arp_trusted_mapping_count >= STORAGE_ARP_TRUSTED_MAX ||
+        arp_trusted_dynamic_count >= STORAGE_ARP_TRUSTED_MAX) {
+        snprintf(response, response_size, "ERROR trusted mapping capacity reached\\n");
+        return -1;
+    }
+    for (i = 0; i < arp_trusted_dynamic_count; i++)
+        if (strcmp(arp_trusted_dynamic[i].ipv4, canonical_ip) == 0) {
+            snprintf(response, response_size, "ERROR IPv4 already exists in dynamic trust store\\n");
+            return -1;
+        }
+    memset(&entry, 0, sizeof(entry));
+    snprintf(entry.ipv4, sizeof(entry.ipv4), "%s", canonical_ip);
+    snprintf(entry.mac, sizeof(entry.mac), "%s", canonical_mac);
+    arp_trusted_dynamic[arp_trusted_dynamic_count] = entry;
+    rc = storage_save_arp_trusted(arp_trusted_dynamic,
+                                  arp_trusted_dynamic_count + 1);
+    if (rc == -1) {
+        snprintf(response, response_size, "ERROR could not persist trusted mapping\\n");
+        return -1;
+    }
+    arp_trusted_dynamic_count++;
+    memcpy(cfg.arp_trusted_mapping_ipv4[cfg.arp_trusted_mapping_count],
+           address, 4);
+    for (j = 0; j < 6; j++)
+        cfg.arp_trusted_mapping_mac[cfg.arp_trusted_mapping_count][j] =
+            (unsigned char)octets[j];
+    cfg.arp_trusted_mapping_count++;
+    if (rc == -2) {
+        snprintf(response, response_size,
+                 "ERROR mapping saved but directory durability is uncertain\\n");
+        return -1;
+    }
+    snprintf(response, response_size, "OK trusted mapping added\\n");
+    return 0;
+}
+
+static int
+arp_trusted_mapping_remove(const char *ipv4, char *response,
+                           size_t response_size)
+{
+    unsigned char address[4];
+    char canonical[16];
+    size_t i, index;
+    int rc;
+    if (inet_pton(AF_INET, ipv4, address) != 1 ||
+        !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
+        strcmp(ipv4, canonical) != 0) {
+        snprintf(response, response_size, "ERROR invalid canonical IPv4\\n");
+        return -1;
+    }
+    for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
+        if (memcmp(cfg.arp_trusted_mapping_ipv4[i], address, 4) == 0) {
+            size_t d;
+            for (d = 0; d < arp_trusted_dynamic_count; d++)
+                if (strcmp(arp_trusted_dynamic[d].ipv4, canonical) == 0)
+                    break;
+            if (d == arp_trusted_dynamic_count) {
+                snprintf(response, response_size,
+                         "ERROR mapping comes from airbotz.conf and cannot be removed by this command\\n");
+                return -1;
+            }
+            break;
+        }
+    }
+    for (index = 0; index < arp_trusted_dynamic_count; index++)
+        if (strcmp(arp_trusted_dynamic[index].ipv4, canonical) == 0)
+            break;
+    if (index == arp_trusted_dynamic_count) {
+        snprintf(response, response_size, "ERROR trusted mapping not found\\n");
+        return -1;
+    }
+    {
+        struct storage_arp_trusted_mapping previous[STORAGE_ARP_TRUSTED_MAX];
+        size_t previous_count = arp_trusted_dynamic_count;
+        memcpy(previous, arp_trusted_dynamic,
+               previous_count * sizeof(previous[0]));
+        memmove(&arp_trusted_dynamic[index], &arp_trusted_dynamic[index + 1],
+                (previous_count - index - 1) * sizeof(arp_trusted_dynamic[0]));
+        arp_trusted_dynamic_count--;
+        rc = storage_save_arp_trusted(arp_trusted_dynamic,
+                                      arp_trusted_dynamic_count);
+        if (rc == -1) {
+            memcpy(arp_trusted_dynamic, previous,
+                   previous_count * sizeof(previous[0]));
+            arp_trusted_dynamic_count = previous_count;
+            snprintf(response, response_size, "ERROR could not persist mapping removal\\n");
+            return -1;
+        }
+        for (i = 0; i < cfg.arp_trusted_mapping_count; i++) {
+            if (memcmp(cfg.arp_trusted_mapping_ipv4[i], address, 4) == 0) {
+                memmove(&cfg.arp_trusted_mapping_ipv4[i],
+                        &cfg.arp_trusted_mapping_ipv4[i + 1],
+                        (cfg.arp_trusted_mapping_count - i - 1) * 4);
+                memmove(&cfg.arp_trusted_mapping_mac[i],
+                        &cfg.arp_trusted_mapping_mac[i + 1],
+                        (cfg.arp_trusted_mapping_count - i - 1) * 6);
+                cfg.arp_trusted_mapping_count--;
+                break;
+            }
+        }
+        if (rc == -2) {
+            snprintf(response, response_size,
+                     "ERROR mapping removed but directory durability is uncertain\\n");
+            return -1;
+        }
+    }
+    snprintf(response, response_size, "OK trusted mapping removed\\n");
     return 0;
 }
 
