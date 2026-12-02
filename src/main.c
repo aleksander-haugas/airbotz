@@ -95,6 +95,24 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[3], "risk") == 0) {
         n = snprintf(request, sizeof(request), "ARP_DEVICES_RISK %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "labels") == 0) {
+        snprintf(request, sizeof(request), "ARP_DEVICE_LABEL_LIST");
+    } else if (argc == 9 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "label") == 0 &&
+               strcmp(argv[4], "set") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_DEVICE_LABEL_SET %s %s %s %s",
+                     argv[5], argv[6], argv[7], argv[8]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 8 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "label") == 0 &&
+               strcmp(argv[4], "remove") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_DEVICE_LABEL_REMOVE %s %s %s",
+                     argv[5], argv[6], argv[7]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 6 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "gateway") == 0 &&
                strcmp(argv[3], "confirm") == 0) {
