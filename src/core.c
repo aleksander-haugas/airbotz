@@ -5230,8 +5230,18 @@ network_packet_received(const char *interface_name,
                 slot->ipv6_nd_packets++;
                 if (nd.send_option_flags != 0)
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=not_performed authentication=unknown action=observe_only",
-                        nd.send_option_flags);
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s authentication=unknown action=observe_only",
+                        nd.send_option_flags,
+                        (nd.send_option_flags &
+                         NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
+                            "invalid" :
+                        (nd.send_option_flags &
+                         NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) != 0 ?
+                            "verified" :
+                        (nd.send_option_flags &
+                         NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
+                            "not_performed_key_unavailable" :
+                            "not_present");
                 network_ipv6_nd_observe(interface_name, &nd);
                 ipv6_device_inventory_observe(interface_name, &nd);
             }
