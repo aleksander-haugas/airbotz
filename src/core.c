@@ -140,7 +140,8 @@ network_ipv6_nd_observe(const char *interface_name,
     } else {
         return;
     }
-    if (network_ipv6_is_unspecified(address) || (mac[0] & 1U) != 0)
+    if (network_ipv6_is_unspecified(address) || (mac[0] & 1U) != 0 ||
+        (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) == 0)
         return;
 
     for (i = 0; i < NETWORK_IPV6_ND_NEIGHBOR_MAX; i++) {
