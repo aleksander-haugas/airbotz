@@ -72,7 +72,11 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
         ioctl(fd, BIOCSETIF, &ifr) < 0 ||
         ioctl(fd, BIOCIMMEDIATE, &immediate) < 0 ||
         ioctl(fd, BIOCGDLT, &dlt) < 0) {
-        close(fd);
+        int open_error = errno;
+        if (!buffer_configured && open_error == 0)
+            open_error = EIO;
+        (void)close(fd);
+        errno = open_error;
         return -1;
     }
     /* The first decoder supports Ethernet frames, including 802.1Q tags. */
