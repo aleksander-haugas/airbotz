@@ -400,6 +400,95 @@ network_ipv6_nd_distributed_observe(const char *interface_name,
     }
 }
 
+#define NETWORK_IPV6_RS_STATE_MAX 32
+#define NETWORK_IPV6_RS_SOURCE_MAX 64
+struct network_ipv6_rs_state {
+    int used;
+    int alerted;
+    char interface_name[16];
+    unsigned char source_macs[NETWORK_IPV6_RS_SOURCE_MAX][6];
+    unsigned source_count, packets;
+    struct timespec first_seen, last_seen;
+};
+static struct network_ipv6_rs_state network_ipv6_rs_states[NETWORK_IPV6_RS_STATE_MAX];
+static uint64_t network_ipv6_rs_findings;
+static uint64_t network_ipv6_rs_evictions;
+
+static void
+network_ipv6_rs_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd, const struct timespec *now)
+{
+    struct network_ipv6_rs_state *entry = NULL, *free_slot = NULL, *oldest = NULL;
+    char source_mac[18], source_ipv6[INET6_ADDRSTRLEN];
+    size_t i;
+    int new_source = 1;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !nd || !now ||
+        nd->icmpv6_type != 133 || (nd->ethernet_source[0] & 1U) != 0 ||
+        (nd->ethernet_source[0] | nd->ethernet_source[1] |
+         nd->ethernet_source[2] | nd->ethernet_source[3] |
+         nd->ethernet_source[4] | nd->ethernet_source[5]) == 0)
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_RS_STATE_MAX; i++) {
+        struct network_ipv6_rs_state *candidate = &network_ipv6_rs_states[i];
+        if (candidate->used &&
+            now->tv_sec - candidate->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+        } else if (!oldest ||
+            timespec_is_earlier(&candidate->last_seen, &oldest->last_seen)) {
+            oldest = candidate;
+        }
+    }
+
+    if (!entry) {
+        entry = free_slot;
+        if (!entry) {
+            entry = oldest;
+            if (!entry) return;
+            network_ipv6_rs_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        entry->first_seen = *now;
+    }
+
+    entry->last_seen = *now;
+    entry->packets++;
+    for (i = 0; i < entry->source_count; i++) {
+        if (memcmp(entry->source_macs[i], nd->ethernet_source, 6) == 0) {
+            new_source = 0;
+            break;
+        }
+    }
+    if (new_source && entry->source_count < NETWORK_IPV6_RS_SOURCE_MAX)
+        memcpy(entry->source_macs[entry->source_count++], nd->ethernet_source, 6);
+
+    if (!entry->alerted &&
+        entry->source_count >= cfg.network_scan_unique_sources_threshold) {
+        (void)inet_ntop(AF_INET6, nd->source, source_ipv6, sizeof(source_ipv6));
+        (void)snprintf(source_mac, sizeof(source_mac),
+            "%02x:%02x:%02x:%02x:%02x:%02x",
+            entry->source_macs[0][0], entry->source_macs[0][1],
+            entry->source_macs[0][2], entry->source_macs[0][3],
+            entry->source_macs[0][4], entry->source_macs[0][5]);
+        logger_log("WARN",
+            "IPV6_ND_ALERT rule=router_solicitation_campaign severity=low confidence=moderate geometry=multi_source interface=%s first_source_ipv6=%s first_source_mac=%s unique_source_macs=%u packets=%u window_seconds=%u action=alert_only",
+            interface_name, source_ipv6, source_mac, entry->source_count,
+            entry->packets, cfg.network_scan_window_seconds);
+        entry->alerted = 1;
+        network_ipv6_rs_findings++;
+    }
+}
+
 #define NETWORK_IPV6_ND_SWEEP_MAX 64
 #define NETWORK_IPV6_ND_TARGET_MAX 64
 struct network_ipv6_nd_sweep {
@@ -515,6 +604,7 @@ network_ipv6_nd_observe(const char *interface_name,
     if (!interface_name || !nd || clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
     network_ipv6_nd_sweep_observe(interface_name, nd, &now);
+    network_ipv6_rs_observe(interface_name, nd, &now);
     network_ipv6_nd_distributed_observe(interface_name, nd, &now);
     network_ipv6_dad_observe(interface_name, nd, &now);
     if (nd->icmpv6_type == 134) {
