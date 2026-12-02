@@ -1658,6 +1658,32 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_CONFIRM") == 0) {
+        int rc;
+        if (!cfg.arp_gateway_monitor_enabled) {
+            snprintf(response, response_size,
+                     "ERROR ARP gateway monitoring is disabled\\n");
+            return -1;
+        }
+        rc = arp_gateway_confirm_baseline(tokens[1], tokens[2]);
+        snprintf(response, response_size, rc == 0 ?
+            "OK gateway baseline confirmed\\n" :
+            "ERROR supplied gateway IPv4/MAC does not match the current route, neighbor cache, and stored baseline\\n");
+        return rc;
+    }
+    if (count == 3 && strcmp(tokens[0], "ARP_GATEWAY_RESET") == 0) {
+        int rc;
+        if (!cfg.arp_gateway_monitor_enabled) {
+            snprintf(response, response_size,
+                     "ERROR ARP gateway monitoring is disabled\\n");
+            return -1;
+        }
+        rc = arp_gateway_reset_baseline(tokens[1], tokens[2]);
+        snprintf(response, response_size, rc == 0 ?
+            "OK gateway baseline reset to current identity as unconfirmed\\n" :
+            "ERROR supplied gateway IPv4/MAC does not match the current route and neighbor cache; baseline unchanged\\n");
+        return rc;
+    }
     if (count == 1 && strcmp(tokens[0], "LIST") == 0) {
         if (append_text(response, response_size, &used, "OK\n", "", "") != 0)
             return -1;
