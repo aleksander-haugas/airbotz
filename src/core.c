@@ -561,6 +561,62 @@ network_scan_response_observe(const char *interface_name,
 }
 
 static void
+network_scan_icmp_response_observe(const char *interface_name,
+    const struct net_ipv4_observation *ip)
+{
+    size_t i;
+    struct timespec now;
+    const char *interpretation;
+
+    if (!interface_name || !ip || ip->protocol != 1 || !ip->has_icmp ||
+        ip->icmp_type != 3 || !ip->has_icmp_quoted_ports ||
+        ip->icmp_quoted_protocol != 17 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    if (ip->icmp_code == 3)
+        interpretation = "target_port_closed";
+    else if (ip->icmp_code == 9 || ip->icmp_code == 10 ||
+             ip->icmp_code == 13)
+        interpretation = "administratively_filtered";
+    else
+        interpretation = "destination_unreachable";
+
+    for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
+        struct network_scan_state *scan = &network_scans[i];
+        char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+        if (!scan->used || !scan->alerted || scan->protocol != 17 ||
+            now.tv_sec - scan->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(scan->interface_name, interface_name) != 0 ||
+            memcmp(scan->source, ip->icmp_quoted_source, 4) != 0 ||
+            memcmp(scan->destination, ip->icmp_quoted_destination, 4) != 0)
+            continue;
+        {
+            size_t port_index;
+            int matched = 0;
+            for (port_index = 0; port_index < scan->port_count; port_index++)
+                if (scan->ports[port_index] ==
+                    ip->icmp_quoted_destination_port) {
+                    matched = 1;
+                    break;
+                }
+            if (!matched)
+                continue;
+        }
+        (void)inet_ntop(AF_INET, scan->source, source, sizeof(source));
+        (void)inet_ntop(AF_INET, scan->destination, destination,
+                        sizeof(destination));
+        logger_log("INFO",
+            "UDP_SCAN_RESPONSE interface=%s source=%s destination=%s destination_port=%u icmp_type=%u icmp_code=%u interpretation=%s evidence=quoted_original_udp_packet",
+            interface_name, source, destination,
+            ip->icmp_quoted_destination_port, ip->icmp_type, ip->icmp_code,
+            interpretation);
+        break;
+    }
+}
+
+static void
 network_scan_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
@@ -1036,6 +1092,8 @@ network_packet_received(const char *interface_name,
         slot->ipv4_packets++;
         if (net_packet_parse_ipv4(packet, &ipv4) == 1) {
             network_discovery_observe(interface_name, &ipv4);
+            if (ipv4.protocol == 1 && ipv4.has_icmp)
+                network_scan_icmp_response_observe(interface_name, &ipv4);
             if (ipv4.has_ports && ipv4.protocol == 6)
                 slot->tcp_packets++;
             else if (ipv4.has_ports && ipv4.protocol == 17)
