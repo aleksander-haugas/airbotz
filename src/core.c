@@ -3463,123 +3463,6 @@ network_ipv6_address_is_unspecified(const unsigned char address[16])
     return memcmp(address, zero, sizeof(zero)) == 0;
 }
 
-/*
- * Correlate ICMPv6 errors quoting original TCP SYN tuples with active,
- * already-alerted IPv6 scan campaigns. This identifies network feedback,
- * not whether the target port is open or closed.
- */
-static void
-network_ipv6_tcp_scan_icmp_error_observe(const char *interface_name,
-    const struct net_ipv6_icmp_error_observation *icmp)
-{
-    struct timespec now;
-    size_t i, j;
-    const char *interpretation;
-
-    if (!cfg.network_scan_detection_enabled || !interface_name || !icmp ||
-        icmp->quoted_protocol != 6 ||
-        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
-        return;
-
-    if (icmp->type == 1 && icmp->code == 1)
-        interpretation = "administratively_prohibited";
-    else if (icmp->type == 1 && icmp->code == 4)
-        interpretation = "port_unreachable";
-    else if (icmp->type == 1 && icmp->code == 0)
-        interpretation = "no_route";
-    else if (icmp->type == 1)
-        interpretation = "destination_unreachable";
-    else if (icmp->type == 2)
-        interpretation = "packet_too_big";
-    else if (icmp->type == 3)
-        interpretation = "hop_limit_exceeded";
-    else
-        interpretation = "parameter_problem";
-
-    for (i = 0; i < NETWORK_IPV6_TCP_SCAN_MAX; i++) {
-        struct network_ipv6_tcp_scan *entry = &network_ipv6_tcp_scans[i];
-        if (!entry->used || !entry->alerted ||
-            now.tv_sec - entry->last_seen.tv_sec >
-                (time_t)cfg.network_scan_window_seconds ||
-            strcmp(entry->interface_name, interface_name) != 0 ||
-            memcmp(entry->source, icmp->quoted_source, 16) != 0 ||
-            memcmp(entry->destination, icmp->quoted_destination, 16) != 0)
-            continue;
-        for (j = 0; j < entry->port_count; j++) {
-            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
-            if (entry->ports[j] != icmp->quoted_destination_port ||
-                (entry->tcp_response_flags[j] & 0x04U) != 0)
-                continue;
-            entry->tcp_response_flags[j] |= 0x04U;
-            (void)inet_ntop(AF_INET6, entry->source, source, sizeof(source));
-            (void)inet_ntop(AF_INET6, entry->destination, destination,
-                            sizeof(destination));
-            logger_log("INFO",
-                "SCAN_RESPONSE protocol=tcp6 geometry=vertical interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
-                interface_name, source, destination, (unsigned)icmp->type,
-                (unsigned)icmp->code, (unsigned)entry->ports[j],
-                interpretation);
-            break;
-        }
-    }
-
-    for (i = 0; i < NETWORK_IPV6_TCP_HORIZONTAL_MAX; i++) {
-        struct network_ipv6_tcp_horizontal *entry =
-            &network_ipv6_tcp_horizontals[i];
-        if (!entry->used || !entry->alerted ||
-            now.tv_sec - entry->last_seen.tv_sec >
-                (time_t)cfg.network_scan_window_seconds ||
-            strcmp(entry->interface_name, interface_name) != 0 ||
-            memcmp(entry->source, icmp->quoted_source, 16) != 0 ||
-            entry->destination_port != icmp->quoted_destination_port)
-            continue;
-        for (j = 0; j < entry->destination_count; j++) {
-            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
-            if (memcmp(entry->destinations[j], icmp->quoted_destination, 16) != 0 ||
-                (entry->response_flags[j] & 0x04U) != 0)
-                continue;
-            entry->response_flags[j] |= 0x04U;
-            (void)inet_ntop(AF_INET6, entry->source, source, sizeof(source));
-            (void)inet_ntop(AF_INET6, entry->destinations[j], destination,
-                            sizeof(destination));
-            logger_log("INFO",
-                "SCAN_RESPONSE protocol=tcp6 geometry=horizontal interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
-                interface_name, source, destination, (unsigned)icmp->type,
-                (unsigned)icmp->code, (unsigned)entry->destination_port,
-                interpretation);
-            break;
-        }
-    }
-
-    for (i = 0; i < NETWORK_IPV6_TCP_DISTRIBUTED_MAX; i++) {
-        struct network_ipv6_tcp_distributed *entry =
-            &network_ipv6_tcp_distributed[i];
-        if (!entry->used || !entry->alerted ||
-            now.tv_sec - entry->last_seen.tv_sec >
-                (time_t)cfg.network_scan_window_seconds ||
-            strcmp(entry->interface_name, interface_name) != 0 ||
-            memcmp(entry->destination, icmp->quoted_destination, 16) != 0 ||
-            entry->destination_port != icmp->quoted_destination_port)
-            continue;
-        for (j = 0; j < entry->source_count; j++) {
-            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
-            if (memcmp(entry->sources[j], icmp->quoted_source, 16) != 0 ||
-                (entry->response_flags[j] & 0x04U) != 0)
-                continue;
-            entry->response_flags[j] |= 0x04U;
-            (void)inet_ntop(AF_INET6, entry->sources[j], source, sizeof(source));
-            (void)inet_ntop(AF_INET6, entry->destination, destination,
-                            sizeof(destination));
-            logger_log("INFO",
-                "SCAN_RESPONSE protocol=tcp6 geometry=distributed interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
-                interface_name, source, destination, (unsigned)icmp->type,
-                (unsigned)icmp->code, (unsigned)entry->destination_port,
-                interpretation);
-            break;
-        }
-    }
-}
-
 static void
 network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
     const struct net_ipv6_icmp_error_observation *icmp)
@@ -4266,6 +4149,124 @@ static struct network_ipv6_tcp_distributed
     network_ipv6_tcp_distributed[NETWORK_IPV6_TCP_DISTRIBUTED_MAX];
 static uint64_t network_ipv6_tcp_distributed_findings;
 static uint64_t network_ipv6_tcp_distributed_evictions;
+
+/*
+ * Correlate ICMPv6 errors quoting original TCP SYN tuples with active,
+ * already-alerted IPv6 scan campaigns. This identifies network feedback,
+ * not whether the target port is open or closed.
+ */
+static void
+network_ipv6_tcp_scan_icmp_error_observe(const char *interface_name,
+    const struct net_ipv6_icmp_error_observation *icmp)
+{
+    struct timespec now;
+    size_t i, j;
+    const char *interpretation;
+
+    if (!cfg.network_scan_detection_enabled || !interface_name || !icmp ||
+        icmp->quoted_protocol != 6 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    if (icmp->type == 1 && icmp->code == 1)
+        interpretation = "administratively_prohibited";
+    else if (icmp->type == 1 && icmp->code == 4)
+        interpretation = "port_unreachable";
+    else if (icmp->type == 1 && icmp->code == 0)
+        interpretation = "no_route";
+    else if (icmp->type == 1)
+        interpretation = "destination_unreachable";
+    else if (icmp->type == 2)
+        interpretation = "packet_too_big";
+    else if (icmp->type == 3)
+        interpretation = "hop_limit_exceeded";
+    else
+        interpretation = "parameter_problem";
+
+    for (i = 0; i < NETWORK_IPV6_TCP_SCAN_MAX; i++) {
+        struct network_ipv6_tcp_scan *entry = &network_ipv6_tcp_scans[i];
+        if (!entry->used || !entry->alerted ||
+            now.tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->source, icmp->quoted_source, 16) != 0 ||
+            memcmp(entry->destination, icmp->quoted_destination, 16) != 0)
+            continue;
+        for (j = 0; j < entry->port_count; j++) {
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+            if (entry->ports[j] != icmp->quoted_destination_port ||
+                (entry->tcp_response_flags[j] & 0x04U) != 0)
+                continue;
+            entry->tcp_response_flags[j] |= 0x04U;
+            (void)inet_ntop(AF_INET6, entry->source, source, sizeof(source));
+            (void)inet_ntop(AF_INET6, entry->destination, destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 geometry=vertical interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
+                interface_name, source, destination, (unsigned)icmp->type,
+                (unsigned)icmp->code, (unsigned)entry->ports[j],
+                interpretation);
+            break;
+        }
+    }
+
+    for (i = 0; i < NETWORK_IPV6_TCP_HORIZONTAL_MAX; i++) {
+        struct network_ipv6_tcp_horizontal *entry =
+            &network_ipv6_tcp_horizontals[i];
+        if (!entry->used || !entry->alerted ||
+            now.tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->source, icmp->quoted_source, 16) != 0 ||
+            entry->destination_port != icmp->quoted_destination_port)
+            continue;
+        for (j = 0; j < entry->destination_count; j++) {
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+            if (memcmp(entry->destinations[j], icmp->quoted_destination, 16) != 0 ||
+                (entry->response_flags[j] & 0x04U) != 0)
+                continue;
+            entry->response_flags[j] |= 0x04U;
+            (void)inet_ntop(AF_INET6, entry->source, source, sizeof(source));
+            (void)inet_ntop(AF_INET6, entry->destinations[j], destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 geometry=horizontal interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
+                interface_name, source, destination, (unsigned)icmp->type,
+                (unsigned)icmp->code, (unsigned)entry->destination_port,
+                interpretation);
+            break;
+        }
+    }
+
+    for (i = 0; i < NETWORK_IPV6_TCP_DISTRIBUTED_MAX; i++) {
+        struct network_ipv6_tcp_distributed *entry =
+            &network_ipv6_tcp_distributed[i];
+        if (!entry->used || !entry->alerted ||
+            now.tv_sec - entry->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(entry->interface_name, interface_name) != 0 ||
+            memcmp(entry->destination, icmp->quoted_destination, 16) != 0 ||
+            entry->destination_port != icmp->quoted_destination_port)
+            continue;
+        for (j = 0; j < entry->source_count; j++) {
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+            if (memcmp(entry->sources[j], icmp->quoted_source, 16) != 0 ||
+                (entry->response_flags[j] & 0x04U) != 0)
+                continue;
+            entry->response_flags[j] |= 0x04U;
+            (void)inet_ntop(AF_INET6, entry->sources[j], source, sizeof(source));
+            (void)inet_ntop(AF_INET6, entry->destination, destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 geometry=distributed interface=%s source=%s destination=%s response=icmpv6_error icmpv6_type=%u icmpv6_code=%u destination_port=%u interpretation=%s evidence=quoted_original_tcp_tuple action=observe_only",
+                interface_name, source, destination, (unsigned)icmp->type,
+                (unsigned)icmp->code, (unsigned)entry->destination_port,
+                interpretation);
+            break;
+        }
+    }
+}
+
 
 static void
 network_ipv6_tcp_distributed_observe(const char *interface_name,
