@@ -1037,7 +1037,9 @@ struct network_ipv6_tcp_scan {
     char interface_name[16];
     unsigned char source[16], destination[16], source_mac[6];
     uint16_t ports[NETWORK_SCAN_PORT_MAX];
+    unsigned char tcp_response_flags[NETWORK_SCAN_PORT_MAX];
     unsigned port_count, packets;
+    unsigned tcp_rst_responses, tcp_synack_responses;
     int alerted;
     struct timespec first_seen, last_seen;
 };
@@ -4237,6 +4239,66 @@ network_ipv6_tcp_distributed_observe(const char *interface_name,
 }
 
 
+/*
+ * Correlate reverse TCP replies with an already-alerted IPv6 SYN campaign.
+ * The response describes the observed port response, not scanner identity.
+ */
+static void
+network_ipv6_tcp_scan_response_observe(const char *interface_name,
+    const struct net_ipv6_tcp_observation *tcp, const struct timespec *now)
+{
+    size_t i, p;
+    int is_rst, is_synack;
+    const char *response;
+
+    if (!interface_name || !tcp || !now || tcp->source_port == 0 ||
+        tcp->destination_port == 0)
+        return;
+    is_rst = (tcp->flags & 0x04U) != 0;
+    is_synack = tcp->flags == 0x12;
+    if (!is_rst && !is_synack)
+        return;
+    response = is_synack ? "syn_ack" : "reset";
+
+    for (i = 0; i < NETWORK_IPV6_TCP_SCAN_MAX; i++) {
+        struct network_ipv6_tcp_scan *scan = &network_ipv6_tcp_scans[i];
+        if (!scan->used || !scan->alerted ||
+            now->tv_sec - scan->last_seen.tv_sec >
+                (time_t)cfg.network_scan_window_seconds ||
+            strcmp(scan->interface_name, interface_name) != 0 ||
+            memcmp(scan->source, tcp->destination, 16) != 0 ||
+            memcmp(scan->destination, tcp->source, 16) != 0)
+            continue;
+        for (p = 0; p < scan->port_count; p++) {
+            unsigned char response_bit = is_synack ? 0x02U : 0x01U;
+            const char *interpretation;
+            char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
+
+            if (scan->ports[p] != tcp->source_port ||
+                (scan->tcp_response_flags[p] & response_bit) != 0)
+                continue;
+            scan->tcp_response_flags[p] |= response_bit;
+            if (is_synack)
+                scan->tcp_synack_responses++;
+            else
+                scan->tcp_rst_responses++;
+            interpretation = is_synack ? "target_port_open" :
+                "target_port_closed";
+            (void)inet_ntop(AF_INET6, scan->source, source, sizeof(source));
+            (void)inet_ntop(AF_INET6, scan->destination, destination,
+                            sizeof(destination));
+            logger_log("INFO",
+                "SCAN_RESPONSE protocol=tcp6 interface=%s source=%s destination=%s scan_signature=0x02 response=%s response_tcp_flags=0x%02x destination_port=%u response_count=%u interpretation=%s evidence=reverse_ipv6_tuple_and_destination_port",
+                interface_name, source, destination, response, tcp->flags,
+                (unsigned)tcp->source_port,
+                is_synack ? scan->tcp_synack_responses :
+                            scan->tcp_rst_responses,
+                interpretation);
+            break;
+        }
+    }
+}
+
 static void
 network_ipv6_tcp_service_observe(const char *interface_name,
     const struct net_ipv6_tcp_observation *tcp)
@@ -4253,6 +4315,7 @@ network_ipv6_tcp_service_observe(const char *interface_name,
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
 
+    network_ipv6_tcp_scan_response_observe(interface_name, tcp, &now);
     is_syn = tcp->flags == 0x02;
     if (is_syn) {
         network_ipv6_tcp_horizontal_observe(interface_name, tcp, &now);
