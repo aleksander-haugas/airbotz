@@ -268,6 +268,9 @@ sudo airbotz ipv6 devices risk <ipv6>
 
 El historial está limitado y puede agrupar observaciones repetidas en episodios. La puntuación es una heurística explicable, no una probabilidad de compromiso. Un dispositivo sin hallazgos no se considera automáticamente confiable.
 
+
+- [x] Limitación temporal de líneas de alerta de red idénticas: las alertas WARN de escaneo, descubrimiento, ARP y ND pasan por un limitador en memoria acotado a 256 claves exactas, con ventana de 30 segundos. Las repeticiones idénticas dentro de la ventana se cuentan y, al volver a emitir, se añade `suppressed=N`. La clave incluye el mensaje completo; cambios en campos/contadores producen una clave distinta. No afecta a SERVICE_CANDIDATE, logs operativos de captura, SSH/PF, persistencia de hallazgos ni decisiones de bloqueo. El estado se reinicia al reiniciar el daemon.
+
 ## 9. Seguridad, límites y criterios de implementación
 
 - Estado y buffers de captura deben permanecer acotados.
