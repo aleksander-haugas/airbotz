@@ -22,6 +22,9 @@
 #include <stdint.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/if_dl.h>
 
 static struct ab_config cfg;
 static struct address_manager addresses;
@@ -56,6 +59,9 @@ struct network_arp_neighbor {
     unsigned char last_conflict_mac[6];
     unsigned observations;
     unsigned conflicts;
+    unsigned mac_flips;
+    unsigned char previous_mac[6];
+    struct timespec flip_window_start;
     struct timespec first_seen;
     struct timespec last_seen;
 };
@@ -357,6 +363,64 @@ network_arp_reply_observe(const char *interface_name,
         NETWORK_ARP_REPLY_WINDOW_SECONDS);
 }
 
+
+#define NETWORK_ARP_FLIP_WINDOW_SECONDS 60
+#define NETWORK_ARP_FLIP_THRESHOLD 3
+
+static void
+network_arp_local_ip_claim(const char *interface_name,
+    const struct net_arp_observation *arp)
+{
+    struct ifaddrs *interfaces = NULL, *ifa;
+    unsigned char local_mac[6];
+    int have_local_ip = 0, have_local_mac = 0;
+    char ip[INET_ADDRSTRLEN], sender_mac[18], local_mac_text[18];
+    struct timespec now;
+
+    if (!interface_name || !arp ||
+        (arp->sender_mac[0] & 1U) != 0 ||
+        getifaddrs(&interfaces) != 0)
+        return;
+
+    for (ifa = interfaces; ifa; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_name || strcmp(ifa->ifa_name, interface_name) != 0 ||
+            !ifa->ifa_addr)
+            continue;
+        if (ifa->ifa_addr->sa_family == AF_INET) {
+            const struct sockaddr_in *sin =
+                (const struct sockaddr_in *)ifa->ifa_addr;
+            if (memcmp(&sin->sin_addr, arp->sender_ipv4, 4) == 0)
+                have_local_ip = 1;
+        } else if (ifa->ifa_addr->sa_family == AF_LINK) {
+            const struct sockaddr_dl *sdl =
+                (const struct sockaddr_dl *)ifa->ifa_addr;
+            if (sdl->sdl_alen >= 6) {
+                memcpy(local_mac, LLADDR(sdl), 6);
+                have_local_mac = 1;
+            }
+        }
+    }
+    freeifaddrs(interfaces);
+    if (!have_local_ip || !have_local_mac ||
+        memcmp(local_mac, arp->sender_mac, 6) == 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+
+    (void)inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip));
+    (void)snprintf(sender_mac, sizeof(sender_mac),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+        arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+    (void)snprintf(local_mac_text, sizeof(local_mac_text),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        local_mac[0], local_mac[1], local_mac[2], local_mac[3],
+        local_mac[4], local_mac[5]);
+    logger_log("WARN",
+        "ARP_ALERT rule=local_ip_mac_spoof severity=critical confidence=strong interface=%s local_ipv4=%s expected_local_mac=%s observed_sender_mac=%s operation=%s gratuitous=%u action=alert_only",
+        interface_name, ip, local_mac_text, sender_mac,
+        arp->operation == 2 ? "reply" : "request", arp->gratuitous);
+}
+
 static void
 network_arp_observed(const char *interface_name,
     const struct net_arp_observation *arp)
@@ -418,8 +482,42 @@ network_arp_observed(const char *interface_name,
 
     entry->last_seen = now;
     entry->observations++;
-    if (memcmp(entry->baseline_mac, arp->sender_mac, 6) == 0)
+    if (memcmp(entry->baseline_mac, arp->sender_mac, 6) == 0) {
+        memcpy(entry->previous_mac, arp->sender_mac, 6);
+        entry->mac_flips = 0;
+        entry->flip_window_start = now;
         return;
+    }
+
+    if (memcmp(entry->previous_mac, arp->sender_mac, 6) != 0) {
+        if (entry->mac_flips == 0 ||
+            now.tv_sec - entry->flip_window_start.tv_sec >
+                NETWORK_ARP_FLIP_WINDOW_SECONDS) {
+            entry->mac_flips = 1;
+            entry->flip_window_start = now;
+        } else {
+            entry->mac_flips++;
+        }
+        memcpy(entry->previous_mac, arp->sender_mac, 6);
+        if (entry->mac_flips >= NETWORK_ARP_FLIP_THRESHOLD) {
+            char first_mac[18], current_mac[18];
+            (void)snprintf(first_mac, sizeof(first_mac),
+                "%02x:%02x:%02x:%02x:%02x:%02x",
+                entry->baseline_mac[0], entry->baseline_mac[1],
+                entry->baseline_mac[2], entry->baseline_mac[3],
+                entry->baseline_mac[4], entry->baseline_mac[5]);
+            (void)snprintf(current_mac, sizeof(current_mac),
+                "%02x:%02x:%02x:%02x:%02x:%02x",
+                arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
+                arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+            logger_log("WARN",
+                "ARP_ALERT rule=arp_mac_flip_flop severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s latest_mac=%s transitions=%u window_seconds=%u action=alert_only",
+                interface_name, ip, first_mac, current_mac, entry->mac_flips,
+                NETWORK_ARP_FLIP_WINDOW_SECONDS);
+            entry->mac_flips = 0;
+            entry->flip_window_start = now;
+        }
+    }
 
     if (memcmp(entry->last_conflict_mac, arp->sender_mac, 6) != 0) {
         memcpy(entry->last_conflict_mac, arp->sender_mac, 6);
@@ -1266,6 +1364,7 @@ network_packet_received(const char *interface_name,
         int arp_result = net_packet_parse_arp(packet, &arp);
         if (arp_result == 1) {
             slot->arp_packets++;
+            network_arp_local_ip_claim(interface_name, &arp);
             if (arp.operation == 1)
                 network_arp_request_track(interface_name, &arp);
             else if (arp.operation == 2)
