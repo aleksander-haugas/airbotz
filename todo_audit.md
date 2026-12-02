@@ -1,0 +1,350 @@
+# AirBotz — hoja de ruta de auditoría y hardening extremo
+
+Documento maestro de diseño y desarrollo de `airbotz audit`. Define qué se auditará en el sistema FreeBSD, cómo se implementará, qué evidencia se recogerá y cuándo podrá considerarse terminada cada fase.
+
+**Estado:** planificación. Ninguna comprobación de este documento debe considerarse implementada hasta que exista código conectado al daemon/CLI, resultados verificables y documentación actualizada.
+
+## 1. Objetivo y principios de seguridad
+
+Construir una auditoría local, profunda y reproducible para identificar configuraciones inseguras, exposición innecesaria, desviaciones de hardening, problemas de integridad y riesgos operativos en FreeBSD y en la propia instalación de AirBotz.
+
+Principios obligatorios:
+
+- Solo lectura por defecto. Auditar nunca equivale a reparar, cambiar configuración, reiniciar servicios, modificar PF, instalar paquetes o alterar permisos.
+- Sin segundo daemon ni proceso permanente. El comando será atendido por el CLI y el daemon AirBotz existentes; las comprobaciones locales que requieran privilegios se ejecutarán de forma acotada y explícita.
+- Privilegios mínimos. Cada comprobación indicará si requiere root, un grupo concreto o puede ejecutarse como usuario normal.
+- No confiar ciegamente en la salida de comandos, archivos de configuración, enlaces simbólicos, rutas ni datos del sistema.
+- No leer ni mostrar contraseñas, claves privadas, tokens, secretos, contenido privado de logs ni volcados de memoria.
+- No enviar telemetría ni realizar conexiones externas. La auditoría local no necesita Internet.
+- Distinguir `PASS`, `WARN`, `FAIL`, `INFO`, `SKIP` y `ERROR`. Una comprobación no ejecutada nunca se presentará como aprobada.
+- Cada hallazgo tendrá identificador estable, severidad, evidencia mínima, explicación, impacto, recomendación y referencia de la comprobación.
+- Los resultados deben ser reproducibles, versionados por sistema/versión de AirBotz y comparables entre ejecuciones.
+- Las recomendaciones no asumirán que una configuración es segura para todos los equipos. Se tendrán en cuenta el rol del host, interfaces, servicios y excepciones explícitas.
+- No prometer “seguridad absoluta”: el resultado será una evaluación técnica de controles observables, con límites declarados.
+
+## 2. Alcance y exclusiones
+
+### Dentro del alcance
+
+- FreeBSD 15.1 como primera plataforma objetivo, con detección de versión y comprobaciones condicionadas por versión.
+- Configuración efectiva del kernel, arranque, red, servicios, cuentas, autenticación, permisos, almacenamiento, registro, paquetes y controles de seguridad.
+- Integridad y permisos de los archivos y directorios críticos de AirBotz.
+- Configuración efectiva de AirBotz, coherencia entre configuración y comportamiento, estado del servicio, IPC, PF/SSH y captura BPF.
+- Detección de servicios y sockets expuestos, reglas de firewall y discrepancias entre intención y estado activo.
+- Comprobaciones de actualización y vulnerabilidades usando la información local disponible; la consulta remota de avisos será una función opcional y separada, nunca requisito de la auditoría local.
+- Revisión de configuración de jails, MAC framework, ZFS, cifrado y auditoría nativa cuando esas funciones estén presentes.
+
+### Fuera del alcance inicial
+
+- Pentesting activo, explotación, fuerza bruta, fuzzing del host en producción o escaneo intrusivo.
+- Cambios automáticos de configuración o remediación.
+- Afirmar que un servicio es vulnerable únicamente porque un puerto está abierto o un paquete está instalado.
+- Verificar criptográficamente el firmware, hardware o cadena de suministro si no existe una fuente verificable.
+- Leer el contenido de archivos personales o secretos para “buscar” información sensible.
+- Sustituir herramientas nativas de administración, actualización, firewall o respuesta a incidentes.
+
+## 3. Modelo de resultados y severidad
+
+Cada comprobación emitirá un resultado estructurado con, como mínimo:
+
+- `check_id`: identificador estable, por ejemplo `AUTH-SSH-001`.
+- `category` y `title`.
+- `status`: PASS, WARN, FAIL, INFO, SKIP o ERROR.
+- `severity`: CRITICAL, HIGH, MEDIUM, LOW o INFO, independiente del estado.
+- `summary`: descripción breve y comprensible.
+- `evidence`: valores observados estrictamente necesarios, con secretos redactados.
+- `expected`: condición de seguridad evaluada.
+- `recommendation`: acción manual recomendada y su posible impacto.
+- `privilege`: none, user o root.
+- `source`: archivo, sysctl, socket o interfaz consultada, sin revelar contenido sensible.
+- `platform`: versión y arquitectura donde aplica.
+- `timestamp`: momento de ejecución.
+
+Reglas:
+
+- CRITICAL/HIGH requieren evidencia sólida y criterios explícitos; no se asignarán por heurística débil.
+- WARN significa riesgo o configuración que requiere revisión contextual; no equivale automáticamente a vulnerabilidad.
+- SKIP identifica una comprobación no aplicable o no disponible, con motivo.
+- ERROR indica que la comprobación debía ejecutarse pero falló; nunca se convierte en PASS.
+- Los resultados no deben incluir secretos, hashes de contraseñas, claves privadas, valores de tokens ni líneas completas de configuración que puedan contener credenciales.
+
+## 4. Fases de desarrollo
+
+### Fase 0 — Especificación, inventario y modelo de confianza
+
+- [ ] Inventariar arquitectura actual de CLI, IPC, daemon, configuración, logging y ciclo de vida.
+- [ ] Definir el protocolo interno de auditoría y el esquema de resultados.
+- [ ] Definir IDs estables, severidades, estados y reglas de redacción de evidencia.
+- [ ] Definir límites de tiempo, memoria, número de comprobaciones y tamaño máximo de salida.
+- [ ] Establecer qué comprobaciones requieren root y cuáles deben funcionar sin privilegios.
+- [ ] Definir detección de FreeBSD/arquitectura/versión y compatibilidad por versión.
+- [ ] Definir cómo se manejan errores, señales, cancelación y resultados parciales.
+- [ ] Documentar amenazas al propio auditor: archivos manipulados, symlinks, TOCTOU, entorno contaminado, PATH, salidas inesperadas y permisos insuficientes.
+
+**Aceptación:** diseño documentado, sin ejecución de comandos arbitrarios construidos desde datos externos y sin ampliar privilegios de forma implícita.
+
+### Fase 1 — Comando, integración y motor de auditoría
+
+- [ ] Incorporar `airbotz audit` al parser CLI.
+- [ ] Integrar la petición mediante el IPC existente y el daemon único.
+- [ ] Añadir ejecución de comprobaciones por módulos, con catálogo explícito.
+- [ ] Añadir modo de auditoría completa y selección de categorías/checks.
+- [ ] Añadir control de privilegios y explicación de comprobaciones omitidas.
+- [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto.
+- [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura.
+- [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura.
+- [ ] No introducir otro servicio, socket permanente, daemon o ruta de instalación.
+
+**Aceptación:** el comando funciona a través de la arquitectura actual, devuelve resultados estructurados y no altera el estado del host.
+
+### Fase 2 — Identidad, cuentas y autenticación
+
+Auditar:
+
+- [ ] Cuentas locales, UID duplicados, cuentas privilegiadas y cuentas de servicio.
+- [ ] Existencia y configuración de root; acceso remoto y métodos de autenticación.
+- [ ] Usuarios con shell interactiva, cuentas bloqueadas y cuentas sin uso detectable.
+- [ ] Grupos privilegiados y pertenencia a wheel, operator y grupos locales relevantes.
+- [ ] Configuración de `login.conf`, clases de login, límites y políticas de sesión.
+- [ ] Configuración de contraseñas mediante metadatos seguros, sin leer ni mostrar hashes.
+- [ ] Políticas de bloqueo, expiración y calidad solo cuando el sistema realmente las aplique.
+- [ ] Configuración de SSH: root login, password authentication, public-key authentication, forwarding, agentes, X11, usuarios/grupos permitidos, algoritmos y límites de intentos.
+- [ ] Permisos y propietarios de `sshd_config`, includes y directorios de claves autorizadas.
+- [ ] Permisos de `authorized_keys` y opciones peligrosas; no leer ni imprimir claves privadas.
+- [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
+- [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición.
+- [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
+
+**Aceptación:** detectar privilegios excesivos y configuraciones de autenticación débiles con evidencia precisa y sin revelar credenciales.
+
+### Fase 3 — Sistema base, kernel y arranque
+
+Auditar:
+
+- [ ] Versión, arquitectura, nivel de parche y estado de soporte conocido.
+- [ ] `kern.securelevel` y sysctls de seguridad relevantes, indicando cuándo el valor puede cambiar en runtime.
+- [ ] Parámetros de red y kernel relacionados con forwarding, redirects, source routing, respuestas ICMP y exposición.
+- [ ] Configuración de loader y boot: `loader.conf`, `loader.conf.local`, `rc.conf` y mecanismos equivalentes.
+- [ ] Protección de consola, acceso single-user y controles de arranque cuando sean observables.
+- [ ] Módulos del kernel cargados y módulos configurados para carga automática.
+- [ ] Módulos y mecanismos de seguridad disponibles: MAC framework y políticas activas.
+- [ ] Core dumps, ktrace, debugging, interfaces de diagnóstico y exposición de información del kernel.
+- [ ] Parámetros de ASLR/seguridad de ejecución cuando la plataforma y versión los soporten.
+- [ ] Configuración de swap y volcados; cifrado cuando corresponda.
+- [ ] Diferenciar configuración persistente de estado runtime y señalar discrepancias.
+
+**Aceptación:** cada sysctl o control se evalúa según FreeBSD y su versión; no se copian recomendaciones Linux ni valores universales sin contexto.
+
+### Fase 4 — Servicios, procesos y superficie de exposición
+
+Auditar:
+
+- [ ] Servicios habilitados en `rc.conf` y servicios realmente activos.
+- [ ] Diferencias entre servicio configurado, proceso existente y socket en escucha.
+- [ ] Sockets TCP/UDP IPv4/IPv6, dirección de bind y exposición por interfaz.
+- [ ] Servicios accesibles desde redes no loopback y reglas PF que afectan su exposición.
+- [ ] Servicios de administración, descubrimiento, transferencia, impresión, RPC y compartición de archivos.
+- [ ] Procesos privilegiados y procesos ejecutados desde rutas o ubicaciones inesperadas.
+- [ ] Binarios con SUID/SGID y archivos con capacidades/permisos especiales disponibles en FreeBSD.
+- [ ] Tareas programadas: cron, periodic y mecanismos equivalentes.
+- [ ] Servicios duplicados, deshabilitados que siguen activos y procesos huérfanos cuando puedan identificarse con fiabilidad.
+- [ ] Jails: estado, configuración, límites, red, mounts y separación respecto del host.
+- [ ] No matar procesos ni detener servicios como parte de la auditoría.
+
+**Aceptación:** el informe diferencia claramente exposición real, servicio configurado y servicio simplemente instalado.
+
+### Fase 5 — Red, PF y protocolos
+
+Complementa `todo_pf.md`; no reemplaza sus detectores ni sus políticas.
+
+Auditar:
+
+- [ ] Interfaces activas, direcciones, rutas, gateways y configuración IPv4/IPv6.
+- [ ] Servicios escuchando por interfaz y exposición involuntaria en redes públicas.
+- [ ] Estado efectivo de PF, reglas cargadas, política por defecto, anchors y tablas relevantes.
+- [ ] Coherencia entre reglas PF activas y configuración declarada, sin modificar reglas.
+- [ ] Reglas demasiado permisivas, exposición administrativa y excepciones amplias.
+- [ ] Estado de forwarding, redirects, source routing y parámetros de red relevantes.
+- [ ] Configuración de DNS y resolución, con atención a servidores inesperados y dominios de búsqueda.
+- [ ] Configuración de NTP y sincronización horaria.
+- [ ] Servicios IPv6, Router Advertisements y forwarding según el rol del equipo.
+- [ ] Captura BPF: interfaces, estado, permisos, drops y visibilidad, sin activar monitor mode.
+- [ ] ARP/ND: hallazgos observacionales, inventario y routers de confianza, sin convertir alertas aisladas en bloqueos.
+- [ ] VPN, túneles, bridges, VLAN y interfaces virtuales cuando existan.
+- [ ] Wi-Fi: configuración observable del host; no afirmar que se inspecciona el aire ni que se descifra tráfico.
+- [ ] Firewall del host y controles externos: declarar explícitamente qué no puede verificarse desde el equipo.
+
+**Aceptación:** no confundir una alerta pasiva con una intrusión ni afirmar que el firewall protege tráfico que no se ha podido observar.
+
+### Fase 6 — Archivos, permisos e integridad
+
+Auditar:
+
+- [ ] Propietario, grupo y permisos de directorios críticos: `/etc`, `/boot`, `/root`, `/usr`, `/var`, `/tmp` y rutas de servicio.
+- [ ] Archivos de configuración sensibles y permisos de lectura/escritura.
+- [ ] Directorios temporales, sticky bit, permisos globales y rutas escribibles por usuarios no privilegiados.
+- [ ] Archivos SUID/SGID inesperados o fuera de inventario.
+- [ ] Symlinks en rutas sensibles y posibles escapes de directorio.
+- [ ] Flags de archivos y atributos de protección disponibles en FreeBSD.
+- [ ] Integridad de archivos instalados mediante metadatos de paquetes cuando estén disponibles.
+- [ ] Archivos críticos modificados fuera de los mecanismos esperados de actualización.
+- [ ] Permisos, propietario, directorios padre, socket IPC y binario de AirBotz.
+- [ ] Integridad de configuración activa, sample, script rc.d y archivos de datos de AirBotz.
+- [ ] No calcular ni guardar hashes de archivos privados indiscriminadamente; limitar la comprobación a rutas y objetivos definidos.
+
+**Aceptación:** las comprobaciones son resistentes a symlinks y carreras de rutas; no escriben ni corrigen permisos.
+
+### Fase 7 — Almacenamiento, cifrado y sistemas de archivos
+
+Auditar:
+
+- [ ] Dispositivos, particiones, GEOM y sistemas de archivos montados.
+- [ ] Opciones de montaje y permisos de escritura en rutas sensibles.
+- [ ] Separación de `/tmp`, `/var`, `/home` y otras particiones cuando exista.
+- [ ] ZFS: pools, datasets, propiedades relevantes, snapshots y estado de salud disponible.
+- [ ] Cifrado de discos/datasets y estado observable de GELI u otros mecanismos compatibles.
+- [ ] Swap y dumps: cifrado o exposición potencial.
+- [ ] Montajes remotos, NFS y comparticiones; opciones y exposición.
+- [ ] Dispositivos extraíbles y montajes automáticos si están configurados.
+- [ ] Espacio, inodos/cuotas y riesgos de disponibilidad por agotamiento.
+- [ ] Backups y snapshots: presencia y configuración observable, sin afirmar que son recuperables sin una restauración verificada.
+
+**Aceptación:** informar del estado de cifrado y protección de datos sin leer contenido personal ni realizar operaciones sobre volúmenes.
+
+### Fase 8 — Paquetes, actualizaciones y vulnerabilidades
+
+Auditar:
+
+- [ ] Inventario de paquetes instalados y origen declarado.
+- [ ] Estado de `pkg audit` cuando la base de vulnerabilidades local esté disponible.
+- [ ] Actualizaciones pendientes de FreeBSD base y paquetes, diferenciando ambos sistemas.
+- [ ] Versión de kernel y userland, y discrepancias tras actualizaciones que requieran reinicio.
+- [ ] Paquetes huérfanos, duplicados o instalados desde repositorios inesperados cuando sea verificable.
+- [ ] Integridad de archivos administrados por paquetes.
+- [ ] Puertos compilados localmente y límites de la información disponible.
+- [ ] Antigüedad de bases de vulnerabilidades; nunca presentar una base desactualizada como evaluación actual.
+- [ ] Opción futura de consulta de avisos oficiales, separada del modo offline y con fuentes/fecha claramente indicadas.
+
+**Aceptación:** distinguir vulnerabilidad conocida, paquete desactualizado, actualización disponible y mera presencia del software. No instalar ni actualizar nada.
+
+### Fase 9 — Logging, auditoría nativa y detección de manipulación
+
+Auditar:
+
+- [ ] Estado y configuración de syslog y destinos de registro.
+- [ ] Rotación, retención, permisos y propietario de logs.
+- [ ] Configuración de OpenBSM/`auditd` cuando esté disponible.
+- [ ] Cobertura de eventos de autenticación, privilegios y cambios administrativos según la política configurada.
+- [ ] Sincronización horaria y su impacto en la correlación temporal.
+- [ ] Espacio y disponibilidad de los destinos de logs.
+- [ ] Configuración de periodic y reportes del sistema.
+- [ ] Evidencia de servicios de logging detenidos o configuración que no se aplica.
+- [ ] No leer ni mostrar logs privados completos; utilizar metadatos y comprobaciones específicas con salida redactada.
+- [ ] No afirmar que existe registro de un evento solo porque el servicio de auditoría está habilitado.
+
+**Aceptación:** comprobar la cadena de configuración y estado observable sin recopilar ni exponer contenido sensible.
+
+### Fase 10 — Controles avanzados de hardening
+
+Auditar cuando el sistema los soporte y estén configurados:
+
+- [ ] MAC framework: políticas cargadas, modo enforcement/disabled y configuración de módulos.
+- [ ] Jails y aislamiento de servicios.
+- [ ] Capsicum y reducción de privilegios solo cuando existan evidencias verificables por aplicación.
+- [ ] Securelevel, flags inmutables y controles de protección del sistema.
+- [ ] Mitigaciones de ejecución, memoria y kernel disponibles en esa versión.
+- [ ] Separación de roles, privilegios y superficies administrativas.
+- [ ] Configuración de compilación/paquetes endurecidos cuando pueda conocerse de forma fiable.
+- [ ] Protección de claves SSH, certificados y material criptográfico mediante metadatos de permisos; nunca leer secretos.
+- [ ] Configuración de TLS de servicios locales cuando sea posible inspeccionar solo parámetros públicos.
+- [ ] Protección contra agotamiento de recursos y límites de procesos/descriptores.
+- [ ] Controles de recuperación, backups y continuidad operativa.
+
+**Aceptación:** cada control se marca como presente, ausente, no soportado o no verificable; nunca se infiere que una mitigación está activa sin evidencia.
+
+### Fase 11 — Auditoría específica de AirBotz
+
+Auditar la propia aplicación:
+
+- [ ] Única instalación esperada en `/usr/local` y ausencia de instalaciones/servicios duplicados conocidos.
+- [ ] Servicio rc.d, usuario efectivo, argumentos y binario ejecutado.
+- [ ] Propietario y permisos de binario, configuración, directorios de datos, logs y socket IPC.
+- [ ] Configuración efectiva frente a valores sample y valores realmente consumidos por el código.
+- [ ] Opciones habilitadas que no estén conectadas a comportamiento real.
+- [ ] Estado de PF y reglas relacionadas con SSH, diferenciando estado esperado y estado activo.
+- [ ] Estado de captura BPF, interfaces, errores, drops y contadores disponibles.
+- [ ] Estado de inventarios IPv4/IPv6, ARP/ND y retención de datos.
+- [ ] Coherencia de permisos y rutas; no seguir symlinks fuera de las ubicaciones autorizadas.
+- [ ] Estado del IPC: socket, permisos, validación de peticiones y límites de respuesta.
+- [ ] Seguridad del parser de configuración y del protocolo IPC.
+- [ ] Estado de logging y errores operativos relevantes, sin exponer logs ni secretos.
+- [ ] Versión/commit de AirBotz cuando esté disponible de forma confiable.
+- [ ] Comprobaciones de consistencia entre documentación, configuración y funciones realmente implementadas.
+
+**Aceptación:** detectar una instalación incoherente o una opción decorativa que no tenga efecto, sin modificar el servicio ni su configuración.
+
+### Fase 12 — Informe, perfiles y comparación
+
+- [ ] Informe legible en terminal con resumen por severidad y categoría.
+- [ ] Salida JSON versionada para automatización y análisis posterior.
+- [ ] Resumen de comprobaciones PASS/WARN/FAIL/INFO/SKIP/ERROR.
+- [ ] Identificación de checks omitidos por privilegios, plataforma o falta de soporte.
+- [ ] Perfiles de auditoría: básico, completo y hardening estricto, con alcance documentado.
+- [ ] Comparación con una ejecución anterior usando baseline explícito y protegido.
+- [ ] Detección de cambios de configuración sin almacenar secretos.
+- [ ] Exportación opcional a un archivo elegido por el usuario, con permisos restrictivos y sin sobrescribir silenciosamente.
+- [ ] Códigos de salida documentados para uso en scripts.
+- [ ] Informe que separe riesgo técnico, desviación de política y recomendación contextual.
+- [ ] No calcular una puntuación global engañosa que oculte un hallazgo crítico.
+
+**Aceptación:** los resultados son legibles, procesables, comparables y no contienen secretos.
+
+### Fase 13 — Validación, seguridad del auditor y documentación
+
+- [ ] Revisar cada check contra documentación oficial de FreeBSD para la versión objetivo.
+- [ ] Comprobar ejecución como usuario normal y como root; validar que las comprobaciones privilegiadas se omiten correctamente sin root.
+- [ ] Probar errores de permisos, archivos ausentes, configuraciones inválidas, salidas truncadas y comandos no disponibles.
+- [ ] Probar rutas con symlinks, nombres inesperados, archivos reemplazados y límites de tamaño.
+- [ ] Verificar que la auditoría no escribe en configuración, reglas PF, archivos de sistema ni estado de servicios.
+- [ ] Verificar que una comprobación fallida no oculta ni invalida el resto del informe.
+- [ ] Medir tiempo, memoria y carga; establecer límites para que el auditor no degrade el daemon.
+- [ ] Revisar redacción de secretos en texto, JSON y logs.
+- [ ] Documentar cada check: objetivo, fuente, condición, severidad, privilegio, limitaciones y recomendación.
+- [ ] Actualizar ayuda CLI y documentación de instalación/uso.
+- [ ] Marcar una fase como completada solo después de implementar, compilar y validar los checks correspondientes en FreeBSD.
+
+**Aceptación final:** `airbotz audit` funciona de forma segura, solo lectura, con privilegios mínimos, resultados reproducibles y límites claramente documentados.
+
+## 5. Comportamiento esperado del comando
+
+Interfaz prevista, sujeta a la implementación real:
+
+- `airbotz audit`: auditoría completa con salida resumida.
+- `airbotz audit --category network`: ejecutar una categoría.
+- `airbotz audit --category ssh`: ejecutar comprobaciones de autenticación/SSH.
+- `airbotz audit --format json`: emitir resultados JSON.
+- `airbotz audit --help`: mostrar uso y categorías.
+
+Los nombres de opciones anteriores son propuesta de interfaz, no comandos disponibles actualmente. No se implementarán opciones que no estén documentadas y conectadas.
+
+No se añadirá `--fix` en la primera versión. Cualquier futuro mecanismo de remediación deberá ser un proyecto separado, con cambios explícitos, vista previa, confirmación y recuperación.
+
+## 6. Perfiles de auditoría
+
+- **Básico:** estado general, versión, cuentas/SSH, servicios expuestos, PF, actualizaciones e instalación AirBotz.
+- **Completo:** todas las categorías aplicables de las fases 2 a 11.
+- **Hardening estricto:** evalúa controles más restrictivos, pero contextualiza el rol del host y no marca como fallo automático una función legítima que el administrador haya documentado.
+
+Los perfiles no cambian el sistema. Las exclusiones deberán quedar visibles en el informe y justificadas.
+
+## 7. Fuentes de referencia y mantenimiento
+
+Las reglas se basarán prioritariamente en documentación oficial de FreeBSD, manuales de cada subsistema y avisos oficiales de seguridad. Las recomendaciones deberán indicar versión y fecha de referencia cuando dependan de ellas.
+
+La hoja de ruta se actualizará junto con el código. No se marcarán checks como completados por existir una función parecida, una clave de configuración o una prueba aislada. El resultado debe estar conectado al comando real y producir evidencia verificable.
+
+## 8. Relación con la hoja de ruta PF
+
+La auditoría se inicia como fase de desarrollo después de cerrar todos los puntos pendientes de `todo_pf.md`. Mientras tanto, este documento sirve para fijar alcance y evitar que la futura implementación se convierta en una colección de checks superficiales.
+
+La auditoría podrá comprobar el estado de PF, SSH, BPF, ARP y ND, pero no sustituirá los analizadores de red ni cambiará sus políticas. El bloqueo automático de escaneos/ARP/ND seguirá desactivado por defecto salvo decisión explícita y documentada independiente.
