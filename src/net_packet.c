@@ -789,7 +789,7 @@ ipv6_send_der_sequence_length(const unsigned char *data, size_t available,
         if (content_length < 128U)
             return 0;
     }
-    if (content_length > available - header_length)
+    if (content_length == 0 || content_length > available - header_length)
         return 0;
     *object_length = header_length + content_length;
     return 1;
@@ -829,7 +829,7 @@ ipv6_send_trust_anchor_option_valid(const unsigned char *option,
     if (!option || option_length < 8 || option[0] != 15)
         return 0;
     padding_length = option[3];
-    if (padding_length > option_length - 4U)
+    if (padding_length > 7U || padding_length > option_length - 4U)
         return 0;
     name_length = option_length - 4U - padding_length;
     if (name_length == 0)
@@ -872,7 +872,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     uint16_t ether_type;
     uint8_t next_header, message_type;
     const unsigned char *ip6, *icmp;
-    int is_cert_discovery;
+    int is_cert_discovery, trust_anchor_seen = 0;
 
     if (!packet || !observation || !packet->data ||
         packet->link_type != 1U || packet->captured_length < 14)
@@ -996,6 +996,17 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 if (!ipv6_send_trust_anchor_option_valid(option,
                         option_length))
                     return -1;
+                if (message_type == 148 && !trust_anchor_seen &&
+                    option[2] != 1)
+                    return -1;
+                if (message_type == 149) {
+                    uint16_t all_components = read_be16(icmp + 6);
+                    uint16_t component = read_be16(icmp + 8);
+                    if (all_components == 0 ||
+                        component != (uint16_t)(all_components - 1U))
+                        return -1;
+                }
+                trust_anchor_seen = 1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
             } else if (message_type == 149 && option[0] == 16) {
