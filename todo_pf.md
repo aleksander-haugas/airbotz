@@ -156,7 +156,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Primera línea base explícita de routers IPv6 por IPv6 link-local + MAC, configurable con `ipv6_trusted_routers` (máximo 32).
 - [x] Gestión dinámica IPC/CLI root-only de routers IPv6 confiables: `ipv6 routers trusted list|add|remove`; almacenamiento atómico separado `ipv6_trusted_routers.list`, restauración al iniciar y combinación con `ipv6_trusted_routers` de configuración.
 - [x] Las entradas definidas en configuración no se pueden eliminar por CLI; se valida IPv6 link-local `fe80::/10`, MAC unicast, conflictos de dirección y máximo combinado de 32 routers.
-- [ ] DAD avanzado (renovación de sondas, múltiples anunciantes y mejores límites temporales); la correlación distribuida NS y la observación temporal NA/NS ya están implementadas, pero no demuestran causalidad.
+- [x] DAD avanzado: la ventana de 60 s se renueva con cada sonda (inactividad, no desde la primera); se cuentan las sondas repetidas y se conservan hasta 8 MAC de anunciantes distintos por objetivo/interfaz. Una MAC nueva genera `dad_probe_conflict`; una NA durante una campaña activa genera `dad_address_in_use`. Tabla limitada a 128 objetivos, evicción por antigüedad y supresión de alertas repetidas durante 30 s. Sigue siendo evidencia pasiva `alert_only`.
 
 
 ## 6. Inventario persistente de dispositivos
@@ -239,12 +239,12 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 
 ## 11. Próximas prioridades reales
 
-1. Mejorar cobertura IPv6/ICMPv6: ampliar el historial persistente de riesgo a identidades IPv6, fortalecer la correlación temporal NA/NS (sin atribuir causalidad a una coincidencia de objetivo) y completar casos avanzados de DAD. La detección actual de RA/NS/RS es pasiva y alert-only.
-2. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
-3. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
-4. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
-5. Validar en FreeBSD 15.1 la visibilidad real de BPF/ARP en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
-6. Mantener el bloqueo de escaneos/ARP desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
+1. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
+2. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
+3. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
+4. Ampliar el inventario IPv6: identidades observadas, primera/última detección y consulta por dirección, manteniéndolo separado del inventario ARP/IPv4.
+5. Validar en FreeBSD 15.1 la visibilidad real de BPF/ND en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
+6. Mantener el bloqueo de escaneos/ARP/ND desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
 
 
 ## Etiquetas manuales de identidades de red
