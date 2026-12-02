@@ -72,8 +72,11 @@ struct net_ipv6_nd_observation {
     uint8_t router_flags;
     uint16_t router_lifetime;
     int has_link_layer_address;
-    /* SEND option presence only; these flags do not imply authentication. */
+    /* SEND metadata is advisory until signature and trust checks complete. */
     uint8_t send_option_flags;
+    uint64_t send_timestamp_seconds;
+    uint16_t send_timestamp_fraction;
+    uint8_t send_key_hash[16];
 };
 
 #define NET_IPV6_ND_SEND_CGA             0x01U
