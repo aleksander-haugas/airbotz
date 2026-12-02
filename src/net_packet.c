@@ -234,12 +234,14 @@ net_packet_parse_arp(const struct net_capture_packet *packet,
  */
 static int
 ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
-    uint8_t *next_header, size_t *transport_offset)
+    size_t available_payload_length, uint8_t *next_header,
+    size_t *transport_offset)
 {
     size_t offset = 40, walked = 0;
     uint8_t next;
 
-    if (!ip6 || !next_header || !transport_offset || payload_length > 65535U)
+    if (!ip6 || !next_header || !transport_offset || payload_length > 65535U ||
+        available_payload_length > payload_length)
         return -1;
     next = ip6[6];
     while (next == 0 || next == 43 || next == 60 || next == 51 ||
@@ -251,7 +253,7 @@ ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
             return -1;
         if (next == 44) {
             uint16_t fragment;
-            if (40 + payload_length - offset < 8)
+            if (40 + available_payload_length - offset < 8)
                 return -1;
             following = ip6[offset];
             fragment = read_be16(ip6 + offset + 2);
@@ -260,14 +262,14 @@ ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
                 return 0;
             header_length = 8;
         } else {
-            if (40 + payload_length - offset < 2)
+            if (40 + available_payload_length - offset < 2)
                 return -1;
             following = ip6[offset];
             header_length = next == 51 ?
                 ((size_t)ip6[offset + 1] + 2U) * 4U :
                 ((size_t)ip6[offset + 1] + 1U) * 8U;
             if (header_length < 8 ||
-                header_length > 40 + payload_length - offset)
+                header_length > 40 + available_payload_length - offset)
                 return -1;
         }
         offset += header_length;
@@ -314,7 +316,7 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     payload_length = read_be16(ip6 + 4);
     if (payload_length > available - 40)
         return -1;
-    walk_result = ipv6_transport_offset(ip6, payload_length, &next_header,
+    walk_result = ipv6_transport_offset(ip6, payload_length, payload_length, &next_header,
                                         &transport_offset);
     if (walk_result <= 0)
         return walk_result;
@@ -388,18 +390,45 @@ net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     if (icmp_length < 56)
         return -1;
     quoted = icmp + 8;
-    if ((quoted[0] >> 4) != 6 || quoted[6] != 17 ||
-        read_be16(quoted + 4) < 8)
-        return 0; /* Quoted packets with extension headers remain unsupported. */
+    {
+        size_t quoted_available = icmp_length - 8;
+        size_t quoted_payload_length, quoted_transport_offset;
+        size_t quoted_transport_length;
+        uint8_t quoted_next_header;
+        int quoted_walk_result;
 
-    memset(observation, 0, sizeof(*observation));
-    memcpy(observation->reporter, ip6 + 8, 16);
-    observation->type = icmp[0];
-    observation->code = icmp[1];
-    memcpy(observation->quoted_source, quoted + 8, 16);
-    memcpy(observation->quoted_destination, quoted + 24, 16);
-    observation->quoted_source_port = read_be16(quoted + 40);
-    observation->quoted_destination_port = read_be16(quoted + 42);
+        if (quoted_available < 48 || (quoted[0] >> 4) != 6)
+            return -1;
+        quoted_payload_length = read_be16(quoted + 4);
+        if (quoted_payload_length < 8)
+            return 0;
+        quoted_available -= 40;
+        if (quoted_available > quoted_payload_length)
+            quoted_available = quoted_payload_length;
+        quoted_walk_result = ipv6_transport_offset(quoted,
+            quoted_payload_length, quoted_available, &quoted_next_header,
+            &quoted_transport_offset);
+        if (quoted_walk_result <= 0)
+            return quoted_walk_result;
+        if (quoted_next_header != 17 ||
+            quoted_transport_offset > 40 + quoted_available)
+            return 0;
+        quoted_transport_length =
+            40 + quoted_available - quoted_transport_offset;
+        if (quoted_transport_length < 8)
+            return 0;
+
+        memset(observation, 0, sizeof(*observation));
+        memcpy(observation->reporter, ip6 + 8, 16);
+        observation->type = icmp[0];
+        observation->code = icmp[1];
+        memcpy(observation->quoted_source, quoted + 8, 16);
+        memcpy(observation->quoted_destination, quoted + 24, 16);
+        observation->quoted_source_port =
+            read_be16(quoted + quoted_transport_offset);
+        observation->quoted_destination_port =
+            read_be16(quoted + quoted_transport_offset + 2);
+    }
     return 1;
 }
 
