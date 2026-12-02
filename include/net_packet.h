@@ -125,8 +125,9 @@ int net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation);
 
 /* Returns 1 for a valid ICMPv6 Neighbor Discovery message, 0 for other
- * traffic, and -1 for malformed/truncated ND. Only direct ICMPv6 packets
- * (no IPv6 extension-header chain) are currently inspected. */
+ * traffic, and -1 for malformed/truncated ND. Traverses up to 8 Hop-by-Hop,
+ * Routing, Destination Options and AH headers; Fragment headers are rejected
+ * for ND as required by RFC 6980. */
 int net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     struct net_ipv6_nd_observation *observation);
 
