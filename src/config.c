@@ -166,7 +166,7 @@ int config_load(const char *path, struct ab_config *c) {
     FILE *f;
     struct stat st;
     int fd;
-    char line[1024];
+    char line[2048];
     uint64_t seen = 0;
 
     if (!path || !c) return -1;
