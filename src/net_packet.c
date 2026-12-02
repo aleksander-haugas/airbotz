@@ -860,12 +860,25 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         option_length = (size_t)option[1] * 8U;
         if (option_length > icmp_length - option_offset)
             return -1;
-        /* RFC 3971 SEND options: record presence, never authentication. */
+        /*
+         * RFC 3971: options after the first RSA Signature option are ignored
+         * for both signature verification and NDP processing. Record the
+         * signature option, then stop interpreting the remainder.
+         */
         switch (option[0]) {
         case 11: observation->send_option_flags |= NET_IPV6_ND_SEND_CGA; break;
-        case 12: observation->send_option_flags |= NET_IPV6_ND_SEND_RSA_SIGNATURE; break;
-        case 13: observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP; break;
-        case 14: observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE; break;
+        case 12:
+            observation->send_option_flags |= NET_IPV6_ND_SEND_RSA_SIGNATURE;
+            break;
+        case 13:
+            if (option_length != 16)
+                return -1; /* Timestamp option is exactly two 8-byte units. */
+            observation->send_option_flags |= NET_IPV6_ND_SEND_TIMESTAMP;
+            break;
+        case 14:
+            /* Generic ND length already guarantees at least 8 bytes. */
+            observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
+            break;
         default: break;
         }
         if (((icmp[0] == 133 || icmp[0] == 134 || icmp[0] == 135) &&
@@ -884,6 +897,8 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             memcpy(observation->link_layer_address, option + 2, 6);
             observation->has_link_layer_address = 1;
         }
+        if (option[0] == 12)
+            break;
         option_offset += option_length;
     }
     return 1;
