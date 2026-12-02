@@ -170,6 +170,8 @@ net_capture_process(int descriptor, const char *interface_name,
     } else {
         if (stats->kernel_stats_errors < UINT64_MAX)
             stats->kernel_stats_errors++;
+        stats->kernel_received = 0;
+        stats->kernel_dropped = 0;
         stats->kernel_stats_valid = 0;
     }
     return 0;
