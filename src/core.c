@@ -48,6 +48,8 @@ struct network_capture_slot {
     uint64_t arp_malformed_packets;
     uint64_t ipv4_packets;
     uint64_t ipv6_packets;
+    uint64_t ipv6_nd_packets;
+    uint64_t ipv6_nd_malformed;
     uint64_t tcp_packets;
     uint64_t udp_packets;
 };
@@ -73,6 +75,134 @@ struct network_arp_neighbor {
 static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
 static uint64_t arp_neighbor_evictions;
+
+#define NETWORK_IPV6_ND_NEIGHBOR_MAX 256
+#define NETWORK_IPV6_ND_SUPPRESS_SECONDS 30
+struct network_ipv6_nd_neighbor {
+    int used;
+    char interface_name[16];
+    unsigned char address[16];
+    unsigned char baseline_mac[6];
+    unsigned char last_conflict_mac[6];
+    struct timespec first_seen;
+    struct timespec last_seen;
+    struct timespec last_alert;
+};
+static struct network_ipv6_nd_neighbor
+    network_ipv6_nd_neighbors[NETWORK_IPV6_ND_NEIGHBOR_MAX];
+static uint64_t network_ipv6_nd_conflicts;
+static uint64_t network_ipv6_nd_evictions;
+static uint64_t network_ipv6_ra_packets;
+
+static int
+network_ipv6_is_unspecified(const unsigned char address[16])
+{
+    static const unsigned char zero[16] = {0};
+    return memcmp(address, zero, sizeof(zero)) == 0;
+}
+
+static void
+network_ipv6_nd_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
+{
+    struct network_ipv6_nd_neighbor *entry = NULL, *free_slot = NULL, *oldest = NULL;
+    const unsigned char *address, *mac;
+    struct timespec now;
+    char address_text[INET6_ADDRSTRLEN], baseline[18], observed[18];
+    size_t i;
+    int dad_probe = 0;
+
+    if (!interface_name || !nd || clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return;
+    if (nd->icmpv6_type == 134)
+        network_ipv6_ra_packets++;
+
+    if (nd->icmpv6_type == 136) {
+        address = nd->target;
+        mac = nd->has_link_layer_address ? nd->link_layer_address :
+              nd->ethernet_source;
+    } else if (nd->icmpv6_type == 135) {
+        if (network_ipv6_is_unspecified(nd->source)) {
+            address = nd->target;
+            mac = nd->ethernet_source;
+            dad_probe = 1;
+        } else {
+            address = nd->source;
+            mac = nd->has_link_layer_address ? nd->link_layer_address :
+                  nd->ethernet_source;
+        }
+    } else if (nd->icmpv6_type == 134 || nd->icmpv6_type == 133) {
+        if (network_ipv6_is_unspecified(nd->source))
+            return;
+        address = nd->source;
+        mac = nd->has_link_layer_address ? nd->link_layer_address :
+              nd->ethernet_source;
+    } else {
+        return;
+    }
+    if (network_ipv6_is_unspecified(address) || (mac[0] & 1U) != 0)
+        return;
+
+    for (i = 0; i < NETWORK_IPV6_ND_NEIGHBOR_MAX; i++) {
+        struct network_ipv6_nd_neighbor *candidate =
+            &network_ipv6_nd_neighbors[i];
+        if (!candidate->used) {
+            if (!free_slot) free_slot = candidate;
+            continue;
+        }
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->address, address, 16) == 0) {
+            entry = candidate;
+            break;
+        }
+        if (!oldest || candidate->last_seen.tv_sec < oldest->last_seen.tv_sec)
+            oldest = candidate;
+    }
+
+    if (!entry) {
+        if (dad_probe)
+            return;
+        entry = free_slot;
+        if (!entry) {
+            entry = oldest;
+            if (!entry) return;
+            network_ipv6_nd_evictions++;
+        }
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        snprintf(entry->interface_name, sizeof(entry->interface_name), "%s",
+                 interface_name);
+        memcpy(entry->address, address, 16);
+        memcpy(entry->baseline_mac, mac, 6);
+        entry->first_seen = now;
+        entry->last_seen = now;
+        return;
+    }
+
+    entry->last_seen = now;
+    if (memcmp(entry->baseline_mac, mac, 6) == 0)
+        return;
+    if (memcmp(entry->last_conflict_mac, mac, 6) == 0 &&
+        now.tv_sec - entry->last_alert.tv_sec <
+            NETWORK_IPV6_ND_SUPPRESS_SECONDS)
+        return;
+
+    (void)inet_ntop(AF_INET6, address, address_text, sizeof(address_text));
+    (void)snprintf(baseline, sizeof(baseline),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        entry->baseline_mac[0], entry->baseline_mac[1], entry->baseline_mac[2],
+        entry->baseline_mac[3], entry->baseline_mac[4], entry->baseline_mac[5]);
+    (void)snprintf(observed, sizeof(observed),
+        "%02x:%02x:%02x:%02x:%02x:%02x",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    logger_log("WARN",
+        "IPV6_ND_ALERT rule=neighbor_mac_conflict severity=high confidence=moderate interface=%s ipv6=%s baseline_mac=%s observed_mac=%s nd_type=%u dad_probe=%u action=alert_only",
+        interface_name, address_text, baseline, observed,
+        nd->icmpv6_type, dad_probe);
+    memcpy(entry->last_conflict_mac, mac, 6);
+    entry->last_alert = now;
+    network_ipv6_nd_conflicts++;
+}
 static uint64_t arp_unsolicited_reply_findings;
 static uint64_t arp_mac_flip_flop_findings;
 static uint64_t arp_trusted_mapping_mismatch_findings;
@@ -2058,8 +2188,18 @@ network_packet_received(const char *interface_name,
                 network_scan_observe(interface_name, &ipv4);
         }
     }
-    else if (ether_type == 0x86dd)
+    else if (ether_type == 0x86dd) {
+        struct net_ipv6_nd_observation nd;
+        int nd_result;
         slot->ipv6_packets++;
+        nd_result = net_packet_parse_ipv6_nd(packet, &nd);
+        if (nd_result == 1) {
+            slot->ipv6_nd_packets++;
+            network_ipv6_nd_observe(interface_name, &nd);
+        } else if (nd_result < 0) {
+            slot->ipv6_nd_malformed++;
+        }
+    }
 }
 
 static void
