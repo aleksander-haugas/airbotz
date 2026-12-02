@@ -62,9 +62,32 @@ struct ipv6_frag_context {
 };
 
 static struct ipv6_frag_context ipv6_fragments[IPV6_FRAG_CONTEXTS];
+static struct net_ipv6_reassembly_stats ipv6_reassembly_stats;
 
-int
-net_packet_reassemble_ipv6(const char *interface_name,
+static void
+ipv6_reassembly_increment(uint64_t *counter)
+{
+    if (*counter < UINT64_MAX)
+        (*counter)++;
+}
+
+void
+net_packet_ipv6_reassembly_get_stats(
+    struct net_ipv6_reassembly_stats *stats)
+{
+    size_t i;
+
+    if (!stats)
+        return;
+    *stats = ipv6_reassembly_stats;
+    stats->active_datagrams = 0;
+    for (i = 0; i < IPV6_FRAG_CONTEXTS; i++)
+        if (ipv6_fragments[i].used)
+            stats->active_datagrams++;
+}
+
+static int
+net_packet_reassemble_ipv6_impl(const char *interface_name,
     const struct net_capture_packet *packet, unsigned char *output,
     size_t output_capacity, struct net_capture_packet *output_packet)
 {
@@ -139,7 +162,11 @@ net_packet_reassemble_ipv6(const char *interface_name,
         struct ipv6_frag_context *candidate = &ipv6_fragments[i];
         if (candidate->used &&
             now.tv_sec - candidate->last_seen.tv_sec > IPV6_FRAG_TIMEOUT)
-            memset(candidate, 0, sizeof(*candidate));
+            {
+                ipv6_reassembly_increment(
+                    &ipv6_reassembly_stats.datagrams_expired);
+                memset(candidate, 0, sizeof(*candidate));
+            }
         if (!candidate->used) {
             if (!free_entry) free_entry = candidate;
         } else if (strcmp(candidate->interface_name, interface_name) == 0 &&
@@ -154,6 +181,9 @@ net_packet_reassemble_ipv6(const char *interface_name,
     }
     if (!entry) {
         entry = free_entry ? free_entry : oldest;
+        if (!free_entry && entry)
+            ipv6_reassembly_increment(
+                &ipv6_reassembly_stats.datagrams_evicted);
         if (!entry)
             return -1;
         memset(entry, 0, sizeof(*entry));
@@ -235,6 +265,26 @@ net_packet_reassemble_ipv6(const char *interface_name,
     output_packet->link_type = packet->link_type;
     memset(entry, 0, sizeof(*entry));
     return 1;
+}
+
+int
+net_packet_reassemble_ipv6(const char *interface_name,
+    const struct net_capture_packet *packet, unsigned char *output,
+    size_t output_capacity, struct net_capture_packet *output_packet)
+{
+    int result = net_packet_reassemble_ipv6_impl(interface_name, packet,
+        output, output_capacity, output_packet);
+
+    if (result == 1) {
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_received);
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.datagrams_completed);
+    } else if (result == 2) {
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_received);
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_queued);
+    } else if (result < 0) {
+        ipv6_reassembly_increment(&ipv6_reassembly_stats.fragments_rejected);
+    }
+    return result;
 }
 
 
