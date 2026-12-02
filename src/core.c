@@ -5394,6 +5394,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             uint64_t net_arp_malformed = 0;
             uint64_t net_kernel_received = 0, net_kernel_dropped = 0, net_truncated = 0;
             const char *net_state = "disabled";
+            char net_interface_detail[2048] = "";
+            size_t net_interface_used = 0;
             size_t ni, net_active = 0, arp_neighbor_count = 0;
             size_t scan_active = 0, scan_i, scan_host_active = 0, scan_distributed_active = 0, discovery_active = 0, arp_sweep_active = 0;
             size_t ipv6_nd_sweep_active = 0, ipv6_nd_distributed_active = 0, ipv6_rs_active = 0;
@@ -5405,6 +5407,20 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     (net_active < network_configured_count ? "degraded" : "active");
             }
             for (ni = 0; ni < network_slot_count; ni++) {
+                struct network_capture_slot *slot = &network_slots[ni];
+                int written = snprintf(net_interface_detail + net_interface_used,
+                    sizeof(net_interface_detail) - net_interface_used,
+                    "%s%s:%s:%s:%llu:%llu:%llu",
+                    ni == 0 ? "" : ";", slot->name,
+                    slot->interface_state_known ?
+                        (slot->interface_up ? "up" : "down") : "unknown",
+                    slot->descriptor >= 0 ? "active" : "unavailable",
+                    (unsigned long long)slot->stats.packets,
+                    (unsigned long long)slot->stats.kernel_dropped,
+                    (unsigned long long)slot->reopen_count);
+                if (written > 0 && (size_t)written <
+                    sizeof(net_interface_detail) - net_interface_used)
+                    net_interface_used += (size_t)written;
                 net_packets += network_slots[ni].stats.packets;
                 net_bytes += network_slots[ni].stats.bytes;
                 net_errors += network_slots[ni].stats.read_errors;
@@ -5451,7 +5467,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_nd_sweep_active=%zu network_ipv6_nd_sweep_responses=%llu network_ipv6_nd_distributed_findings=%llu network_ipv6_nd_distributed_evictions=%llu network_ipv6_nd_distributed_active=%zu network_ipv6_nd_distributed_responses=%llu network_ipv6_rs_findings=%llu network_ipv6_rs_evictions=%llu network_ipv6_rs_active=%zu network_ipv6_dad_conflicts=%llu network_ipv6_dad_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu ipv6_network_findings_retained=%zu ipv6_network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_capture_interfaces=%s network_capture_link_type=ethernet network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_nd_sweep_active=%zu network_ipv6_nd_sweep_responses=%llu network_ipv6_nd_distributed_findings=%llu network_ipv6_nd_distributed_evictions=%llu network_ipv6_nd_distributed_active=%zu network_ipv6_nd_distributed_responses=%llu network_ipv6_rs_findings=%llu network_ipv6_rs_evictions=%llu network_ipv6_rs_active=%zu network_ipv6_dad_conflicts=%llu network_ipv6_dad_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu ipv6_network_findings_retained=%zu ipv6_network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -5465,7 +5481,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 ds.password_spray_findings, ds.distributed_brute_force_findings,
                 ds.distributed_password_spray_findings, ds.invalid_account_enumeration_findings,
                 ds.success_after_failure_findings, ds.active_observations, ds.capacity_evictions, ds.partial_visibility,
-                net_state, net_active, network_configured_count, (unsigned long long)net_packets,
+                net_state, net_active, network_configured_count,
+                net_interface_detail[0] ? net_interface_detail : "none",
+                (unsigned long long)net_packets,
                 (unsigned long long)net_bytes, (unsigned long long)net_arp,
                 (unsigned long long)net_arp_malformed,
                 (unsigned long long)net_ipv4, (unsigned long long)net_ipv6,
