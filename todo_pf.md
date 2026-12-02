@@ -318,3 +318,5 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - [x] Mostrar la etiqueta junto a cada identidad en `airbotz arp devices risk <ipv4>`.
 - [x] Limitar etiquetas a 32 caracteres alfanuméricos, guion, guion bajo o punto; capacidad máxima 128 identidades etiquetadas.
 - [x] Las etiquetas no alteran puntuación, clasificación de riesgo, configuración de confianza ARP ni reglas PF.
+
+- [x] Preservar el código de error original de `net_capture_open()` antes de consultar el reloj monotónico para programar el reintento. Así, el WARN `Network capture unavailable` informa el errno real del fallo de apertura BPF y no un valor incidental de una operación posterior. No cambia la cadencia de reintentos ni el comportamiento de captura.
