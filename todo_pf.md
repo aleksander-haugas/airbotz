@@ -133,7 +133,10 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Configuración `arp_trusted_mappings` con hasta 32 pares IPv4=MAC, validación de IPv4/MAC, rechazo de IP duplicadas y MAC multicast.
 - [x] Comparación de cada anuncio ARP (request/reply, incluido gratuitous) contra los mappings configurados; alerta `trusted_ip_mac_mismatch` con confianza fuerte y acción `alert_only`.
 - [x] Contador `arp_trusted_mapping_mismatch_findings` en STATUS; supresión de la misma IP/MAC conflictiva durante 30 segundos.
-- [ ] Añadir gestión IPC/CLI para modificar mappings sin editar el archivo de configuración.
+- [x] Gestión IPC/CLI root-only de mappings dinámicos: `arp trusted list|add|remove`.
+- [x] Persistencia atómica de mappings dinámicos en `arp_trusted.list`; se combinan con `arp_trusted_mappings` de configuración al iniciar.
+- [x] Las entradas definidas en configuración no se pueden eliminar mediante el comando dinámico; si una IPv4 ya tiene otra MAC de confianza, se rechaza el cambio.
+- [x] Validación de IPv4 canónica y MAC unicast; máximo combinado de 32 mappings.
 - [x] Detección específica de anuncios ARP que reclaman una IPv4 configurada localmente con una MAC distinta de la MAC de la interfaz: `ARP_ALERT rule=local_ip_mac_spoof`, confianza fuerte y `alert_only`.
 - [x] Detección de cambios repetidos de MAC para una misma IPv4: `ARP_ALERT rule=arp_mac_flip_flop`, al menos tres transiciones entre MAC distintas dentro de 60 segundos, confianza moderada y `alert_only`.
 - [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
@@ -216,12 +219,14 @@ El inventario actual registra identidades observadas en ARP; no descubre por sí
 - Garantizar visibilidad de todos los dispositivos o de todo el tráfico de una red conmutada.
 - Afirmar que una alerta demuestra que se utilizó Nmap o que un host fue comprometido.
 
-## 11. Próximas prioridades
+## 11. Próximas prioridades reales
 
-1. Validar en FreeBSD 15.1 la nueva correlación de respuestas ARP y la comparación de anuncios del gateway con la línea base persistida.
-2. Añadir confirmación/reset de línea base del gateway con operación explícita y privilegios root.
-3. Extender el historial persistente a las alertas ARP y barridos ARP; añadir contadores de historial a STATUS.
-4. Completar IPv6/ICMPv6/Neighbor Discovery cuando la captura Ethernet actual esté consolidada.
+1. Implementar IPv6, ICMPv6 y Neighbor Discovery, incluidos anuncios/vecinos falsificados y correlación con interfaces.
+2. Mejorar reconocimiento de escaneos lentos y evasivos: campañas distribuidas en ventanas más largas, fragmentación IPv4 y correlación de respuestas para más firmas TCP.
+3. Completar reconocimiento pasivo de servicios/probes con evidencia; mantener la distinción entre patrones compatibles y atribución real a Nmap u otra herramienta.
+4. Mejorar resiliencia de captura: detección de cambios de estado/hotplug, reapertura BPF y exposición de link type/último paquete por interfaz.
+5. Validar en FreeBSD 15.1 la visibilidad real de BPF/ARP en `wlan0`; esto depende del driver y de qué tráfico entrega la red Wi-Fi.
+6. Mantener el bloqueo de escaneos/ARP desactivado por defecto. Si se añade, diseñar una política PF explícita con umbrales, exclusiones, caducidad y recuperación manual; no bloquear por una alerta aislada.
 
 
 ## Etiquetas manuales de identidades de red
