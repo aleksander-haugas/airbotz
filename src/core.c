@@ -4165,6 +4165,11 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    if (network_ipv6_findings_restore() != 0) {
+        logger_log("ERROR", "Cannot restore persistent IPv6 network finding history");
+        core_shutdown();
+        return -1;
+    }
     if (stopping) {
         core_shutdown();
         return -1;
@@ -4247,6 +4252,7 @@ core_run(void)
         network_capture_process();
         network_device_inventory_flush(0);
         network_findings_flush(0);
+        network_ipv6_findings_flush(0);
         if (cfg.arp_gateway_monitor_enabled)
             arp_gateway_poll();
         if (ipc_process() != 0)
@@ -4280,6 +4286,7 @@ core_shutdown(void)
 {
     network_device_inventory_flush(1);
     network_findings_flush(1);
+    network_ipv6_findings_flush(1);
     network_capture_shutdown();
     arp_gateway_shutdown();
     if (ipc_ready) {
