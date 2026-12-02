@@ -111,7 +111,6 @@ network_ipv6_dad_observe(const char *interface_name,
     const char *rule = NULL;
     size_t i;
     unsigned j;
-    int new_probe_mac = 0;
 
     if (!interface_name || !nd || !now ||
         (nd->icmpv6_type != 135 && nd->icmpv6_type != 136))
@@ -184,7 +183,6 @@ network_ipv6_dad_observe(const char *interface_name,
             entry->probe_count++;
         if (j < entry->probe_mac_count)
             return;
-        new_probe_mac = 1;
         if (entry->probe_mac_count < NETWORK_IPV6_DAD_PROBE_MAC_MAX) {
             memcpy(entry->probe_macs[entry->probe_mac_count], mac, 6);
             entry->probe_mac_count++;
@@ -211,7 +209,6 @@ network_ipv6_dad_observe(const char *interface_name,
     entry->conflict_reported = 1;
     entry->last_alert = *now;
     network_ipv6_dad_conflicts++;
-    (void)new_probe_mac;
 }
 
 #define NETWORK_IPV6_ND_NEIGHBOR_MAX 256
