@@ -2162,18 +2162,42 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         for (i = 0; i < network_device_inventory_count; i++) {
             const struct storage_network_device *d = &network_device_inventory[i];
             unsigned score;
-            size_t device_events = 0;
+            size_t device_events = 0, trusted_index;
+            int trusted = 0;
+            char expected_mac[18];
+            const char *classification;
             if (strcmp(d->ipv4, canonical) != 0) continue;
             score = network_device_risk(d->interface_name, d->ipv4,
                                         d->mac, &device_events);
+            for (trusted_index = 0;
+                 trusted_index < cfg.arp_trusted_mapping_count;
+                 trusted_index++) {
+                (void)snprintf(expected_mac, sizeof(expected_mac),
+                    "%02x:%02x:%02x:%02x:%02x:%02x",
+                    cfg.arp_trusted_mapping_mac[trusted_index][0],
+                    cfg.arp_trusted_mapping_mac[trusted_index][1],
+                    cfg.arp_trusted_mapping_mac[trusted_index][2],
+                    cfg.arp_trusted_mapping_mac[trusted_index][3],
+                    cfg.arp_trusted_mapping_mac[trusted_index][4],
+                    cfg.arp_trusted_mapping_mac[trusted_index][5]);
+                if (memcmp(cfg.arp_trusted_mapping_ipv4[trusted_index],
+                           address, sizeof(address)) == 0 &&
+                    strcmp(d->mac, expected_mac) == 0) {
+                    trusted = 1;
+                    break;
+                }
+            }
+            classification = score >= 60 ? "dangerous" :
+                score >= 25 ? "suspicious" :
+                trusted ? "known_trusted" : "unknown";
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                         "device interface=%s ipv4=%s mac=%s risk_score=%u risk_level=%s findings=%zu\n",
-                         d->interface_name, d->ipv4, d->mac, score,
-                         score >= 60 ? "high" : score >= 25 ? "elevated" :
+                         "device interface=%s ipv4=%s mac=%s classification=%s risk_score=%u risk_level=%s findings=%zu trusted_mapping=%s\n",
+                         d->interface_name, d->ipv4, d->mac, classification,
+                         score, score >= 60 ? "high" : score >= 25 ? "elevated" :
                          score > 0 ? "observed" : "no_recorded_findings",
-                         device_events);
+                         device_events, trusted ? "yes" : "no");
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
