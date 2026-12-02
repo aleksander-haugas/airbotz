@@ -32,8 +32,10 @@ net_capture_open(const char *interface_name, size_t buffer_bytes,
     if (!interface_name || !*interface_name ||
         strlen(interface_name) >= sizeof(ifr.ifr_name) ||
         !read_buffer_size || buffer_bytes < 4096 ||
-        buffer_bytes > NET_CAPTURE_PACKET_MAX)
+        buffer_bytes > NET_CAPTURE_PACKET_MAX) {
+        errno = EINVAL;
         return -1;
+    }
 
     requested = (u_int)buffer_bytes;
     /* FreeBSD exposes BPF through its cloning device, /dev/bpf. */
