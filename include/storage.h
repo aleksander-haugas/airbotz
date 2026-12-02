@@ -2,6 +2,7 @@
 #define AIRBOTZ_STORAGE_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <time.h>
 
 #define STORAGE_IP_LEN 46
