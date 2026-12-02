@@ -79,7 +79,7 @@ net_capture_process(int descriptor, const char *interface_name,
         read_buffer_size < 4096 || read_buffer_size > sizeof(buffer.bytes))
         return -1;
 
-    for (batch = 0; batch < 16; batch++) {
+    for (batch = 0; batch < 256; batch++) {
         ssize_t received;
         size_t offset = 0;
 
