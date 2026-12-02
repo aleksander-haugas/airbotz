@@ -537,7 +537,7 @@ network_ipv6_nd_distributed_response_observe(const char *interface_name,
             "IPV6_ND_RESPONSE rule=neighbor_advertisement_after_distributed_ns interface=%s target=%s responder_mac=%s requesting_sources=%u evidence=temporal_target_match action=observe_only",
             interface_name, target_text, responder_mac, entry->source_count);
         network_ipv6_finding_record(interface_name, nd->target,
-            nd->ethernet_source, "neighbor_advertisement_after_distributed_ns",
+            nd->ethernet_source, "na_after_distributed_ns",
             "low", "low");
         network_ipv6_nd_distributed_responses++;
         /* One response observation per campaign; later advertisements may
