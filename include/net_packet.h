@@ -26,6 +26,11 @@ struct net_ipv4_observation {
     int has_tcp_sequence;
     int has_ports;
     int fragmented;
+    uint16_t fragment_id;
+    uint16_t fragment_offset;
+    int more_fragments;
+    uint16_t fragment_destination_port;
+    int has_fragment_ports;
 };
 
 struct net_ipv6_nd_observation {
