@@ -100,6 +100,8 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
         entry = trim(entry);
         equals = trim(equals);
         if (inet_pton(AF_INET, entry, ip) != 1 ||
+            ip[0] == 0 || ip[0] >= 224 ||
+            (ip[0] == 255 && ip[1] == 255 && ip[2] == 255 && ip[3] == 255) ||
             sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
                 &octets[0], &octets[1], &octets[2],
                 &octets[3], &octets[4], &octets[5], &end) != 6 ||
@@ -110,7 +112,9 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
                 return -1;
             mac[i] = (unsigned char)octets[i];
         }
-        if ((mac[0] & 1U) != 0)
+        if ((mac[0] & 1U) != 0 ||
+            (mac[0] == 0 && mac[1] == 0 && mac[2] == 0 &&
+             mac[3] == 0 && mac[4] == 0 && mac[5] == 0))
             return -1;
         for (i = 0; i < cfg->arp_trusted_mapping_count; i++)
             if (memcmp(cfg->arp_trusted_mapping_ipv4[i], ip, 4) == 0)
