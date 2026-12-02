@@ -233,6 +233,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
 #define NETWORK_IPV6_SEND_NONCE_LIFETIME_SECONDS 300
 struct network_ipv6_send_nonce_entry {
     int used;
+    char interface_name[16];
     uint8_t solicitation_type;
     uint8_t target[16];
     uint8_t digest[32];
@@ -243,7 +244,7 @@ static struct network_ipv6_send_nonce_entry
     network_ipv6_send_nonce_cache[NETWORK_IPV6_SEND_NONCE_CACHE_MAX];
 
 static const char *
-network_ipv6_send_nonce_observe(const struct net_ipv6_nd_observation *nd)
+network_ipv6_send_nonce_observe(const char *interface_name,\n    const struct net_ipv6_nd_observation *nd)
 {
     struct timespec now;
     struct network_ipv6_send_nonce_entry *free_slot = NULL;
@@ -275,6 +276,8 @@ network_ipv6_send_nonce_observe(const struct net_ipv6_nd_observation *nd)
             if (!free_slot) free_slot = entry;
             continue;
         }
+        if (strcmp(entry->interface_name, interface_name) != 0)
+            continue;
         if (nd->icmpv6_type == 133 || nd->icmpv6_type == 135) {
             if (entry->nonce_length == nd->send_nonce_length &&
                 memcmp(entry->digest, nd->send_nonce_digest, 32) == 0)
@@ -302,6 +305,8 @@ network_ipv6_send_nonce_observe(const struct net_ipv6_nd_observation *nd)
 
     memset(free_slot, 0, sizeof(*free_slot));
     free_slot->used = 1;
+    snprintf(free_slot->interface_name, sizeof(free_slot->interface_name),
+             "%s", interface_name);
     free_slot->solicitation_type = nd->icmpv6_type;
     memcpy(free_slot->target, nd->target, 16);
     memcpy(free_slot->digest, nd->send_nonce_digest, 32);
@@ -5431,7 +5436,7 @@ network_packet_received(const char *interface_name,
                     const char *timestamp_state =
                         network_ipv6_send_timestamp_observe(interface_name, &nd);
                     const char *nonce_state =
-                        network_ipv6_send_nonce_observe(&nd);
+                        network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
                         "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
