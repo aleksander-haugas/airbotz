@@ -70,7 +70,8 @@ struct network_scan_state {
     unsigned char source[4], destination[4];
     unsigned char protocol, signature;
     uint16_t ports[NETWORK_SCAN_PORT_MAX];
-    unsigned port_count, packets;
+    uint16_t udp_response_ports[NETWORK_SCAN_PORT_MAX];
+    unsigned port_count, packets, udp_response_count;
     unsigned tcp_rst_responses, tcp_synack_responses;
     int alerted, rst_response_reported, synack_response_reported;
     struct timespec first_seen, last_seen;
@@ -564,7 +565,7 @@ static void
 network_scan_icmp_response_observe(const char *interface_name,
     const struct net_ipv4_observation *ip)
 {
-    size_t i;
+    size_t i, p;
     struct timespec now;
     const char *interpretation;
 
@@ -585,6 +586,7 @@ network_scan_icmp_response_observe(const char *interface_name,
     for (i = 0; i < NETWORK_SCAN_STATE_MAX; i++) {
         struct network_scan_state *scan = &network_scans[i];
         char source[INET_ADDRSTRLEN], destination[INET_ADDRSTRLEN];
+        int matched = 0;
         if (!scan->used || !scan->alerted || scan->protocol != 17 ||
             now.tv_sec - scan->last_seen.tv_sec >
                 (time_t)cfg.network_scan_window_seconds ||
@@ -592,26 +594,33 @@ network_scan_icmp_response_observe(const char *interface_name,
             memcmp(scan->source, ip->icmp_quoted_source, 4) != 0 ||
             memcmp(scan->destination, ip->icmp_quoted_destination, 4) != 0)
             continue;
-        {
-            size_t port_index;
-            int matched = 0;
-            for (port_index = 0; port_index < scan->port_count; port_index++)
-                if (scan->ports[port_index] ==
-                    ip->icmp_quoted_destination_port) {
-                    matched = 1;
-                    break;
-                }
-            if (!matched)
-                continue;
-        }
+        for (p = 0; p < scan->port_count; p++)
+            if (scan->ports[p] == ip->icmp_quoted_destination_port) {
+                matched = 1;
+                break;
+            }
+        if (!matched)
+            continue;
+
+        /* One response record per probed destination port; retransmitted
+         * ICMP errors must not inflate the campaign's evidence count. */
+        for (p = 0; p < scan->udp_response_count; p++)
+            if (scan->udp_response_ports[p] ==
+                ip->icmp_quoted_destination_port)
+                return;
+        if (scan->udp_response_count >= NETWORK_SCAN_PORT_MAX)
+            return;
+        scan->udp_response_ports[scan->udp_response_count++] =
+            ip->icmp_quoted_destination_port;
+
         (void)inet_ntop(AF_INET, scan->source, source, sizeof(source));
         (void)inet_ntop(AF_INET, scan->destination, destination,
                         sizeof(destination));
         logger_log("INFO",
-            "UDP_SCAN_RESPONSE interface=%s source=%s destination=%s destination_port=%u icmp_type=%u icmp_code=%u interpretation=%s evidence=quoted_original_udp_packet",
+            "UDP_SCAN_RESPONSE interface=%s source=%s destination=%s destination_port=%u icmp_type=%u icmp_code=%u interpretation=%s unique_response_ports=%u evidence=quoted_original_udp_packet",
             interface_name, source, destination,
             ip->icmp_quoted_destination_port, ip->icmp_type, ip->icmp_code,
-            interpretation);
+            interpretation, scan->udp_response_count);
         break;
     }
 }
