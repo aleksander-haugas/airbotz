@@ -950,7 +950,7 @@ static struct network_slow_fragment_state
     network_slow_fragments[NETWORK_SLOW_FRAGMENT_STATE_MAX];
 
 #define NETWORK_SLOW_GEOMETRY_STATE_MAX 1024
-#define NETWORK_SLOW_GEOMETRY_HOST_MAX 64
+#define NETWORK_SLOW_GEOMETRY_HOST_MAX 256
 struct network_slow_horizontal_state {
     int used;
     char interface_name[16];
@@ -1076,7 +1076,7 @@ static struct network_tcp_connect_state
     network_tcp_connects[NETWORK_TCP_CONNECT_STATE_MAX];
 
 #define NETWORK_SCAN_HOST_STATE_MAX 2048
-#define NETWORK_SCAN_HOST_MAX 64
+#define NETWORK_SCAN_HOST_MAX 256
 struct network_scan_host_state {
     int used;
     char interface_name[16];
@@ -4262,7 +4262,7 @@ network_ipv6_tcp_service_candidate_observe(const char *interface_name,
 
 
 #define NETWORK_IPV6_TCP_HORIZONTAL_MAX 1024
-#define NETWORK_IPV6_TCP_HORIZONTAL_HOST_MAX 64
+#define NETWORK_IPV6_TCP_HORIZONTAL_HOST_MAX 256
 struct network_ipv6_tcp_horizontal {
     int used;
     int alerted;
@@ -4371,7 +4371,7 @@ network_ipv6_tcp_horizontal_observe(const char *interface_name,
 
 
 #define NETWORK_IPV6_TCP_DISTRIBUTED_MAX 512
-#define NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX 64
+#define NETWORK_IPV6_TCP_DISTRIBUTED_SOURCE_MAX 256
 struct network_ipv6_tcp_distributed {
     int used;
     int alerted;
