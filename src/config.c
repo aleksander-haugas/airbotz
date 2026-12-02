@@ -554,7 +554,7 @@ int config_load(const char *path, struct ab_config *c) {
             } else if (!strcmp(k, "network_scan_unique_sources_threshold")) {
                 bit = UINT64_C(1) << 48; maximum = 64;
             } else if (!strcmp(k, "network_slow_scan_window_seconds")) {
-                bit = UINT64_C(1) << 51; maximum = 86400;
+                bit = UINT64_C(1) << 51; maximum = 604800;
             } else {
                 bit = UINT64_C(1) << 52; maximum = 64;
             }
