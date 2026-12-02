@@ -28,6 +28,7 @@ struct storage_arp_gateway {
 };
 
 #define STORAGE_NETWORK_DEVICE_MAX 512
+#define STORAGE_IPV6_DEVICE_MAX 512
 #define STORAGE_NETWORK_FINDING_MAX 512
 #define STORAGE_DEVICE_LABEL_MAX 128
 #define STORAGE_ARP_TRUSTED_MAX 32
@@ -81,6 +82,15 @@ int storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entr
 int storage_save_ipv6_network_findings(const struct storage_ipv6_network_finding *entries,
                                        size_t count);
 
+struct storage_ipv6_device {
+    char interface_name[16];
+    char ipv6[INET6_ADDRSTRLEN];
+    char mac[18];
+    time_t first_seen;
+    time_t last_seen;
+    uint64_t observations;
+};
+
 struct storage_network_device {
     char interface_name[16];
     char ipv4[16];
@@ -118,6 +128,10 @@ int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
 int storage_load_network_devices(struct storage_network_device *entries,
                                  size_t capacity, size_t *count);
+int storage_load_ipv6_devices(struct storage_ipv6_device *entries,
+                               size_t capacity, size_t *count);
+int storage_save_ipv6_devices(const struct storage_ipv6_device *entries,
+                               size_t count);
 int storage_save_network_devices(const struct storage_network_device *entries,
                                  size_t count);
 int storage_load_network_findings(struct storage_network_finding *entries,
