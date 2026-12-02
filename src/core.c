@@ -72,6 +72,8 @@ struct network_arp_neighbor {
 static struct network_arp_neighbor arp_neighbors[NETWORK_ARP_NEIGHBOR_MAX];
 static uint64_t arp_conflict_findings;
 static uint64_t arp_neighbor_evictions;
+static uint64_t arp_unsolicited_reply_findings;
+static uint64_t arp_mac_flip_flop_findings;
 #define NETWORK_SCAN_STATE_MAX 4096
 #define NETWORK_SCAN_PORT_MAX 64
 struct network_scan_state {
@@ -361,6 +363,7 @@ network_arp_reply_observe(const char *interface_name,
         "%02x:%02x:%02x:%02x:%02x:%02x",
         arp->target_mac[0], arp->target_mac[1], arp->target_mac[2],
         arp->target_mac[3], arp->target_mac[4], arp->target_mac[5]);
+    arp_unsolicited_reply_findings++;
     logger_log("WARN",
         "ARP_ALERT rule=unsolicited_arp_reply severity=low confidence=low interface=%s sender_ipv4=%s sender_mac=%s target_ipv4=%s target_mac=%s evidence=no_matching_request_within_seconds=%u action=alert_only",
         interface_name, sender_ip, sender_mac, target_ip, target_mac,
@@ -515,6 +518,7 @@ network_arp_observed(const char *interface_name,
                 "%02x:%02x:%02x:%02x:%02x:%02x",
                 arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
                 arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
+            arp_mac_flip_flop_findings++;
             logger_log("WARN",
                 "ARP_ALERT rule=arp_mac_flip_flop severity=high confidence=moderate interface=%s ipv4=%s baseline_mac=%s latest_mac=%s transitions=%u window_seconds=%u action=alert_only",
                 interface_name, ip, first_mac, current_mac, entry->mac_flips,
@@ -1613,7 +1617,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_get_stats(&ss);
             ssh_detection_get_stats(&ds);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 pf_state, cfg.automatic_blocking ? "enabled" : "disabled",
                 temp_state, perm_state,
@@ -1649,6 +1653,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)network_discovery_evictions, discovery_active,
                 (unsigned long long)network_arp_sweep_findings,
                 (unsigned long long)network_arp_sweep_evictions, arp_sweep_active,
+                (unsigned long long)arp_unsolicited_reply_findings,
+                (unsigned long long)arp_mac_flip_flop_findings,
+                (unsigned long long)arp_gateway_mismatch_findings(),
                 cfg.network_scan_detection_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? "enabled" : "disabled",
                 cfg.arp_gateway_monitor_enabled ? arp_gateway_state() : "disabled",
