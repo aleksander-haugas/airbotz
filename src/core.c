@@ -5978,10 +5978,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_score_raw=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac trusted_mapping=%s\n",
+                         "device interface=%s ipv4=%s mac=%s label=%s classification=%s risk_score=%u risk_score_raw=%u risk_decay_half_life_seconds=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac trusted_mapping=%s\n",
                          d->interface_name, d->ipv4, d->mac,
                          device_label_lookup(d->interface_name, d->ipv4, d->mac),
                          classification, score, raw_score,
+                         cfg.network_risk_decay_half_life_seconds,
                          score >= 60 ? "high" : score >= 25 ? "elevated" :
                          score > 0 ? "observed" : "no_recorded_findings",
                          device_events, ipv4_events, ipv6_events,
@@ -6211,10 +6212,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (score > max_score) max_score = score;
             matches++;
             n = snprintf(response + used, response_size - used,
-                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_score_raw=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac\n",
+                "device interface=%s ipv6=%s mac=%s classification=%s risk_score=%u risk_score_raw=%u risk_decay_half_life_seconds=%u risk_level=%s findings=%zu ipv4_findings=%zu ipv6_findings=%zu risk_first_seen=%lld risk_last_seen=%lld risk_age_seconds=%lld risk_recency=%s risk_scope=interface_mac\n",
                 e->interface_name, canonical, e->mac,
                 score >= 60 ? "dangerous" : score >= 25 ? "suspicious" : "unknown",
-                score, raw_score, score >= 60 ? "high" : score >= 25 ? "elevated" :
+                score, raw_score, cfg.network_risk_decay_half_life_seconds,
+                score >= 60 ? "high" : score >= 25 ? "elevated" :
                 score > 0 ? "observed" : "no_recorded_findings",
                 device_events, ipv4_events, ipv6_events,
                 (long long)risk_first_seen, (long long)risk_last_seen,
