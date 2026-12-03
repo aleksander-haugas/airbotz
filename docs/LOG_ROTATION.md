@@ -24,4 +24,4 @@ Rotation detection is event-driven by log writes, not by a separate thread or ti
 
 ## Implementation and validation
 
-Implementation is in `src/logger.c`; focused regression coverage is in `tests/test_logger.c` and the existing `make test` target. The test covers regular-file append and permissions, rename/create switching, copy-truncate resynchronization, final-component symlink rejection and non-regular-file rejection. The supported-host operator build/test result is recorded in `AUDIT_TODO.md` when supplied.
+Implementation is in `src/logger.c`; focused regression coverage is in `tests/test_logger.c` and the existing `make test` target. The test covers regular-file append and permissions, rename/create switching, copy-truncate resynchronization, final-component symlink rejection and non-regular-file rejection. FreeBSD 15.1 operator validation completed: `make tests/test_logger && ./tests/test_logger` passed, reporting append, rename/copy-truncate rotation, symlink rejection and non-regular-file rejection.
