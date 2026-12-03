@@ -601,6 +601,16 @@ int config_load(const char *path, struct ab_config *c) {
                 return -1;
             }
             seen |= bit;
+        } else if (!strcmp(k, "ipv6_send_trust_store")) {
+            bit = UINT64_C(1) << 56;
+            if ((seen & bit) || !*v || v[0] != '/' ||
+                strlen(v) >= sizeof(c->ipv6_send_trust_store)) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
+            snprintf(c->ipv6_send_trust_store,
+                sizeof(c->ipv6_send_trust_store), "%s", v);
         } else if (!strcmp(k, "ipv6_trusted_routers")) {
             bit = UINT64_C(1) << 50;
             if ((seen & bit) || parse_ipv6_trusted_routers(v, c) != 0) {
