@@ -220,3 +220,14 @@ por sí solo que la cuenta permita acceso remoto, y un shell fuera de ella no
 es automáticamente un fallo. Se aplica el límite de 4096 cuentas. La
 comprobación no requiere root y no modifica el sistema. La validación
 operativa en FreeBSD queda pendiente.
+
+## 19. Metadatos de la cuenta root
+
+El catálogo incorpora `AUTH-ACCOUNTS-005` en la categoría `accounts`.
+Consulta únicamente la entrada `root` mediante `getpwnam()` y registra
+indicadores booleanos para UID 0, directorio home absoluto configurado y shell
+incluido en la lista del sistema. No muestra el directorio ni el shell, y no
+lee el campo de contraseña. El resultado es INFO: los valores se revisan en
+el contexto del rol del host y no se consideran por sí solos una vulnerabilidad.
+Si no se puede resolver la cuenta root, devuelve ERROR. La comprobación no
+requiere root y es de solo lectura.
