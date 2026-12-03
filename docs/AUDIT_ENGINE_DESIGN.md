@@ -158,3 +158,13 @@ fuente `privilege_guard` y recomendación explícita. Los resultados incluyen
 `required_privilege` y `execution_context` por separado para no confundir
 el requisito del check con la identidad efectiva del daemon. Los checks con
 privilegio `none` o `user` no se elevan ni cambian de identidad.
+
+
+## 13. Códigos de salida del CLI
+
+`airbotz audit` y sus variantes filtradas comparten códigos estables:
+0 = ejecución sin hallazgos (incluye INFO/SKIP), 2 = uso o selección
+inválida, 10 = advertencias, 11 = hallazgos FAIL/error de comprobación,
+12 = error de ejecución o daemon inaccesible. Si coexisten resultados,
+el código de mayor prioridad es 12, después 11 y después 10.
+Los comandos distintos de audit conservan su comportamiento previo.
