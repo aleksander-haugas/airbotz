@@ -1,3 +1,7 @@
+#if defined(__FreeBSD__)
+/* login_cap.h exposes BSD typedefs through sys/types.h. */
+#define __BSD_VISIBLE 1
+#endif
 #define _XOPEN_SOURCE 700
 
 #include "audit_engine.h"
