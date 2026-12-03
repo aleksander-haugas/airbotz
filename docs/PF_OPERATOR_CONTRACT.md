@@ -92,3 +92,14 @@ La lista permanente tiene precedencia sobre la temporal para una misma direcció
 - LIST representa una dirección solapada una sola vez como `permanent IP overlap=temporary expires=...`; las temporales sin solapamiento siguen apareciendo como `temporary IP expires=...`.
 
 La presencia temporal residual es información de una operación incompleta, no una segunda política efectiva. Para resolverla administrativamente, retirar la entrada temporal mediante la operación normal de AirBotz; no editar los archivos de persistencia ni las tablas PF a mano mientras el daemon está activo.
+
+## 7. Informe de divergencias PF
+
+`STATUS` compara en modo de solo lectura las listas persistidas en AirBotz con el contenido de las tablas PF configuradas:
+
+- `pf_temp_drift=missing:N,unmanaged:N`: `missing` cuenta direcciones temporales administradas que no aparecen en la tabla PF temporal; `unmanaged` cuenta entradas PF temporales que no aparecen en la lista temporal administrada.
+- `pf_perm_drift=missing:N,unmanaged:N`: la misma comparación para la lista y tabla permanentes.
+- `unavailable` significa que no se pudo obtener una instantánea completa de esa tabla; no debe interpretarse como cero divergencias.
+- Las direcciones que aparecen en ambas listas persistidas se contabilizan conforme a cada tabla por separado; `overlap=N` identifica el solapamiento persistido entre temporal y permanente.
+
+El informe no presupone que una entrada PF no administrada sea maliciosa ni que una entrada persistida ausente pueda recrearse sin consecuencias. AirBotz no elimina, añade ni modifica entradas durante esta comparación. Investigar y reconciliar cualquier diferencia de forma explícita antes de aplicar cambios; conservar entradas desconocidas hasta que el operador confirme su procedencia y política.
