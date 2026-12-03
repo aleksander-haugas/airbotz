@@ -1027,12 +1027,12 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     agent_enabled = strcmp(agent_forwarding, "yes") == 0;
     x11_enabled = strcmp(x11_forwarding, "yes") == 0;
 
-    result->status = (strcmp(permit_root, "yes") == 0 ||
-                      password_enabled || !publickey_enabled) ?
+    result->status = (root_enabled || password_enabled ||
+                      !publickey_enabled) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
-        ((password_enabled || !publickey_enabled) ?
+        ((root_enabled || password_enabled || !publickey_enabled) ?
          AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
