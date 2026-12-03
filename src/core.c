@@ -7765,6 +7765,8 @@ static pid_t audit_worker_pid = -1;
 static int audit_worker_fd = -1;
 static int audit_worker_done;
 static int audit_worker_pending;
+static int audit_worker_timed_out;
+static struct timespec audit_worker_started;
 static char audit_worker_category[64];
 static char audit_worker_check[128];
 static size_t audit_worker_used;
@@ -7826,7 +7828,10 @@ audit_worker_launch_pending(void)
         rc = handle_audit_request(report, sizeof(report),
             audit_worker_category[0] ? audit_worker_category : NULL,
             audit_worker_check[0] ? audit_worker_check : NULL);
-        if (report[0] == '\0')
+        if (rc != 0)
+            (void)snprintf(report, sizeof(report),
+                           "ERROR audit report incomplete or failed\n");
+        else if (report[0] == '\0')
             (void)snprintf(report, sizeof(report),
                            "ERROR audit worker could not produce a report\n");
         used = strnlen(report, sizeof(report));
@@ -7846,6 +7851,8 @@ audit_worker_launch_pending(void)
     audit_worker_pid = pid;
     audit_worker_fd = pipefd[0];
     audit_worker_done = 0;
+    audit_worker_timed_out = 0;
+    (void)clock_gettime(CLOCK_MONOTONIC, &audit_worker_started);
     audit_worker_used = 0;
     audit_worker_report[0] = '\0';
     audit_worker_pending = 0;
@@ -7867,6 +7874,16 @@ audit_worker_poll(void)
     int status;
     pid_t waited;
 
+    if (audit_worker_pid > 0 && !audit_worker_timed_out) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == 0 &&
+            (now.tv_sec - audit_worker_started.tv_sec > 15 ||
+             (now.tv_sec - audit_worker_started.tv_sec == 15 &&
+              now.tv_nsec >= audit_worker_started.tv_nsec))) {
+            audit_worker_timed_out = 1;
+            (void)kill(audit_worker_pid, SIGKILL);
+        }
+    }
     if (audit_worker_fd >= 0) {
         for (;;) {
             n = read(audit_worker_fd, chunk, sizeof(chunk));
@@ -7897,7 +7914,12 @@ audit_worker_poll(void)
         if (waited == audit_worker_pid) {
             audit_worker_pid = -1;
             audit_worker_done = 1;
-            if (audit_worker_used == 0) {
+            if (audit_worker_timed_out) {
+                (void)snprintf(audit_worker_report,
+                    sizeof(audit_worker_report),
+                    "ERROR audit worker exceeded the 15-second deadline\\n");
+                audit_worker_used = strlen(audit_worker_report);
+            } else if (audit_worker_used == 0) {
                 (void)snprintf(audit_worker_report,
                     sizeof(audit_worker_report),
                     "ERROR audit worker exited without a report\n");
@@ -7944,6 +7966,7 @@ audit_worker_shutdown(void)
             ;
         audit_worker_pid = -1;
     }
+    audit_worker_timed_out = 0;
     if (audit_worker_fd >= 0) {
         close(audit_worker_fd);
         audit_worker_fd = -1;
@@ -9615,8 +9638,10 @@ core_run(void)
              capture_tick < cfg.poll_interval * 10U && !stopping;
              capture_tick++) {
             (void)nanosleep(&capture_interval, NULL);
-            if (!stopping)
+            if (!stopping) {
                 network_capture_process();
+                audit_worker_poll();
+            }
         }
     }
     return 0;
