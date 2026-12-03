@@ -144,6 +144,7 @@ ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
     const char *slash, *p;
     size_t parent_length, basename_length;
     int current, next;
+    struct stat root_st;
 
     if (!path || path[0] != '/') {
         errno = EINVAL;
