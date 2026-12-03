@@ -3,6 +3,7 @@
 #endif
 
 #include "core.h"
+#include "audit_engine.h"
 #include "address_manager.h"
 #include "ipc.h"
 #include "logger.h"
@@ -7588,6 +7589,33 @@ handle_audit_request(char *response, size_t response_size)
             "request_served_by_existing_root_only_daemon",
             "none") != 0)
         return -1;
+
+    {
+        size_t check_index;
+        for (check_index = 0;
+             check_index < audit_engine_check_count(); check_index++) {
+            struct audit_check_result result;
+            if (audit_engine_run_check(check_index, &result) != 0 &&
+                result.status != AUDIT_STATUS_ERROR)
+                result.status = AUDIT_STATUS_ERROR;
+            {
+                int n = snprintf(response + used, response_size - used,
+                    "schema=%u check=%s category=%s status=%s severity=%s "
+                    "evidence=%s source=%s privilege=%s duration_ms=%ld\\n",
+                    result.schema_version, result.check_id, result.category,
+                    audit_status_name(result.status),
+                    audit_severity_name(result.severity),
+                    result.evidence[0] ? result.evidence : result.summary,
+                    result.source,
+                    result.privilege == AUDIT_PRIVILEGE_ROOT ? "root" :
+                    (result.privilege == AUDIT_PRIVILEGE_USER ? "user" : "none"),
+                    result.duration_ms);
+                if (n < 0 || (size_t)n >= response_size - used)
+                    return -1;
+                used += (size_t)n;
+            }
+        }
+    }
 
     if (audit_append_result(response, response_size, &used,
             "effective_configuration", "info", "info",
