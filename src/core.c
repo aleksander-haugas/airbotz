@@ -187,13 +187,17 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
     size_t i;
 
     if (!interface_name || !nd ||
-        (nd->send_option_flags &
-         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
-          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
-          NET_IPV6_ND_SEND_TIMESTAMP)) !=
-         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
-          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
-          NET_IPV6_ND_SEND_TIMESTAMP))
+        !((nd->send_option_flags &
+           (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+            NET_IPV6_ND_SEND_SIGNATURE_VERIFIED)) ==
+              (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+               NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) ||
+          (nd->send_proxy_flags &
+           (NET_IPV6_ND_SEND_PROXY_SIGNATURE |
+            NET_IPV6_ND_SEND_PROXY_VERIFIED)) ==
+              (NET_IPV6_ND_SEND_PROXY_SIGNATURE |
+               NET_IPV6_ND_SEND_PROXY_VERIFIED)) ||
+        (nd->send_option_flags & NET_IPV6_ND_SEND_TIMESTAMP) == 0)
         return "not_verified";
 
     /* DAD Neighbor Solicitations claim the target address, not ::. */
@@ -296,13 +300,17 @@ network_ipv6_send_nonce_observe(const char *interface_name,
     size_t i;
 
     if (!interface_name || !nd ||
-        (nd->send_option_flags &
-         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
-          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
-          NET_IPV6_ND_SEND_NONCE)) !=
-         (NET_IPV6_ND_SEND_RSA_SIGNATURE |
-          NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
-          NET_IPV6_ND_SEND_NONCE))
+        !((nd->send_option_flags &
+           (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+            NET_IPV6_ND_SEND_SIGNATURE_VERIFIED)) ==
+              (NET_IPV6_ND_SEND_RSA_SIGNATURE |
+               NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) ||
+          (nd->send_proxy_flags &
+           (NET_IPV6_ND_SEND_PROXY_SIGNATURE |
+            NET_IPV6_ND_SEND_PROXY_VERIFIED)) ==
+              (NET_IPV6_ND_SEND_PROXY_SIGNATURE |
+               NET_IPV6_ND_SEND_PROXY_VERIFIED)) ||
+        (nd->send_option_flags & NET_IPV6_ND_SEND_NONCE) == 0)
         return "not_verified";
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return "clock_unavailable";
