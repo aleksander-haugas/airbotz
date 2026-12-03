@@ -7612,7 +7612,7 @@ handle_audit_request(char *response, size_t response_size,
             (void)audit_engine_run_check(check_index, &result);
             n = snprintf(response + used, response_size - used,
                 "schema=%u check=%s category=%s status=%s severity=%s "
-                "evidence=%s source=%s privilege=%s duration_ms=%ld timestamp=%s\n",
+                "summary=%s evidence=%s recommendation=%s source=%s required_privilege=%s execution_context=%s duration_ms=%ld timestamp=%s\n",
                 result.schema_version, result.check_id, result.category,
                 audit_status_name(result.status),
                 audit_severity_name(result.severity),
@@ -7652,7 +7652,7 @@ handle_audit_request(char *response, size_t response_size,
             {
                 int n = snprintf(response + used, response_size - used,
                     "schema=%u check=%s category=%s status=%s severity=%s "
-                    "evidence=%s source=%s privilege=%s duration_ms=%ld timestamp=%s\n",
+                    "summary=%s evidence=%s recommendation=%s source=%s required_privilege=%s execution_context=%s duration_ms=%ld timestamp=%s\n",
                     result.schema_version, result.check_id, result.category,
                     audit_status_name(result.status),
                     audit_severity_name(result.severity),
