@@ -809,15 +809,15 @@ check_login_session_policy(struct audit_check_result *result)
 static int
 read_sshd_effective_config(char *output, size_t output_size)
 {
-    static char *const argv[] = {
-        (char *)"sshd", (char *)"-T", (char *)"-f",
-        (char *)"/etc/ssh/sshd_config", NULL
-    };
     static char *const envp[] = {
         (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin",
         (char *)"LC_ALL=C", NULL
     };
     struct stat config_stat;
+    char config_path[32];
+    char *argv[] = {
+        (char *)"sshd", (char *)"-T", (char *)"-f", config_path, NULL
+    };
     struct timespec start, now;
     int config_fd = -1, pipefd[2] = {-1, -1};
     int flags, status = 0, child_done = 0, eof = 0;
@@ -838,12 +838,29 @@ read_sshd_effective_config(char *output, size_t output_size)
         errno = EPERM;
         return -1;
     }
-    close(config_fd);
-
-    if (access("/usr/sbin/sshd", X_OK) != 0)
-        return errno == ENOENT ? 1 : -1;
-    if (pipe(pipefd) != 0)
+    {
+        int inherited_fd = fcntl(config_fd, F_DUPFD, 10);
+        if (inherited_fd < 0) {
+            close(config_fd);
+            return -1;
+        }
+        close(config_fd);
+        config_fd = inherited_fd;
+    }
+    if (snprintf(config_path, sizeof(config_path), "/dev/fd/%d",
+                 config_fd) < 0) {
+        close(config_fd);
         return -1;
+    }
+
+    if (access("/usr/sbin/sshd", X_OK) != 0) {
+        close(config_fd);
+        return errno == ENOENT ? 1 : -1;
+    }
+    if (pipe(pipefd) != 0) {
+        close(config_fd);
+        return -1;
+    }
     flags = fcntl(pipefd[0], F_GETFL, 0);
     if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0)
         goto fail;
@@ -856,6 +873,8 @@ read_sshd_effective_config(char *output, size_t output_size)
     if (child == 0) {
         int nullfd;
 
+        if (chdir("/etc/ssh") != 0)
+            _exit(126);
         close(pipefd[0]);
         if (dup2(pipefd[1], STDOUT_FILENO) < 0)
             _exit(126);
@@ -872,6 +891,8 @@ read_sshd_effective_config(char *output, size_t output_size)
 
     close(pipefd[1]);
     pipefd[1] = -1;
+    close(config_fd);
+    config_fd = -1;
     while (!eof || !child_done) {
         struct pollfd pfd;
         int poll_result;
@@ -931,6 +952,8 @@ terminate:
     while (waitpid(child, &status, 0) < 0 && errno == EINTR)
         ;
 fail:
+    if (config_fd >= 0)
+        close(config_fd);
     if (pipefd[0] >= 0)
         close(pipefd[0]);
     if (pipefd[1] >= 0)
