@@ -1396,6 +1396,26 @@ authkey_open_home(const char *home, uid_t uid)
 }
 
 static int
+authkey_noninteractive_shell(const char *shell)
+{
+    const char *base;
+
+    if (!shell || shell[0] == '\0')
+        return 0;
+    base = strrchr(shell, '/');
+    base = base ? base + 1 : shell;
+    return strcmp(base, "nologin") == 0 || strcmp(base, "false") == 0;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_authorized_key_noninteractive_shell(const char *shell)
+{
+    return authkey_noninteractive_shell(shell);
+}
+#endif
+
+static int
 authkey_risky_options(const char *line)
 {
     char field[2048];
@@ -1468,7 +1488,7 @@ check_authorized_keys(struct audit_check_result *result)
 {
     struct passwd *pw;
     size_t accounts = 0, files = 0, missing = 0, unsafe = 0, errors = 0;
-    size_t risky = 0, bytes = 0, skipped = 0;
+    size_t risky = 0, bytes = 0, skipped = 0, noninteractive = 0;
     size_t unsafe_home = 0, unsafe_ssh_dir = 0, unsafe_key_file = 0;
 
     if (!result)
@@ -1487,6 +1507,16 @@ check_authorized_keys(struct audit_check_result *result)
                      "authorized_keys_account_limit_exceeded");
             snprintf(result->source, sizeof(result->source), "getpwent+openat");
             return -1;
+        }
+        /*
+         * Service accounts with an explicit nologin/false shell cannot
+         * establish an interactive SSH session; their spool/data homes
+         * are outside this authorized_keys inventory.
+         */
+        if (authkey_noninteractive_shell(pw->pw_shell)) {
+            skipped++;
+            noninteractive++;
+            continue;
         }
         if (!pw->pw_dir || pw->pw_dir[0] != '/' ||
             snprintf(path, sizeof(path), "%s/.ssh", pw->pw_dir) >= (int)sizeof(path)) {
@@ -1593,20 +1623,23 @@ check_authorized_keys(struct audit_check_result *result)
     }
     snprintf(result->evidence, sizeof(result->evidence),
              "accounts=%lu;files_checked=%lu;missing_files=%lu;skipped_homes=%lu;"
-             "unsafe_paths_or_files=%lu;unsafe_home_paths=%lu;unsafe_ssh_dirs=%lu;"
+             "noninteractive_accounts_skipped=%lu;unsafe_paths_or_files=%lu;"
+             "unsafe_home_paths=%lu;unsafe_ssh_dirs=%lu;"
              "unsafe_authorized_keys_files=%lu;risky_option_lines=%lu;read_errors=%lu;bytes_scanned=%lu",
              (unsigned long)accounts, (unsigned long)files, (unsigned long)missing,
-             (unsigned long)skipped, (unsigned long)unsafe,
-             (unsigned long)unsafe_home, (unsigned long)unsafe_ssh_dir,
+             (unsigned long)skipped, (unsigned long)noninteractive,
+             (unsigned long)unsafe, (unsigned long)unsafe_home,
+             (unsigned long)unsafe_ssh_dir,
              (unsigned long)unsafe_key_file, (unsigned long)risky,
              (unsigned long)errors, (unsigned long)bytes);
     snprintf(result->expected, sizeof(result->expected),
-             "authorized_keys_owned_by_root_or_account_and_not_group_or_world_writable");
+             "interactive_account_authorized_keys_owned_by_root_or_account_and_not_group_or_world_writable");
     snprintf(result->recommendation, sizeof(result->recommendation),
              unsafe ? "review_home_ssh_directory_and_authorized_keys_permissions" :
              (risky ? "review_forced_command_and_environment_options" :
               (errors ? "review_authorized_keys_inventory_errors" : "none")));
-    snprintf(result->source, sizeof(result->source), "getpwent+openat+fstat");
+    snprintf(result->source, sizeof(result->source),
+             "getpwent+getusershell+openat+fstat");
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
 }
 #else
