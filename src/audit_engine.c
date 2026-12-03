@@ -821,6 +821,7 @@ struct ssh_config_audit {
     size_t include_patterns;
     size_t unsafe_files;
     size_t read_errors;
+    int primary_config_missing;
     size_t bytes;
 };
 
@@ -856,7 +857,10 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
         return 0;
     fd = path_open_file(path, O_RDONLY, 0);
     if (fd < 0) {
-        audit->unsafe_files++;
+        if (depth == 0 && errno == ENOENT)
+            audit->primary_config_missing = 1;
+        else
+            audit->unsafe_files++;
         return -1;
     }
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -973,13 +977,16 @@ check_ssh_config_permissions(struct audit_check_result *result)
     memset(&audit, 0, sizeof(audit));
     rc = ssh_config_audit_file(&audit, "/etc/ssh/sshd_config", 0);
     if (audit.files == 0) {
-        result->status = audit.unsafe_files ? AUDIT_STATUS_WARN :
-            AUDIT_STATUS_ERROR;
-        result->severity = AUDIT_SEVERITY_HIGH;
+        result->status = audit.primary_config_missing ? AUDIT_STATUS_SKIP :
+            (audit.unsafe_files ? AUDIT_STATUS_WARN : AUDIT_STATUS_ERROR);
+        result->severity = result->status == AUDIT_STATUS_WARN ?
+            AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_INFO;
         snprintf(result->summary, sizeof(result->summary),
-                 audit.unsafe_files ?
-                 "openssh_config_path_or_permissions_unsafe" :
-                 "openssh_config_file_unavailable");
+                 audit.primary_config_missing ?
+                 "openssh_default_configuration_not_present" :
+                 (audit.unsafe_files ?
+                  "openssh_config_path_or_permissions_unsafe" :
+                  "openssh_config_file_unavailable"));
         snprintf(result->evidence, sizeof(result->evidence),
                  "files_checked=0;unsafe_paths=%lu;read_errors=%lu",
                  (unsigned long)audit.unsafe_files,
