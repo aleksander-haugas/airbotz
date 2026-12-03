@@ -436,7 +436,7 @@ static const struct audit_check_descriptor checks[] = {
         "Interactive shell account inventory",
         AUDIT_PRIVILEGE_NONE,
         check_interactive_shell_inventory
-    ,
+    },
     {
         "AUTH-ACCOUNTS-005",
         "accounts",
