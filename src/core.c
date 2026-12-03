@@ -292,6 +292,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
 #define NETWORK_IPV6_SEND_NONCE_LIFETIME_SECONDS 300
 struct network_ipv6_send_nonce_entry {
     int used;
+    uint8_t proxy;
     char interface_name[16];
     uint8_t solicitation_type;
     uint8_t target[16];
@@ -340,7 +341,9 @@ network_ipv6_send_nonce_observe(const char *interface_name,
             if (!free_slot) free_slot = entry;
             continue;
         }
-        if (strcmp(entry->interface_name, interface_name) != 0)
+        if (strcmp(entry->interface_name, interface_name) != 0 ||
+            entry->proxy != ((nd->send_proxy_flags &
+                NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0))
             continue;
         if (nd->icmpv6_type == 133 || nd->icmpv6_type == 135) {
             if (entry->nonce_length == nd->send_nonce_length &&
@@ -369,6 +372,8 @@ network_ipv6_send_nonce_observe(const char *interface_name,
 
     memset(free_slot, 0, sizeof(*free_slot));
     free_slot->used = 1;
+    free_slot->proxy = (nd->send_proxy_flags &
+        NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0;
     snprintf(free_slot->interface_name, sizeof(free_slot->interface_name),
              "%s", interface_name);
     free_slot->solicitation_type = nd->icmpv6_type;
