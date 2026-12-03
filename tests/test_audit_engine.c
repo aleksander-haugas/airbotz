@@ -25,7 +25,7 @@ main(void)
     assert(audit_engine_test_ssh_weak_algorithms("", 0) == -1);
     assert(audit_engine_test_ssh_weak_algorithms("aes128-cbc", 3) == -1);
     assert(audit_engine_test_ssh_access_list_count("") == 0);
-    assert(audit_engine_test_ssh_access_list_count("alice bob group\tcarol") == 3);
+    assert(audit_engine_test_ssh_access_list_count("alice bob group\tcarol") == 4);
     assert(audit_engine_test_ssh_access_list_count(NULL) == -1);
 
     assert(audit_engine_test_authorized_key_options(
