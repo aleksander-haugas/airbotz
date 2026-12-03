@@ -127,6 +127,7 @@ Auditar:
 - [ ] Permisos y propietarios de `sshd_config`, includes y directorios de claves autorizadas.
   - `AUTH-SSH-002` implementado: valida `sshd_config` y patrones `Include` con `path_open_file()` (directorios padres fijados, sin symlinks), propiedad root, tipo regular y ausencia de escritura por grupo/otros; validación FreeBSD 15.1 pendiente.
 - [ ] Permisos de `authorized_keys` y opciones peligrosas; no leer ni imprimir claves privadas.
+  - `AUTH-SSH-003` implementado: inspecciona metadatos de `.ssh/authorized_keys` y `authorized_keys2`, comprueba propietarios/permisos y contabiliza `command=`/`environment=` sin mostrar claves ni líneas; validación FreeBSD 15.1 pendiente. No cubre aún `AuthorizedKeysFile` personalizado.
 - [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
 - [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición.
 - [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
