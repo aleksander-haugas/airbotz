@@ -231,3 +231,14 @@ lee el campo de contraseña. El resultado es INFO: los valores se revisan en
 el contexto del rol del host y no se consideran por sí solos una vulnerabilidad.
 Si no se puede resolver la cuenta root, devuelve ERROR. La comprobación no
 requiere root y es de solo lectura.
+## 20. Metadatos de caducidad de cuentas
+
+El catálogo incorpora `AUTH-ACCOUNTS-006` en la categoría `accounts`.
+Enumera la base mediante `getpwent()` y consulta exclusivamente los campos
+de metadatos `pw_change` y `pw_expire`; nunca accede a `pw_passwd`, hashes ni
+nombres. La evidencia contiene recuentos agregados de cuentas con metadatos
+de cambio de contraseña, con expiración configurada y cuya fecha de expiración
+ya pasó según el reloj local. Las cuentas expiradas generan WARN/LOW para
+revisión contextual, no una conclusión automática de acceso posible o
+imposible. Se aplica el límite de 4096 entradas; errores de reloj, inventario
+vacío o exceso de entradas producen ERROR. Es de solo lectura y no requiere root.
