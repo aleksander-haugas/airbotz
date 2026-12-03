@@ -7919,6 +7919,11 @@ audit_worker_poll(void)
                     sizeof(audit_worker_report),
                     "ERROR audit worker exceeded the 15-second deadline\\n");
                 audit_worker_used = strlen(audit_worker_report);
+            } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                (void)snprintf(audit_worker_report,
+                    sizeof(audit_worker_report),
+                    "ERROR audit worker exited abnormally\\n");
+                audit_worker_used = strlen(audit_worker_report);
             } else if (audit_worker_used == 0) {
                 (void)snprintf(audit_worker_report,
                     sizeof(audit_worker_report),
