@@ -319,7 +319,7 @@ static struct network_ipv6_send_nonce_entry
 
 static const char *
 network_ipv6_send_nonce_observe(const char *interface_name,
-    const struct net_ipv6_nd_observation *nd)
+    const struct net_ipv6_nd_observation *nd, int consume_response)
 {
     struct timespec now;
     struct network_ipv6_send_nonce_entry *free_slot = NULL;
@@ -376,7 +376,8 @@ network_ipv6_send_nonce_observe(const char *interface_name,
                  memcmp(entry->target, nd->target, 16) == 0) &&
                 (memcmp(entry->source, unspecified, 16) == 0 ||
                  memcmp(entry->source, nd->destination, 16) == 0)) {
-                memset(entry, 0, sizeof(*entry));
+                if (consume_response)
+                    memset(entry, 0, sizeof(*entry));
                 return "matched";
             }
         }
@@ -6475,10 +6476,22 @@ network_packet_received(const char *interface_name,
                 slot->ipv6_nd_packets++;
                 if (nd.send_option_flags != 0) {
                     const char *nonce_state =
-                        network_ipv6_send_nonce_observe(interface_name, &nd);
+                        network_ipv6_send_nonce_observe(interface_name, &nd, 0);
                     const char *timestamp_state =
                         network_ipv6_send_timestamp_observe(interface_name, &nd,
                                                             nonce_state);
+                    /*
+                     * Do not consume a solicited-response Nonce until its
+                     * Timestamp has passed replay validation. Otherwise an
+                     * old, correctly signed response could burn a live
+                     * solicitation before being rejected as stale.
+                     */
+                    if (strcmp(nonce_state, "matched") == 0 &&
+                        (strcmp(timestamp_state, "new_peer") == 0 ||
+                         strcmp(timestamp_state, "advanced") == 0 ||
+                         strcmp(timestamp_state, "not_advanced") == 0))
+                        (void)network_ipv6_send_nonce_observe(
+                            interface_name, &nd, 1);
                     logger_log_rate_limited("INFO", 60,
                         "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s proxy_signature=%s identity_trust=%s certificate_identity=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
