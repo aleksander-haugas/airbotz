@@ -1,0 +1,121 @@
+# Diseño del motor de auditoría local de AirBotz
+
+Estado: especificación de arquitectura; todavía no implementa nuevos checks ni cambia el comportamiento del daemon.
+
+## 1. Inventario de la arquitectura existente
+
+Revisión de la rama rebuild/minimal-pf-ssh:
+
+| Capa | Implementación actual | Consecuencia para auditoría |
+|---|---|---|
+| Ejecutable | src/main.c; un binario airbotz funciona como daemon sin subcomando y como cliente con subcomandos | No crear ejecutable ni proceso permanente adicional |
+| CLI | Parser en run_client(); audit ya se reconoce | airbotz audit actualmente envía AUDIT; no equivale a un motor completo |
+| IPC | Unix-domain socket en src/ipc.c, framing acotado, plazos monotónicos y credenciales de peer FreeBSD | Reutilizar el socket y handler existentes |
+| Daemon/core | src/core.c; inicialización, bucle principal, subsistemas y handler IPC | Las comprobaciones costosas no deben ejecutarse dentro del bucle de eventos |
+| Configuración | src/config.c e include/config.h; carga estricta de un único archivo | Consumir la configuración efectiva, sin defaults paralelos |
+| Logging | src/logger.c | Registrar fallos resumidos; no copiar logs privados al informe |
+| Estado | src/storage.c y src/address_manager.c | Solo lectura: nunca usar rutas de mutación ni reparar estado |
+| Red | PF, BPF, ARP/gateway y SSH integrados en el core | Reutilizar APIs/contadores existentes; no duplicar detectores |
+| Instalación | Makefile instala un único binario bajo PREFIX/sbin, sample y rc.d | No crear segundo servicio, socket, árbol ni ruta |
+
+### Estado real del comando actual
+
+El CLI ya acepta airbotz audit y envía el mensaje IPC AUDIT. Esto es una interfaz/consulta existente, no evidencia de que estén implementadas las fases de auditoría de todo_audit.md. El comando no debe anunciar cobertura que el handler no ejecute. Antes de ampliar la salida se debe separar el estado operativo actual del futuro catálogo de checks.
+
+## 2. Arquitectura objetivo
+
+1. CLI: valida opciones y convierte la petición en una solicitud IPC pequeña y explícita.
+2. IPC/daemon: autentica al peer con el mecanismo existente, valida el comando y aplica límites de tamaño y tiempo.
+3. Coordinador de auditoría: crea un contexto de ejecución acotado, selecciona checks del catálogo compilado y controla errores/continuación.
+4. Checks: funciones C independientes, solo lectura, con fuentes y privilegios declarados. No reciben comandos arbitrarios ni shell fragments desde configuración o IPC.
+5. Resultado: cada check produce un registro estructurado en memoria; el formateador genera texto o JSON desde el mismo modelo.
+6. CLI: presenta la respuesta sin modificar el host. La exportación a archivo queda fuera de la primera implementación.
+
+El coordinador no debe bloquear el bucle principal. La implementación elegida deberá usar un trabajo acotado y una respuesta IPC consultable/streaming acotado, o un mecanismo equivalente compatible con el protocolo actual. No se debe ejecutar una auditoría completa síncrona dentro del handler IPC. La elección concreta se cerrará antes de implementar el motor.
+
+## 3. Contrato normalizado de resultados (versión 1)
+
+Campos obligatorios por resultado:
+
+- schema_version: entero, inicialmente 1.
+- check_id: ID estable, ASCII mayúsculas/números/guion, no reutilizable para otro propósito.
+- category y title.
+- status: PASS, WARN, FAIL, INFO, SKIP o ERROR.
+- severity: CRITICAL, HIGH, MEDIUM, LOW o INFO.
+- summary: texto breve, sin secretos.
+- evidence: lista acotada de pares clave/valor tipados y redactados; nunca líneas completas de configuración/log.
+- expected y recommendation.
+- privilege: none, user o root.
+- source: identificador de fuente (por ejemplo sysctl, ruta o API), no contenido sensible.
+- platform: sistema, release y arquitectura detectados.
+- timestamp: instante de observación en formato UTC.
+- duration_ms: duración medida monotónicamente.
+
+Metadatos de ejecución, separados de los resultados:
+
+- versión de esquema, versión/commit de AirBotz cuando sea verificable;
+- inicio y fin de auditoría;
+- perfil/categorías solicitados;
+- checks ejecutados, omitidos y fallidos;
+- motivo de omisión y estado de privilegios;
+- truncamiento o límites alcanzados.
+
+### Semántica
+
+- PASS: se observó evidencia suficiente para satisfacer el criterio exacto del check.
+- WARN: se observó una desviación que requiere contexto; no afirma vulnerabilidad.
+- FAIL: se observó incumplimiento del criterio explícito.
+- INFO: dato informativo sin juicio de seguridad.
+- SKIP: no aplicable/no disponible o privilegio insuficiente, con motivo obligatorio.
+- ERROR: el check aplicable no pudo completarse; nunca se degrada a PASS.
+
+Severidad expresa impacto potencial, no certeza ni estado. Un check puede devolver WARN/INFO con severidad baja. No se asignará CRITICAL/HIGH sin evidencia fuerte y criterio documentado. La ausencia de una fuente no prueba que el control esté ausente.
+
+## 4. Límites y aislamiento
+
+Valores iniciales de diseño para la primera versión; deberán validarse contra el límite de respuesta IPC existente antes de codificarse:
+
+- máximo 128 checks por ejecución;
+- máximo 64 resultados por check (si se supera, resumir y marcar truncamiento);
+- máximo 256 bytes para cada clave y 1024 bytes para cada valor de evidencia;
+- máximo 64 KiB para el documento completo de resultados;
+- máximo 15 segundos de tiempo total por trabajo de auditoría;
+- máximo una auditoría activa por daemon;
+- cada check debe tener deadline y no puede esperar indefinidamente a un comando o descriptor;
+- no ejecutar comandos mediante shell; usar APIs del sistema o argv fijo, salida y entorno acotados;
+- no aceptar rutas, nombres de binario, sysctl arbitrarios ni comandos del cliente como instrucciones ejecutables.
+
+Los límites anteriores son límites de diseño, no capacidades implementadas ni validadas aún. La integración deberá resolver la incompatibilidad potencial entre el presupuesto de 64 KiB y el tamaño de respuesta IPC actual sin aumentar ilimitadamente buffers.
+
+## 5. Privilegios y solo lectura
+
+Cada check declara de antemano none, user o root. Si falta privilegio, devuelve SKIP con motivo; no intenta elevar privilegios. El auditor no cambia UID/GID, no ejecuta sudo/doas y no solicita credenciales.
+
+Prohibido en la primera versión: escribir configuración/estado, tocar PF, instalar/actualizar paquetes, iniciar/detener servicios, cambiar sysctl, alterar permisos, crear baseline automáticamente o reparar hallazgos.
+
+## 6. Modelo de amenazas del auditor
+
+| Amenaza | Control requerido |
+|---|---|
+| Symlink o sustitución de ruta | Reutilizar path_open_file()/APIs descriptor-relative; validar tipo, propietario y permisos; no confiar en un stat previo separado del open |
+| TOCTOU | Operar sobre descriptores ya validados; evitar resolver de nuevo rutas después de validarlas |
+| PATH/entorno contaminado | No usar shell; argv absoluto para herramientas inevitables; entorno mínimo fijo |
+| Salida inesperada/truncada | Límites por bytes y registros; validar sintaxis; marcar truncamiento como ERROR/WARN, nunca PASS |
+| Comando bloqueado | Deadline monotónico, terminación y recolección del hijo |
+| Recurso agotado | Un trabajo activo, cuotas de memoria/salida, límite de checks y timeout total |
+| Entrada IPC maliciosa | Parser estricto, allowlist de categorías/IDs, límites y credenciales existentes |
+| Filtración de secretos | Allowlist de campos de evidencia, redacción por diseño, no leer claves privadas, hashes ni logs completos |
+| Check defectuoso | Aislamiento por check: ERROR individual y continuar cuando sea seguro |
+| Estado cambiante durante auditoría | Timestamp por check; documentar que el informe es una observación no atómica del host |
+
+## 7. No objetivos explícitos
+
+No se construirá un segundo daemon, segundo socket, servicio auxiliar, motor de shell, remediador automático ni escáner de red activo. Tampoco se inferirá seguridad a partir de ausencia de datos. El auditor no reemplaza todo_pf.md ni los subsistemas de detección existentes.
+
+## 8. Pendiente antes de implementar
+
+- Confirmar el formato de transporte IPC para resultados superiores al tamaño actual, manteniendo el bucle principal responsivo.
+- Definir catálogo/registro estático de checks y códigos de salida CLI.
+- Definir detección de plataforma y versión con fuentes nativas y comportamiento SKIP en versiones no soportadas.
+- Convertir estos límites de diseño en constantes verificadas y pruebas de límites.
+- Implementar primero un conjunto pequeño de checks de inventario no mutantes; no declarar completada una fase por el mero hecho de existir el contrato.
