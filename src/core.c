@@ -38,6 +38,7 @@
 #include <fcntl.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/core_names.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
@@ -1339,19 +1340,16 @@ network_ipv6_send_cert_ca_eku_absent(X509 *certificate)
 static int
 network_ipv6_send_rpki_rsa_key_valid(EVP_PKEY *public_key)
 {
-    RSA *rsa = NULL;
-    const BIGNUM *exponent = NULL;
+    BIGNUM *exponent = NULL;
     int valid = 0;
 
     if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA ||
-        EVP_PKEY_bits(public_key) != 2048)
+        EVP_PKEY_bits(public_key) != 2048 ||
+        EVP_PKEY_get_bn_param(public_key, OSSL_PKEY_PARAM_RSA_E,
+            &exponent) != 1)
         return 0;
-    rsa = EVP_PKEY_get1_RSA(public_key);
-    if (!rsa)
-        return 0;
-    RSA_get0_key(rsa, NULL, &exponent, NULL);
-    valid = exponent && BN_is_word(exponent, RSA_F4);
-    RSA_free(rsa);
+    valid = BN_is_word(exponent, RSA_F4);
+    BN_free(exponent);
     return valid;
 }
 
