@@ -153,6 +153,10 @@ network_ipv6_send_identity_trust(const char *interface_name,
         return "not_applicable";
     if ((nd->send_option_flags & NET_IPV6_ND_SEND_RSA_SIGNATURE) == 0)
         return "not_applicable";
+    /* RFC 3971: a standard NA must claim its source as its target. */
+    if (nd->icmpv6_type == 136 &&
+        memcmp(nd->source, nd->target, 16) != 0)
+        return "na_source_target_mismatch";
     if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0)
         return "invalid_signature";
     if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
@@ -919,6 +923,13 @@ network_ipv6_send_cert_identity_observe(
         return "not_applicable";
     proxy_message = (nd->send_proxy_flags &
         NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0;
+    /*
+     * RFC 3971 requires source == target for standard Neighbor
+     * Advertisements. RFC 6496 proxy advertisements are exempt.
+     */
+    if (!proxy_message && nd->icmpv6_type == 136 &&
+        memcmp(nd->source, nd->target, 16) != 0)
+        return "na_source_target_mismatch";
     if (proxy_message) {
         if ((nd->send_proxy_flags &
              NET_IPV6_ND_SEND_PROXY_VERIFIED) == 0)
