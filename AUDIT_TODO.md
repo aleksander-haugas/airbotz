@@ -382,7 +382,7 @@ The following work extends or hardens the existing implementation. It must not r
 
 ### P0 — Make the existing SSH/PF response operationally safe and observable
 - [x] Define and document the operator's PF ruleset contract in `docs/PF_OPERATOR_CONTRACT.md`: exact table references, dual-stack examples, rule ordering/`quick` semantics, read-only table membership checks, rule-counter verification and recovery boundaries. This documents operator-owned PF configuration; it does not change the live ruleset or prove the host's current rules reference the tables.
-- [ ] Add a clear startup/runtime warning when automatic blocking is enabled but no trusted/management address exemptions are configured. Do not silently add an inferred exemption.
+- [x] Emit a startup `WARN` when both PF and automatic SSH blocking are enabled but `ssh_block_exempt_addresses` is empty. The warning states that legitimate management addresses may be blocked; no address is inferred or exempted automatically.
 - [ ] Decide and document the policy for an IP present in both temporary and permanent persisted state after interrupted promotion; make STATUS/LIST representation unambiguous.
 - [ ] Define a safe PF drift-reporting policy that reports differences without deleting unknown entries.
 - [ ] Add a documented recovery procedure for PF/storage divergence and uncertain durability/rollback errors.
