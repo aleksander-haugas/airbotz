@@ -206,3 +206,17 @@ vulnerabilidad. Si ambos grupos no están disponibles o la enumeración de
 cuentas falla, devuelve ERROR; se aplica el límite de 4096 cuentas. La
 comprobación no requiere root. La validación operativa en FreeBSD queda
 pendiente.
+
+
+## 18. Inventario de shells de cuentas
+
+El catálogo incorpora `AUTH-ACCOUNTS-004` en la categoría `accounts`.
+Compara el shell configurado de cada entrada de la base de cuentas con la
+lista del sistema obtenida mediante `getusershell()` (normalmente
+`/etc/shells`). La evidencia informa únicamente cantidades de cuentas con
+shell incluido y con shell distinto o vacío; no muestra nombres ni rutas
+individuales. El resultado es INFO: un shell incluido en la lista no implica
+por sí solo que la cuenta permita acceso remoto, y un shell fuera de ella no
+es automáticamente un fallo. Se aplica el límite de 4096 cuentas. La
+comprobación no requiere root y no modifica el sistema. La validación
+operativa en FreeBSD queda pendiente.
