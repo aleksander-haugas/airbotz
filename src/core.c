@@ -1140,6 +1140,61 @@ done:
 }
 
 static int
+network_ipv6_send_cert_crl_distribution_points_valid(X509 *certificate)
+{
+    CRL_DIST_POINTS *points = NULL;
+    DIST_POINT *point;
+    GENERAL_NAME *general_name;
+    ASN1_IA5STRING *uri;
+    X509_EXTENSION *extension;
+    int extension_index, i, rsync_found = 0, valid = 0;
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_crl_distribution_points, -1);
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_crl_distribution_points,
+            extension_index) >= 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) != 0)
+        return 0;
+
+    points = X509_get_ext_d2i(certificate,
+        NID_crl_distribution_points, NULL, NULL);
+    if (!points || sk_DIST_POINT_num(points) != 1)
+        goto done;
+
+    point = sk_DIST_POINT_value(points, 0);
+    if (!point || !point->distpoint || point->distpoint->type != 0 ||
+        point->CRLissuer != NULL || point->reasons != NULL ||
+        !point->distpoint->name.fullname)
+        goto done;
+
+    for (i = 0; i < sk_GENERAL_NAME_num(point->distpoint->name.fullname);
+         i++) {
+        general_name = sk_GENERAL_NAME_value(
+            point->distpoint->name.fullname, i);
+        if (!general_name || general_name->type != GEN_URI)
+            goto done;
+        uri = general_name->d.uniformResourceIdentifier;
+        if (!uri || ASN1_STRING_length(uri) <= 0 ||
+            memchr(ASN1_STRING_get0_data(uri), '\0',
+                (size_t)ASN1_STRING_length(uri)) != NULL)
+            goto done;
+        if (ASN1_STRING_length(uri) >= 8 &&
+            memcmp(ASN1_STRING_get0_data(uri), "rsync://", 8) == 0)
+            rsync_found = 1;
+    }
+    valid = rsync_found;
+
+done:
+    CRL_DIST_POINTS_free(points);
+    return valid;
+}
+
+static int
 network_ipv6_send_crl_profile_valid(X509_CRL *crl)
 {
     STACK_OF(X509_REVOKED) *revoked;
@@ -1360,12 +1415,8 @@ network_ipv6_send_cert_trust_validate(
             state = "intermediate_key_usage_or_ca_profile_invalid";
             goto done;
         }
-        if (X509_get_ext_by_NID(certificate,
-                NID_crl_distribution_points, -1) < 0 ||
-            X509_get_ext_by_NID(certificate,
-                NID_crl_distribution_points,
-                X509_get_ext_by_NID(certificate,
-                    NID_crl_distribution_points, -1)) >= 0) {
+        if (!network_ipv6_send_cert_crl_distribution_points_valid(
+                certificate)) {
             state = "intermediate_crl_distribution_points_invalid";
             goto done;
         }
@@ -1393,10 +1444,7 @@ network_ipv6_send_cert_trust_validate(
         state = "leaf_key_usage_or_ee_profile_invalid";
         goto done;
     }
-    if (X509_get_ext_by_NID(leaf, NID_crl_distribution_points, -1) < 0 ||
-        X509_get_ext_by_NID(leaf, NID_crl_distribution_points,
-            X509_get_ext_by_NID(leaf,
-                NID_crl_distribution_points, -1)) >= 0) {
+    if (!network_ipv6_send_cert_crl_distribution_points_valid(leaf)) {
         state = "leaf_crl_distribution_points_invalid";
         goto done;
     }
