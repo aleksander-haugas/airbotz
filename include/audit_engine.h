@@ -1,0 +1,66 @@
+#ifndef AIRBOTZ_AUDIT_ENGINE_H
+#define AIRBOTZ_AUDIT_ENGINE_H
+
+#include <stddef.h>
+
+#define AUDIT_SCHEMA_VERSION 1
+#define AUDIT_CHECK_ID_SIZE 32
+#define AUDIT_TEXT_SIZE 256
+
+enum audit_status {
+    AUDIT_STATUS_PASS,
+    AUDIT_STATUS_WARN,
+    AUDIT_STATUS_FAIL,
+    AUDIT_STATUS_INFO,
+    AUDIT_STATUS_SKIP,
+    AUDIT_STATUS_ERROR
+};
+
+enum audit_severity {
+    AUDIT_SEVERITY_CRITICAL,
+    AUDIT_SEVERITY_HIGH,
+    AUDIT_SEVERITY_MEDIUM,
+    AUDIT_SEVERITY_LOW,
+    AUDIT_SEVERITY_INFO
+};
+
+enum audit_privilege {
+    AUDIT_PRIVILEGE_NONE,
+    AUDIT_PRIVILEGE_USER,
+    AUDIT_PRIVILEGE_ROOT
+};
+
+struct audit_check_result {
+    unsigned int schema_version;
+    char check_id[AUDIT_CHECK_ID_SIZE];
+    char category[32];
+    char title[AUDIT_TEXT_SIZE];
+    enum audit_status status;
+    enum audit_severity severity;
+    char summary[AUDIT_TEXT_SIZE];
+    char evidence[AUDIT_TEXT_SIZE];
+    char expected[AUDIT_TEXT_SIZE];
+    char recommendation[AUDIT_TEXT_SIZE];
+    enum audit_privilege privilege;
+    char source[64];
+    char platform[96];
+    long duration_ms;
+};
+
+typedef int (*audit_check_fn)(struct audit_check_result *result);
+
+struct audit_check_descriptor {
+    const char *check_id;
+    const char *category;
+    const char *title;
+    enum audit_privilege privilege;
+    audit_check_fn run;
+};
+
+size_t audit_engine_check_count(void);
+const struct audit_check_descriptor *audit_engine_check_at(size_t index);
+int audit_engine_run_check(size_t index, struct audit_check_result *result);
+const char *audit_status_name(enum audit_status status);
+const char *audit_severity_name(enum audit_severity severity);
+
+#endif
