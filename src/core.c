@@ -5475,7 +5475,7 @@ network_packet_received(const char *interface_name,
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s timestamp_replay=%s nonce_correlation=%s authentication=policy_scoped action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
