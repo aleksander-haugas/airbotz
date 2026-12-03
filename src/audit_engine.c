@@ -1288,6 +1288,136 @@ audit_engine_test_ssh_access_list_count(const char *list)
 #endif
 
 static int
+check_ssh_pam_configuration(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    char output[AUDIT_SSHD_OUTPUT_MAX + 1], use_pam[32];
+    struct stat st;
+    int fd, rc, enabled;
+
+    if (!result)
+        return -1;
+    rc = read_sshd_effective_config(output, sizeof(output));
+    if (rc == 1) {
+        result->status = AUDIT_STATUS_SKIP;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_server_or_default_configuration_unavailable");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return 0;
+    }
+    if (rc != 0 || sshd_value(output, "usepam", use_pam,
+                              sizeof(use_pam)) != 0 ||
+        (strcmp(use_pam, "yes") != 0 && strcmp(use_pam, "no") != 0)) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_effective_policy_unavailable");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+    enabled = strcmp(use_pam, "yes") == 0;
+    if (!enabled) {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_integration_disabled");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "use_pam=0;pam_service_file_checked=0");
+        snprintf(result->expected, sizeof(result->expected),
+                 "openssh_pam_usage_matches_host_authentication_policy");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_pam_requirement_against_host_authentication_design");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return 0;
+    }
+
+    fd = path_open_file("/etc/pam.d/sshd", O_RDONLY, 0);
+    if (fd < 0) {
+        if (errno == ENOENT) {
+            result->status = AUDIT_STATUS_WARN;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "openssh_pam_service_file_missing");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "use_pam=1;pam_service_file_present=0");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "restore_or_configure_the_sshd_pam_service_for_host_policy");
+            snprintf(result->source, sizeof(result->source), "/etc/pam.d/sshd");
+            return 0;
+        }
+        if (errno == EPERM || errno == ELOOP) {
+            result->status = AUDIT_STATUS_WARN;
+            result->severity = AUDIT_SEVERITY_HIGH;
+            snprintf(result->summary, sizeof(result->summary),
+                     "openssh_pam_service_path_untrusted");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "use_pam=1;pam_service_file_opened=0");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "review_sshd_pam_path_parent_and_symlink_integrity");
+            snprintf(result->source, sizeof(result->source),
+                     "path_open_file+/etc/pam.d/sshd");
+            return 0;
+        }
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_service_file_unreadable");
+        snprintf(result->source, sizeof(result->source),
+                 "path_open_file+/etc/pam.d/sshd");
+        return -1;
+    }
+    if (fstat(fd, &st) != 0) {
+        close(fd);
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_service_file_metadata_unavailable");
+        snprintf(result->source, sizeof(result->source), "path_open_file+fstat");
+        return -1;
+    }
+    close(fd);
+
+    if (!S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0022) != 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_service_file_permissions_untrusted");
+    } else if (st.st_size == 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_service_file_empty");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_pam_service_file_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "use_pam=1;pam_service_file_present=1;regular_file=%d;"
+             "owner_root=%d;group_or_other_writable=%d;empty=%d",
+             S_ISREG(st.st_mode) ? 1 : 0, st.st_uid == 0 ? 1 : 0,
+             (st.st_mode & 0022) != 0 ? 1 : 0, st.st_size == 0 ? 1 : 0);
+    snprintf(result->expected, sizeof(result->expected),
+             "sshd_pam_service_file_is_root_owned_regular_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_PASS ?
+             "review_pam_stack_modules_against_host_authentication_policy" :
+             "review_and_correct_sshd_pam_service_file_manually");
+    snprintf(result->source, sizeof(result->source),
+             "sshd_-T+path_open_file+fstat");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "openssh_pam_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "sshd_-T+/etc/pam.d/sshd");
+    return 0;
+#endif
+}
+
+static int
 check_ssh_access_restrictions(struct audit_check_result *result)
 {
 #if defined(__FreeBSD__)
@@ -2036,6 +2166,13 @@ static const struct audit_check_descriptor checks[] = {
         "OpenSSH user and group access restrictions",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_access_restrictions
+    },
+    {
+        "AUTH-SSH-006",
+        "ssh",
+        "OpenSSH PAM integration and service file",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_pam_configuration
     }
 };
 
