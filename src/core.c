@@ -1362,31 +1362,46 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
 
     if (session->conflicted)
         return "conflicting_component";
-    if (nd->send_trust_anchor_name_oversize)
-        return "trust_anchor_name_exceeds_limit";
-    if (nd->send_trust_anchor_name_length != 0) {
-        if (session->trust_anchor_name_length != 0 &&
-            (session->trust_anchor_name_type !=
-                nd->send_trust_anchor_name_type ||
-             session->trust_anchor_name_length !=
-                nd->send_trust_anchor_name_length ||
-             memcmp(session->trust_anchor_name,
-                nd->send_trust_anchor_name,
-                nd->send_trust_anchor_name_length) != 0)) {
-            session->conflicted = 1;
-            return "conflicting_trust_anchor";
-        }
-        if (session->trust_anchor_name_length == 0) {
+    if (nd->send_trust_anchor_overflow ||
+        nd->send_trust_anchor_count > NET_IPV6_SEND_TRUST_ANCHOR_MAX)
+        return "trust_anchor_candidate_limit";
+    if (nd->send_trust_anchor_count != 0 &&
+        !nd->send_trust_anchor_list_present)
+        return "trust_anchor_list_invalid";
+    if (nd->send_trust_anchor_list_present) {
+        if (session->trust_anchor_list_seen) {
+            if (session->trust_anchor_count !=
+                nd->send_trust_anchor_count) {
+                session->conflicted = 1;
+                return "conflicting_trust_anchor_list";
+            }
+            for (i = 0; i < session->trust_anchor_count; i++) {
+                if (session->trust_anchor_name_type[i] !=
+                        nd->send_trust_anchor_name_type[i] ||
+                    session->trust_anchor_name_length[i] !=
+                        nd->send_trust_anchor_name_length[i] ||
+                    memcmp(session->trust_anchor_name[i],
+                        nd->send_trust_anchor_name[i],
+                        nd->send_trust_anchor_name_length[i]) != 0) {
+                    session->conflicted = 1;
+                    return "conflicting_trust_anchor_list";
+                }
+            }
+        } else {
+            session->trust_anchor_list_seen = 1;
+            session->trust_anchor_count = nd->send_trust_anchor_count;
+            for (i = 0; i < session->trust_anchor_count; i++) {
+                session->trust_anchor_name_type[i] =
+                    nd->send_trust_anchor_name_type[i];
+                session->trust_anchor_name_length[i] =
+                    nd->send_trust_anchor_name_length[i];
+                memcpy(session->trust_anchor_name[i],
+                    nd->send_trust_anchor_name[i],
+                    nd->send_trust_anchor_name_length[i]);
+            }
             session->trust_checked = 0;
             session->trust_state[0] = '\0';
         }
-        session->trust_anchor_name_type =
-            nd->send_trust_anchor_name_type;
-        session->trust_anchor_name_length =
-            nd->send_trust_anchor_name_length;
-        memcpy(session->trust_anchor_name,
-            nd->send_trust_anchor_name,
-            nd->send_trust_anchor_name_length);
     }
     {
         struct network_ipv6_send_cert_component *entry =
