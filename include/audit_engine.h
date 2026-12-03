@@ -71,6 +71,7 @@ const char *audit_privilege_name(enum audit_privilege privilege);
 int audit_engine_test_authorized_key_options(const char *line);
 int audit_engine_test_authorized_key_noninteractive_shell(const char *shell);
 int audit_engine_test_ssh_weak_algorithms(const char *list, int kind);
+int audit_engine_test_ssh_access_list_count(const char *list);
 #endif
 
 #endif
