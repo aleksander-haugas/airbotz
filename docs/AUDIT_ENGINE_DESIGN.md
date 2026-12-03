@@ -322,4 +322,7 @@ contextual; `PermitRootLogin yes` eleva la severidad a HIGH. La consulta
 representa los valores globales que devuelve `sshd -T` sin contexto
 `-C`; las reglas `Match` que dependan de usuario, dirección o host pueden
 producir políticas distintas y requieren comprobaciones contextuales
-posteriores. Es una observación de solo lectura y no cambia `sshd_config`.
+posteriores. Esta primera versión inspecciona el archivo predeterminado y no
+resuelve todavía una instancia lanzada con `sshd -f` personalizado o flags
+alternativos en `rc.conf`. Es una observación de solo lectura y no cambia
+`sshd_config`.
