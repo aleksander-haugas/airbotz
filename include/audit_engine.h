@@ -61,6 +61,8 @@ struct audit_check_descriptor {
 size_t audit_engine_check_count(void);
 const struct audit_check_descriptor *audit_engine_check_at(size_t index);
 int audit_engine_run_check(size_t index, struct audit_check_result *result);
+int audit_engine_selection_matches(size_t index, const char *category,
+                                   const char *check_id);
 const char *audit_status_name(enum audit_status status);
 const char *audit_severity_name(enum audit_severity severity);
 
