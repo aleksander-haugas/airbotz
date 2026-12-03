@@ -1208,8 +1208,13 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_store_memory_error";
         goto done;
     }
-    /* A locally pinned intermediate CA may itself be the trust anchor. */
-    if (X509_STORE_set_flags(store, X509_V_FLAG_PARTIAL_CHAIN) != 1) {
+    /*
+     * SEND adopts the RFC 6487 revocation procedure. CRLs are provisioned
+     * locally in the same PEM bundle as the CA certificates; never accept
+     * a certificate path when the required CRL set is unavailable.
+     */
+    if (X509_STORE_set_flags(store, X509_V_FLAG_PARTIAL_CHAIN |
+            X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL) != 1) {
         state = "trust_store_configuration_error";
         goto done;
     }
@@ -1269,6 +1274,34 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_store_empty_or_unreadable";
         goto done;
     }
+
+    /*
+     * PEM_read_X509 searches past unrelated PEM objects. Rewind and load
+     * the CRLs from the same protected bundle after loading its CA certs.
+     */
+    if (fseek(file, 0, SEEK_SET) != 0) {
+        state = "trust_store_rewind_failed";
+        goto done;
+    }
+    ERR_clear_error();
+    {
+        X509_CRL *crl = NULL;
+        int crl_count = 0;
+        while ((crl = PEM_read_X509_CRL(file, NULL, NULL, NULL)) != NULL) {
+            if (X509_STORE_add_crl(store, crl) != 1) {
+                X509_CRL_free(crl);
+                state = "trust_store_crl_invalid_or_duplicate";
+                goto done;
+            }
+            crl_count++;
+            X509_CRL_free(crl);
+        }
+        ERR_clear_error();
+        if (ferror(file) || crl_count == 0) {
+            state = "trust_store_crl_missing_or_unreadable";
+            goto done;
+        }
+    }
     if (session->trust_anchor_count != 0 && !anchor_match) {
         state = "advertised_anchor_not_in_store";
         goto done;
@@ -1290,6 +1323,15 @@ network_ipv6_send_cert_trust_validate(
         if (X509_check_ca(certificate) <= 0 ||
             !network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
             state = "intermediate_key_usage_or_ca_profile_invalid";
+            goto done;
+        }
+        if (X509_get_ext_by_NID(certificate,
+                NID_crl_distribution_points, -1) < 0 ||
+            X509_get_ext_by_NID(certificate,
+                NID_crl_distribution_points,
+                X509_get_ext_by_NID(certificate,
+                    NID_crl_distribution_points, -1)) >= 0) {
+            state = "intermediate_crl_distribution_points_invalid";
             goto done;
         }
         if (!network_ipv6_send_cert_ipv6_resources_valid(certificate)) {
@@ -1314,6 +1356,13 @@ network_ipv6_send_cert_trust_validate(
     if (X509_check_ca(leaf) > 0 ||
         !network_ipv6_send_cert_key_usage_valid(leaf, 0)) {
         state = "leaf_key_usage_or_ee_profile_invalid";
+        goto done;
+    }
+    if (X509_get_ext_by_NID(leaf, NID_crl_distribution_points, -1) < 0 ||
+        X509_get_ext_by_NID(leaf, NID_crl_distribution_points,
+            X509_get_ext_by_NID(leaf,
+                NID_crl_distribution_points, -1)) >= 0) {
+        state = "leaf_crl_distribution_points_invalid";
         goto done;
     }
     if (!network_ipv6_send_cert_ipv6_resources_valid(leaf)) {
