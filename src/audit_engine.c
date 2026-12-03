@@ -7,6 +7,8 @@
 #include "audit_engine.h"
 
 #include <sys/types.h>
+#include <limits.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <signal.h>
@@ -905,6 +907,12 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
             size_t i;
 
             audit->include_patterns++;
+            if (strchr(pattern, '"') || strchr(pattern, '\'') ||
+                strchr(pattern, '\\')) {
+                audit->read_errors++;
+                failed = 1;
+                break;
+            }
             if (pattern[0] == '/') {
                 if (snprintf(absolute_pattern, sizeof(absolute_pattern),
                              "%s", pattern) >= (int)sizeof(absolute_pattern)) {
