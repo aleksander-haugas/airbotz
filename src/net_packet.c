@@ -983,8 +983,8 @@ struct ipv6_send_key_cache_entry {
 static struct ipv6_send_key_cache_entry
     ipv6_send_key_cache[IPV6_SEND_KEY_CACHE_MAX];
 
-void
-net_packet_ipv6_send_trusted_key_store(const unsigned char *public_key,
+static void
+ipv6_send_key_cache_store(const unsigned char *public_key,
     size_t public_key_length, const unsigned char key_hash[16])
 {
     struct timespec now;
@@ -1030,6 +1030,13 @@ net_packet_ipv6_send_trusted_key_store(const unsigned char *public_key,
     memcpy(free_slot->public_key, public_key, public_key_length);
     free_slot->public_key_length = public_key_length;
     free_slot->learned_at = now;
+}
+
+void
+net_packet_ipv6_send_trusted_key_store(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char key_hash[16])
+{
+    ipv6_send_key_cache_store(public_key, public_key_length, key_hash);
 }
 
 static const unsigned char *
@@ -1414,7 +1421,11 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 observation->send_option_flags |= NET_IPV6_ND_SEND_CGA;
                 break;
             }
-            case 12:
+            case 12: {
+                static const unsigned char send_tag[16] = {
+                    0x08, 0x6f, 0xca, 0x5e, 0x10, 0xb2, 0x00, 0xc9,
+                    0x9c, 0x8c, 0xe0, 0x01, 0x64, 0x27, 0x7c, 0x08
+                };
                 /* Header + 128-bit Key Hash + non-empty signature. */
                 if (option_length < 24)
                     return -1;
@@ -1457,6 +1468,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_RSA_SIGNATURE;
                 break;
+            }
             case 13:
                 /* RFC 3971 Timestamp is exactly two 8-byte units. */
                 if (option_length != 16U ||
