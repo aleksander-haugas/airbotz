@@ -8,6 +8,7 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <time.h>
 
 enum audit_exit_code {
     AUDIT_EXIT_OK = 0,
@@ -367,19 +368,33 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
         return 2;
     }
 
-    if (ipc_client_request(cfg.socket_path, request,
-                           response, sizeof(response)) != 0) {
-        fprintf(stderr, "AirBotz daemon unavailable or control socket inaccessible\n");
-        if (strncmp(request, "AUDIT", 5) == 0)
-            return AUDIT_EXIT_EXECUTION_ERROR;
-        return 1;
+    {
+        int audit_request = strncmp(request, "AUDIT", 5) == 0;
+        unsigned poll_count = 0;
+
+        if (ipc_client_request(cfg.socket_path, request,
+                               response, sizeof(response)) != 0) {
+            fprintf(stderr, "AirBotz daemon unavailable or control socket inaccessible\n");
+            return audit_request ? AUDIT_EXIT_EXECUTION_ERROR : 1;
+        }
+        while (audit_request && strncmp(response, "RUNNING", 7) == 0) {
+            struct timespec pause = { 0, 100000000L };
+            if (poll_count++ >= 200) {
+                fprintf(stderr, "Audit worker exceeded the 20-second client wait limit\n");
+                return AUDIT_EXIT_EXECUTION_ERROR;
+            }
+            (void)nanosleep(&pause, NULL);
+            if (ipc_client_request(cfg.socket_path, "AUDIT STATUS",
+                                   response, sizeof(response)) != 0) {
+                fprintf(stderr, "Lost contact with AirBotz while waiting for audit\n");
+                return AUDIT_EXIT_EXECUTION_ERROR;
+            }
+        }
+        fputs(response, stdout);
+        if (audit_request)
+            return audit_report_exit_code(response);
+        return strncmp(response, "OK", 2) == 0 ? 0 : 1;
     }
-    fputs(response, stdout);
-    if (strcmp(request, "AUDIT") == 0 ||
-        strncmp(request, "AUDIT CATEGORY ", 15) == 0 ||
-        strncmp(request, "AUDIT CHECK ", 12) == 0)
-        return audit_report_exit_code(response);
-    return strncmp(response, "OK", 2) == 0 ? 0 : 1;
 }
 
 int
