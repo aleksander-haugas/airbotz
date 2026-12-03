@@ -1331,15 +1331,17 @@ check_ssh_authentication_policy(struct audit_check_result *result)
 static int
 authkey_open_home(const char *home, uid_t uid)
 {
-    char copy[PATH_MAX], *p;
+    char copy[PATH_MAX], resolved[PATH_MAX], *p;
     int current;
     struct stat st;
 
-    if (!home || home[0] != '/' || strlen(home) >= sizeof(copy)) {
-        errno = EINVAL;
+    if (!home || home[0] != '/' || !realpath(home, resolved) ||
+        strlen(resolved) >= sizeof(copy)) {
+        if (errno == 0)
+            errno = EINVAL;
         return -1;
     }
-    snprintf(copy, sizeof(copy), "%s", home);
+    snprintf(copy, sizeof(copy), "%s", resolved);
     current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (current < 0)
         return -1;
