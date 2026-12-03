@@ -65,7 +65,7 @@ main(void)
     assert(fd >= 0);
     n = read(fd, buffer, sizeof(buffer) - 1);
     assert(n > 0);
-    buffer[n] = '\\0';
+    buffer[n] = '\0';
     assert(strstr(buffer, "before rename rotation") != NULL);
     assert(strstr(buffer, "after rename rotation") == NULL);
     assert(close(fd) == 0);
@@ -73,7 +73,7 @@ main(void)
     assert(fd >= 0);
     n = read(fd, buffer, sizeof(buffer) - 1);
     assert(n > 0);
-    buffer[n] = '\\0';
+    buffer[n] = '\0';
     assert(strstr(buffer, "after rename rotation") != NULL);
     assert(close(fd) == 0);
     assert(unlink(rotated_path) == 0);
@@ -94,7 +94,7 @@ main(void)
     assert(fd >= 0);
     n = read(fd, buffer, sizeof(buffer) - 1);
     assert(n > 0);
-    buffer[n] = '\\0';
+    buffer[n] = '\0';
     assert(strstr(buffer, "after copy truncate") != NULL);
     assert(strstr(buffer, "before copy truncate") == NULL);
     assert(close(fd) == 0);
