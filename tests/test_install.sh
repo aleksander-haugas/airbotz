@@ -20,6 +20,11 @@ rcdir=/usr/local/etc/rc.d
 binary="$stage$prefix/sbin/airbotz"
 sample="$stage$prefix/etc/airbotz/airbotz.conf.sample"
 rc_script="$stage$rcdir/airbotz"
+persistent_dir="$stage/var/db/airbotz"
+mkdir -p "$persistent_dir"
+chmod 0700 "$persistent_dir"
+printf '%s\\n' '192.0.2.10' > "$persistent_dir/permanent.list"
+chmod 0600 "$persistent_dir/permanent.list"
 
 make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" install
 
@@ -32,6 +37,11 @@ done
 
 if [ -e "$stage$prefix/etc/airbotz/airbotz.conf" ]; then
     echo "FAIL: install created a live configuration instead of a sample" >&2
+    exit 1
+fi
+if [ ! -f "$persistent_dir/permanent.list" ] ||
+   [ "$(cat "$persistent_dir/permanent.list")" != "192.0.2.10" ]; then
+    echo "FAIL: install modified persistent IP state" >&2
     exit 1
 fi
 if [ -e "$stage$prefix/etc/rc.d/airbotz" ]; then
@@ -80,5 +90,10 @@ if [ ! -f "$live_config" ] ||
     echo "FAIL: uninstall removed or modified live configuration" >&2
     exit 1
 fi
+if [ ! -f "$persistent_dir/permanent.list" ] ||
+   [ "$(cat "$persistent_dir/permanent.list")" != "192.0.2.10" ]; then
+    echo "FAIL: uninstall removed or modified persistent IP state" >&2
+    exit 1
+fi
 
-echo "PASS: staged install/uninstall removes managed files and preserves live configuration"
+echo "PASS: staged install/uninstall removes managed files and preserves live config and persistent IP state"
