@@ -178,3 +178,17 @@ El objetivo `tests/test_core_lifecycle` compila el core con `AIRBOTZ_AUDIT_WORKE
 ## 15. Inventario local de cuentas: UID duplicados
 
 El catálogo incorpora `AUTH-ACCOUNTS-001` en la categoría `accounts`. Usa la API de la base local de cuentas (`setpwent/getpwent/endpwent`) y no ejecuta comandos ni lee directamente hashes. Ordena los UID obtenidos para detectar grupos duplicados, sin incluir nombres de cuenta ni UID concretos en la evidencia. La salida informa únicamente el total de cuentas, grupos con UID repetido y cuentas implicadas. El inventario tiene un límite fijo de 4096 entradas; si se supera, devuelve ERROR y no presenta un resultado parcial como PASS. La comprobación no requiere root y no modifica el sistema. La validación operativa en FreeBSD queda pendiente.
+
+
+## 16. Cuentas con UID 0 inesperadas
+
+El catálogo incorpora `AUTH-ACCOUNTS-002` en la categoría `accounts`.
+Enumera la base local mediante `getpwent()` y cuenta las entradas con UID 0,
+separando la cuenta llamada `root` de cualquier otra identidad. La evidencia
+solo contiene totales agregados; nunca expone nombres de usuario. Se espera
+exactamente una entrada `root` con UID 0 y ninguna otra cuenta con ese UID.
+Las identidades adicionales o una entrada root ausente/duplicada producen
+WARN de severidad HIGH para revisión manual. El inventario respeta el límite
+de 4096 entradas y devuelve ERROR si lo supera o no obtiene cuentas. La
+comprobación es de solo lectura y no requiere root. La validación operativa
+en FreeBSD queda pendiente.
