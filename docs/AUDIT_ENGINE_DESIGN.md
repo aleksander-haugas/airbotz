@@ -136,3 +136,14 @@ Los resultados parciales deben incluir un indicador global de completitud y la c
 La primera iteración del catálogo está implementada en include/audit_engine.h y src/audit_engine.c. El catálogo estático contiene SYS-PLATFORM-001, una comprobación sin privilegios que obtiene sistema, release y arquitectura mediante uname. Cada ejecución devuelve schema_version, ID/categoría/título, estado/severidad, evidencia mínima, fuente, privilegio, timestamp UTC y duración monotónica. src/core.c ejecuta el catálogo desde el handler AUDIT existente y añade el registro versionado a la respuesta, sin crear otro proceso ni socket.
 
 Esta iteración es deliberadamente parcial: las comprobaciones heredadas de PF, captura, SSH log y almacenamiento siguen en el handler antiguo y conservan su formato legacy. Todavía no existen selección por categoría/check, perfiles, salida JSON, códigos de salida diferenciados, cancelación ni ejecución fuera del bucle principal. Por ello, el contrato v1 está iniciado, no completado, y la Fase 1 permanece abierta hasta cerrar esos puntos y migrar los checks restantes.
+
+
+## 11. Selección inicial de alcance
+
+El CLI acepta `airbotz audit`, `airbotz audit --category system` y
+`airbotz audit --check SYS-PLATFORM-001`. La selección se valida en el daemon
+contra el catálogo compilado; no se aceptan nombres arbitrarios ni comandos.
+La ejecución sin filtros conserva el informe completo heredado más el catálogo.
+Una ejecución filtrada devuelve únicamente los checks del catálogo que coinciden,
+sin mezclar resultados legacy de otras categorías. En esta iteración solo existe
+la categoría `system`; una categoría sin checks devuelve error explícito.
