@@ -669,9 +669,21 @@ network_ipv6_send_cert_resource_authorization(
         return network_ipv6_send_cert_resource_address_covers(identity,
             nd->target) ? "certificate_resource_address_match" :
             "certificate_resource_address_mismatch";
-    case 137:
-        /* Redirect target/destination authorization needs parsed context. */
-        return "resource_redirect_context_unavailable";
+    case 137: /* Redirect: RFC 3971 section 7.2. */
+        if (memcmp(nd->redirect_target, nd->redirect_destination, 16) == 0)
+            return network_ipv6_send_cert_resource_address_covers(identity,
+                nd->redirect_destination) ?
+                "certificate_resource_redirect_onlink_match" :
+                "certificate_resource_redirect_onlink_mismatch";
+        /*
+         * A Redirect to a better first-hop router must name a link-local
+         * Target Address. The router certificate authorizes the sender;
+         * the destination is not required to be in its address resources.
+         */
+        if (nd->redirect_target[0] != 0xfeU ||
+            (nd->redirect_target[1] & 0xc0U) != 0x80U)
+            return "resource_redirect_target_invalid";
+        return "certificate_resource_redirect_router_target";
     default:
         return "resource_message_type_not_applicable";
     }
@@ -802,7 +814,11 @@ network_ipv6_send_cert_identity_observe(
             if (strcmp(resource_state,
                     "certificate_resource_address_match") == 0 ||
                 strcmp(resource_state,
-                    "certificate_resource_prefixes_match") == 0)
+                    "certificate_resource_prefixes_match") == 0 ||
+                strcmp(resource_state,
+                    "certificate_resource_redirect_onlink_match") == 0 ||
+                strcmp(resource_state,
+                    "certificate_resource_redirect_router_target") == 0)
                 return "trusted_certificate_key_eku_and_resources_match";
             return resource_state;
         }
