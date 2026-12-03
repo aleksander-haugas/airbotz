@@ -1225,6 +1225,142 @@ sshd_value(const char *output, const char *key,
 
 #if defined(__FreeBSD__)
 static int
+sshd_access_list_count(const char *list)
+{
+    const char *p;
+    int count = 0;
+    if (!list)
+        return -1;
+    p = list;
+    while (*p) {
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p)
+            break;
+        count++;
+        while (*p && *p != ' ' && *p != '\t')
+            p++;
+    }
+    return count;
+}
+
+static int
+sshd_optional_value(const char *output, const char *key,
+                    char *value, size_t value_size)
+{
+    const char *line = output;
+    size_t key_len = strlen(key);
+    while (*line) {
+        const char *end = strchr(line, '\n');
+        size_t length = end ? (size_t)(end - line) : strlen(line);
+        if (length >= key_len && strncmp(line, key, key_len) == 0 &&
+            (length == key_len || line[key_len] == ' ')) {
+            size_t value_len = length > key_len ? length - key_len - 1 : 0;
+            if (value_len >= value_size)
+                return -1;
+            if (value_len)
+                memcpy(value, line + key_len + 1, value_len);
+            value[value_len] = '\0';
+            return 0;
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    if (value_size == 0)
+        return -1;
+    value[0] = '\0';
+    return 0;
+}
+#endif
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_access_list_count(const char *list)
+{
+#if defined(__FreeBSD__)
+    return sshd_access_list_count(list);
+#else
+    (void)list;
+    return -1;
+#endif
+}
+#endif
+
+static int
+check_ssh_access_restrictions(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    char output[AUDIT_SSHD_OUTPUT_MAX + 1];
+    char allow_users[8192], allow_groups[8192];
+    char deny_users[8192], deny_groups[8192];
+    int au, ag, du, dg, rc;
+    if (!result)
+        return -1;
+    rc = read_sshd_effective_config(output, sizeof(output));
+    if (rc == 1) {
+        result->status = AUDIT_STATUS_SKIP;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_server_or_default_configuration_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "/usr/sbin/sshd+/etc/ssh/sshd_config");
+        return 0;
+    }
+    if (rc != 0 ||
+        sshd_optional_value(output, "allowusers", allow_users, sizeof(allow_users)) != 0 ||
+        sshd_optional_value(output, "allowgroups", allow_groups, sizeof(allow_groups)) != 0 ||
+        sshd_optional_value(output, "denyusers", deny_users, sizeof(deny_users)) != 0 ||
+        sshd_optional_value(output, "denygroups", deny_groups, sizeof(deny_groups)) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_access_restriction_query_incomplete");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+    au = sshd_access_list_count(allow_users);
+    ag = sshd_access_list_count(allow_groups);
+    du = sshd_access_list_count(deny_users);
+    dg = sshd_access_list_count(deny_groups);
+    if (au < 0 || ag < 0 || du < 0 || dg < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_access_restriction_list_malformed");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+    result->status = (au || ag || du || dg) ?
+        AUDIT_STATUS_INFO : AUDIT_STATUS_WARN;
+    result->severity = (au || ag || du || dg) ?
+        AUDIT_SEVERITY_INFO : AUDIT_SEVERITY_LOW;
+    snprintf(result->summary, sizeof(result->summary),
+             (au || ag || du || dg) ?
+             "openssh_access_restrictions_configured" :
+             "openssh_access_restrictions_not_configured");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "allow_users=%d;allow_groups=%d;deny_users=%d;deny_groups=%d",
+             au, ag, du, dg);
+    snprintf(result->expected, sizeof(result->expected),
+             "ssh_access_allow_and_deny_policy_reviewed");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (au || ag || du || dg) ? "review_access_lists_for_host_role" :
+             "consider_allowusers_or_allowgroups_for_restricted_access");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "openssh_access_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#endif
+}
+
+#if defined(__FreeBSD__)
+static int
 ssh_weak_algorithm_count(const char *list, int kind)
 {
     static const char *const weak_ciphers[] = {
@@ -1893,6 +2029,13 @@ static const struct audit_check_descriptor checks[] = {
         "OpenSSH cryptographic algorithm policy",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_crypto_algorithms
+    },
+    {
+        "AUTH-SSH-005",
+        "ssh",
+        "OpenSSH user and group access restrictions",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_access_restrictions
     }
 };
 
