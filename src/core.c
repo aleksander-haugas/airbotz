@@ -7777,14 +7777,18 @@ audit_worker_start(const char *category_filter, const char *check_filter)
         return 1;
     audit_worker_category[0] = '\0';
     audit_worker_check[0] = '\0';
-    if (category_filter &&
-        strlcpy(audit_worker_category, category_filter,
-                sizeof(audit_worker_category)) >= sizeof(audit_worker_category))
-        return -1;
-    if (check_filter &&
-        strlcpy(audit_worker_check, check_filter,
-                sizeof(audit_worker_check)) >= sizeof(audit_worker_check))
-        return -1;
+    if (category_filter) {
+        int n = snprintf(audit_worker_category,
+                         sizeof(audit_worker_category), "%s", category_filter);
+        if (n < 0 || (size_t)n >= sizeof(audit_worker_category))
+            return -1;
+    }
+    if (check_filter) {
+        int n = snprintf(audit_worker_check,
+                         sizeof(audit_worker_check), "%s", check_filter);
+        if (n < 0 || (size_t)n >= sizeof(audit_worker_check))
+            return -1;
+    }
     audit_worker_pending = 1;
     return 0;
 }
@@ -7913,7 +7917,7 @@ static int
 audit_worker_status(char *response, size_t response_size)
 {
     audit_worker_poll();
-    if (audit_worker_pid > 0) {
+    if (audit_worker_pid > 0 || audit_worker_pending) {
         (void)snprintf(response, response_size, "RUNNING audit worker active\n");
         return 0;
     }
