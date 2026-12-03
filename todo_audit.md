@@ -86,7 +86,7 @@ Reglas:
 ### Fase 1 — Comando, integración y motor de auditoría
 
 - [x] Incorporar `airbotz audit` al parser CLI. Ya implementado en src/main.c; el cliente envía AUDIT por el IPC existente.
-- [x] Integrar la petición mediante el IPC existente y el daemon único. Ya está conectado al handler AUDIT de src/core.c; no crea otro proceso ni socket.
+- [x] Integrar la petición mediante el IPC existente y el daemon único. Ya está conectado al handler AUDIT de src/core.c; usa un worker efímero aislado, sin crear otro daemon ni socket.
 - [x] Añadir ejecución inicial de comprobaciones por módulos, con catálogo explícito. Catálogo versionado y primer check SYS-PLATFORM-001 en include/audit_engine.h y src/audit_engine.c; integrado en src/core.c. El catálogo se ampliará por fases.
 - [ ] Añadir modo de auditoría completa y selección de categorías/checks. Implementado en CLI, IPC y catálogo: `airbotz audit` conserva el informe completo; `airbotz audit --category system` y `airbotz audit --check SYS-PLATFORM-001` ejecutan el subconjunto registrado. Pendiente validar compilación e integración en FreeBSD. `system` es la única categoría disponible en el catálogo actual.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas. Implementado el guard: checks que requieren root se marcan SKIP cuando el daemon no tiene EUID 0, con motivo, evidencia y recomendación; cada resultado expone privilegio requerido y contexto efectivo. Pendiente validar en FreeBSD.
