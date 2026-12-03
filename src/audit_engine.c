@@ -1326,6 +1326,159 @@ check_ssh_authentication_policy(struct audit_check_result *result)
 #endif
 }
 
+
+#if defined(__FreeBSD__)
+static int
+check_authorized_keys(struct audit_check_result *result)
+{
+    struct passwd *pw;
+    size_t accounts = 0, files = 0, missing = 0, unsafe = 0, errors = 0;
+    size_t risky = 0, bytes = 0, skipped = 0;
+
+    if (!result)
+        return -1;
+    setpwent();
+    while ((pw = getpwent()) != NULL) {
+        int homefd = -1, sshfd = -1;
+        struct stat st;
+        const char *names[] = { "authorized_keys", "authorized_keys2" };
+        size_t i;
+        char path[PATH_MAX];
+        if (++accounts > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "authorized_keys_account_limit_exceeded");
+            snprintf(result->source, sizeof(result->source), "getpwent+openat");
+            return -1;
+        }
+        if (!pw->pw_dir || pw->pw_dir[0] != '/' ||
+            snprintf(path, sizeof(path), "%s/.ssh", pw->pw_dir) >= (int)sizeof(path)) {
+            skipped++;
+            continue;
+        }
+        /* Require a canonical, symlink-free home and .ssh path. */
+        homefd = open(pw->pw_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (homefd < 0) {
+            if (errno == ENOENT) skipped++; else unsafe++;
+            continue;
+        }
+        if (fstat(homefd, &st) != 0 || !S_ISDIR(st.st_mode) ||
+            (st.st_uid != 0 && st.st_uid != pw->pw_uid) ||
+            (st.st_mode & 0022) != 0) {
+            unsafe++;
+            close(homefd);
+            continue;
+        }
+        sshfd = openat(homefd, ".ssh",
+                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        close(homefd);
+        if (sshfd < 0) {
+            if (errno == ENOENT) skipped++; else unsafe++;
+            continue;
+        }
+        if (fstat(sshfd, &st) != 0 || !S_ISDIR(st.st_mode) ||
+            (st.st_uid != 0 && st.st_uid != pw->pw_uid) ||
+            (st.st_mode & 0022) != 0) {
+            unsafe++;
+            close(sshfd);
+            continue;
+        }
+        for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+            int fd = openat(sshfd, names[i],
+                            O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            FILE *fp;
+            char *line = NULL;
+            size_t cap = 0;
+            ssize_t len;
+            size_t total = 0;
+            if (fd < 0) {
+                if (errno == ENOENT) missing++; else unsafe++;
+                continue;
+            }
+            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+                (st.st_uid != 0 && st.st_uid != pw->pw_uid) ||
+                (st.st_mode & 0022) != 0 || st.st_size < 0 ||
+                (uintmax_t)st.st_size > 8192U) {
+                unsafe++;
+                close(fd);
+                continue;
+            }
+            fp = fdopen(fd, "r");
+            if (!fp) {
+                errors++;
+                close(fd);
+                continue;
+            }
+            files++;
+            while ((len = getline(&line, &cap, fp)) >= 0) {
+                const char *p;
+                if ((size_t)len > 4096U || total + (size_t)len > 8192U) {
+                    errors++;
+                    break;
+                }
+                total += (size_t)len;
+                bytes += (size_t)len;
+                /* Only inspect the options field, never emit key material. */
+                p = line;
+                if (strstr(p, "command=") || strstr(p, "environment="))
+                    risky++;
+            }
+            if (ferror(fp))
+                errors++;
+            free(line);
+            fclose(fp);
+        }
+        close(sshfd);
+    }
+    endpwent();
+    if (unsafe || risky) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = unsafe ? AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "authorized_keys_permissions_or_options_need_review");
+    } else if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "authorized_keys_inventory_incomplete");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "authorized_keys_files_have_trusted_permissions");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;files_checked=%lu;missing_files=%lu;skipped_homes=%lu;"
+             "unsafe_paths_or_files=%lu;risky_option_lines=%lu;read_errors=%lu;bytes_scanned=%lu",
+             (unsigned long)accounts, (unsigned long)files, (unsigned long)missing,
+             (unsigned long)skipped, (unsigned long)unsafe, (unsigned long)risky,
+             (unsigned long)errors, (unsigned long)bytes);
+    snprintf(result->expected, sizeof(result->expected),
+             "authorized_keys_owned_by_root_or_account_and_not_group_or_world_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             unsafe ? "review_home_ssh_directory_and_authorized_keys_permissions" :
+             (risky ? "review_forced_command_and_environment_options" :
+              (errors ? "review_authorized_keys_inventory_errors" : "none")));
+    snprintf(result->source, sizeof(result->source), "getpwent+openat+fstat");
+    return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
+}
+#else
+static int
+check_authorized_keys(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "authorized_keys_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "getpwent+openat+fstat");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -1417,6 +1570,13 @@ static const struct audit_check_descriptor checks[] = {
         "OpenSSH configuration file permissions",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_config_permissions
+    },
+    {
+        "AUTH-SSH-003",
+        "ssh",
+        "Authorized keys permissions and risky options",
+        AUDIT_PRIVILEGE_ROOT,
+        check_authorized_keys
     }
 };
 
