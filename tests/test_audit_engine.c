@@ -17,6 +17,14 @@ main(void)
     assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/notnologin") == 0);
     assert(audit_engine_test_authorized_key_noninteractive_shell("") == 0);
 
+    assert(audit_engine_test_ssh_weak_algorithms("aes128-cbc,aes256-gcm@openssh.com", 0) == 1);
+    assert(audit_engine_test_ssh_weak_algorithms("aes256-gcm@openssh.com,chacha20-poly1305@openssh.com", 0) == 0);
+    assert(audit_engine_test_ssh_weak_algorithms("hmac-sha1,hmac-sha2-256", 1) == 1);
+    assert(audit_engine_test_ssh_weak_algorithms("diffie-hellman-group1-sha1,curve25519-sha256", 2) == 1);
+    assert(audit_engine_test_ssh_weak_algorithms("not-aes128-cbc", 0) == 0);
+    assert(audit_engine_test_ssh_weak_algorithms("", 0) == -1);
+    assert(audit_engine_test_ssh_weak_algorithms("aes128-cbc", 3) == -1);
+
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
     assert(audit_engine_test_authorized_key_options(
@@ -34,7 +42,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 14);
+    assert(audit_engine_check_count() == 15);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -69,7 +77,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(14) == NULL);
+    assert(audit_engine_check_at(15) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -254,7 +262,24 @@ main(void)
                    result.status == AUDIT_STATUS_ERROR);
         }
     }
-    assert(audit_engine_run_check(14, &result) != 0);
+    {
+        int rc = audit_engine_run_check(14, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "AUTH-SSH-004") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "weak_ciphers=") != NULL);
+            assert(strstr(result.evidence, "weak_macs=") != NULL);
+            assert(strstr(result.evidence, "weak_kex_algorithms=") != NULL);
+            assert(strcmp(result.source, "sshd_-T") == 0);
+        }
+    }
+    assert(audit_engine_run_check(15, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
