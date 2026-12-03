@@ -754,7 +754,8 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
         NETWORK_IPV6_SEND_CERT_RESOURCE_MAX];
     uint8_t resource_count = 0;
     unsigned int digest_length = 0, eku_mask;
-    int der_length, i, resources_inherit = 0, result = 0;
+    int der_length, i, resources_inherit = 0, resources_resolved = 0;
+    int result = 0;
     struct timespec now;
     ASN1_TIME *current_time = NULL;
     time_t expires_at = 0;
@@ -790,15 +791,17 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
             if (certificate_expiry < expires_at)
                 expires_at = certificate_expiry;
         }
-        resource_certificate = path_certificate;
-        if (!network_ipv6_send_cert_resources_extract(
-                resource_certificate, resources, &resource_count,
-                &resources_inherit))
-            goto done;
-        if (!resources_inherit)
-            break;
+        if (!resources_resolved) {
+            resource_certificate = path_certificate;
+            if (!network_ipv6_send_cert_resources_extract(
+                    resource_certificate, resources, &resource_count,
+                    &resources_inherit))
+                goto done;
+            if (!resources_inherit)
+                resources_resolved = 1;
+        }
     }
-    if (resources_inherit || i >= sk_X509_num(validated_chain))
+    if (!resources_resolved)
         goto done;
     public_key = X509_get_pubkey(leaf);
     if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
@@ -826,9 +829,7 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
     for (i = 0; i < NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX; i++) {
         struct network_ipv6_send_cert_identity *entry =
             &network_ipv6_send_cert_identity_cache[i];
-        if (entry->used &&
-            now.tv_sec - entry->validated_at.tv_sec >
-                NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS) {
+        if (entry->used && now.tv_sec >= entry->expires_at) {
             memset(entry, 0, sizeof(*entry));
         }
         if (!entry->used) {
