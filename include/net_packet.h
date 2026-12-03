@@ -86,6 +86,10 @@ struct net_ipv6_nd_observation {
     uint16_t send_cert_identifier;
     uint16_t send_cert_all_components;
     uint16_t send_cert_component;
+    uint16_t send_trust_anchor_name_length;
+    uint8_t send_trust_anchor_name_type;
+    uint8_t send_trust_anchor_name_oversize;
+    unsigned char send_trust_anchor_name[512];
     uint16_t send_cert_der_length;
     uint8_t send_cert_der_oversize;
     unsigned char send_cert_der[NET_IPV6_SEND_CERT_DER_MAX];
