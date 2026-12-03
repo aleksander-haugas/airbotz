@@ -7,14 +7,97 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <errno.h>
 
 static FILE *out;
+static char *out_path;
+
+static FILE *
+logger_open_stream(const char *path)
+{
+    int fd;
+    struct stat st;
+    FILE *stream;
+
+    /*
+     * Open through the shared descriptor-based path validator. The final
+     * component is never followed if it is a symlink; validate the descriptor
+     * actually opened, and keep the log owner-only.
+     */
+    fd = path_open_file(path, O_WRONLY | O_APPEND | O_CREAT, 0600);
+    if (fd < 0)
+        return NULL;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != geteuid() || fchmod(fd, 0600) != 0) {
+        int saved = errno ? errno : EPERM;
+        close(fd);
+        errno = saved;
+        return NULL;
+    }
+    stream = fdopen(fd, "a");
+    if (!stream) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return NULL;
+    }
+    return stream;
+}
+
+/*
+ * Reopen after rename/create rotation. For copy-truncate, detect a file whose
+ * current size is behind the stream offset and resynchronize to its new end.
+ * If the configured path is temporarily absent or unsafe, retain the already
+ * open descriptor rather than following an untrusted replacement.
+ */
+static void
+logger_refresh_stream(void)
+{
+    struct stat active_st, path_st;
+    off_t position;
+    FILE *replacement;
+
+    if (!out || out == stderr || !out_path)
+        return;
+    if (fflush(out) != 0 || fstat(fileno(out), &active_st) != 0)
+        return;
+
+    if (lstat(out_path, &path_st) != 0)
+        return;
+    if (!S_ISREG(path_st.st_mode))
+        return;
+
+    if (active_st.st_dev == path_st.st_dev &&
+        active_st.st_ino == path_st.st_ino) {
+        position = ftello(out);
+        if (position >= 0 && path_st.st_size < position) {
+            clearerr(out);
+            (void)fseeko(out, 0, SEEK_END);
+        }
+        return;
+    }
+
+    replacement = logger_open_stream(out_path);
+    if (!replacement)
+        return;
+    if (fstat(fileno(replacement), &path_st) != 0 ||
+        !S_ISREG(path_st.st_mode) || path_st.st_uid != geteuid()) {
+        fclose(replacement);
+        return;
+    }
+
+    {
+        FILE *previous = out;
+        out = replacement;
+        fclose(previous);
+    }
+}
 
 int
 logger_init(const char *path)
 {
-    int fd;
-    struct stat st;
     FILE *stream;
 
     if (!path) {
@@ -22,31 +105,17 @@ logger_init(const char *path)
         return 0;
     }
 
-    /*
-     * Do not follow a symlink at the final path component. Validate the
-     * descriptor actually opened rather than a separate pathname stat.
-     * Require ownership by the daemon's effective UID and restrict both new
-     * and pre-existing log files to owner-only access.
-     */
-    fd = path_open_file(path, O_WRONLY | O_APPEND | O_CREAT, 0600);
-    if (fd < 0) {
-        out = NULL;
-        return -1;
-    }
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || fchmod(fd, 0600) != 0) {
-        close(fd);
-        out = NULL;
-        return -1;
-    }
-
-    stream = fdopen(fd, "a");
+    stream = logger_open_stream(path);
     if (!stream) {
-        close(fd);
         out = NULL;
         return -1;
     }
-
+    out_path = strdup(path);
+    if (!out_path) {
+        fclose(stream);
+        out = NULL;
+        return -1;
+    }
     out = stream;
     return 0;
 }
@@ -61,6 +130,7 @@ logger_log(const char *level, const char *fmt, ...)
 
     if (!out)
         out = stderr;
+    logger_refresh_stream();
     localtime_r(&now, &tmv);
     strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &tmv);
     fprintf(out, "%s [%s] ", stamp, level ? level : "INFO");
@@ -148,4 +218,6 @@ logger_close(void)
     if (out && out != stderr)
         fclose(out);
     out = NULL;
+    free(out_path);
+    out_path = NULL;
 }
