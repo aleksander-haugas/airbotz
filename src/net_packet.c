@@ -1480,25 +1480,27 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     /*
                      * RFC 3971 permits zero or more Trust Anchor options
                      * in the first CPA component (Component = N - 1).
-                     * Validate every option, but retain the first one for
-                     * the current single-anchor path validator so a later
-                     * option cannot silently replace it.
+                     * Retain every candidate within the fixed observation
+                     * bounds; overflow is reported and fails closed later.
                      */
                     if ((all_components == 0 && component != 0) ||
                         (all_components != 0 &&
                          component != (uint16_t)(all_components - 1U)))
                         return -1;
-                }
-                if (message_type == 149 && !trust_anchor_seen) {
-                    observation->send_trust_anchor_name_type = option[2];
-                    if (trust_anchor_name_length <=
-                        sizeof(observation->send_trust_anchor_name)) {
-                        memcpy(observation->send_trust_anchor_name,
-                            option + 4, trust_anchor_name_length);
-                        observation->send_trust_anchor_name_length =
-                            (uint16_t)trust_anchor_name_length;
+                    if (trust_anchor_name_length >
+                        NET_IPV6_SEND_TRUST_ANCHOR_NAME_MAX ||
+                        observation->send_trust_anchor_count >=
+                        NET_IPV6_SEND_TRUST_ANCHOR_MAX) {
+                        observation->send_trust_anchor_overflow = 1;
                     } else {
-                        observation->send_trust_anchor_name_oversize = 1;
+                        uint8_t anchor_index =
+                            observation->send_trust_anchor_count++;
+                        observation->send_trust_anchor_name_type[anchor_index] =
+                            option[2];
+                        observation->send_trust_anchor_name_length[anchor_index] =
+                            (uint16_t)trust_anchor_name_length;
+                        memcpy(observation->send_trust_anchor_name[anchor_index],
+                            option + 4, trust_anchor_name_length);
                     }
                 }
                 trust_anchor_seen = 1;
