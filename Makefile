@@ -71,8 +71,8 @@ tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/
 tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto -lutil
 
-tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c include/audit_engine.h
-	$(CC) $(CFLAGS) -o $@ tests/test_audit_engine.c src/audit_engine.c -lutil
+tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/path_security.c include/audit_engine.h include/path_security.h
+	$(CC) $(CFLAGS) -o $@ tests/test_audit_engine.c src/audit_engine.c src/path_security.c -lutil
 
 tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto -lutil
