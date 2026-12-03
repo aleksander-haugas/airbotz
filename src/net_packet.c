@@ -1316,7 +1316,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             option[0] == 3) {
             if (option_length != 32U || option[2] > 128U)
                 return -1;
-            if (observation->ra_prefix_count <
+            if ((unsigned int)observation->ra_prefix_count <
                 NET_IPV6_ND_RA_PREFIX_MAX) {
                 struct net_ipv6_nd_prefix *prefix =
                     &observation->ra_prefixes[
