@@ -1337,6 +1337,42 @@ network_ipv6_send_cert_ca_eku_absent(X509 *certificate)
 }
 
 static int
+network_ipv6_send_rpki_rsa_key_valid(EVP_PKEY *public_key)
+{
+    RSA *rsa = NULL;
+    const BIGNUM *exponent = NULL;
+    int valid = 0;
+
+    if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA ||
+        EVP_PKEY_bits(public_key) != 2048)
+        return 0;
+    rsa = EVP_PKEY_get1_RSA(public_key);
+    if (!rsa)
+        return 0;
+    RSA_get0_key(rsa, NULL, &exponent, NULL);
+    valid = exponent && BN_is_word(exponent, RSA_F4);
+    RSA_free(rsa);
+    return valid;
+}
+
+static int
+network_ipv6_send_rpki_certificate_algorithm_valid(X509 *certificate)
+{
+    EVP_PKEY *public_key;
+    int valid;
+
+    if (!certificate ||
+        X509_get_signature_nid(certificate) != NID_sha256WithRSAEncryption)
+        return 0;
+    public_key = X509_get_pubkey(certificate);
+    if (!public_key)
+        return 0;
+    valid = network_ipv6_send_rpki_rsa_key_valid(public_key);
+    EVP_PKEY_free(public_key);
+    return valid;
+}
+
+static int
 network_ipv6_send_cert_key_usage_valid(X509 *certificate, int is_ca)
 {
     ASN1_BIT_STRING *usage = NULL;
@@ -1439,8 +1475,9 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
     STACK_OF(X509_REVOKED) *revoked;
     int aki_index, number_index, i;
 
-    if (!crl || X509_CRL_get_version(crl) != 1)
-        return 0; /* RFC 6487 requires a v2 CRL. */
+    if (!crl || X509_CRL_get_version(crl) != 1 ||
+        X509_CRL_get_signature_nid(crl) != NID_sha256WithRSAEncryption)
+        return 0; /* RPKI requires v2 CRLs signed with RSA/SHA-256. */
 
     aki_index = X509_CRL_get_ext_by_NID(crl,
         NID_authority_key_identifier, -1);
@@ -1555,6 +1592,7 @@ network_ipv6_send_cert_trust_validate(
     ERR_clear_error();
     while ((certificate = PEM_read_X509(file, NULL, NULL, NULL)) != NULL) {
         if (X509_check_ca(certificate) <= 0 ||
+            !network_ipv6_send_rpki_certificate_algorithm_valid(certificate) ||
             !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
             !network_ipv6_send_cert_key_identifiers_valid(certificate, 1) ||
             !network_ipv6_send_cert_policy_valid(certificate) ||
@@ -1664,6 +1702,7 @@ network_ipv6_send_cert_trust_validate(
             goto done;
         }
         if (X509_check_ca(certificate) <= 0 ||
+            !network_ipv6_send_rpki_certificate_algorithm_valid(certificate) ||
             !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
             !network_ipv6_send_cert_key_identifiers_valid(certificate, 0) ||
             !network_ipv6_send_cert_policy_valid(certificate) ||
@@ -1698,6 +1737,7 @@ network_ipv6_send_cert_trust_validate(
         goto done;
     }
     if (X509_check_ca(leaf) > 0 ||
+        !network_ipv6_send_rpki_certificate_algorithm_valid(leaf) ||
         !network_ipv6_send_cert_basic_constraints_valid(leaf, 0) ||
         !network_ipv6_send_cert_key_identifiers_valid(leaf, 0) ||
         !network_ipv6_send_cert_policy_valid(leaf) ||
