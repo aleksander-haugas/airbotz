@@ -105,6 +105,7 @@ Reglas:
 - `AUTH-ACCOUNTS-003`: inventario agregado de membresías explícitas y GID primario en `wheel` y `operator`, sin revelar nombres.
 - `AUTH-ACCOUNTS-004`: inventario agregado de cuentas cuyo shell figura en la lista del sistema (`getusershell`), sin revelar nombres ni rutas.
 - `AUTH-ACCOUNTS-005`: metadatos de la cuenta root (UID, home configurado y shell listado), sin revelar rutas ni credenciales.
+- `AUTH-ACCOUNTS-006`: inventario agregado de metadatos `pw_change`/`pw_expire` y cuentas cuya expiración ya pasó, sin leer hashes ni mostrar nombres.
 
 Auditar:
 
