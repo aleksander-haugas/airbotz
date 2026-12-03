@@ -132,6 +132,42 @@ static struct network_ipv6_send_timestamp_entry
     network_ipv6_send_timestamp_cache[NETWORK_IPV6_SEND_TIMESTAMP_CACHE_MAX];
 
 static const char *
+network_ipv6_send_identity_trust(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
+{
+    static const unsigned char unspecified[16] = { 0 };
+    const unsigned char *claimed_address;
+    size_t i;
+
+    if (!interface_name || !nd)
+        return "not_applicable";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_RSA_SIGNATURE) == 0)
+        return "not_applicable";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0)
+        return "invalid_signature";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
+        return "unverified_signature";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_CGA) == 0)
+        return "untrusted_missing_cga";
+
+    /* A DAD NS claims its Target Address; other ND messages claim Source. */
+    claimed_address = nd->icmpv6_type == 135 &&
+        memcmp(nd->source, unspecified, sizeof(unspecified)) == 0 ?
+        nd->target : nd->source;
+
+    for (i = 0; i < cfg.ipv6_send_trusted_key_count; i++) {
+        if (strcmp(cfg.ipv6_send_trusted_key_interface[i],
+                interface_name) == 0 &&
+            memcmp(cfg.ipv6_send_trusted_key_address[i],
+                claimed_address, 16) == 0 &&
+            memcmp(cfg.ipv6_send_trusted_key_hash[i],
+                nd->send_key_hash, 16) == 0)
+            return "trusted_pinned_key";
+    }
+    return "untrusted_no_pin";
+}
+
+static const char *
 network_ipv6_send_timestamp_observe(const char *interface_name,
     const struct net_ipv6_nd_observation *nd)
 {
@@ -5439,7 +5475,7 @@ network_packet_received(const char *interface_name,
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s timestamp_replay=%s nonce_correlation=%s authentication=policy_scoped action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -5456,6 +5492,7 @@ network_packet_received(const char *interface_name,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "unavailable" : "not_applicable",
+                        network_ipv6_send_identity_trust(interface_name, &nd),
                         timestamp_state, nonce_state);
                 }
                 network_ipv6_nd_observe(interface_name, &nd);
