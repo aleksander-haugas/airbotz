@@ -394,6 +394,47 @@ static struct network_ipv6_send_cert_session
     network_ipv6_send_cert_sessions[NETWORK_IPV6_SEND_CERT_SESSION_MAX];
 
 static int
+network_ipv6_send_cert_ipv6_resources_valid(X509 *certificate)
+{
+    X509_EXTENSION *extension;
+    IPAddrBlocks *address_blocks = NULL;
+    int extension_index, i, has_ipv6 = 0, valid = 0;
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_sbgp_ipAddrBlock, -1);
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_sbgp_ipAddrBlock,
+            extension_index) >= 0)
+        return 0;
+
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) == 0)
+        return 0;
+
+    address_blocks = X509V3_EXT_d2i(extension);
+    if (!address_blocks)
+        return 0;
+    if (X509v3_addr_is_canonical(address_blocks) != 1)
+        goto done;
+
+    for (i = 0; i < sk_IPAddressFamily_num(address_blocks); i++) {
+        IPAddressFamily *family =
+            sk_IPAddressFamily_value(address_blocks, i);
+        if (family && X509v3_addr_get_afi(family) == 2U) {
+            has_ipv6 = 1;
+            break;
+        }
+    }
+    valid = has_ipv6;
+
+done:
+    sk_IPAddressFamily_pop_free(address_blocks, IPAddressFamily_free);
+    return valid;
+}
+
+static int
 network_ipv6_send_cert_eku_valid(X509 *certificate)
 {
     static const char *const send_eku_oids[] = {
@@ -553,6 +594,10 @@ network_ipv6_send_cert_trust_validate(
             state = "trust_store_contains_non_ca_certificate";
             goto done;
         }
+        if (!network_ipv6_send_cert_ipv6_resources_valid(certificate)) {
+            state = "trust_anchor_ipv6_resources_missing_or_invalid";
+            goto done;
+        }
         if (X509_STORE_add_cert(store, certificate) != 1) {
             state = "trust_store_certificate_invalid_or_duplicate";
             goto done;
@@ -580,8 +625,15 @@ network_ipv6_send_cert_trust_validate(
         size_t der_length = session->components[i].der_length;
         cursor = der;
         certificate = d2i_X509(NULL, &cursor, (long)der_length);
-        if (!certificate || cursor != der + der_length ||
-            !sk_X509_push(untrusted, certificate)) {
+        if (!certificate || cursor != der + der_length) {
+            state = "intermediate_certificate_invalid";
+            goto done;
+        }
+        if (!network_ipv6_send_cert_ipv6_resources_valid(certificate)) {
+            state = "intermediate_ipv6_resources_missing_or_invalid";
+            goto done;
+        }
+        if (!sk_X509_push(untrusted, certificate)) {
             state = "intermediate_certificate_invalid";
             goto done;
         }
@@ -594,6 +646,10 @@ network_ipv6_send_cert_trust_validate(
     if (!leaf || cursor != session->components[0].der +
             session->components[0].der_length) {
         state = "leaf_certificate_invalid";
+        goto done;
+    }
+    if (!network_ipv6_send_cert_ipv6_resources_valid(leaf)) {
+        state = "leaf_ipv6_resources_missing_or_invalid";
         goto done;
     }
     if (!network_ipv6_send_cert_eku_valid(leaf)) {
