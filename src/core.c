@@ -1471,7 +1471,9 @@ static int
 network_ipv6_send_crl_profile_valid(X509_CRL *crl)
 {
     STACK_OF(X509_REVOKED) *revoked;
-    int aki_index, number_index, i;
+    AUTHORITY_KEYID *authority_key_id = NULL;
+    ASN1_INTEGER *crl_number = NULL;
+    int aki_index, number_index, i, valid = 0;
 
     if (!crl || X509_CRL_get_version(crl) != 1 ||
         X509_CRL_get_signature_nid(crl) != NID_sha256WithRSAEncryption)
@@ -1489,22 +1491,37 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
         X509_CRL_get_ext_count(crl) != 2)
         return 0;
     /*
-     * RFC 5280 defines both CRL Authority Key Identifier and CRL Number
-     * as non-critical; RFC 6487 permits no other CRL extensions.
+     * RFC 6487 permits only non-critical AKI and CRL Number extensions.
+     * RPKI uses a 160-bit SHA-1 key identifier and no issuer/serial AKI
+     * alternatives; the CRL number is a non-negative integer.
      */
     if (X509_EXTENSION_get_critical(
             X509_CRL_get_ext(crl, aki_index)) != 0 ||
         X509_EXTENSION_get_critical(
             X509_CRL_get_ext(crl, number_index)) != 0)
-        return 0;
+        goto done;
+    authority_key_id = X509_CRL_get_ext_d2i(crl,
+        NID_authority_key_identifier, NULL, NULL);
+    crl_number = X509_CRL_get_ext_d2i(crl, NID_crl_number, NULL, NULL);
+    if (!authority_key_id || !authority_key_id->keyid ||
+        ASN1_STRING_length(authority_key_id->keyid) != 20 ||
+        authority_key_id->issuer != NULL ||
+        authority_key_id->serial != NULL ||
+        !crl_number || ASN1_INTEGER_get(crl_number) < 0)
+        goto done;
 
     revoked = X509_CRL_get_REVOKED(crl);
     for (i = 0; revoked && i < sk_X509_REVOKED_num(revoked); i++) {
         X509_REVOKED *entry = sk_X509_REVOKED_value(revoked, i);
         if (!entry || X509_REVOKED_get_ext_count(entry) != 0)
-            return 0;
+            goto done;
     }
-    return 1;
+    valid = 1;
+
+done:
+    AUTHORITY_KEYID_free(authority_key_id);
+    ASN1_INTEGER_free(crl_number);
+    return valid;
 }
 
 static const char *
