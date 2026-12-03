@@ -1163,8 +1163,19 @@ ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
             return offset == length;
         if (label_length > 63 || label_length > length - offset)
             return 0;
+        /*
+         * RFC 5280 preferred DNS name syntax: labels contain only
+         * letters, digits and hyphens, and cannot begin or end with '-'.
+         * This also keeps the DNS wire name unambiguous when compared with
+         * the textual dNSName form in subjectAltName.
+         */
+        if (name[offset] == '-' || name[offset + label_length - 1U] == '-')
+            return 0;
         for (i = 0; i < label_length; i++) {
-            if (name[offset + i] == 0 || name[offset + i] > 0x7fU)
+            unsigned char ch = name[offset + i];
+            if (!((ch >= 'A' && ch <= 'Z') ||
+                  (ch >= 'a' && ch <= 'z') ||
+                  (ch >= '0' && ch <= '9') || ch == '-'))
                 return 0;
         }
         offset += label_length;
