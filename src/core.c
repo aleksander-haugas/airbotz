@@ -1102,6 +1102,46 @@ network_ipv6_send_cert_anchor_fqdn_matches(X509 *certificate,
  * that store; a network-supplied certificate is never promoted to a root.
  */
 static int
+network_ipv6_send_cert_basic_constraints_valid(X509 *certificate, int is_ca)
+{
+    BASIC_CONSTRAINTS *constraints = NULL;
+    X509_EXTENSION *extension;
+    int extension_index, valid = 0;
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_basic_constraints, -1);
+    if (extension_index >= 0 &&
+        X509_get_ext_by_NID(certificate, NID_basic_constraints,
+            extension_index) >= 0)
+        return 0;
+
+    if (!is_ca)
+        return extension_index < 0;
+
+    if (extension_index < 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) == 0)
+        return 0;
+    constraints = X509_get_ext_d2i(certificate,
+        NID_basic_constraints, NULL, NULL);
+    if (constraints && constraints->ca != 0 &&
+        constraints->pathlen == NULL)
+        valid = 1;
+    BASIC_CONSTRAINTS_free(constraints);
+    return valid;
+}
+
+static int
+network_ipv6_send_cert_ca_eku_absent(X509 *certificate)
+{
+    return certificate &&
+        X509_get_ext_by_NID(certificate, NID_ext_key_usage, -1) < 0;
+}
+
+static int
 network_ipv6_send_cert_key_usage_valid(X509 *certificate, int is_ca)
 {
     ASN1_BIT_STRING *usage = NULL;
@@ -1315,8 +1355,10 @@ network_ipv6_send_cert_trust_validate(
 
     ERR_clear_error();
     while ((certificate = PEM_read_X509(file, NULL, NULL, NULL)) != NULL) {
-        if (X509_check_ca(certificate) <= 0) {
-            state = "trust_store_contains_non_ca_certificate";
+        if (X509_check_ca(certificate) <= 0 ||
+            !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
+            !network_ipv6_send_cert_ca_eku_absent(certificate)) {
+            state = "trust_anchor_basic_constraints_or_eku_invalid";
             goto done;
         }
         if (!network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
@@ -1420,6 +1462,8 @@ network_ipv6_send_cert_trust_validate(
             goto done;
         }
         if (X509_check_ca(certificate) <= 0 ||
+            !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
+            !network_ipv6_send_cert_ca_eku_absent(certificate) ||
             !network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
             state = "intermediate_key_usage_or_ca_profile_invalid";
             goto done;
@@ -1449,6 +1493,7 @@ network_ipv6_send_cert_trust_validate(
         goto done;
     }
     if (X509_check_ca(leaf) > 0 ||
+        !network_ipv6_send_cert_basic_constraints_valid(leaf, 0) ||
         !network_ipv6_send_cert_key_usage_valid(leaf, 0)) {
         state = "leaf_key_usage_or_ee_profile_invalid";
         goto done;
