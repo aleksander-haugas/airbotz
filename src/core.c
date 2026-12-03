@@ -7662,7 +7662,7 @@ handle_audit_request(char *response, size_t response_size)
             return -1;
     } else {
         if (audit_append_result(response, response_size, &used,
-                "storage_directory", "warning", "warning",
+                "storage_directory", "error", "error",
                 "directory_missing_or_has_untrusted_owner_or_permissions",
                 "review_storage_directory_owner_and_permissions") != 0)
             return -1;
