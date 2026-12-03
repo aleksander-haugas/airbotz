@@ -70,7 +70,7 @@ check_duplicate_uids(struct audit_check_result *result)
             snprintf(result->summary, sizeof(result->summary),
                      "account_inventory_limit_exceeded");
             snprintf(result->evidence, sizeof(result->evidence),
-                     "maximum_accounts=%u", AUDIT_ACCOUNT_LIMIT);
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
             snprintf(result->expected, sizeof(result->expected),
                      "account_inventory_within_safety_limit");
             snprintf(result->recommendation, sizeof(result->recommendation),
