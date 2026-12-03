@@ -120,9 +120,25 @@ static int open_storage_directory(const char *path)
     int saw_component = 0;
     struct stat st;
 
-    current = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (!path || path[0] != '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (current < 0)
         return -1;
+    if (fstat(current, &st) != 0) {
+        int saved = errno;
+        close(current);
+        errno = saved;
+        return -1;
+    }
+    if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+        (st.st_mode & 0022) != 0) {
+        close(current);
+        errno = EPERM;
+        return -1;
+    }
 
     p = path + 1;
     while (*p) {
