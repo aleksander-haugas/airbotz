@@ -63,6 +63,12 @@ struct net_ipv6_icmp_error_observation {
 };
 
 #define NET_IPV6_SEND_CERT_DER_MAX 8192U
+#define NET_IPV6_ND_RA_PREFIX_MAX 32U
+
+struct net_ipv6_nd_prefix {
+    uint8_t length;
+    uint8_t address[16];
+};
 
 struct net_ipv6_nd_observation {
     uint8_t source[16];
@@ -73,6 +79,9 @@ struct net_ipv6_nd_observation {
     uint8_t icmpv6_type;
     uint8_t router_flags;
     uint16_t router_lifetime;
+    uint8_t ra_prefix_count;
+    uint8_t ra_prefix_overflow;
+    struct net_ipv6_nd_prefix ra_prefixes[NET_IPV6_ND_RA_PREFIX_MAX];
     int has_link_layer_address;
     /* SEND metadata is advisory until signature and trust checks complete. */
     uint8_t send_option_flags;
