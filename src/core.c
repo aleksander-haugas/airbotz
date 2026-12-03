@@ -7584,11 +7584,6 @@ handle_audit_request(char *response, size_t response_size,
         return -1;
     if (category_filter || check_filter) {
         size_t check_index, matched = 0;
-        if (category_filter && strcmp(category_filter, "system") != 0) {
-            (void)snprintf(response, response_size,
-                           "ERROR unsupported audit category\n");
-            return -1;
-        }
         for (check_index = 0; check_index < audit_engine_check_count();
              check_index++)
             if (audit_engine_selection_matches(check_index,
