@@ -325,3 +325,27 @@ posteriores. Esta primera versión inspecciona el archivo predeterminado y no
 resuelve todavía una instancia lanzada con `sshd -f` personalizado o flags
 alternativos en `rc.conf`. Es una observación de solo lectura y no cambia
 `sshd_config`.
+
+
+## 25. AUTH-SSH-002 — permisos y propietarios de configuración OpenSSH
+
+La comprobación requiere root y revisa el archivo principal
+`/etc/ssh/sshd_config` y los archivos alcanzados por sus directivas
+`Include`. Cada archivo se abre con `path_open_file()`, que fija y valida
+los directorios padres, rechaza componentes symlink y abre el componente
+final con `O_NOFOLLOW`. Después se comprueba mediante `fstat()` que el
+objeto abierto sea regular, pertenezca a UID 0 y no tenga bits de escritura
+para grupo u otros. La lectura y expansión de Includes tiene límites de
+128 archivos, profundidad 8, 4096 bytes por línea y 1 MiB total. Los ciclos
+se evitan con un inventario de rutas ya visitadas.
+
+La evidencia solo informa cantidades de archivos, patrones Include, rutas
+inseguras, errores y bytes examinados; nunca expone nombres o contenidos de
+configuración. Un archivo/ruta insegura genera WARN/HIGH. Errores de lectura,
+límites o análisis incompleto generan ERROR. Un resultado completo sin
+desviaciones genera PASS. La comprobación no cambia permisos ni configuración.
+La primera versión interpreta patrones Include sencillos separados por
+espacios; patrones con comillas o escapes se consideran inventario incompleto
+en vez de declarar PASS. Las rutas relativas se resuelven desde
+`/etc/ssh`. No inspecciona todavía directorios/archivos `authorized_keys`,
+que tendrán su propio check.
