@@ -1,0 +1,81 @@
+# AirBotz — contrato de integración con PF
+
+Este documento define lo que debe configurar y verificar el operador para que las direcciones administradas por AirBotz tengan efecto en PF. AirBotz administra el contenido de dos tablas; **no crea, habilita ni reescribe el ruleset del host**.
+
+## 1. Propiedad y nombres de tablas
+
+- La tabla temporal se configura mediante `pf_temp_table` (muestra: `airbotz_temp`).
+- La tabla permanente se configura mediante `pf_perm_table` (muestra: `airbotz_perm`).
+- Los nombres deben coincidir exactamente entre la configuración activa de AirBotz y el ruleset PF.
+- Las tablas deben declararse como persistentes para que existan aunque estén vacías:
+
+```pf
+table <airbotz_temp> persist
+table <airbotz_perm> persist
+```
+
+- No reutilizar estas tablas para listas ajenas a AirBotz. AirBotz no puede demostrar propiedad exclusiva si otro administrador o proceso también las modifica.
+- AirBotz no elimina entradas desconocidas ni garantiza sincronización atómica frente a escritores PF externos.
+
+## 2. Familia IPv4/IPv6 y dirección bloqueada
+
+PF admite direcciones IPv4 e IPv6 en tablas. AirBotz valida y administra ambas familias; el ruleset debe contemplar las dos en la dirección y el punto de filtrado deseados.
+
+Ejemplo de bloqueo de tráfico entrante cuyo origen figure en cualquiera de las tablas:
+
+```pf
+block in quick from <airbotz_temp> to any
+block in quick from <airbotz_perm> to any
+```
+
+Este ejemplo bloquea **orígenes entrantes**. No bloquea automáticamente conexiones salientes hacia esas direcciones ni demuestra que todas las interfaces, familias o rutas del host estén cubiertas. Si la política del operador requiere otro sentido, protocolo, interfaz o familia, debe definir reglas adicionales explícitas y revisarlas por separado.
+
+## 3. Orden y alcance de las reglas
+
+- Las reglas deben estar en el ruleset o anchor que realmente procesa el tráfico relevante.
+- En PF, las reglas se evalúan en orden; una regla marcada `quick` termina la evaluación para el paquete cuando coincide. Las reglas anteriores con `quick`, anchors y reglas de traducción pueden cambiar el resultado efectivo.
+- Colocar las reglas de AirBotz antes de reglas `quick pass` que pudieran aceptar el mismo tráfico. No asumir que añadir una regla al final del archivo principal prevalece sobre anchors o reglas cargadas posteriormente.
+- Revisar por separado tráfico entrante y saliente, IPv4 e IPv6, interfaces y tráfico local. No ampliar el alcance sin una decisión explícita.
+- Mantener la política de filtrado existente; no sustituir un ruleset funcional por este ejemplo parcial.
+
+## 4. Verificar que la tabla y la regla tienen efecto
+
+Ejecutar como root. Sustituir los nombres si la configuración activa utiliza otros:
+
+```sh
+sudo pfctl -s info
+sudo pfctl -s Tables
+sudo pfctl -t airbotz_temp -T show
+sudo pfctl -t airbotz_perm -T show
+sudo pfctl -vvsr
+sudo pfctl -a '*' -vvsr
+```
+
+Comprobar que:
+1. PF informa `Status: Enabled`.
+2. Ambas tablas existen y contienen las direcciones esperadas.
+3. Las reglas cargadas hacen referencia a los nombres exactos de las tablas.
+4. La dirección, familia, interfaz y sentido de las reglas coinciden con la política que se pretende aplicar.
+5. Los contadores de las reglas cambian al observar tráfico de prueba controlado que debería coincidir.
+
+Para comprobar si una dirección está presente en una tabla, sin modificarla:
+
+```sh
+sudo pfctl -t airbotz_temp -T test 192.0.2.10
+sudo pfctl -t airbotz_perm -T test 2001:db8::10
+```
+
+Las direcciones anteriores son ejemplos TEST-NET/documentación; reemplazarlas por direcciones de laboratorio autorizadas. `-T test` comprueba pertenencia a la tabla, no que un paquete real vaya a ser bloqueado.
+
+La confirmación de bloqueo efectivo requiere correlacionar una prueba controlada con la regla aplicable y sus contadores (y, si el ruleset registra esos paquetes, con la evidencia de pflog). No probar contra la conexión administrativa remota ni arriesgar el acceso de recuperación.
+
+## 5. Límites y recuperación
+
+- `airbotz status` informa del estado de PF y de los recuentos de entradas de las tablas; no valida el ruleset completo ni demuestra que las reglas referencien las tablas.
+- Que una dirección aparezca en `pfctl -T show` no prueba que el tráfico esté bloqueado.
+- Que PF esté habilitado tampoco prueba que las tablas estén conectadas a reglas efectivas.
+- No borrar diferencias ni entradas desconocidas para intentar corregir drift automáticamente.
+- Antes de cualquier cambio de ruleset, conservar una copia local de la configuración PF y disponer de acceso de consola o un mecanismo de recuperación independiente.
+- Si una regla causa pérdida de conectividad, restaurar el ruleset anterior mediante el procedimiento administrativo del host; no depender de una sesión SSH que la propia regla pueda cortar.
+
+Este contrato documenta la integración del operador. No habilita PF, no activa `automatic_blocking`, no modifica reglas y no autoriza a AirBotz a gestionar el ruleset completo.
