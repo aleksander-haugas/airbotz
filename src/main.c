@@ -9,6 +9,55 @@
 #include <stdlib.h>
 #include <errno.h>
 
+enum audit_exit_code {
+    AUDIT_EXIT_OK = 0,
+    AUDIT_EXIT_USAGE = 2,
+    AUDIT_EXIT_WARNING = 10,
+    AUDIT_EXIT_FINDING = 11,
+    AUDIT_EXIT_EXECUTION_ERROR = 12
+};
+
+static int
+audit_report_exit_code(const char *response)
+{
+    const char *cursor;
+    int warning = 0, finding = 0;
+
+    if (!response || strncmp(response, "OK", 2) != 0) {
+        if (response &&
+            (strstr(response, "unsupported audit category") != NULL ||
+             strstr(response, "no audit checks match selection") != NULL))
+            return AUDIT_EXIT_USAGE;
+        return AUDIT_EXIT_EXECUTION_ERROR;
+    }
+    for (cursor = response; (cursor = strstr(cursor, "status=")) != NULL;
+         cursor += 7) {
+        char status[32];
+        size_t length = 0;
+
+        cursor += 7;
+        while (cursor[length] != '\0' && cursor[length] != ' ' &&
+               cursor[length] != '\n' && length + 1 < sizeof(status))
+            length++;
+        memcpy(status, cursor, length);
+        status[length] = '\0';
+
+        if (strcmp(status, "ERROR") == 0)
+            return AUDIT_EXIT_EXECUTION_ERROR;
+        if (strcmp(status, "FAIL") == 0 || strcmp(status, "error") == 0)
+            finding = 1;
+        else if (strcmp(status, "WARN") == 0 ||
+                 strcmp(status, "warning") == 0 ||
+                 strcmp(status, "degraded") == 0)
+            warning = 1;
+    }
+    if (finding)
+        return AUDIT_EXIT_FINDING;
+    if (warning)
+        return AUDIT_EXIT_WARNING;
+    return AUDIT_EXIT_OK;
+}
+
 static int
 run_client(int argc, char **argv, const char *config_path)
 {
@@ -323,6 +372,10 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
         return 1;
     }
     fputs(response, stdout);
+    if (strcmp(request, "AUDIT") == 0 ||
+        strncmp(request, "AUDIT CATEGORY ", 15) == 0 ||
+        strncmp(request, "AUDIT CHECK ", 12) == 0)
+        return audit_report_exit_code(response);
     return strncmp(response, "OK", 2) == 0 ? 0 : 1;
 }
 
