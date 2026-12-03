@@ -493,6 +493,11 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_store_memory_error";
         goto done;
     }
+    /* A locally pinned intermediate CA may itself be the trust anchor. */
+    if (X509_STORE_set_flags(store, X509_V_FLAG_PARTIAL_CHAIN) != 1) {
+        state = "trust_store_configuration_error";
+        goto done;
+    }
 
     ERR_clear_error();
     while ((certificate = PEM_read_X509(file, NULL, NULL, NULL)) != NULL) {
