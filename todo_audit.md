@@ -91,8 +91,8 @@ Reglas:
 - [ ] Añadir modo de auditoría completa y selección de categorías/checks. Implementado en CLI, IPC y catálogo: `airbotz audit` conserva el informe completo; `airbotz audit --category system` y `airbotz audit --check SYS-PLATFORM-001` ejecutan el subconjunto registrado. Pendiente validar compilación e integración en FreeBSD. `system` es la única categoría disponible en el catálogo actual.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas. Implementado el guard: checks que requieren root se marcan SKIP cuando el daemon no tiene EUID 0, con motivo, evidencia y recomendación; cada resultado expone privilegio requerido y contexto efectivo. Pendiente validar en FreeBSD.
 - [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto. Implementado en CLI: 0=sin hallazgos, 2=uso/selección inválida, 10=advertencia, 11=hallazgo, 12=error de ejecución/daemon. Pendiente validación FreeBSD.
-- [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura.
-- [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura.
+- [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura. Implementado worker de proceso asíncrono (`fork`) con estado consultable por el IPC existente; el proceso hijo usa memoria copy-on-write, y el daemon drena el informe sin bloquear el ciclo. Pendiente compilar y validar la respuesta concurrente del daemon en FreeBSD.
+- [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura. Implementado máximo de un worker activo, buffer de informe limitado al tamaño IPC y timeout global de 15 segundos; pendiente validar en FreeBSD e incorporar cancelación explícita desde el CLI.
 - [x] No introducir otro servicio, socket permanente, daemon o ruta de instalación. El catálogo se integra en el binario, daemon e IPC existentes; Makefile no añade artefactos de servicio.
 
 **Aceptación:** el comando funciona a través de la arquitectura actual, devuelve resultados estructurados y no altera el estado del host.
