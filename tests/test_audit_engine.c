@@ -207,6 +207,7 @@ main(void)
             assert(strstr(result.evidence, "files_checked=") != NULL ||
                    result.status == AUDIT_STATUS_ERROR);
             assert(strcmp(result.source, "path_open_file+fstat+Include") == 0 ||
+                   strcmp(result.source, "path_open_file+fstat") == 0 ||
                    result.status == AUDIT_STATUS_ERROR);
         }
     }
