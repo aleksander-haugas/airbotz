@@ -1469,6 +1469,7 @@ check_authorized_keys(struct audit_check_result *result)
     struct passwd *pw;
     size_t accounts = 0, files = 0, missing = 0, unsafe = 0, errors = 0;
     size_t risky = 0, bytes = 0, skipped = 0;
+    size_t unsafe_home = 0, unsafe_ssh_dir = 0, unsafe_key_file = 0;
 
     if (!result)
         return -1;
@@ -1495,13 +1496,14 @@ check_authorized_keys(struct audit_check_result *result)
         /* Require a canonical, symlink-free home and .ssh path. */
         homefd = authkey_open_home(pw->pw_dir, pw->pw_uid);
         if (homefd < 0) {
-            if (errno == ENOENT) skipped++; else unsafe++;
+            if (errno == ENOENT) skipped++; else { unsafe++; unsafe_home++; }
             continue;
         }
         if (fstat(homefd, &st) != 0 || !S_ISDIR(st.st_mode) ||
             (st.st_uid != 0 && st.st_uid != pw->pw_uid) ||
             (st.st_mode & 0022) != 0) {
             unsafe++;
+            unsafe_home++;
             close(homefd);
             continue;
         }
@@ -1509,13 +1511,14 @@ check_authorized_keys(struct audit_check_result *result)
                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         close(homefd);
         if (sshfd < 0) {
-            if (errno == ENOENT) skipped++; else unsafe++;
+            if (errno == ENOENT) skipped++; else { unsafe++; unsafe_ssh_dir++; }
             continue;
         }
         if (fstat(sshfd, &st) != 0 || !S_ISDIR(st.st_mode) ||
             (st.st_uid != 0 && st.st_uid != pw->pw_uid) ||
             (st.st_mode & 0022) != 0) {
             unsafe++;
+            unsafe_ssh_dir++;
             close(sshfd);
             continue;
         }
@@ -1528,7 +1531,7 @@ check_authorized_keys(struct audit_check_result *result)
             ssize_t len;
             size_t total = 0;
             if (fd < 0) {
-                if (errno == ENOENT) missing++; else unsafe++;
+                if (errno == ENOENT) missing++; else { unsafe++; unsafe_key_file++; }
                 continue;
             }
             if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -1536,6 +1539,7 @@ check_authorized_keys(struct audit_check_result *result)
                 (st.st_mode & 0022) != 0 || st.st_size < 0 ||
                 (uintmax_t)st.st_size > 8192U) {
                 unsafe++;
+                unsafe_key_file++;
                 close(fd);
                 continue;
             }
@@ -1589,9 +1593,12 @@ check_authorized_keys(struct audit_check_result *result)
     }
     snprintf(result->evidence, sizeof(result->evidence),
              "accounts=%lu;files_checked=%lu;missing_files=%lu;skipped_homes=%lu;"
-             "unsafe_paths_or_files=%lu;risky_option_lines=%lu;read_errors=%lu;bytes_scanned=%lu",
+             "unsafe_paths_or_files=%lu;unsafe_home_paths=%lu;unsafe_ssh_dirs=%lu;"
+             "unsafe_authorized_keys_files=%lu;risky_option_lines=%lu;read_errors=%lu;bytes_scanned=%lu",
              (unsigned long)accounts, (unsigned long)files, (unsigned long)missing,
-             (unsigned long)skipped, (unsigned long)unsafe, (unsigned long)risky,
+             (unsigned long)skipped, (unsigned long)unsafe,
+             (unsigned long)unsafe_home, (unsigned long)unsafe_ssh_dir,
+             (unsigned long)unsafe_key_file, (unsigned long)risky,
              (unsigned long)errors, (unsigned long)bytes);
     snprintf(result->expected, sizeof(result->expected),
              "authorized_keys_owned_by_root_or_account_and_not_group_or_world_writable");
