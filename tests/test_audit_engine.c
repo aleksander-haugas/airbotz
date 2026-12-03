@@ -16,6 +16,10 @@ main(void)
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
     assert(audit_engine_check_at(1) == NULL);
+    assert(audit_engine_selection_matches(0, "system", NULL));
+    assert(audit_engine_selection_matches(0, NULL, "SYS-PLATFORM-001"));
+    assert(!audit_engine_selection_matches(0, "network", NULL));
+    assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
     assert(result.schema_version == AUDIT_SCHEMA_VERSION);
