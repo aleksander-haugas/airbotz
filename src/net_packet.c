@@ -1149,6 +1149,11 @@ ipv6_send_certificate_option_valid(const unsigned char *option,
         X509_get_version(certificate) != 2)
         goto done;
 
+    /* Reject certificates outside their declared validity interval. */
+    if (X509_cmp_current_time(X509_get0_notBefore(certificate)) > 0 ||
+        X509_cmp_current_time(X509_get0_notAfter(certificate)) < 0)
+        goto done;
+
     public_key = X509_get_pubkey(certificate);
     if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
         goto done;
