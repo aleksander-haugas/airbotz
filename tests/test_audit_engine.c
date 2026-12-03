@@ -10,7 +10,7 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
-    assert(audit_engine_check_count() == 12);
+    assert(audit_engine_check_count() == 13);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -45,7 +45,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(12) == NULL);
+    assert(audit_engine_check_at(13) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -65,6 +65,8 @@ main(void)
     assert(audit_engine_selection_matches(7, NULL, "AUTH-ACCOUNTS-007"));
     assert(audit_engine_selection_matches(11, "ssh", NULL));
     assert(audit_engine_selection_matches(11, NULL, "AUTH-SSH-001"));
+    assert(audit_engine_selection_matches(12, "ssh", NULL));
+    assert(audit_engine_selection_matches(12, NULL, "AUTH-SSH-002"));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
@@ -191,7 +193,25 @@ main(void)
         assert(strcmp(result.source, "sshd_-T") == 0);
     }
 
-    assert(audit_engine_run_check(12, &result) != 0);
+    {
+        int ssh_config_rc = audit_engine_run_check(12, &result);
+        assert(ssh_config_rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "AUTH-SSH-002") == 0);
+        assert(strcmp(result.category, "ssh") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP) {
+            assert(strstr(result.evidence, "files_checked=") != NULL ||
+                   result.status == AUDIT_STATUS_ERROR);
+            assert(strcmp(result.source, "path_open_file+fstat+Include") == 0 ||
+                   result.status == AUDIT_STATUS_ERROR);
+        }
+    }
+
+    assert(audit_engine_run_check(13, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
