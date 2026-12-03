@@ -9,7 +9,7 @@ This is a source review, not a claim of stress-test or failure-injection validat
 - AirBotz has one long-running daemon process. The rc.d service starts it through FreeBSD `daemon(8) -f -p`; daemon(8) writes the child PID file and rc.subr uses that PID file with the configured executable as procname.
 - The service script validates the PID path before start: absolute path, no dot components or symlinked directories, trusted directory ownership, non-writable final parent, and a regular existing PID file with an accepted owner.
 - PF commands are the only production child processes found in the reviewed runtime sources. They are started with `fork()` + `execv("/sbin/pfctl", argv)`; no shell is invoked. Both normal and table-snapshot paths call `waitpid()`, retrying on EINTR, so normally exited children are reaped.
-- **Unresolved failure mode:** PF child execution and `waitpid()` have no deadline. The table-snapshot path also reads the pipe until EOF before waiting. A stuck pfctl process can therefore stall the single daemon event loop, delaying SSH log ingestion, IPC, expiry and orderly shutdown. Child reaping alone does not solve a hung child.
+- PF command execution and table snapshots now share a 15-second `CLOCK_MONOTONIC` deadline. Snapshot collection polls its output pipe while checking that deadline, rather than blocking on `read()` until EOF. On timeout, AirBotz sends SIGKILL to the direct `pfctl` child and reaps it with `waitpid()`; the operation fails and logs an explicit timeout. The same deadline bounds the post-EOF child wait. A timeout during a PF mutation can leave the operation's external outcome uncertain, so callers must treat the returned failure conservatively and the existing PF/storage drift and recovery procedures remain authoritative. This does not claim to terminate hypothetical descendants of `pfctl`.
 - No other fork/exec, worker process, pthread or detached child path was found in the reviewed production sources.
 
 ## Descriptor ceilings and ownership
@@ -29,8 +29,8 @@ This is a source review, not a claim of stress-test or failure-injection validat
 
 - SIGINT/SIGTERM handlers only set the stop flag; cleanup runs in normal process context.
 - The main loop checks the stop flag between its work phases and during the 100 ms packet-capture cadence. Cleanup closes capture, gateway, IPC, SSH, PF and storage resources, then closes the logger and restores prior signal handlers.
-- Synchronous PF command execution is the important shutdown caveat: because it has no timeout, a signal received while waiting for pfctl does not guarantee prompt shutdown.
+- PF command execution is bounded by the 15-second monotonic deadline. A signal received during a PF operation is handled after that operation returns or is terminated at the deadline; a child stuck in an uninterruptible kernel state remains an OS-level limitation.
 
 ## Review conclusion
 
-The service PID ownership/recovery path, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. This review does **not** close the P2 process/resource item: bounded PF child execution and explicit policy for descriptor/memory ceilings remain unresolved. No host limits, service state or active configuration were changed by this review.
+The service PID ownership/recovery path, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. This review does **not** close the P2 process/resource item: PF child execution is now bounded and covered by focused timeout cases in `tests/test_pf.c`, but host execution has not yet been confirmed, and explicit policy for descriptor/memory ceilings remains unresolved. No host limits, service state or active configuration were changed by this review.
