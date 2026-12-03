@@ -192,3 +192,17 @@ WARN de severidad HIGH para revisión manual. El inventario respeta el límite
 de 4096 entradas y devuelve ERROR si lo supera o no obtiene cuentas. La
 comprobación es de solo lectura y no requiere root. La validación operativa
 en FreeBSD queda pendiente.
+
+
+## 17. Inventario de grupos privilegiados
+
+El catálogo incorpora `AUTH-ACCOUNTS-003` en la categoría `accounts`.
+Consulta los grupos `wheel` y `operator` mediante `getgrnam()` y cuenta
+por separado los miembros explícitos de cada grupo y las cuentas cuyo GID
+primario coincide con el GID del grupo. No expone nombres de usuario ni
+modifica membresías. El resultado es INFO: la pertenencia a estos grupos
+requiere revisión contextual y no se considera automáticamente una
+vulnerabilidad. Si ambos grupos no están disponibles o la enumeración de
+cuentas falla, devuelve ERROR; se aplica el límite de 4096 cuentas. La
+comprobación no requiere root. La validación operativa en FreeBSD queda
+pendiente.
