@@ -3,6 +3,9 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <poll.h>
+#include <signal.h>
+#include <time.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -14,9 +17,64 @@
 static char temp_table[64];
 static char perm_table[64];
 static const char *pfctl_path = "/sbin/pfctl";
+#define PFCTL_TIMEOUT_SECONDS 15
 #ifdef AIRBOTZ_PF_TESTING
 static int pf_test_read_error;
+static unsigned pf_test_timeout_seconds;
 #endif
+
+static unsigned
+pfctl_timeout_seconds(void)
+{
+#ifdef AIRBOTZ_PF_TESTING
+    if (pf_test_timeout_seconds)
+        return pf_test_timeout_seconds;
+#endif
+    return PFCTL_TIMEOUT_SECONDS;
+}
+
+static int
+deadline_remaining_ms(const struct timespec *deadline)
+{
+    struct timespec now;
+    int64_t seconds;
+    int64_t nanoseconds;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return 0;
+    seconds = (int64_t)deadline->tv_sec - (int64_t)now.tv_sec;
+    nanoseconds = (int64_t)deadline->tv_nsec - (int64_t)now.tv_nsec;
+    if (nanoseconds < 0) {
+        seconds--;
+        nanoseconds += 1000000000LL;
+    }
+    if (seconds < 0 || (seconds == 0 && nanoseconds <= 0))
+        return 0;
+    if (seconds > 2147483)
+        return 2147483647;
+    return (int)(seconds * 1000 + (nanoseconds + 999999LL) / 1000000LL);
+}
+
+static int
+make_pfctl_deadline(struct timespec *deadline)
+{
+    if (clock_gettime(CLOCK_MONOTONIC, deadline) != 0)
+        return -1;
+    deadline->tv_sec += (time_t)pfctl_timeout_seconds();
+    return 0;
+}
+
+static void
+kill_and_reap_pfctl(pid_t pid)
+{
+    int status;
+    pid_t result;
+
+    (void)kill(pid, SIGKILL);
+    do {
+        result = waitpid(pid, &status, 0);
+    } while (result < 0 && errno == EINTR);
+}
 
 #ifdef AIRBOTZ_PF_TESTING
 void pf_test_set_command_path(const char *path) {
@@ -25,6 +83,10 @@ void pf_test_set_command_path(const char *path) {
 
 void pf_test_set_read_error(int enabled) {
     pf_test_read_error = enabled != 0;
+}
+
+void pf_test_set_timeout_seconds(unsigned seconds) {
+    pf_test_timeout_seconds = seconds;
 }
 #endif
 
@@ -64,22 +126,35 @@ log_pfctl_failure(char *const argv[], const char *detail)
 }
 
 static int
-wait_pfctl(pid_t pid, int *status, char *const argv[])
+wait_pfctl_until(pid_t pid, int *status, char *const argv[],
+                 const struct timespec *deadline)
 {
     pid_t result;
 
-    do {
-        result = waitpid(pid, status, 0);
-    } while (result < 0 && errno == EINTR);
-
-    if (result < 0) {
-        int saved_errno = errno;
-        char detail[128];
-        snprintf(detail, sizeof(detail), "waitpid: %s",
-                 strerror(saved_errno));
-        log_pfctl_failure(argv, detail);
-        return -1;
+    for (;;) {
+        result = waitpid(pid, status, WNOHANG);
+        if (result == pid)
+            break;
+        if (result < 0 && errno != EINTR) {
+            int saved_errno = errno;
+            char detail[128];
+            snprintf(detail, sizeof(detail), "waitpid: %s",
+                     strerror(saved_errno));
+            log_pfctl_failure(argv, detail);
+            return -1;
+        }
+        if (deadline_remaining_ms(deadline) <= 0) {
+            kill_and_reap_pfctl(pid);
+            log_pfctl_failure(argv, "timed out after 15 seconds; child killed and reaped");
+            return -1;
+        }
+        {
+            struct timespec pause = {0, 10000000L};
+            while (nanosleep(&pause, &pause) != 0 && errno == EINTR)
+                ;
+        }
     }
+
     if (WIFEXITED(*status)) {
         if (WEXITSTATUS(*status) == 0)
             return 0;
@@ -103,9 +178,15 @@ wait_pfctl(pid_t pid, int *status, char *const argv[])
 static int
 run_pfctl(char *const argv[])
 {
-    pid_t pid = fork();
+    pid_t pid;
     int status;
+    struct timespec deadline;
 
+    if (make_pfctl_deadline(&deadline) != 0) {
+        log_pfctl_failure(argv, "cannot read monotonic clock");
+        return -1;
+    }
+    pid = fork();
     if (pid < 0) {
         int saved_errno = errno;
         char detail[128];
@@ -117,21 +198,28 @@ run_pfctl(char *const argv[])
         execv(pfctl_path, argv);
         _exit(127);
     }
-    return wait_pfctl(pid, &status, argv);
+    return wait_pfctl_until(pid, &status, argv, &deadline);
 }
 
-static int run_pfctl_capture(char *const argv[], char **output,
-                             size_t *output_length) {
+static int
+run_pfctl_capture(char *const argv[], char **output,
+                  size_t *output_length)
+{
     int pipefd[2], read_error = 0, oversized = 0;
     size_t used = 0;
     char *buffer;
     pid_t pid;
     int status;
     char chunk[4096];
+    struct timespec deadline;
 
     if (!output || !output_length) return -1;
     *output = NULL;
     *output_length = 0;
+    if (make_pfctl_deadline(&deadline) != 0) {
+        log_pfctl_failure(argv, "cannot read monotonic clock");
+        return -1;
+    }
     buffer = malloc(PF_SNAPSHOT_MAX_BYTES + 1);
     if (!buffer) {
         log_pfctl_failure(argv, "cannot allocate output buffer");
@@ -171,7 +259,31 @@ static int run_pfctl_capture(char *const argv[], char **output,
     } else
 #endif
     for (;;) {
-        ssize_t n = read(pipefd[0], chunk, sizeof(chunk));
+        struct pollfd pfd;
+        int remaining = deadline_remaining_ms(&deadline);
+        int ready;
+        ssize_t n;
+
+        if (remaining <= 0) {
+            close(pipefd[0]);
+            kill_and_reap_pfctl(pid);
+            log_pfctl_failure(argv, "timed out after 15 seconds; child killed and reaped");
+            free(buffer);
+            return -1;
+        }
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        ready = poll(&pfd, 1, remaining > 100 ? 100 : remaining);
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready < 0) {
+            read_error = 1;
+            break;
+        }
+        if (ready == 0)
+            continue;
+        n = read(pipefd[0], chunk, sizeof(chunk));
         if (n > 0) {
             if ((size_t)n > PF_SNAPSHOT_MAX_BYTES - used) {
                 oversized = 1;
@@ -181,21 +293,26 @@ static int run_pfctl_capture(char *const argv[], char **output,
             }
             continue;
         }
-        if (n == 0) break;
-        if (errno == EINTR) continue;
+        if (n == 0)
+            break;
+        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+            continue;
         read_error = 1;
         break;
     }
     close(pipefd[0]);
-    if (wait_pfctl(pid, &status, argv) != 0) {
+    if (read_error) {
+        kill_and_reap_pfctl(pid);
+        log_pfctl_failure(argv, "failed while reading command output; child killed and reaped");
         free(buffer);
         return -1;
     }
-    if (read_error || oversized) {
-        if (read_error)
-            log_pfctl_failure(argv, "failed while reading command output");
-        else
-            log_pfctl_failure(argv, "command output exceeded 256 KiB limit");
+    if (wait_pfctl_until(pid, &status, argv, &deadline) != 0) {
+        free(buffer);
+        return -1;
+    }
+    if (oversized) {
+        log_pfctl_failure(argv, "command output exceeded 256 KiB limit");
         free(buffer);
         return -1;
     }
