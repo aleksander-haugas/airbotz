@@ -147,3 +147,14 @@ La ejecución sin filtros conserva el informe completo heredado más el catálog
 Una ejecución filtrada devuelve únicamente los checks del catálogo que coinciden,
 sin mezclar resultados legacy de otras categorías. En esta iteración solo existe
 la categoría `system`; una categoría sin checks devuelve error explícito.
+
+
+## 12. Control de privilegios y omisiones
+
+Cada descriptor declara el privilegio mínimo requerido. El motor comprueba
+el EUID efectivo antes de ejecutar un check que requiere root. Si no está
+disponible, no ejecuta la función: devuelve `SKIP`, con resumen, evidencia,
+fuente `privilege_guard` y recomendación explícita. Los resultados incluyen
+`required_privilege` y `execution_context` por separado para no confundir
+el requisito del check con la identidad efectiva del daemon. Los checks con
+privilegio `none` o `user` no se elevan ni cambian de identidad.
