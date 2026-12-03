@@ -15,6 +15,7 @@ This repository distinguishes implemented behavior from planned capabilities. A 
 - [Active security audit checklist](AUDIT_TODO.md): one current status per task and the remaining SSH 1.0 work.
 - [PF operator contract](docs/PF_OPERATOR_CONTRACT.md): table declarations, dual-stack rule examples, ordering and verification boundaries.
 - [Audit history](docs/AUDIT_HISTORY.md): archived implementation notes, intermediate findings, validation outputs and commit references; historical statuses are not current task status.
+- [Configuration upgrade and rollback](docs/CONFIG_UPGRADE_ROLLBACK.md): backup, safe installation, manual config merge and full persistent-state restoration.
 
 ## Current implemented core
 
