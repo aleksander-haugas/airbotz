@@ -1,3 +1,5 @@
+#define _XOPEN_SOURCE 700
+
 #include "audit_engine.h"
 
 #include <sys/types.h>
