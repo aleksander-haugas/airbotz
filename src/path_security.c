@@ -51,11 +51,16 @@ open_trusted_parent(char *path, char basename[NAME_MAX + 1])
     current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (current < 0)
         return -1;
-    if (fstat(current, &root_st) != 0 || !S_ISDIR(root_st.st_mode) ||
-        root_st.st_uid != 0 || (root_st.st_mode & 0022) != 0) {
-        int saved = errno ? errno : EPERM;
+    if (fstat(current, &root_st) != 0) {
+        int saved = errno;
         close(current);
         errno = saved;
+        return -1;
+    }
+    if (!S_ISDIR(root_st.st_mode) || root_st.st_uid != 0 ||
+        (root_st.st_mode & 0022) != 0) {
+        close(current);
+        errno = EPERM;
         return -1;
     }
 
