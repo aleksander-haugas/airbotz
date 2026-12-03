@@ -171,9 +171,21 @@ ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
     memcpy(parent, path, parent_length);
     parent[parent_length] = '\0';
 
-    current = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (current < 0)
         return -1;
+    if (fstat(current, &root_st) != 0) {
+        int saved = errno;
+        close(current);
+        errno = saved;
+        return -1;
+    }
+    if (!S_ISDIR(root_st.st_mode) || root_st.st_uid != 0 ||
+        (root_st.st_mode & 0022) != 0) {
+        close(current);
+        errno = EPERM;
+        return -1;
+    }
     p = parent + 1;
     while (*p) {
         char component[sizeof(parent)];
