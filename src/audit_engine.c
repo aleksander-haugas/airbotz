@@ -1352,7 +1352,7 @@ authkey_open_home(const char *home, uid_t uid)
     p = copy + 1;
     while (*p) {
         char *end;
-        int next;
+        int next, has_more;
         while (*p == '/')
             p++;
         if (!*p)
@@ -1367,7 +1367,8 @@ authkey_open_home(const char *home, uid_t uid)
             errno = EINVAL;
             return -1;
         }
-        if (*end)
+        has_more = (*end != '\0');
+        if (has_more)
             *end = '\0';
         next = openat(current, p,
                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -1385,7 +1386,7 @@ authkey_open_home(const char *home, uid_t uid)
         }
         close(current);
         current = next;
-        if (!*end)
+        if (!has_more)
             break;
         p = end + 1;
     }
@@ -1504,7 +1505,7 @@ check_authorized_keys(struct audit_check_result *result)
             }
             files++;
             while ((len = getline(&line, &cap, fp)) >= 0) {
-                const char *p;
+                int option_risk;
                 if ((size_t)len > 4096U || total + (size_t)len > 8192U) {
                     errors++;
                     break;
@@ -1512,8 +1513,12 @@ check_authorized_keys(struct audit_check_result *result)
                 total += (size_t)len;
                 bytes += (size_t)len;
                 /* Only inspect the options field, never emit key material. */
-                p = line;
-                if (strstr(p, "command=") || strstr(p, "environment="))
+                option_risk = authkey_risky_options(line);
+                if (option_risk < 0) {
+                    errors++;
+                    break;
+                }
+                if (option_risk)
                     risky++;
             }
             if (ferror(fp))
