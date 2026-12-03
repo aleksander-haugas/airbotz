@@ -30,8 +30,8 @@ audit_report_exit_code(const char *response)
             return AUDIT_EXIT_USAGE;
         return AUDIT_EXIT_EXECUTION_ERROR;
     }
-    for (cursor = response; (cursor = strstr(cursor, "status=")) != NULL;
-         cursor += 7) {
+    cursor = response;
+    while ((cursor = strstr(cursor, "status=")) != NULL) {
         char status[32];
         size_t length = 0;
 
@@ -41,6 +41,7 @@ audit_report_exit_code(const char *response)
             length++;
         memcpy(status, cursor, length);
         status[length] = '\0';
+        cursor += length;
 
         if (strcmp(status, "ERROR") == 0)
             return AUDIT_EXIT_EXECUTION_ERROR;
@@ -369,6 +370,8 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
     if (ipc_client_request(cfg.socket_path, request,
                            response, sizeof(response)) != 0) {
         fprintf(stderr, "AirBotz daemon unavailable or control socket inaccessible\n");
+        if (strncmp(request, "AUDIT", 5) == 0)
+            return AUDIT_EXIT_EXECUTION_ERROR;
         return 1;
     }
     fputs(response, stdout);
