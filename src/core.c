@@ -1151,6 +1151,8 @@ network_ipv6_send_cert_sia_valid(X509 *certificate, int is_ca)
             goto done;
 
         location = description->location;
+        if (!location->d.uniformResourceIdentifier)
+            goto done;
         uri_data = ASN1_STRING_get0_data(
             location->d.uniformResourceIdentifier);
         uri_length = ASN1_STRING_length(
