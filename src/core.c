@@ -295,6 +295,7 @@ struct network_ipv6_send_nonce_entry {
     uint8_t proxy;
     char interface_name[16];
     uint8_t solicitation_type;
+    uint8_t source[16];
     uint8_t target[16];
     uint8_t digest[32];
     uint16_t nonce_length;
@@ -346,17 +347,22 @@ network_ipv6_send_nonce_observe(const char *interface_name,
                 NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0))
             continue;
         if (nd->icmpv6_type == 133 || nd->icmpv6_type == 135) {
-            if (entry->nonce_length == nd->send_nonce_length &&
+            if (entry->solicitation_type == nd->icmpv6_type &&
+                memcmp(entry->source, nd->source, 16) == 0 &&
+                entry->nonce_length == nd->send_nonce_length &&
                 memcmp(entry->digest, nd->send_nonce_digest, 32) == 0)
                 return "duplicate_solicitation_nonce";
         } else if ((nd->icmpv6_type == 134 &&
                     entry->solicitation_type == 133) ||
                    (nd->icmpv6_type == 136 &&
                     entry->solicitation_type == 135)) {
+            static const unsigned char unspecified[16] = { 0 };
             if (entry->nonce_length == nd->send_nonce_length &&
                 memcmp(entry->digest, nd->send_nonce_digest, 32) == 0 &&
                 (entry->solicitation_type != 135 ||
-                 memcmp(entry->target, nd->target, 16) == 0)) {
+                 memcmp(entry->target, nd->target, 16) == 0) &&
+                (memcmp(entry->source, unspecified, 16) == 0 ||
+                 memcmp(entry->source, nd->destination, 16) == 0)) {
                 memset(entry, 0, sizeof(*entry));
                 return "matched";
             }
@@ -377,6 +383,7 @@ network_ipv6_send_nonce_observe(const char *interface_name,
     snprintf(free_slot->interface_name, sizeof(free_slot->interface_name),
              "%s", interface_name);
     free_slot->solicitation_type = nd->icmpv6_type;
+    memcpy(free_slot->source, nd->source, 16);
     memcpy(free_slot->target, nd->target, 16);
     memcpy(free_slot->digest, nd->send_nonce_digest, 32);
     free_slot->nonce_length = nd->send_nonce_length;
