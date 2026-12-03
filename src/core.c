@@ -7551,6 +7551,124 @@ append_ipv6_device_row(char *response, size_t response_size, size_t *used,
 }
 
 static int
+audit_append_result(char *response, size_t response_size, size_t *used,
+                    const char *check, const char *status,
+                    const char *severity, const char *evidence,
+                    const char *recommendation)
+{
+    int n;
+
+    if (!response || !used || *used >= response_size)
+        return -1;
+    n = snprintf(response + *used, response_size - *used,
+        "check=%s status=%s severity=%s evidence=%s recommendation=%s\\n",
+        check, status, severity, evidence, recommendation);
+    if (n < 0 || (size_t)n >= response_size - *used)
+        return -1;
+    *used += (size_t)n;
+    return 0;
+}
+
+static int
+handle_audit_request(char *response, size_t response_size)
+{
+    struct stat st;
+    size_t used = 0, active = 0, i;
+    int pf_enabled = 0;
+    int pf_rc = -1;
+
+    if (audit_append_result(response, response_size, &used,
+            "daemon_ipc", "ok", "info",
+            "request_served_by_existing_root_only_daemon",
+            "none") != 0)
+        return -1;
+
+    if (audit_append_result(response, response_size, &used,
+            "effective_configuration", "info", "info",
+            cfg.network_capture_enabled ?
+                "capture_enabled" : "capture_disabled",
+            "none") != 0)
+        return -1;
+
+    if (!cfg.enable_pf) {
+        if (audit_append_result(response, response_size, &used,
+                "pf", "not_configured", "info",
+                "pf_integration_disabled", "none") != 0)
+            return -1;
+    } else {
+        pf_rc = pf_get_status(&pf_enabled);
+        if (audit_append_result(response, response_size, &used,
+                "pf", pf_rc != 0 ? "unavailable" :
+                    (pf_enabled ? "enabled" : "disabled"),
+                pf_rc != 0 || !pf_enabled ? "warning" : "info",
+                pf_rc != 0 ? "kernel_status_query_failed" :
+                    (pf_enabled ? "kernel_reports_enabled" :
+                                  "kernel_reports_disabled"),
+                pf_rc != 0 ? "inspect_pf_status_and_kernel_permissions" :
+                    (!pf_enabled ? "enable_pf_if_required_by_policy" : "none")) != 0)
+            return -1;
+    }
+
+    for (i = 0; i < network_slot_count; i++)
+        if (network_slots[i].descriptor >= 0)
+            active++;
+    if (!cfg.network_capture_enabled) {
+        if (audit_append_result(response, response_size, &used,
+                "network_capture", "disabled", "info",
+                "disabled_in_effective_configuration", "none") != 0)
+            return -1;
+    } else if (active == network_configured_count &&
+               network_configured_count > 0) {
+        if (audit_append_result(response, response_size, &used,
+                "network_capture", "ok", "info",
+                "all_configured_interfaces_active", "none") != 0)
+            return -1;
+    } else {
+        if (audit_append_result(response, response_size, &used,
+                "network_capture", "degraded", "warning",
+                active == 0 ? "no_configured_capture_interface_active" :
+                              "some_configured_capture_interfaces_inactive",
+                "inspect_interface_state_and_bpf_availability") != 0)
+            return -1;
+    }
+
+    if (stat(cfg.ssh_log, &st) == 0 && S_ISREG(st.st_mode) &&
+        (st.st_mode & 0022) == 0) {
+        if (audit_append_result(response, response_size, &used,
+                "ssh_log", "ok", "info",
+                "configured_log_is_regular_and_not_group_or_world_writable",
+                "none") != 0)
+            return -1;
+    } else {
+        if (audit_append_result(response, response_size, &used,
+                "ssh_log", "warning", "warning",
+                "configured_log_missing_or_has_unsafe_type_or_permissions",
+                "review_ssh_log_path_and_permissions") != 0)
+            return -1;
+    }
+
+    if (stat(cfg.storage_dir, &st) == 0 && S_ISDIR(st.st_mode) &&
+        st.st_uid == 0 && (st.st_mode & 0022) == 0) {
+        if (audit_append_result(response, response_size, &used,
+                "storage_directory", "ok", "info",
+                "root_owned_directory_not_group_or_world_writable",
+                "none") != 0)
+            return -1;
+    } else {
+        if (audit_append_result(response, response_size, &used,
+                "storage_directory", "warning", "warning",
+                "directory_missing_or_has_untrusted_owner_or_permissions",
+                "review_storage_directory_owner_and_permissions") != 0)
+            return -1;
+    }
+
+    if (used == 0 || used >= response_size)
+        return -1;
+    response[used] = '\\0';
+    return 0;
+}
+
+static int
 handle_ipc_request(const char *request, char *response, size_t response_size,
                    void *context)
 {
@@ -7570,6 +7688,20 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             return -1;
         }
         tokens[count++] = token;
+    }
+    if (count == 1 && strcmp(tokens[0], "AUDIT") == 0) {
+        int rc = handle_audit_request(response, response_size);
+        if (rc != 0 && response[0] == '\\0')
+            snprintf(response, response_size, "ERROR audit report unavailable\\n");
+        else if (rc == 0) {
+            char *first_line = response;
+            size_t remaining = response_size - strlen(response);
+            if (remaining > 1)
+                (void)snprintf(response + strlen(response), remaining,
+                               "OK audit completed\\n");
+            (void)first_line;
+        }
+        return rc;
     }
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
         const char *pf_state = "not-configured";
