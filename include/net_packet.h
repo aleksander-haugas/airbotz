@@ -62,6 +62,8 @@ struct net_ipv6_icmp_error_observation {
     uint8_t quoted_protocol;
 };
 
+#define NET_IPV6_SEND_CERT_DER_MAX 8192U
+
 struct net_ipv6_nd_observation {
     uint8_t source[16];
     uint8_t destination[16];
@@ -81,6 +83,12 @@ struct net_ipv6_nd_observation {
     uint8_t send_signature_key_source;
     uint8_t send_nonce_digest[32];
     uint16_t send_nonce_length;
+    uint16_t send_cert_identifier;
+    uint16_t send_cert_all_components;
+    uint16_t send_cert_component;
+    uint16_t send_cert_der_length;
+    uint8_t send_cert_der_oversize;
+    unsigned char send_cert_der[NET_IPV6_SEND_CERT_DER_MAX];
 };
 
 #define NET_IPV6_ND_SEND_CGA             0x01U
