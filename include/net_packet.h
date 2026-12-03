@@ -63,6 +63,8 @@ struct net_ipv6_icmp_error_observation {
 };
 
 #define NET_IPV6_SEND_CERT_DER_MAX 8192U
+#define NET_IPV6_SEND_TRUST_ANCHOR_MAX 8U
+#define NET_IPV6_SEND_TRUST_ANCHOR_NAME_MAX 512U
 #define NET_IPV6_ND_RA_PREFIX_MAX 32U
 
 struct net_ipv6_nd_prefix {
@@ -98,10 +100,12 @@ struct net_ipv6_nd_observation {
     uint16_t send_cert_identifier;
     uint16_t send_cert_all_components;
     uint16_t send_cert_component;
-    uint16_t send_trust_anchor_name_length;
-    uint8_t send_trust_anchor_name_type;
-    uint8_t send_trust_anchor_name_oversize;
-    unsigned char send_trust_anchor_name[512];
+    uint8_t send_trust_anchor_count;
+    uint8_t send_trust_anchor_overflow;
+    uint8_t send_trust_anchor_name_type[NET_IPV6_SEND_TRUST_ANCHOR_MAX];
+    uint16_t send_trust_anchor_name_length[NET_IPV6_SEND_TRUST_ANCHOR_MAX];
+    unsigned char send_trust_anchor_name[NET_IPV6_SEND_TRUST_ANCHOR_MAX]
+        [NET_IPV6_SEND_TRUST_ANCHOR_NAME_MAX];
     uint16_t send_cert_der_length;
     uint8_t send_cert_der_oversize;
     unsigned char send_cert_der[NET_IPV6_SEND_CERT_DER_MAX];
