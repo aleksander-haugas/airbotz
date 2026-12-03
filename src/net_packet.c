@@ -1116,7 +1116,7 @@ ipv6_send_trust_anchor_option_valid(const unsigned char *option,
 
 static int
 ipv6_send_certificate_option_valid(const unsigned char *option,
-    size_t option_length)
+    size_t option_length, size_t *certificate_der_length)
 {
     const unsigned char *der_cursor;
     X509 *certificate = NULL;
@@ -1161,6 +1161,8 @@ ipv6_send_certificate_option_valid(const unsigned char *option,
     if (key_bits < 1024 || key_bits > 8192)
         goto done;
     valid = 1;
+    if (certificate_der_length)
+        *certificate_der_length = der_length;
 
 done:
     EVP_PKEY_free(public_key);
@@ -1278,6 +1280,11 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     memcpy(observation->destination, ip6 + 24, 16);
     memcpy(observation->ethernet_source, packet->data + 6, 6);
     observation->icmpv6_type = message_type;
+    if (message_type == 149) {
+        observation->send_cert_identifier = read_be16(icmp + 4);
+        observation->send_cert_all_components = read_be16(icmp + 6);
+        observation->send_cert_component = read_be16(icmp + 8);
+    }
     if (!is_cert_discovery) {
         if (message_type == 134) {
             observation->router_flags = icmp[5];
@@ -1318,11 +1325,23 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
             } else if (message_type == 149 && option[0] == 16) {
+                size_t certificate_der_length = 0;
                 if (read_be16(icmp + 6) == 0 ||
                     read_be16(icmp + 8) >= read_be16(icmp + 6) ||
+                    observation->send_cert_der_length != 0 ||
+                    observation->send_cert_der_oversize ||
                     !ipv6_send_certificate_option_valid(option,
-                        option_length))
+                        option_length, &certificate_der_length))
                     return -1;
+                if (certificate_der_length <=
+                    NET_IPV6_SEND_CERT_DER_MAX) {
+                    memcpy(observation->send_cert_der, option + 4,
+                        certificate_der_length);
+                    observation->send_cert_der_length =
+                        (uint16_t)certificate_der_length;
+                } else {
+                    observation->send_cert_der_oversize = 1;
+                }
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_CERTIFICATE;
             }
