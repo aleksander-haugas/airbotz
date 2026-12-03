@@ -79,3 +79,16 @@ La confirmación de bloqueo efectivo requiere correlacionar una prueba controlad
 - Si una regla causa pérdida de conectividad, restaurar el ruleset anterior mediante el procedimiento administrativo del host; no depender de una sesión SSH que la propia regla pueda cortar.
 
 Este contrato documenta la integración del operador. No habilita PF, no activa `automatic_blocking`, no modifica reglas y no autoriza a AirBotz a gestionar el ruleset completo.
+
+## 6. Precedencia de listas temporales y permanentes
+
+La lista permanente tiene precedencia sobre la temporal para una misma dirección:
+
+- Una dirección presente en ambas listas se considera **permanente**; su expiración temporal no limita ni elimina el bloqueo permanente.
+- El solapamiento puede existir tras una promoción interrumpida o si falla la limpieza temporal después de confirmar la entrada permanente. No se descarta silenciosamente ninguna de las dos persistencias.
+- Al restaurar, AirBotz conserva ambas entradas si ya existen. La expiración elimina únicamente la entrada temporal; nunca elimina la permanente.
+- Una nueva operación de alta temporal para una dirección ya permanente no crea ni renueva una entrada temporal.
+- STATUS muestra los recuentos almacenados y overlap=N para indicar cuántas direcciones están duplicadas entre ambas listas.
+- LIST representa una dirección solapada una sola vez como `permanent IP overlap=temporary expires=...`; las temporales sin solapamiento siguen apareciendo como `temporary IP expires=...`.
+
+La presencia temporal residual es información de una operación incompleta, no una segunda política efectiva. Para resolverla administrativamente, retirar la entrada temporal mediante la operación normal de AirBotz; no editar los archivos de persistencia ni las tablas PF a mano mientras el daemon está activo.
