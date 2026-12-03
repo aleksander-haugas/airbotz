@@ -154,3 +154,19 @@ References: FreeBSD 15.1 `rc(8)` (two-phase `rcorder` startup and local scripts)
 Missing identity fields are not fabricated. Rules that require a username do not count observations without one. Success-after-failures requires every key component; it deliberately does not correlate on IP alone because NAT, concurrent clients and multiple sshd workers can make that ambiguous. PID reuse and process restarts remain limitations of this log-derived connection identity, not proof of a cryptographically unique connection.
 
 The configured windows and thresholds are provisional. A detection is a behavioural indicator from log evidence, not proof of malicious intent or compromise.
+
+
+## 8. Trusted automation, jump hosts and fleet sources
+
+The current SSH policy has no implicit trust based on address ranges, hostnames, reverse DNS, private-address space, source-port patterns or apparent automation behaviour.
+
+The only current SSH blocking exemption mechanism is the explicit exact-address list configured by the operator in ssh_block_exempt_addresses. It accepts individual IPv4/IPv6 addresses, not CIDR ranges. It is an enforcement safeguard, not an inventory or identity system, and it does not change detection evidence or label a source as benign.
+
+If a future release needs to distinguish automation, jump hosts or fleet agents, that context must be supplied through a separately designed, explicit operator-managed inventory/configuration layer with:
+- exact source identity and ownership, not inferred IP heuristics;
+- documented scope, expiry/review owner and change history;
+- clear precedence against detection and enforcement;
+- safe handling of shared NAT/jump-host addresses so trust does not silently cover unrelated users;
+- monitor-only visibility of matched context before any enforcement effect.
+
+Until such a layer is designed and approved, these sources are evaluated by the same detection rules as other sources. Candidate benign scenarios in the synthetic evaluation are not automatic exemptions and are not production ground truth.
