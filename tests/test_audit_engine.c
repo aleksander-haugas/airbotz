@@ -32,6 +32,8 @@ main(void)
     assert(result.timestamp[0] != '\0');
     assert(result.duration_ms >= 0);
     assert(audit_engine_run_check(1, &result) != 0);
+    assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
+    assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
     puts("PASS: audit catalog registration, platform result and metadata");
     return 0;
