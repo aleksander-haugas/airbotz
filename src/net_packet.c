@@ -1382,9 +1382,15 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     memcpy(observation->ethernet_source, packet->data + 6, 6);
     observation->icmpv6_type = message_type;
     if (message_type == 149) {
+        uint16_t all_components = read_be16(icmp + 6);
+        uint16_t component = read_be16(icmp + 8);
         observation->send_cert_identifier = read_be16(icmp + 4);
-        observation->send_cert_all_components = read_be16(icmp + 6);
-        observation->send_cert_component = read_be16(icmp + 8);
+        observation->send_cert_all_components = all_components;
+        observation->send_cert_component = component;
+        if ((all_components == 0 && component == 0) ||
+            (all_components != 0 &&
+             component == (uint16_t)(all_components - 1U)))
+            observation->send_trust_anchor_list_present = 1;
     }
     if (!is_cert_discovery) {
         if (message_type == 134) {
