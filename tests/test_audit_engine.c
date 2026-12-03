@@ -10,7 +10,7 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
-    assert(audit_engine_check_count() == 6);
+    assert(audit_engine_check_count() == 7);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -40,7 +40,12 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-005") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(6) == NULL);
+    check = audit_engine_check_at(6);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
+    assert(strcmp(check->category, "accounts") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_NONE);
+    assert(audit_engine_check_at(7) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -54,6 +59,8 @@ main(void)
     assert(audit_engine_selection_matches(4, NULL, "AUTH-ACCOUNTS-004"));
     assert(audit_engine_selection_matches(5, "accounts", NULL));
     assert(audit_engine_selection_matches(5, NULL, "AUTH-ACCOUNTS-005"));
+    assert(audit_engine_selection_matches(6, "accounts", NULL));
+    assert(audit_engine_selection_matches(6, NULL, "AUTH-ACCOUNTS-006"));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
@@ -111,7 +118,15 @@ main(void)
     assert(strstr(result.evidence, "shell_listed_in_etc_shells=") != NULL);
     assert(strcmp(result.source, "getpwnam+getusershell") == 0);
 
-    assert(audit_engine_run_check(6, &result) != 0);
+    assert(audit_engine_run_check(6, &result) == 0);
+    assert(strcmp(result.check_id, "AUTH-ACCOUNTS-006") == 0);
+    assert(result.status == AUDIT_STATUS_INFO || result.status == AUDIT_STATUS_WARN);
+    assert(strstr(result.evidence, "password_change_metadata_set=") != NULL);
+    assert(strstr(result.evidence, "account_expiry_metadata_set=") != NULL);
+    assert(strstr(result.evidence, "accounts_past_expiry=") != NULL);
+    assert(strcmp(result.source, "getpwent+time") == 0);
+
+    assert(audit_engine_run_check(7, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
