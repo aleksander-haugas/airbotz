@@ -400,11 +400,22 @@ static struct network_ipv6_send_cert_session
 #define NETWORK_IPV6_SEND_CERT_EKU_OWNER         0x04U
 #define NETWORK_IPV6_SEND_CERT_EKU_PROXIED_OWNER 0x08U
 
+#define NETWORK_IPV6_SEND_CERT_RESOURCE_MAX 64U
+
+struct network_ipv6_send_cert_resource {
+    unsigned char minimum[16];
+    unsigned char maximum[16];
+};
+
 struct network_ipv6_send_cert_identity {
     int used;
+    int resources_inherit;
+    uint8_t resource_count;
     unsigned char key_hash[16];
     unsigned int eku_mask;
     struct timespec validated_at;
+    struct network_ipv6_send_cert_resource
+        resources[NETWORK_IPV6_SEND_CERT_RESOURCE_MAX];
 };
 
 static struct network_ipv6_send_cert_identity
@@ -496,17 +507,193 @@ network_ipv6_send_cert_eku_mask(X509 *certificate)
 }
 
 static int
+network_ipv6_send_cert_resources_extract(X509 *certificate,
+    struct network_ipv6_send_cert_resource *resources,
+    uint8_t *resource_count, int *inherits)
+{
+    X509_EXTENSION *extension;
+    IPAddrBlocks *address_blocks = NULL;
+    IPAddressFamily *ipv6_family = NULL;
+    IPAddressOrRanges *ranges;
+    int extension_index, i, result = 0;
+
+    if (!certificate || !resources || !resource_count || !inherits)
+        return 0;
+    *resource_count = 0;
+    *inherits = 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_sbgp_ipAddrBlock, -1);
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_sbgp_ipAddrBlock,
+            extension_index) >= 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) == 0)
+        return 0;
+    address_blocks = X509V3_EXT_d2i(extension);
+    if (!address_blocks ||
+        X509v3_addr_is_canonical(address_blocks) != 1)
+        goto done;
+
+    for (i = 0; i < sk_IPAddressFamily_num(address_blocks); i++) {
+        IPAddressFamily *family =
+            sk_IPAddressFamily_value(address_blocks, i);
+        if (family && X509v3_addr_get_afi(family) == IANA_AFI_IPV6) {
+            if (ipv6_family)
+                goto done;
+            ipv6_family = family;
+        }
+    }
+    if (!ipv6_family || !ipv6_family->ipAddressChoice)
+        goto done;
+    if (ipv6_family->ipAddressChoice->type == IPAddressChoice_inherit) {
+        *inherits = 1;
+        result = 1;
+        goto done;
+    }
+    if (ipv6_family->ipAddressChoice->type !=
+        IPAddressChoice_addressesOrRanges)
+        goto done;
+    ranges = ipv6_family->ipAddressChoice->u.addressesOrRanges;
+    if (!ranges || sk_IPAddressOrRange_num(ranges) <= 0 ||
+        (unsigned int)sk_IPAddressOrRange_num(ranges) >
+            NETWORK_IPV6_SEND_CERT_RESOURCE_MAX)
+        goto done;
+    for (i = 0; i < sk_IPAddressOrRange_num(ranges); i++) {
+        IPAddressOrRange *range = sk_IPAddressOrRange_value(ranges, i);
+        struct network_ipv6_send_cert_resource *resource = &resources[i];
+        if (!range ||
+            X509v3_addr_get_range(range, IANA_AFI_IPV6,
+                resource->minimum, resource->maximum, 16) != 16)
+            goto done;
+    }
+    *resource_count = (uint8_t)sk_IPAddressOrRange_num(ranges);
+    result = 1;
+
+done:
+    sk_IPAddressFamily_pop_free(address_blocks, IPAddressFamily_free);
+    return result;
+}
+
+static int
+network_ipv6_send_cert_resource_range_covers(
+    const struct network_ipv6_send_cert_identity *identity,
+    const unsigned char minimum[16], const unsigned char maximum[16])
+{
+    size_t i;
+
+    if (!identity || !minimum || !maximum)
+        return 0;
+    for (i = 0; i < identity->resource_count; i++) {
+        const struct network_ipv6_send_cert_resource *resource =
+            &identity->resources[i];
+        if (memcmp(resource->minimum, minimum, 16) <= 0 &&
+            memcmp(resource->maximum, maximum, 16) >= 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int
+network_ipv6_send_cert_resource_address_covers(
+    const struct network_ipv6_send_cert_identity *identity,
+    const unsigned char address[16])
+{
+    return network_ipv6_send_cert_resource_range_covers(identity,
+        address, address);
+}
+
+static int
+network_ipv6_send_cert_resource_prefix_covers(
+    const struct network_ipv6_send_cert_identity *identity,
+    const struct net_ipv6_nd_prefix *prefix)
+{
+    unsigned char minimum[16], maximum[16];
+    unsigned int whole_bytes, remaining_bits;
+    size_t i;
+
+    if (!identity || !prefix || prefix->length > 128U)
+        return 0;
+    memcpy(minimum, prefix->address, 16);
+    memcpy(maximum, prefix->address, 16);
+    whole_bytes = (unsigned int)prefix->length / 8U;
+    remaining_bits = (unsigned int)prefix->length % 8U;
+    if (remaining_bits != 0U) {
+        unsigned char mask = (unsigned char)(0xffU << (8U - remaining_bits));
+        minimum[whole_bytes] &= mask;
+        maximum[whole_bytes] = (unsigned char)(minimum[whole_bytes] |
+            (unsigned char)~mask);
+        whole_bytes++;
+    }
+    for (i = whole_bytes; i < 16U; i++) {
+        minimum[i] = 0;
+        maximum[i] = 0xffU;
+    }
+    return network_ipv6_send_cert_resource_range_covers(identity,
+        minimum, maximum);
+}
+
+static const char *
+network_ipv6_send_cert_resource_authorization(
+    const struct network_ipv6_send_cert_identity *identity,
+    const struct net_ipv6_nd_observation *nd)
+{
+    static const unsigned char unspecified[16] = { 0 };
+    size_t i;
+
+    if (!identity || !nd)
+        return "resource_context_unavailable";
+    if (identity->resources_inherit)
+        return "resource_inheritance_unresolved";
+    switch (nd->icmpv6_type) {
+    case 134: /* Router Advertisement: authorize every advertised prefix. */
+        if (nd->ra_prefix_overflow)
+            return "resource_prefix_limit_exceeded";
+        for (i = 0; i < nd->ra_prefix_count; i++) {
+            if (!network_ipv6_send_cert_resource_prefix_covers(identity,
+                    &nd->ra_prefixes[i]))
+                return "certificate_resource_prefix_mismatch";
+        }
+        return "certificate_resource_prefixes_match";
+    case 133: /* Router Solicitation. */
+        return network_ipv6_send_cert_resource_address_covers(identity,
+            nd->source) ? "certificate_resource_address_match" :
+            "certificate_resource_address_mismatch";
+    case 135: /* DAD NS claims the target; ordinary NS uses its source. */
+        return network_ipv6_send_cert_resource_address_covers(identity,
+            memcmp(nd->source, unspecified, sizeof(unspecified)) == 0 ?
+                nd->target : nd->source) ?
+            "certificate_resource_address_match" :
+            "certificate_resource_address_mismatch";
+    case 136: /* Neighbor Advertisement claims its target address. */
+        return network_ipv6_send_cert_resource_address_covers(identity,
+            nd->target) ? "certificate_resource_address_match" :
+            "certificate_resource_address_mismatch";
+    case 137:
+        /* Redirect target/destination authorization needs parsed context. */
+        return "resource_redirect_context_unavailable";
+    default:
+        return "resource_message_type_not_applicable";
+    }
+}
+
+static int
 network_ipv6_send_cert_identity_cache_store(X509 *leaf)
 {
     struct network_ipv6_send_cert_identity *slot = NULL;
     EVP_PKEY *public_key = NULL;
     unsigned char *der = NULL, *cursor;
     unsigned char digest[EVP_MAX_MD_SIZE];
+    struct network_ipv6_send_cert_resource resources[
+        NETWORK_IPV6_SEND_CERT_RESOURCE_MAX];
+    uint8_t resource_count = 0;
     unsigned int digest_length = 0, eku_mask;
-    int der_length, i, result = 0;
+    int der_length, i, resources_inherit = 0, result = 0;
     struct timespec now;
 
     if (!leaf || (eku_mask = network_ipv6_send_cert_eku_mask(leaf)) == 0 ||
+        !network_ipv6_send_cert_resources_extract(leaf, resources,
+            &resource_count, &resources_inherit) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return 0;
     public_key = X509_get_pubkey(leaf);
@@ -545,6 +732,11 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf)
         goto done;
     memset(slot, 0, sizeof(*slot));
     slot->used = 1;
+    slot->resources_inherit = resources_inherit;
+    slot->resource_count = resource_count;
+    if (resource_count != 0)
+        memcpy(slot->resources, resources,
+            (size_t)resource_count * sizeof(resources[0]));
     memcpy(slot->key_hash, digest, 16);
     slot->eku_mask = eku_mask;
     slot->validated_at = now;
@@ -601,10 +793,19 @@ network_ipv6_send_cert_identity_observe(
             memset(entry, 0, sizeof(*entry));
             continue;
         }
-        if (memcmp(entry->key_hash, nd->send_key_hash, 16) == 0)
-            return (entry->eku_mask & required_eku) != 0 ?
-                "trusted_certificate_key_and_eku_match" :
-                "certificate_eku_mismatch";
+        if (memcmp(entry->key_hash, nd->send_key_hash, 16) == 0) {
+            const char *resource_state;
+            if ((entry->eku_mask & required_eku) == 0)
+                return "certificate_eku_mismatch";
+            resource_state =
+                network_ipv6_send_cert_resource_authorization(entry, nd);
+            if (strcmp(resource_state,
+                    "certificate_resource_address_match") == 0 ||
+                strcmp(resource_state,
+                    "certificate_resource_prefixes_match") == 0)
+                return "trusted_certificate_key_eku_and_resources_match";
+            return resource_state;
+        }
     }
     return "trusted_certificate_not_found";
 }
