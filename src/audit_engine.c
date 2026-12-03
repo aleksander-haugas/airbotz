@@ -1223,6 +1223,136 @@ sshd_value(const char *output, const char *key,
 }
 #endif
 
+#if defined(__FreeBSD__)
+static int
+ssh_weak_algorithm_count(const char *list, int kind)
+{
+    static const char *const weak_ciphers[] = {
+        "3des-cbc", "aes128-cbc", "aes192-cbc", "aes256-cbc",
+        "arcfour", "arcfour128", "arcfour256", "blowfish-cbc",
+        "cast128-cbc", NULL
+    };
+    static const char *const weak_macs[] = {
+        "hmac-md5", "hmac-md5-96", "hmac-sha1", "hmac-sha1-96",
+        "umac-64@openssh.com", "umac-64-etm@openssh.com", NULL
+    };
+    static const char *const weak_kex[] = {
+        "diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1",
+        "diffie-hellman-group-exchange-sha1", NULL
+    };
+    const char *const *weak;
+    char *copy, *save = NULL, *token;
+    int count = 0;
+    if (!list || !*list || kind < 0 || kind > 2)
+        return -1;
+    weak = kind == 0 ? weak_ciphers : (kind == 1 ? weak_macs : weak_kex);
+    copy = strdup(list);
+    if (!copy)
+        return -1;
+    for (token = strtok_r(copy, ",", &save); token;
+         token = strtok_r(NULL, ",", &save)) {
+        const char *const *candidate;
+        if (!*token) {
+            free(copy);
+            return -1;
+        }
+        for (candidate = weak; *candidate; candidate++) {
+            if (strcmp(token, *candidate) == 0) {
+                count++;
+                break;
+            }
+        }
+    }
+    free(copy);
+    return count;
+}
+#endif
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_weak_algorithms(const char *list, int kind)
+{
+#if defined(__FreeBSD__)
+    return ssh_weak_algorithm_count(list, kind);
+#else
+    (void)list;
+    (void)kind;
+    return -1;
+#endif
+}
+#endif
+
+static int
+check_ssh_crypto_algorithms(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    char output[AUDIT_SSHD_OUTPUT_MAX + 1];
+    char ciphers[8192], macs[8192], kex[8192];
+    int weak_ciphers, weak_macs, weak_kex, rc;
+    if (!result)
+        return -1;
+    rc = read_sshd_effective_config(output, sizeof(output));
+    if (rc == 1) {
+        result->status = AUDIT_STATUS_SKIP;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_server_or_default_configuration_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "/usr/sbin/sshd+/etc/ssh/sshd_config");
+        return 0;
+    }
+    if (rc != 0 ||
+        sshd_value(output, "ciphers", ciphers, sizeof(ciphers)) != 0 ||
+        sshd_value(output, "macs", macs, sizeof(macs)) != 0 ||
+        sshd_value(output, "kexalgorithms", kex, sizeof(kex)) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_crypto_configuration_query_incomplete");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+    weak_ciphers = ssh_weak_algorithm_count(ciphers, 0);
+    weak_macs = ssh_weak_algorithm_count(macs, 1);
+    weak_kex = ssh_weak_algorithm_count(kex, 2);
+    if (weak_ciphers < 0 || weak_macs < 0 || weak_kex < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_crypto_algorithm_list_malformed");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+    result->status = (weak_ciphers || weak_macs || weak_kex) ?
+        AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
+    result->severity = (weak_ciphers || weak_kex) ?
+        AUDIT_SEVERITY_MEDIUM :
+        (weak_macs ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO);
+    snprintf(result->summary, sizeof(result->summary),
+             (weak_ciphers || weak_macs || weak_kex) ?
+             "openssh_legacy_crypto_algorithms_enabled" :
+             "openssh_crypto_algorithms_meet_audited_baseline");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "weak_ciphers=%d;weak_macs=%d;weak_kex_algorithms=%d",
+             weak_ciphers, weak_macs, weak_kex);
+    snprintf(result->expected, sizeof(result->expected),
+             "no_legacy_cbc_arcfour_weak_mac_or_sha1_kex_algorithms");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (weak_ciphers || weak_macs || weak_kex) ?
+             "review_legacy_ssh_algorithms_against_client_compatibility" :
+             "none");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "openssh_crypto_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#endif
+}
+
 static int
 check_ssh_authentication_policy(struct audit_check_result *result)
 {
@@ -1756,6 +1886,13 @@ static const struct audit_check_descriptor checks[] = {
         "Authorized keys permissions and risky options",
         AUDIT_PRIVILEGE_ROOT,
         check_authorized_keys
+    },
+    {
+        "AUTH-SSH-004",
+        "ssh",
+        "OpenSSH cryptographic algorithm policy",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_crypto_algorithms
     }
 };
 
