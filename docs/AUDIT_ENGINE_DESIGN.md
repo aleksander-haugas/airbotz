@@ -120,3 +120,12 @@ No se construirá un segundo daemon, segundo socket, servicio auxiliar, motor de
 - Definir detección de plataforma y versión con fuentes nativas y comportamiento SKIP en versiones no soportadas.
 - Convertir estos límites de diseño en constantes verificadas y pruebas de límites.
 - Implementar primero un conjunto pequeño de checks de inventario no mutantes; no declarar completada una fase por el mero hecho de existir el contrato.
+
+
+## 9. Detección de plataforma y fallos parciales
+
+La plataforma se identificará mediante interfaces nativas del sistema (uname y sysctl de solo lectura), no por texto proporcionado por el cliente. Se registrarán nombre del sistema, release, arquitectura y versión de kernel cuando estén disponibles. FreeBSD 15.1 es la primera plataforma objetivo. Una release/arquitectura no evaluada no heredará automáticamente criterios de 15.1: los checks dependientes de versión devolverán SKIP con el motivo «plataforma no validada». La identificación de plataforma puede seguir apareciendo en los metadatos aunque algunos checks se omitan.
+
+Cada check se ejecutará con su propio resultado y deadline. Un fallo de un check producirá ERROR para ese check y el coordinador continuará con los checks independientes cuando el estado del proceso siga siendo seguro. Si se alcanza el deadline global, se detendrá el trabajo, se conservarán los resultados ya completados y los checks no iniciados/en curso se representarán como SKIP/ERROR con motivo explícito; nunca como PASS. Una cancelación o señal de terminación no debe impedir la limpieza de descriptores y procesos hijos. No se instalarán manejadores de señal globales nuevos desde el módulo de auditoría: la cancelación se integrará con el mecanismo de parada existente del daemon.
+
+Los resultados parciales deben incluir un indicador global de completitud y la causa (completo, timeout, cancelado, límite de salida o error interno). El formateador no puede convertir un informe parcial en un resumen verde.
