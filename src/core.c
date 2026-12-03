@@ -584,7 +584,7 @@ network_ipv6_send_cert_resource_range_covers(
 
     if (!identity || !minimum || !maximum)
         return 0;
-    for (i = 0; i < identity->resource_count; i++) {
+    for (i = 0; i < (size_t)identity->resource_count; i++) {
         const struct network_ipv6_send_cert_resource *resource =
             &identity->resources[i];
         if (memcmp(resource->minimum, minimum, 16) <= 0 &&
@@ -612,7 +612,7 @@ network_ipv6_send_cert_resource_prefix_covers(
     unsigned int whole_bytes, remaining_bits;
     size_t i;
 
-    if (!identity || !prefix || prefix->length > 128U)
+    if (!identity || !prefix || (unsigned int)prefix->length > 128U)
         return 0;
     memcpy(minimum, prefix->address, 16);
     memcpy(maximum, prefix->address, 16);
@@ -649,7 +649,7 @@ network_ipv6_send_cert_resource_authorization(
     case 134: /* Router Advertisement: authorize every advertised prefix. */
         if (nd->ra_prefix_overflow)
             return "resource_prefix_limit_exceeded";
-        for (i = 0; i < nd->ra_prefix_count; i++) {
+        for (i = 0; i < (size_t)nd->ra_prefix_count; i++) {
             if (!network_ipv6_send_cert_resource_prefix_covers(identity,
                     &nd->ra_prefixes[i]))
                 return "certificate_resource_prefix_mismatch";
