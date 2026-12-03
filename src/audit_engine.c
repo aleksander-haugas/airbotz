@@ -701,6 +701,101 @@ check_account_password_state(struct audit_check_result *result)
 #endif
 }
 
+static int
+check_login_session_policy(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    static const char *const time_caps[] = {
+        "daytime", "idletime", "monthtime", "sessiontime", "weektime"
+    };
+    struct passwd *account;
+    size_t count = 0, resolved = 0, lookup_errors = 0;
+    size_t accounts_with_session_policy = 0, configured_time_fields = 0;
+    size_t i;
+
+    if (!result)
+        return -1;
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        login_cap_t *lc;
+        size_t configured = 0;
+
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->source, sizeof(result->source),
+                     "getpwent+login_getpwclass");
+            return -1;
+        }
+        lc = login_getpwclass(account);
+        if (!lc) {
+            lookup_errors++;
+            continue;
+        }
+        resolved++;
+        for (i = 0; i < sizeof(time_caps) / sizeof(time_caps[0]); i++) {
+            rlim_t value = login_getcaptime(lc, time_caps[i],
+                                            (rlim_t)-1, (rlim_t)-2);
+            if (value == (rlim_t)-2) {
+                lookup_errors++;
+            } else if (value != (rlim_t)-1) {
+                configured++;
+                configured_time_fields++;
+            }
+        }
+        if (configured != 0)
+            accounts_with_session_policy++;
+        login_close(lc);
+    }
+    endpwent();
+
+    if (count == 0 || resolved == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "login_session_policy_inventory_unavailable");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "accounts=%lu;resolved=%lu;lookup_errors=%lu",
+                 (unsigned long)count, (unsigned long)resolved,
+                 (unsigned long)lookup_errors);
+        snprintf(result->source, sizeof(result->source),
+                 "getpwent+login_getpwclass+login_getcaptime");
+        return -1;
+    }
+    result->status = lookup_errors ? AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = lookup_errors ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             lookup_errors ? "login_session_policy_partial_lookup_errors" :
+             "login_session_policy_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;class_records_resolved=%lu;lookup_errors=%lu;"
+             "accounts_with_session_policy=%lu;configured_time_fields=%lu",
+             (unsigned long)count, (unsigned long)resolved,
+             (unsigned long)lookup_errors,
+             (unsigned long)accounts_with_session_policy,
+             (unsigned long)configured_time_fields);
+    snprintf(result->expected, sizeof(result->expected),
+             "effective_login_session_time_limits_reviewed");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_session_idle_daily_weekly_monthly_limits_for_host_role");
+    snprintf(result->source, sizeof(result->source),
+             "getpwent+login_getpwclass+login_getcaptime");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "login_session_policy_not_supported_on_this_platform");
+    snprintf(result->source, sizeof(result->source), "FreeBSD_login_cap");
+    return 0;
+#endif
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -771,6 +866,13 @@ static const struct audit_check_descriptor checks[] = {
         "Account lock and password field state inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_account_password_state
+    },
+    {
+        "AUTH-ACCOUNTS-010",
+        "accounts",
+        "Login session time policy inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_login_session_policy
     }
 };
 
