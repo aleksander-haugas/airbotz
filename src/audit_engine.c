@@ -13,6 +13,16 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+/*
+ * FreeBSD hides these BSD interfaces when _XOPEN_SOURCE is selected.
+ * Their documented ABI remains available from libc.
+ */
+#if defined(__FreeBSD__)
+extern char *getusershell(void);
+extern void setusershell(void);
+extern void endusershell(void);
+#endif
+
 #define AUDIT_ACCOUNT_LIMIT 4096
 
 static int
