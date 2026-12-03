@@ -398,7 +398,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [x] Document timestamp, repetition-count and per-rule correlation-key semantics in docs/SSH_PRODUCTION_READINESS.md: detections use daemon processing time on CLOCK_MONOTONIC, syslog repeat N counts N additional copies, and each rule's identity/counting key is explicit.
 
 ### P2 — Operational completeness of current daemon
-- [ ] Complete process/resource-limit review: child handling, descriptor ceilings, memory ceilings, shutdown under failure and rc.d PID recovery on the supported host. Source findings and the 15-second monotonic PF child deadline are recorded in docs/DAEMON_RESOURCE_REVIEW.md; host execution remains unconfirmed and no explicit RLIMIT descriptor/memory ceiling is enforced.
+- [ ] Complete process/resource-limit review: child handling, descriptor/data-segment ceilings, shutdown under failure and rc.d PID recovery on the supported host. AirBotz now enforces RLIMIT_NOFILE (maximum 128, minimum supported 64) and RLIMIT_DATA (maximum 512 MiB, minimum supported 128 MiB); the latter is not a total RSS/virtual-memory cap. PF child deadline and source findings are recorded in docs/DAEMON_RESOURCE_REVIEW.md; host execution remains unconfirmed.
 - [ ] Complete path-security review for every runtime path and its parent directories (SSH source, log, storage, socket and service/PID paths).
 - [ ] Decide and implement log rotation handling for AirBotz's own log file.
 - [ ] Define a controlled configuration-upgrade and rollback procedure that preserves the live config and persistent IP state.
