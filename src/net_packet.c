@@ -918,19 +918,15 @@ static int
 ipv6_send_signature_valid(const unsigned char *public_key,
     size_t public_key_length, const unsigned char *rsa_option,
     size_t rsa_option_length, const unsigned char *ip6,
-    const unsigned char *icmp)
+    const unsigned char *icmp, const unsigned char signature_tag[16])
 {
-    static const unsigned char send_tag[16] = {
-        0x08, 0x6f, 0xca, 0x5e, 0x10, 0xb2, 0x00, 0xc9,
-        0x9c, 0x8c, 0xe0, 0x01, 0x64, 0x27, 0x7c, 0x08
-    };
     const unsigned char *der_cursor = public_key;
     EVP_PKEY *key = NULL;
     EVP_MD_CTX *context = NULL;
     EVP_PKEY_CTX *key_context = NULL;
     int signature_length, result = 0;
 
-    if (!public_key || !rsa_option || !ip6 || !icmp ||
+    if (!public_key || !rsa_option || !ip6 || !icmp || !signature_tag ||
         public_key_length == 0 || public_key_length > LONG_MAX)
         return 0;
 
@@ -953,7 +949,7 @@ ipv6_send_signature_valid(const unsigned char *public_key,
         EVP_PKEY_CTX_set_rsa_padding(key_context, RSA_PKCS1_PADDING) <= 0)
         goto done;
 
-    if (EVP_DigestVerifyUpdate(context, send_tag, sizeof(send_tag)) != 1 ||
+    if (EVP_DigestVerifyUpdate(context, signature_tag, 16U) != 1 ||
         EVP_DigestVerifyUpdate(context, ip6 + 8, 32U) != 1 ||
         EVP_DigestVerifyUpdate(context, icmp, 4U) != 1 ||
         EVP_DigestVerifyUpdate(context, icmp + 4,
@@ -987,8 +983,8 @@ struct ipv6_send_key_cache_entry {
 static struct ipv6_send_key_cache_entry
     ipv6_send_key_cache[IPV6_SEND_KEY_CACHE_MAX];
 
-static void
-ipv6_send_key_cache_store(const unsigned char *public_key,
+void
+net_packet_ipv6_send_trusted_key_store(const unsigned char *public_key,
     size_t public_key_length, const unsigned char key_hash[16])
 {
     struct timespec now;
@@ -1429,7 +1425,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                         return -1;
                     if (ipv6_send_signature_valid(cga_public_key,
                             cga_public_key_length, option, option_length,
-                            ip6, icmp)) {
+                            ip6, icmp, send_tag)) {
                         observation->send_option_flags |=
                             NET_IPV6_ND_SEND_SIGNATURE_VERIFIED;
                         observation->send_signature_key_source = 1U;
@@ -1447,7 +1443,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     if (cached_key) {
                         if (ipv6_send_signature_valid(cached_key,
                                 cached_key_length, option, option_length,
-                                ip6, icmp)) {
+                                ip6, icmp, send_tag)) {
                             observation->send_option_flags |=
                                 NET_IPV6_ND_SEND_SIGNATURE_VERIFIED;
                             observation->send_signature_key_source = 2U;
@@ -1499,6 +1495,32 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     (uint16_t)(option_length - 2U);
                 observation->send_option_flags |= NET_IPV6_ND_SEND_NONCE;
                 break;
+            case 32: {
+                static const unsigned char proxy_tag[16] = {
+                    0x09, 0xf5, 0x2b, 0xe5, 0x3b, 0x62, 0x4c, 0x76,
+                    0xcb, 0x96, 0x4e, 0x7f, 0xcd, 0xc9, 0x28, 0x04
+                };
+                size_t proxy_key_length = 0;
+                const unsigned char *proxy_key;
+
+                /* RFC 6496: PS is terminal and cannot coexist with CGA/RSA. */
+                if ((observation->send_option_flags &
+                     (NET_IPV6_ND_SEND_CGA |
+                      NET_IPV6_ND_SEND_RSA_SIGNATURE)) != 0 ||
+                    option_length < 24U)
+                    return -1;
+                memcpy(observation->send_key_hash, option + 4, 16);
+                observation->send_proxy_flags |=
+                    NET_IPV6_ND_SEND_PROXY_SIGNATURE;
+                proxy_key = ipv6_send_key_cache_lookup(option + 4,
+                    &proxy_key_length);
+                if (proxy_key && ipv6_send_signature_valid(proxy_key,
+                        proxy_key_length, option, option_length, ip6, icmp,
+                        proxy_tag))
+                    observation->send_proxy_flags |=
+                        NET_IPV6_ND_SEND_PROXY_VERIFIED;
+                break;
+            }
             default:
                 break;
             }
@@ -1511,7 +1533,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 memcpy(observation->link_layer_address, option + 2, 6);
                 observation->has_link_layer_address = 1;
             }
-            if (option[0] == 12)
+            if (option[0] == 12 || option[0] == 32)
                 break;
         }
         option_offset += option_length;
@@ -1524,14 +1546,18 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
      * This parser has no solicitation nonce cache yet, so it validates only
      * mandatory presence; it does not claim replay protection.
      */
-    if ((observation->send_option_flags &
-         NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 &&
+    if (((observation->send_option_flags &
+          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ||
+         (observation->send_proxy_flags &
+          NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0) &&
         (observation->send_option_flags &
          NET_IPV6_ND_SEND_TIMESTAMP) == 0)
         return -1;
     if ((message_type == 133 || message_type == 135) &&
-        (observation->send_option_flags &
-         NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 &&
+        ((observation->send_option_flags &
+          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ||
+         (observation->send_proxy_flags &
+          NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0) &&
         (observation->send_option_flags &
          NET_IPV6_ND_SEND_NONCE) == 0)
         return -1;
