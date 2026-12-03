@@ -147,3 +147,23 @@ Este procedimiento es conservador: primero conserva evidencia, después identifi
 5. Si los archivos están corruptos o no se puede determinar qué reemplazo quedó visible, mantener el servicio detenido y restaurar únicamente desde un respaldo conocido y validado, conservando primero una copia íntegra del estado afectado. No reconstruir archivos manualmente ni inventar expiraciones.
 
 No usar pfctl -t ... -T flush, no borrar archivos para “sincronizar” y no modificar el ruleset global como método de recuperación. Si la procedencia de una entrada o el estado durable no puede establecerse, conservarla y escalar la decisión al operador responsable de PF.
+
+
+## 9. Cambios del reloj del sistema
+
+AirBotz usa marcas de tiempo de pared persistidas para las expiraciones temporales y para la ventana de promoción SSH; las ventanas cortas de correlación en ejecución usan reloj monotónico.
+
+Consecuencias de un ajuste del reloj:
+
+- Un salto hacia delante puede hacer que una sanción temporal alcance su expiración antes de lo esperado y que el historial de recurrencia SSH supere su ventana y se descarte.
+- Un salto hacia atrás puede prolongar una sanción temporal. El historial de recurrencia cuyo timestamp queda en el futuro no se considera vencido; por tanto, puede conservarse más tiempo y afectar una promoción posterior.
+- Las ventanas de correlación basadas en reloj monotónico no retroceden con un ajuste de hora, pero su estado de ejecución no equivale a una garantía de continuidad tras reiniciar el daemon.
+
+Recomendaciones operativas:
+
+1. Mantener el reloj del host sincronizado mediante el servicio de tiempo del sistema y comprobar su estado antes de habilitar el bloqueo automático.
+2. Preferir correcciones graduales (slew) frente a cambios manuales bruscos mientras AirBotz está activo.
+3. Si es inevitable un salto de hora, registrar la hora anterior/nueva y el ajuste, consultar STATUS y revisar las expiraciones temporales y la recurrencia antes de interpretar una promoción o expiración como comportamiento anómalo.
+4. No editar timestamps en los archivos de almacenamiento para compensar el cambio del reloj. Si el salto produjo un efecto operativo no deseado, usar el procedimiento de recuperación de la sección 8 y una decisión administrativa explícita.
+
+AirBotz no implementa una política propia para detectar, corregir o compensar saltos del reloj del sistema.
