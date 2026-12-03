@@ -391,7 +391,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [x] Document system-clock step effects in docs/PF_OPERATOR_CONTRACT.md: forward steps may expire temporary bans and prune recurrence history early; backward steps may extend bans and retain future-dated recurrence state. Recommend time synchronization, gradual corrections, and explicit review after unavoidable jumps; no automatic clock correction is claimed.
 
 ### P1 — Complete SSH detection semantics without inventing intent
-- [ ] Finish the supported OpenSSH message/event catalogue for the target FreeBSD/OpenSSH versions; classify each candidate as authentication, session, transport, rate-limit, diagnostic or unknown.
+- [x] Publish the explicit parser message/event catalogue in docs/SSH_MESSAGE_CATALOGUE.md, classifying recognized families as authentication, session, transport, rate-limit or diagnostic and leaving unrecognized valid sshd records UNKNOWN. Version-specific live fixture coverage remains a separate release parser gate in docs/SSH_PRODUCTION_READINESS.md.
 - [ ] Add explicit handling only for message families with a defined event contract; never count transport/rate-limit/PAM summary messages as authentication failures by phrase matching.
 - [ ] Expand labelled evaluation with operator-reviewed benign and attack examples. Keep synthetic scenario results separate from production accuracy claims.
 - [ ] Define whether trusted automation/jump-host/fleet context belongs in a future explicit configuration or inventory layer; do not infer it from IP patterns or add broad implicit allowlists.
