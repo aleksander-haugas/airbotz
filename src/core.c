@@ -800,6 +800,42 @@ done:
 }
 
 static const char *
+network_ipv6_send_cert_proxy_resource_authorization(
+    const struct network_ipv6_send_cert_identity *identity,
+    const struct net_ipv6_nd_observation *nd)
+{
+    size_t i;
+
+    if (!identity || !nd)
+        return "proxy_resource_context_unavailable";
+    switch (nd->icmpv6_type) {
+    case 134: /* RFC 6496: every advertised RA prefix must be delegated. */
+        if (nd->ra_prefix_overflow)
+            return "proxy_resource_prefix_limit_exceeded";
+        for (i = 0; i < (size_t)nd->ra_prefix_count; i++) {
+            if (!network_ipv6_send_cert_resource_prefix_covers(identity,
+                    &nd->ra_prefixes[i]))
+                return "proxy_certificate_resource_prefix_mismatch";
+        }
+        return "proxy_certificate_resource_prefixes_match";
+    case 137: /* The Redirect Target Address must be in proxy resources. */
+        return network_ipv6_send_cert_resource_address_covers(identity,
+            nd->redirect_target) ?
+            "proxy_certificate_resource_target_match" :
+            "proxy_certificate_resource_target_mismatch";
+    case 133:
+    case 135:
+    case 136: /* RFC 6496 binds proxy authorization to the source address. */
+        return network_ipv6_send_cert_resource_address_covers(identity,
+            nd->source) ?
+            "proxy_certificate_resource_source_match" :
+            "proxy_certificate_resource_source_mismatch";
+    default:
+        return "proxy_resource_message_type_not_applicable";
+    }
+}
+
+static const char *
 network_ipv6_send_cert_identity_observe(
     const struct net_ipv6_nd_observation *nd)
 {
@@ -807,29 +843,55 @@ network_ipv6_send_cert_identity_observe(
     unsigned int required_eku = 0;
     size_t i;
 
-    if (!nd ||
-        (nd->send_option_flags & NET_IPV6_ND_SEND_RSA_SIGNATURE) == 0)
-        return "not_applicable";
-    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0)
-        return "invalid_signature";
-    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
-        return "unverified_signature";
-    if ((nd->send_option_flags & NET_IPV6_ND_SEND_CGA) == 0)
-        return "cga_not_verified";
+    int proxy_message;
 
-    /* Standard (non-proxied) SEND message-to-EKU mapping, RFC 6494. */
-    switch (nd->icmpv6_type) {
-    case 134: /* Router Advertisement */
-    case 137: /* Redirect */
-        required_eku = NETWORK_IPV6_SEND_CERT_EKU_ROUTER;
-        break;
-    case 133: /* Router Solicitation */
-    case 135: /* Neighbor Solicitation */
-    case 136: /* Neighbor Advertisement */
-        required_eku = NETWORK_IPV6_SEND_CERT_EKU_OWNER;
-        break;
-    default:
-        return "message_type_not_applicable";
+    if (!nd)
+        return "not_applicable";
+    proxy_message = (nd->send_proxy_flags &
+        NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0;
+    if (proxy_message) {
+        if ((nd->send_proxy_flags &
+             NET_IPV6_ND_SEND_PROXY_VERIFIED) == 0)
+            return "proxy_signature_unverified";
+        switch (nd->icmpv6_type) {
+        case 134:
+        case 137:
+            required_eku = NETWORK_IPV6_SEND_CERT_EKU_PROXIED_ROUTER;
+            break;
+        case 133:
+        case 135:
+        case 136:
+            required_eku = NETWORK_IPV6_SEND_CERT_EKU_PROXIED_OWNER;
+            break;
+        default:
+            return "proxy_message_type_not_applicable";
+        }
+    } else {
+        if ((nd->send_option_flags & NET_IPV6_ND_SEND_RSA_SIGNATURE) == 0)
+            return "not_applicable";
+        if ((nd->send_option_flags &
+             NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0)
+            return "invalid_signature";
+        if ((nd->send_option_flags &
+             NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
+            return "unverified_signature";
+        if ((nd->send_option_flags & NET_IPV6_ND_SEND_CGA) == 0)
+            return "cga_not_verified";
+
+        /* Standard (non-proxied) SEND message-to-EKU mapping, RFC 6494. */
+        switch (nd->icmpv6_type) {
+        case 134:
+        case 137:
+            required_eku = NETWORK_IPV6_SEND_CERT_EKU_ROUTER;
+            break;
+        case 133:
+        case 135:
+        case 136:
+            required_eku = NETWORK_IPV6_SEND_CERT_EKU_OWNER;
+            break;
+        default:
+            return "message_type_not_applicable";
+        }
     }
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return "clock_unavailable";
@@ -848,17 +910,28 @@ network_ipv6_send_cert_identity_observe(
             const char *resource_state;
             if ((entry->eku_mask & required_eku) == 0)
                 return "certificate_eku_mismatch";
-            resource_state =
+            resource_state = proxy_message ?
+                network_ipv6_send_cert_proxy_resource_authorization(entry, nd) :
                 network_ipv6_send_cert_resource_authorization(entry, nd);
-            if (strcmp(resource_state,
-                    "certificate_resource_address_match") == 0 ||
-                strcmp(resource_state,
-                    "certificate_resource_prefixes_match") == 0 ||
-                strcmp(resource_state,
-                    "certificate_resource_redirect_onlink_match") == 0 ||
-                strcmp(resource_state,
-                    "certificate_resource_redirect_router_target") == 0)
-                return "trusted_certificate_key_eku_and_resources_match";
+            if ((!proxy_message &&
+                 (strcmp(resource_state,
+                     "certificate_resource_address_match") == 0 ||
+                  strcmp(resource_state,
+                     "certificate_resource_prefixes_match") == 0 ||
+                  strcmp(resource_state,
+                     "certificate_resource_redirect_onlink_match") == 0 ||
+                  strcmp(resource_state,
+                     "certificate_resource_redirect_router_target") == 0)) ||
+                (proxy_message &&
+                 (strcmp(resource_state,
+                     "proxy_certificate_resource_prefixes_match") == 0 ||
+                  strcmp(resource_state,
+                     "proxy_certificate_resource_target_match") == 0 ||
+                  strcmp(resource_state,
+                     "proxy_certificate_resource_source_match") == 0)))
+                return proxy_message ?
+                    "trusted_proxy_certificate_key_eku_and_resources_match" :
+                    "trusted_certificate_key_eku_and_resources_match";
             return resource_state;
         }
     }
