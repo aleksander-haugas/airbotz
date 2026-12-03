@@ -346,6 +346,6 @@ límites o análisis incompleto generan ERROR. Un resultado completo sin
 desviaciones genera PASS. La comprobación no cambia permisos ni configuración.
 La primera versión interpreta patrones Include sencillos separados por
 espacios; patrones con comillas o escapes se consideran inventario incompleto
-en vez de declarar PASS. Las rutas relativas se resuelven desde
-`/etc/ssh`. No inspecciona todavía directorios/archivos `authorized_keys`,
+en vez de declarar PASS. Las rutas relativas se resuelven desde el directorio
+del archivo que contiene cada directiva `Include`. No inspecciona todavía directorios/archivos `authorized_keys`,
 que tendrán su propio check.
