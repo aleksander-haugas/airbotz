@@ -623,6 +623,84 @@ check_login_class_policy(struct audit_check_result *result)
 #endif
 }
 
+static int
+check_account_password_state(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    struct passwd *account;
+    size_t count = 0, locked = 0, password_disabled = 0;
+    size_t empty_password = 0, password_set = 0, unknown = 0;
+
+    if (!result)
+        return -1;
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        const char *field = account->pw_passwd;
+
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        if (!field) {
+            unknown++;
+        } else if (field[0] == '\\0') {
+            empty_password++;
+        } else if (strncmp(field, "*LOCKED*", 8) == 0) {
+            locked++;
+        } else if (strcmp(field, "*") == 0) {
+            password_disabled++;
+        } else {
+            /* Never copy, log, hash, or otherwise expose password material. */
+            password_set++;
+        }
+    }
+    endpwent();
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_password_state_inventory_unavailable");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+    result->status = (empty_password || unknown) ?
+        AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = empty_password ? AUDIT_SEVERITY_HIGH :
+        (unknown ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO);
+    snprintf(result->summary, sizeof(result->summary),
+             empty_password ? "empty_account_password_fields_detected" :
+             (unknown ? "account_password_state_partially_unavailable" :
+              "account_password_state_inventory_completed"));
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;locked_accounts=%lu;password_auth_disabled=%lu;"
+             "empty_password_fields=%lu;password_fields_set=%lu;unknown_fields=%lu",
+             (unsigned long)count, (unsigned long)locked,
+             (unsigned long)password_disabled, (unsigned long)empty_password,
+             (unsigned long)password_set, (unsigned long)unknown);
+    snprintf(result->expected, sizeof(result->expected),
+             "account_lock_and_password_field_states_reviewed");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             empty_password ? "review_accounts_with_empty_password_fields" :
+             (unknown ? "review_account_password_field_visibility" : "review_locked_and_password_disabled_accounts_in_context"));
+    snprintf(result->source, sizeof(result->source), "getpwent.pw_passwd");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "account_password_state_not_supported_on_this_platform");
+    snprintf(result->source, sizeof(result->source), "FreeBSD_master_passwd");
+    return 0;
+#endif
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -686,6 +764,13 @@ static const struct audit_check_descriptor checks[] = {
         "Login class policy and resource limit inventory",
         AUDIT_PRIVILEGE_NONE,
         check_login_class_policy
+    },
+    {
+        "AUTH-ACCOUNTS-009",
+        "accounts",
+        "Account lock and password field state inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_account_password_state
     }
 };
 
