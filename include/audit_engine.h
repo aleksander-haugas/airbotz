@@ -65,5 +65,6 @@ int audit_engine_selection_matches(size_t index, const char *category,
                                    const char *check_id);
 const char *audit_status_name(enum audit_status status);
 const char *audit_severity_name(enum audit_severity severity);
+const char *audit_privilege_name(enum audit_privilege privilege);
 
 #endif
