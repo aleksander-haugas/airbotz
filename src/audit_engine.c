@@ -186,6 +186,104 @@ check_uid_zero_accounts(struct audit_check_result *result)
     return 0;
 }
 
+
+struct group_snapshot {
+    gid_t gid;
+    size_t explicit_members;
+    int present;
+};
+
+static void
+snapshot_group(const char *name, struct group_snapshot *snapshot)
+{
+    struct group *group;
+    char **member;
+
+    memset(snapshot, 0, sizeof(*snapshot));
+    group = getgrnam(name);
+    if (!group)
+        return;
+    snapshot->present = 1;
+    snapshot->gid = group->gr_gid;
+    if (group->gr_mem) {
+        for (member = group->gr_mem; *member != NULL; member++)
+            snapshot->explicit_members++;
+    }
+}
+
+static int
+check_privileged_groups(struct audit_check_result *result)
+{
+    struct group_snapshot wheel, operator_group;
+    struct passwd *account;
+    size_t count = 0, wheel_primary = 0, operator_primary = 0;
+
+    if (!result)
+        return -1;
+
+    snapshot_group("wheel", &wheel);
+    snapshot_group("operator", &operator_group);
+    if (!wheel.present && !operator_group.present) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "privileged_group_inventory_unavailable");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "wheel_present=0;operator_present=0");
+        snprintf(result->source, sizeof(result->source), "getgrnam");
+        return -1;
+    }
+
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->expected, sizeof(result->expected),
+                     "account_inventory_within_safety_limit");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "review_local_account_database");
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        if (wheel.present && account->pw_gid == wheel.gid)
+            wheel_primary++;
+        if (operator_group.present && account->pw_gid == operator_group.gid)
+            operator_primary++;
+    }
+    endpwent();
+
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "privileged_group_membership_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "wheel_present=%d;wheel_explicit_members=%lu;"
+             "wheel_primary_gid_accounts=%lu;operator_present=%d;"
+             "operator_explicit_members=%lu;operator_primary_gid_accounts=%lu",
+             wheel.present, (unsigned long)wheel.explicit_members,
+             (unsigned long)wheel_primary, operator_group.present,
+             (unsigned long)operator_group.explicit_members,
+             (unsigned long)operator_primary);
+    snprintf(result->expected, sizeof(result->expected),
+             "privileged_group_membership_reviewed_by_administrator");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_wheel_and_operator_memberships_in_system_context");
+    snprintf(result->source, sizeof(result->source), "getgrnam+getpwent");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -207,6 +305,13 @@ static const struct audit_check_descriptor checks[] = {
         "Unexpected UID 0 accounts",
         AUDIT_PRIVILEGE_NONE,
         check_uid_zero_accounts
+    },
+    {
+        "AUTH-ACCOUNTS-003",
+        "accounts",
+        "Privileged group membership inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_privileged_groups
     }
 };
 
