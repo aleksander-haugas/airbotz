@@ -464,6 +464,55 @@ check_account_expiry_metadata(struct audit_check_result *result)
     return 0;
 }
 
+static int
+check_login_class_inventory(struct audit_check_result *result)
+{
+    struct passwd *account;
+    size_t count = 0, explicit_class = 0, default_class = 0;
+
+    if (!result)
+        return -1;
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        if (account->pw_class && account->pw_class[0] != '\\0')
+            explicit_class++;
+        else
+            default_class++;
+    }
+    endpwent();
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "login_class_assignment_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;explicit_login_class=%lu;default_login_class=%lu",
+             (unsigned long)count, (unsigned long)explicit_class,
+             (unsigned long)default_class);
+    snprintf(result->expected, sizeof(result->expected),
+             "login_class_assignments_reviewed_against_host_policy");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_login_class_policy_and_limits_in_host_context");
+    snprintf(result->source, sizeof(result->source), "getpwent");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -513,6 +562,13 @@ static const struct audit_check_descriptor checks[] = {
         "Account expiry metadata inventory",
         AUDIT_PRIVILEGE_NONE,
         check_account_expiry_metadata
+    ,
+    {
+        "AUTH-ACCOUNTS-007",
+        "accounts",
+        "Login class assignment inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_login_class_inventory
     }
 };
 
