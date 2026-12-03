@@ -180,9 +180,7 @@ fi
 bad_prefix="$base/prefix-link"
 bad_binary_script="$rcdir/airbotz-bad-binary"
 ln -s "$prefix" "$bad_prefix"
-sed -e "s|@PREFIX@|$bad_prefix|g" \\
-    -e 's|load_rc_config "$name"|. "$AIRBOTZ_TEST_RC_CONF"|' \\
-    "$repo_dir/rc.d/airbotz" > "$bad_binary_script"
+sed -e "s|@PREFIX@|$bad_prefix|g" -e 's|load_rc_config "$name"|. "$AIRBOTZ_TEST_RC_CONF"|' "$repo_dir/rc.d/airbotz" > "$bad_binary_script"
 chmod 0555 "$bad_binary_script"
 saved_rc_script=$rc_script
 rc_script=$bad_binary_script
