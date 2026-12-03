@@ -86,7 +86,7 @@ Reglas:
 ### Fase 1 — Comando, integración y motor de auditoría
 
 - [ ] Incorporar `airbotz audit` al parser CLI.
-- [ ] Integrar la petición mediante el IPC existente y el daemon único.
+- [x] Integrar la petición mediante el IPC existente y el daemon único. Ya está conectado al handler AUDIT de src/core.c; no crea otro proceso ni socket.
 - [ ] Añadir ejecución de comprobaciones por módulos, con catálogo explícito.
 - [ ] Añadir modo de auditoría completa y selección de categorías/checks.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas.
