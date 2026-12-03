@@ -1301,6 +1301,10 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             memcpy(observation->target, icmp + 8, 16);
         else if (message_type == 134)
             memcpy(observation->target, ip6 + 8, 16);
+        else if (message_type == 137) {
+            memcpy(observation->redirect_target, icmp + 8, 16);
+            memcpy(observation->redirect_destination, icmp + 24, 16);
+        }
     }
 
     option_offset = fixed_length;
