@@ -572,8 +572,8 @@ done:
  * CPA components are sent from the trust-anchor end toward the sender.
  * Component N-1 is therefore the first certificate; component N-2 is
  * verified by N-1, and so on. This cache verifies links between certificates
- * actually received, but deliberately does not claim trust in the first
- * certificate because the local trust anchor is not yet configured.
+ * actually received. Once all components are present, the complete path is
+ * checked against the configured local trust store.
  */
 static const char *
 network_ipv6_send_cert_chain_observe(const char *interface_name,
