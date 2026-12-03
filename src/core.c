@@ -513,7 +513,8 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf)
     if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
         goto done;
     der_length = i2d_PUBKEY(public_key, NULL);
-    if (der_length <= 0 || der_length > NET_IPV6_SEND_CERT_DER_MAX)
+    if (der_length <= 0 || (size_t)der_length >
+        (size_t)NET_IPV6_SEND_CERT_DER_MAX)
         goto done;
     der = OPENSSL_malloc((size_t)der_length);
     if (!der)
