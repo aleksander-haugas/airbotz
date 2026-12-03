@@ -99,6 +99,10 @@ Reglas:
 
 ### Fase 2 — Identidad, cuentas y autenticación
 
+**Implementado en el catálogo modular (validación operativa pendiente en FreeBSD):**
+- `AUTH-ACCOUNTS-001`: inventario agregado de UID duplicados, sin revelar nombres.
+- `AUTH-ACCOUNTS-002`: detección de cuentas adicionales con UID 0 y verificación de la entrada root, con evidencia agregada.
+
 Auditar:
 
 - [ ] Cuentas locales, UID duplicados, cuentas privilegiadas y cuentas de servicio.
