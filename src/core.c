@@ -393,6 +393,23 @@ struct network_ipv6_send_cert_session {
 static struct network_ipv6_send_cert_session
     network_ipv6_send_cert_sessions[NETWORK_IPV6_SEND_CERT_SESSION_MAX];
 
+#define NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX 256
+#define NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS 300
+#define NETWORK_IPV6_SEND_CERT_EKU_ROUTER        0x01U
+#define NETWORK_IPV6_SEND_CERT_EKU_PROXIED_ROUTER 0x02U
+#define NETWORK_IPV6_SEND_CERT_EKU_OWNER         0x04U
+#define NETWORK_IPV6_SEND_CERT_EKU_PROXIED_OWNER 0x08U
+
+struct network_ipv6_send_cert_identity {
+    int used;
+    unsigned char key_hash[16];
+    unsigned int eku_mask;
+    struct timespec validated_at;
+};
+
+static struct network_ipv6_send_cert_identity
+    network_ipv6_send_cert_identity_cache[NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX];
+
 static int
 network_ipv6_send_cert_ipv6_resources_valid(X509 *certificate)
 {
@@ -434,24 +451,21 @@ done:
     return valid;
 }
 
-static int
-network_ipv6_send_cert_eku_valid(X509 *certificate)
+static unsigned int
+network_ipv6_send_cert_eku_mask(X509 *certificate)
 {
-    static const char *const send_eku_oids[] = {
-        "1.3.6.1.5.5.7.3.23", /* id-kp-sendRouter */
-        "1.3.6.1.5.5.7.3.24", /* id-kp-sendProxiedRouter */
-        "1.3.6.1.5.5.7.3.25", /* id-kp-sendOwner */
-        "1.3.6.1.5.5.7.3.26"  /* id-kp-sendProxiedOwner */
-    };
     EXTENDED_KEY_USAGE *usage = NULL;
     X509_EXTENSION *extension;
-    int extension_index, i, j, valid = 0;
+    int extension_index, i;
+    unsigned int mask = 0;
 
     if (!certificate)
         return 0;
     extension_index = X509_get_ext_by_NID(certificate,
         NID_ext_key_usage, -1);
-    if (extension_index < 0)
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_ext_key_usage,
+            extension_index) >= 0)
         return 0;
     extension = X509_get_ext(certificate, extension_index);
     /* RFC 6494 requires EKU to be present and non-critical. */
@@ -461,23 +475,137 @@ network_ipv6_send_cert_eku_valid(X509 *certificate)
     if (!usage)
         return 0;
 
-    for (i = 0; i < sk_ASN1_OBJECT_num(usage) && !valid; i++) {
+    for (i = 0; i < sk_ASN1_OBJECT_num(usage); i++) {
         char oid[80];
         ASN1_OBJECT *object = sk_ASN1_OBJECT_value(usage, i);
         int length = OBJ_obj2txt(oid, sizeof(oid), object, 1);
 
         if (length <= 0 || (size_t)length >= sizeof(oid))
             continue;
-        for (j = 0; j < (int)(sizeof(send_eku_oids) /
-                sizeof(send_eku_oids[0])); j++) {
-            if (strcmp(oid, send_eku_oids[j]) == 0) {
-                valid = 1;
-                break;
-            }
-        }
+        if (strcmp(oid, "1.3.6.1.5.5.7.3.23") == 0)
+            mask |= NETWORK_IPV6_SEND_CERT_EKU_ROUTER;
+        else if (strcmp(oid, "1.3.6.1.5.5.7.3.24") == 0)
+            mask |= NETWORK_IPV6_SEND_CERT_EKU_PROXIED_ROUTER;
+        else if (strcmp(oid, "1.3.6.1.5.5.7.3.25") == 0)
+            mask |= NETWORK_IPV6_SEND_CERT_EKU_OWNER;
+        else if (strcmp(oid, "1.3.6.1.5.5.7.3.26") == 0)
+            mask |= NETWORK_IPV6_SEND_CERT_EKU_PROXIED_OWNER;
     }
     EXTENDED_KEY_USAGE_free(usage);
-    return valid;
+    return mask;
+}
+
+static int
+network_ipv6_send_cert_identity_cache_store(X509 *leaf)
+{
+    struct network_ipv6_send_cert_identity *slot = NULL;
+    EVP_PKEY *public_key = NULL;
+    unsigned char *der = NULL, *cursor;
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int digest_length = 0, eku_mask;
+    int der_length, i, result = 0;
+    struct timespec now;
+
+    if (!leaf || (eku_mask = network_ipv6_send_cert_eku_mask(leaf)) == 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return 0;
+    public_key = X509_get_pubkey(leaf);
+    if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
+        goto done;
+    der_length = i2d_PUBKEY(public_key, NULL);
+    if (der_length <= 0 || der_length > NET_IPV6_SEND_CERT_DER_MAX)
+        goto done;
+    der = OPENSSL_malloc((size_t)der_length);
+    if (!der)
+        goto done;
+    cursor = der;
+    if (i2d_PUBKEY(public_key, &cursor) != der_length ||
+        EVP_Digest(der, (size_t)der_length, digest, &digest_length,
+            EVP_sha1(), NULL) != 1 || digest_length < 16)
+        goto done;
+
+    for (i = 0; i < NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX; i++) {
+        struct network_ipv6_send_cert_identity *entry =
+            &network_ipv6_send_cert_identity_cache[i];
+        if (entry->used &&
+            now.tv_sec - entry->validated_at.tv_sec >
+                NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS) {
+            memset(entry, 0, sizeof(*entry));
+        }
+        if (!entry->used) {
+            if (!slot)
+                slot = entry;
+        } else if (memcmp(entry->key_hash, digest, 16) == 0) {
+            slot = entry;
+            break;
+        }
+    }
+    if (!slot)
+        goto done;
+    memset(slot, 0, sizeof(*slot));
+    slot->used = 1;
+    memcpy(slot->key_hash, digest, 16);
+    slot->eku_mask = eku_mask;
+    slot->validated_at = now;
+    result = 1;
+
+done:
+    OPENSSL_free(der);
+    EVP_PKEY_free(public_key);
+    return result;
+}
+
+static const char *
+network_ipv6_send_cert_identity_observe(
+    const struct net_ipv6_nd_observation *nd)
+{
+    struct timespec now;
+    unsigned int required_eku = 0;
+    size_t i;
+
+    if (!nd ||
+        (nd->send_option_flags & NET_IPV6_ND_SEND_RSA_SIGNATURE) == 0)
+        return "not_applicable";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0)
+        return "invalid_signature";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
+        return "unverified_signature";
+    if ((nd->send_option_flags & NET_IPV6_ND_SEND_CGA) == 0)
+        return "cga_not_verified";
+
+    /* Standard (non-proxied) SEND message-to-EKU mapping, RFC 6494. */
+    switch (nd->icmpv6_type) {
+    case 134: /* Router Advertisement */
+    case 137: /* Redirect */
+        required_eku = NETWORK_IPV6_SEND_CERT_EKU_ROUTER;
+        break;
+    case 133: /* Router Solicitation */
+    case 135: /* Neighbor Solicitation */
+    case 136: /* Neighbor Advertisement */
+        required_eku = NETWORK_IPV6_SEND_CERT_EKU_OWNER;
+        break;
+    default:
+        return "message_type_not_applicable";
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return "clock_unavailable";
+
+    for (i = 0; i < NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX; i++) {
+        struct network_ipv6_send_cert_identity *entry =
+            &network_ipv6_send_cert_identity_cache[i];
+        if (!entry->used)
+            continue;
+        if (now.tv_sec - entry->validated_at.tv_sec >
+            NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS) {
+            memset(entry, 0, sizeof(*entry));
+            continue;
+        }
+        if (memcmp(entry->key_hash, nd->send_key_hash, 16) == 0)
+            return (entry->eku_mask & required_eku) != 0 ?
+                "trusted_certificate_key_and_eku_match" :
+                "certificate_eku_mismatch";
+    }
+    return "trusted_certificate_not_found";
 }
 
 static int
@@ -652,7 +780,7 @@ network_ipv6_send_cert_trust_validate(
         state = "leaf_ipv6_resources_missing_or_invalid";
         goto done;
     }
-    if (!network_ipv6_send_cert_eku_valid(leaf)) {
+    if (network_ipv6_send_cert_eku_mask(leaf) == 0) {
         state = "send_eku_missing_or_invalid";
         goto done;
     }
@@ -664,8 +792,13 @@ network_ipv6_send_cert_trust_validate(
     }
     X509_STORE_CTX_set_purpose(store_context, X509_PURPOSE_ANY);
     result = X509_verify_cert(store_context);
-    state = result == 1 ? "trusted_certificate_path" :
-        "certificate_path_verification_failed";
+    if (result == 1) {
+        state = network_ipv6_send_cert_identity_cache_store(leaf) ?
+            "trusted_certificate_path" :
+            "trusted_certificate_identity_cache_unavailable";
+    } else {
+        state = "certificate_path_verification_failed";
+    }
 
 done:
     X509_free(certificate);
@@ -5980,7 +6113,7 @@ network_packet_received(const char *interface_name,
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s certificate_identity=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -5998,6 +6131,7 @@ network_packet_received(const char *interface_name,
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "unavailable" : "not_applicable",
                         network_ipv6_send_identity_trust(interface_name, &nd),
+                        network_ipv6_send_cert_identity_observe(&nd),
                         timestamp_state, nonce_state);
                 }
                 network_ipv6_nd_observe(interface_name, &nd);
