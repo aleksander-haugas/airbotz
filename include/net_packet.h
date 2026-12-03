@@ -114,6 +114,8 @@ struct net_ipv6_nd_observation {
 #define NET_IPV6_ND_SEND_CERTIFICATE     0x20U
 #define NET_IPV6_ND_SEND_SIGNATURE_VERIFIED 0x40U
 #define NET_IPV6_ND_SEND_SIGNATURE_INVALID  0x80U
+#define NET_IPV6_ND_SEND_PROXY_SIGNATURE   0x01U
+#define NET_IPV6_ND_SEND_PROXY_VERIFIED    0x02U
 
 struct net_arp_observation {
     uint16_t operation;
@@ -164,6 +166,10 @@ int net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
  * direct IPv6/TCP or IPv6/UDP tuple. Quoted extension-header chains are traversed. */
 int net_packet_parse_ipv6_icmp_error(const struct net_capture_packet *packet,
     struct net_ipv6_icmp_error_observation *observation);
+
+/* Cache an RSA key from a certificate after its complete local trust path validates. */
+void net_packet_ipv6_send_trusted_key_store(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char key_hash[16]);
 
 /* Returns 1 for valid ICMPv6 ND (133-137) or SEND certification-path
  * discovery (CPS/CPA, 148/149), 0 for other traffic, and -1 for malformed
