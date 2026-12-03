@@ -120,3 +120,37 @@ FreeBSD's `/etc/rc` runs the base `/etc/rc.d` scripts first, then performs a sec
 Upgrade behavior is deliberately non-automatic: `make install` replaces the package-managed executable, sample config and rc.d script, but does not edit the live `airbotz.conf`, enable the service, or restart a running daemon. An already-running process must be handled explicitly by the operator; after an approved upgrade, check the installed version and plan a controlled service restart only if the service has separately been authorized. Before uninstall, an operator must stop any running instance; the current uninstall target removes package files but does not stop a daemon or remove its runtime PID/socket state. No live install, service state or PF configuration was touched during this source review.
 
 References: FreeBSD 15.1 `rc(8)` (two-phase `rcorder` startup and local scripts): https://man.freebsd.org/cgi/man.cgi?manpath=FreeBSD+15.1-RELEASE&query=rc&sektion=8 ; FreeBSD 15.1 `rc.conf(5)` (`local_startup`): https://man.freebsd.org/cgi/man.cgi?manpath=FreeBSD+15.1-RELEASE&query=rc.conf&sektion=5 ; FreeBSD 15.1 defaults source (`local_startup` default): https://github.com/freebsd/freebsd-src/blob/releng/15.1/libexec/rc/rc.conf.
+
+
+## 7. Timestamp, repetition and correlation semantics
+
+### Record timestamps
+
+- The syslog timestamp is parsed and retained as event metadata. It is not used as the detection-window clock.
+- Detection observations are timestamped when the daemon processes the record, using CLOCK_MONOTONIC. Sliding-window expiry and rule thresholds therefore use monotonic elapsed time and are not reordered by a wall-clock correction.
+- A delayed or backfilled log record is observed at read/processing time, not retroactively inserted at its original syslog time. Detection windows describe daemon observation time.
+- SSH blocking recurrence persistence is separate: its persisted last_seen field is wall-clock time, so system-clock steps can affect recurrence expiry as described in PF_OPERATOR_CONTRACT.md.
+
+### Syslog repetition summaries
+
+- "message repeated N times: [ ... ]" means N additional copies of the enclosed record; the first occurrence was already emitted separately by syslogd.
+- The parser stores N in repetition_count, sets is_repetition_summary, and parses the enclosed message as the event.
+- Detection weight is N for a repetition summary and 1 for an ordinary record. It does not add N+1, because the original event is counted separately.
+- N must be positive and fit in unsigned int; malformed, zero, overflowing or structurally incomplete summaries remain unclassified and do not receive a guessed weight.
+- The summary envelope timestamp is the syslog summary time. It is not a reconstructed timestamp for each suppressed copy. All N represented observations are attributed to the daemon's processing time of that summary record.
+- Weighted counters saturate rather than wrapping when their integer range is exceeded.
+
+### Detection correlation keys
+
+| Rule | Correlation key and counted evidence |
+|---|---|
+| Source/account brute force | Source IP + username; failed-authentication observations within the configured brute-force window |
+| Source password spray | Source IP; failed-authentication observations across distinct usernames, constrained by the per-account maximum |
+| Distributed brute force | Username across source IPs; failed-authentication observations within the distributed brute-force window |
+| Distributed password spray | Distinct usernames across source IPs; failed-authentication observations within the distributed-spray window and per-source/per-account limits |
+| Invalid-account enumeration | Source IP + invalid-user username; invalid-user failed-authentication observations, distinct-account and per-account limits |
+| Success after failures | Exact parsed source IP + source port + username + sshd process kind + PID; failed authentication followed by accepted authentication within the configured window |
+
+Missing identity fields are not fabricated. Rules that require a username do not count observations without one. Success-after-failures requires every key component; it deliberately does not correlate on IP alone because NAT, concurrent clients and multiple sshd workers can make that ambiguous. PID reuse and process restarts remain limitations of this log-derived connection identity, not proof of a cryptographically unique connection.
+
+The configured windows and thresholds are provisional. A detection is a behavioural indicator from log evidence, not proof of malicious intent or compromise.
