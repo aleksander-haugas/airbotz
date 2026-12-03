@@ -285,6 +285,78 @@ check_privileged_groups(struct audit_check_result *result)
     return 0;
 }
 
+
+static int
+shell_is_listed(const char *candidate)
+{
+    const char *shell;
+    int found = 0;
+
+    if (!candidate || candidate[0] == '\0')
+        return 0;
+    setusershell();
+    while ((shell = getusershell()) != NULL) {
+        if (strcmp(shell, candidate) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    endusershell();
+    return found;
+}
+
+static int
+check_interactive_shell_inventory(struct audit_check_result *result)
+{
+    struct passwd *account;
+    size_t count = 0, listed_shell_accounts = 0, unlisted_shell_accounts = 0;
+
+    if (!result)
+        return -1;
+
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->source, sizeof(result->source), "getpwent+getusershell");
+            return -1;
+        }
+        if (shell_is_listed(account->pw_shell))
+            listed_shell_accounts++;
+        else
+            unlisted_shell_accounts++;
+    }
+    endpwent();
+
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "account_shell_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;etc_shells_accounts=%lu;other_or_empty_shell_accounts=%lu",
+             (unsigned long)count, (unsigned long)listed_shell_accounts,
+             (unsigned long)unlisted_shell_accounts);
+    snprintf(result->expected, sizeof(result->expected),
+             "interactive_shell_assignments_reviewed_in_account_context");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_accounts_assigned_shells_listed_in_etc_shells");
+    snprintf(result->source, sizeof(result->source), "getpwent+getusershell");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -313,6 +385,13 @@ static const struct audit_check_descriptor checks[] = {
         "Privileged group membership inventory",
         AUDIT_PRIVILEGE_NONE,
         check_privileged_groups
+    },
+    {
+        "AUTH-ACCOUNTS-004",
+        "accounts",
+        "Interactive shell account inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_interactive_shell_inventory
     }
 };
 
