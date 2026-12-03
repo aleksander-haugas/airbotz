@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 static int
 test_failed_init_restores_signal_handlers(void)
@@ -49,6 +50,44 @@ test_failed_init_restores_signal_handlers(void)
     return 0;
 }
 
+static int
+test_audit_worker_lifecycle(void)
+{
+    char response[65536];
+    struct timespec pause = { 0, 10000000L };
+    int i, rc;
+
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_launch();
+    if (core_test_audit_worker_start() != 1)
+        return -1;
+    rc = core_test_audit_worker_status(response, sizeof(response));
+    if (rc != 0 || strncmp(response, "RUNNING", 7) != 0)
+        return -1;
+
+    for (i = 0; i < 200; i++) {
+        (void)nanosleep(&pause, NULL);
+        rc = core_test_audit_worker_status(response, sizeof(response));
+        if (strncmp(response, "RUNNING", 7) != 0)
+            break;
+    }
+    if (i == 200 || rc != 0 || strncmp(response, "OK audit completed", 18) != 0)
+        return -1;
+
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_launch();
+    if (core_test_audit_worker_cancel(response, sizeof(response)) != 0 ||
+        strncmp(response, "OK audit cancelled", 18) != 0)
+        return -1;
+    if (core_test_audit_worker_status(response, sizeof(response)) == 0 ||
+        strncmp(response, "ERROR audit cancelled", 21) != 0)
+        return -1;
+
+    return 0;
+}
+
 int
 main(void)
 {
@@ -57,5 +96,11 @@ main(void)
         return 1;
     }
     puts("PASS: failed core_init restores prior SIGINT/SIGTERM dispositions");
+
+    if (test_audit_worker_lifecycle() != 0) {
+        fprintf(stderr, "FAIL: audit worker start, single-job guard, status, completion and cancel\n");
+        return 1;
+    }
+    puts("PASS: audit worker start, single-job guard, status, completion and cancel");
     return 0;
 }
