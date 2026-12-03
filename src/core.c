@@ -14,6 +14,7 @@
 #include "net_capture.h"
 #include "net_packet.h"
 #include "arp_gateway.h"
+#include "path_security.h"
 
 #include <sys/socket.h>
 #include <sys/ioctl.h>
@@ -33,7 +34,11 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
@@ -375,6 +380,9 @@ struct network_ipv6_send_cert_session {
     uint16_t all_components;
     uint32_t verified_links;
     uint32_t invalid_links;
+    uint16_t trust_anchor_name_length;
+    uint8_t trust_anchor_name_type;
+    unsigned char trust_anchor_name[512];
     struct timespec created_at;
     struct network_ipv6_send_cert_component
         components[NETWORK_IPV6_SEND_CERT_COMPONENT_MAX];
@@ -418,6 +426,142 @@ done:
     X509_free(issuer);
     X509_free(child);
     return result;
+}
+
+/*
+ * Verify the complete CPA path against only the explicitly configured PEM
+ * trust store. The Trust Anchor option, when present, must name a subject in
+ * that store; a network-supplied certificate is never promoted to a root.
+ */
+static const char *
+network_ipv6_send_cert_trust_validate(
+    const struct network_ipv6_send_cert_session *session)
+{
+    X509_STORE *store = NULL;
+    X509_STORE_CTX *store_context = NULL;
+    STACK_OF(X509) *untrusted = NULL;
+    X509_NAME *advertised_name = NULL;
+    X509 *leaf = NULL, *certificate = NULL;
+    const unsigned char *cursor;
+    FILE *file = NULL;
+    struct stat st;
+    int fd = -1, certificate_count = 0, anchor_match = 0;
+    int result = 0;
+    size_t i;
+    const char *state = "certificate_path_invalid";
+
+    if (!cfg.ipv6_send_trust_store[0])
+        return "trust_store_not_configured";
+    if (session->trust_anchor_name_type == 2)
+        return "trust_anchor_fqdn_unsupported";
+    if (session->trust_anchor_name_type == 1) {
+        if (session->trust_anchor_name_length == 0)
+            return "trust_anchor_name_invalid";
+        cursor = session->trust_anchor_name;
+        advertised_name = d2i_X509_NAME(NULL, &cursor,
+            (long)session->trust_anchor_name_length);
+        if (!advertised_name ||
+            cursor != session->trust_anchor_name +
+                session->trust_anchor_name_length) {
+            state = "trust_anchor_name_invalid";
+            goto done;
+        }
+    }
+
+    fd = path_open_file(cfg.ipv6_send_trust_store, O_RDONLY, 0);
+    if (fd < 0) {
+        state = "trust_store_unavailable";
+        goto done;
+    }
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        (st.st_uid != 0 && st.st_uid != geteuid()) ||
+        (st.st_mode & 0022) != 0 || st.st_size <= 0 ||
+        st.st_size > 1024 * 1024) {
+        state = "trust_store_permissions_or_size_invalid";
+        goto done;
+    }
+    file = fdopen(fd, "r");
+    if (!file) {
+        state = "trust_store_unavailable";
+        goto done;
+    }
+    fd = -1;
+
+    store = X509_STORE_new();
+    untrusted = sk_X509_new_null();
+    if (!store || !untrusted) {
+        state = "trust_store_memory_error";
+        goto done;
+    }
+
+    ERR_clear_error();
+    while ((certificate = PEM_read_X509(file, NULL, NULL, NULL)) != NULL) {
+        if (X509_STORE_add_cert(store, certificate) != 1) {
+            state = "trust_store_certificate_invalid_or_duplicate";
+            goto done;
+        }
+        if (advertised_name &&
+            X509_NAME_cmp(advertised_name,
+                X509_get_subject_name(certificate)) == 0)
+            anchor_match = 1;
+        certificate_count++;
+        X509_free(certificate);
+        certificate = NULL;
+    }
+    ERR_clear_error();
+    if (ferror(file) || certificate_count == 0) {
+        state = "trust_store_empty_or_unreadable";
+        goto done;
+    }
+    if (advertised_name && !anchor_match) {
+        state = "advertised_anchor_not_in_store";
+        goto done;
+    }
+
+    for (i = 1; i < session->all_components; i++) {
+        const unsigned char *der = session->components[i].der;
+        size_t der_length = session->components[i].der_length;
+        cursor = der;
+        certificate = d2i_X509(NULL, &cursor, (long)der_length);
+        if (!certificate || cursor != der + der_length ||
+            !sk_X509_push(untrusted, certificate)) {
+            state = "intermediate_certificate_invalid";
+            goto done;
+        }
+        certificate = NULL; /* owned by untrusted */
+    }
+
+    cursor = session->components[0].der;
+    leaf = d2i_X509(NULL, &cursor,
+        (long)session->components[0].der_length);
+    if (!leaf || cursor != session->components[0].der +
+            session->components[0].der_length) {
+        state = "leaf_certificate_invalid";
+        goto done;
+    }
+    store_context = X509_STORE_CTX_new();
+    if (!store_context ||
+        X509_STORE_CTX_init(store_context, store, leaf, untrusted) != 1) {
+        state = "certificate_path_context_error";
+        goto done;
+    }
+    X509_STORE_CTX_set_purpose(store_context, X509_PURPOSE_ANY);
+    result = X509_verify_cert(store_context);
+    state = result == 1 ? "trusted_certificate_path" :
+        "certificate_path_verification_failed";
+
+done:
+    X509_free(certificate);
+    X509_free(leaf);
+    X509_NAME_free(advertised_name);
+    X509_STORE_CTX_free(store_context);
+    sk_X509_pop_free(untrusted, X509_free);
+    X509_STORE_free(store);
+    if (file)
+        fclose(file);
+    if (fd >= 0)
+        close(fd);
+    return state;
 }
 
 /*
@@ -495,6 +639,28 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
 
     if (session->conflicted)
         return "conflicting_component";
+    if (nd->send_trust_anchor_name_oversize)
+        return "trust_anchor_name_exceeds_limit";
+    if (nd->send_trust_anchor_name_length != 0) {
+        if (session->trust_anchor_name_length != 0 &&
+            (session->trust_anchor_name_type !=
+                nd->send_trust_anchor_name_type ||
+             session->trust_anchor_name_length !=
+                nd->send_trust_anchor_name_length ||
+             memcmp(session->trust_anchor_name,
+                nd->send_trust_anchor_name,
+                nd->send_trust_anchor_name_length) != 0)) {
+            session->conflicted = 1;
+            return "conflicting_trust_anchor";
+        }
+        session->trust_anchor_name_type =
+            nd->send_trust_anchor_name_type;
+        session->trust_anchor_name_length =
+            nd->send_trust_anchor_name_length;
+        memcpy(session->trust_anchor_name,
+            nd->send_trust_anchor_name,
+            nd->send_trust_anchor_name_length);
+    }
     {
         struct network_ipv6_send_cert_component *entry =
             &session->components[component];
@@ -553,7 +719,7 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
         }
         if (present_components == ((UINT32_C(1) << total) - 1U) &&
             session->verified_links == expected_links)
-            return "complete_unanchored";
+            return network_ipv6_send_cert_trust_validate(session);
     }
     return link_verified ? "issuer_link_verified" : "component_stored_waiting_for_issuer";
 }
