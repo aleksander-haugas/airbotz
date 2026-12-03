@@ -128,6 +128,7 @@ Auditar:
   - `AUTH-SSH-002` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root, compilación completa y ejecución integrada mediante daemon/CLI: valida `sshd_config` y patrones `Include` con `path_open_file()` (directorios padres fijados, sin symlinks), propiedad root, tipo regular y ausencia de escritura por grupo/otros.
 - [x] Permisos de `authorized_keys` y opciones peligrosas; no leer ni imprimir claves privadas.
   - `AUTH-SSH-003` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root, compilación completa y ejecución integrada mediante daemon/CLI. Omite explícitamente cuentas con shell `nologin` o `false` (cuenta de servicio) y contabiliza esas exclusiones; conserva las verificaciones estrictas de rutas, `.ssh` y archivos para las demás cuentas. Resultado integrado: PASS, sin rutas inseguras ni errores de lectura. No cubre aún `AuthorizedKeysFile` personalizado.
+  - `AUTH-SSH-004` implementado: consulta `Ciphers`, `MACs` y `KexAlgorithms` efectivos mediante `sshd -T`; cuenta algoritmos CBC/Arcfour, MAC débiles y KEX basados en SHA-1 mediante coincidencia exacta. La evidencia no expone las listas completas. Pendiente de pruebas y validación integrada en FreeBSD 15.1.
 - [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
 - [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición.
 - [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
