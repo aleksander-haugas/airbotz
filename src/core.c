@@ -9064,6 +9064,12 @@ core_init(const char *path)
         return -1;
     }
 
+    if (cfg.enable_pf && cfg.automatic_blocking &&
+        cfg.ssh_block_exempt_count == 0) {
+        logger_log("WARN",
+            "Automatic SSH blocking is enabled with no trusted-source exemptions; legitimate management addresses may be blocked");
+    }
+
     if (storage_init(cfg.storage_dir) != 0) {
         logger_log("ERROR", "Cannot initialize persistence directory %s",
                    cfg.storage_dir);
