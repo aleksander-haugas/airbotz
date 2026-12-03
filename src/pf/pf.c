@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <time.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -145,7 +146,7 @@ wait_pfctl_until(pid_t pid, int *status, char *const argv[],
         }
         if (deadline_remaining_ms(deadline) <= 0) {
             kill_and_reap_pfctl(pid);
-            log_pfctl_failure(argv, "timed out after 15 seconds; child killed and reaped");
+            log_pfctl_failure(argv, "timed out; child killed and reaped");
             return -1;
         }
         {
