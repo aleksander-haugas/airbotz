@@ -72,9 +72,9 @@ Reglas:
 
 ### Fase 0 — Especificación, inventario y modelo de confianza
 
-- [ ] Inventariar arquitectura actual de CLI, IPC, daemon, configuración, logging y ciclo de vida.
-- [ ] Definir el protocolo interno de auditoría y el esquema de resultados.
-- [ ] Definir IDs estables, severidades, estados y reglas de redacción de evidencia.
+- [x] Inventariar arquitectura actual de CLI, IPC, daemon, configuración, logging y ciclo de vida. Inventario: docs/AUDIT_ENGINE_DESIGN.md.
+- [x] Definir el protocolo interno de auditoría y el esquema de resultados (versión 1, estados, severidades, evidencia y metadatos). Especificación: docs/AUDIT_ENGINE_DESIGN.md.
+- [x] Definir IDs estables, severidades, estados y reglas de redacción de evidencia. Especificación: docs/AUDIT_ENGINE_DESIGN.md.
 - [ ] Definir límites de tiempo, memoria, número de comprobaciones y tamaño máximo de salida.
 - [ ] Establecer qué comprobaciones requieren root y cuáles deben funcionar sin privilegios.
 - [ ] Definir detección de FreeBSD/arquitectura/versión y compatibilidad por versión.
