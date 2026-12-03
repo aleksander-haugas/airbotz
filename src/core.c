@@ -5839,7 +5839,7 @@ network_packet_received(const char *interface_name,
                 const char *certificate_chain_state =
                     network_ipv6_send_cert_chain_observe(interface_name, &nd);
                 logger_log_rate_limited("INFO", 60,
-                    "IPV6_SEND_CERT_DISCOVERY message_type=%u options=0x%02x certificate_chain=%s component=%u/%u verification=partial trust=unknown action=observe_only",
+                    "IPV6_SEND_CERT_DISCOVERY message_type=%u options=0x%02x certificate_chain=%s component=%u/%u action=observe_only",
                     nd.icmpv6_type, nd.send_option_flags,
                     certificate_chain_state, nd.send_cert_component,
                     nd.send_cert_all_components);
