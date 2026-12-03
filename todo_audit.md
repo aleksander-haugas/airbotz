@@ -111,7 +111,7 @@ Reglas:
 - `AUTH-ACCOUNTS-009`: inventario agregado de cuentas bloqueadas, autenticación por contraseña deshabilitada, campos vacíos y campos con contraseña configurada; no expone hashes ni nombres (validado en FreeBSD 15.1: pruebas como usuario normal y root, más compilación completa).
 - `AUTH-ACCOUNTS-010`: inventario agregado de límites temporales efectivos de sesión (`daytime`, `idletime`, `monthtime`, `sessiontime`, `weektime`) mediante `login_getcaptime`; no expone valores ni nombres (validado en FreeBSD 15.1: pruebas normal/root y compilación completa).
 
-- `AUTH-SSH-001`: consulta de configuración efectiva OpenSSH mediante `sshd -T`; inventaría acceso root, autenticación por contraseña/clave pública, forwarding y límite de intentos. No muestra líneas completas ni modifica configuración (pruebas unitarias normal/root y compilación completa validadas en FreeBSD 15.1; pendiente validar la ejecución integrada a través del daemon/CLI).
+- `AUTH-SSH-001`: consulta de configuración efectiva OpenSSH mediante `sshd -T`; inventaría acceso root, autenticación por contraseña/clave pública, forwarding y límite de intentos. No muestra líneas completas ni modifica configuración. Validado con pruebas unitarias normal/root, compilación y ejecución integrada mediante daemon/CLI en FreeBSD 15.1.
 
 Auditar:
 
@@ -123,11 +123,11 @@ Auditar:
 - [ ] Configuración de contraseñas mediante metadatos seguros, sin leer ni mostrar hashes.
 - [ ] Políticas de bloqueo, expiración y calidad solo cuando el sistema realmente las aplique.
 - [ ] Configuración de SSH: root login, password authentication, public-key authentication, forwarding, agentes, X11, usuarios/grupos permitidos, algoritmos y límites de intentos.
-  - `AUTH-SSH-001` validado en FreeBSD 15.1: pruebas del catálogo como usuario normal y root, y compilación completa; queda pendiente la validación del comando integrado y ampliar controles SSH.
+  - `AUTH-SSH-001` validado en FreeBSD 15.1: pruebas del catálogo como usuario normal y root, compilación completa y ejecución integrada mediante daemon/CLI.
 - [ ] Permisos y propietarios de `sshd_config`, includes y directorios de claves autorizadas.
-  - `AUTH-SSH-002` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root y compilación completa: valida `sshd_config` y patrones `Include` con `path_open_file()` (directorios padres fijados, sin symlinks), propiedad root, tipo regular y ausencia de escritura por grupo/otros. Pendiente validar la ejecución integrada a través del daemon/CLI.
+  - `AUTH-SSH-002` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root, compilación completa y ejecución integrada mediante daemon/CLI: valida `sshd_config` y patrones `Include` con `path_open_file()` (directorios padres fijados, sin symlinks), propiedad root, tipo regular y ausencia de escritura por grupo/otros.
 - [ ] Permisos de `authorized_keys` y opciones peligrosas; no leer ni imprimir claves privadas.
-  - `AUTH-SSH-003` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root y compilación completa: inspecciona metadatos de `.ssh/authorized_keys` y `authorized_keys2`, comprueba propietarios/permisos y tokeniza las opciones exactas `command`/`environment` respetando comillas y escapes, sin mostrar claves ni líneas. Incluye pruebas contra falsos positivos en valores `from=` y nombres parecidos. Pendiente validar la ejecución integrada a través del daemon/CLI. No cubre aún `AuthorizedKeysFile` personalizado.
+  - `AUTH-SSH-003` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root, compilación completa y ejecución integrada mediante daemon/CLI. La primera ejecución integrada reportó un path/file inseguro sin distinguir la etapa; se añade desglose agregado (home, `.ssh`, archivo) para localizar la causa sin revelar rutas ni cuentas. No cubre aún `AuthorizedKeysFile` personalizado.
 - [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
 - [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición.
 - [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
