@@ -130,6 +130,7 @@ static uint64_t network_ipv6_dad_evictions;
 #define NETWORK_IPV6_SEND_TIMESTAMP_DRIFT 0.01L
 struct network_ipv6_send_timestamp_entry {
     int used;
+    int proxy;
     char interface_name[16];
     unsigned char source[16];
     unsigned char key_hash[16];
@@ -182,6 +183,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
     struct network_ipv6_send_timestamp_entry *entry = NULL, *free_slot = NULL;
     struct timespec realtime_now, monotonic_now;
     const unsigned char *peer_address;
+    int proxy_message;
     static const unsigned char unspecified[16] = { 0 };
     long double received_timestamp, received_clock, elapsed, expected;
     size_t i;
@@ -200,7 +202,13 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
         (nd->send_option_flags & NET_IPV6_ND_SEND_TIMESTAMP) == 0)
         return "not_verified";
 
-    /* DAD Neighbor Solicitations claim the target address, not ::. */
+    proxy_message = (nd->send_proxy_flags &
+        NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0;
+
+    /*
+     * RFC 6496 keeps Timestamp state per proxy Key Hash, independently of
+     * the proxied source address. Standard SEND continues to key by address.
+     */
     peer_address = nd->icmpv6_type == 135 &&
         memcmp(nd->source, unspecified, sizeof(unspecified)) == 0 ?
         nd->target : nd->source;
@@ -222,7 +230,9 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
             continue;
         }
         if (strcmp(candidate->interface_name, interface_name) == 0 &&
-            memcmp(candidate->source, peer_address, 16) == 0 &&
+            candidate->proxy == proxy_message &&
+            (proxy_message ||
+             memcmp(candidate->source, peer_address, 16) == 0) &&
             memcmp(candidate->key_hash, nd->send_key_hash, 16) == 0) {
             entry = candidate;
             break;
@@ -241,6 +251,7 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
         entry = free_slot;
         memset(entry, 0, sizeof(*entry));
         entry->used = 1;
+        entry->proxy = proxy_message;
         snprintf(entry->interface_name, sizeof(entry->interface_name),
                  "%s", interface_name);
         memcpy(entry->source, peer_address, 16);
