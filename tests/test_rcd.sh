@@ -175,6 +175,32 @@ if ! wait_for_exit "$started_pid"; then
     exit 1
 fi
 
+# The executable and every parent directory must be root-controlled and
+# free of symlink traversal before daemon(8) launches it as root.
+bad_prefix="$base/prefix-link"
+bad_binary_script="$rcdir/airbotz-bad-binary"
+ln -s "$prefix" "$bad_prefix"
+sed -e "s|@PREFIX@|$bad_prefix|g" \\
+    -e 's|load_rc_config "$name"|. "$AIRBOTZ_TEST_RC_CONF"|' \\
+    "$repo_dir/rc.d/airbotz" > "$bad_binary_script"
+chmod 0555 "$bad_binary_script"
+saved_rc_script=$rc_script
+rc_script=$bad_binary_script
+write_rcconf "$rcconf_bad" "$config"
+if run_rc start "$rcconf_bad" >/dev/null 2>&1; then
+    echo "FAIL: rc.d accepted a symlinked executable parent" >&2
+    exit 1
+fi
+rc_script=$saved_rc_script
+
+chmod 0777 "$binary"
+if run_rc start "$rcconf_bad" >/dev/null 2>&1; then
+    chmod 0555 "$binary"
+    echo "FAIL: rc.d accepted a group/other-writable executable" >&2
+    exit 1
+fi
+chmod 0555 "$binary"
+
 # A shared sticky directory is not safe as the final PID directory:
 # daemon(8)'s pidfile(3) open follows a pre-existing final-component symlink.
 unsafe_pidfile="/tmp/${base##*/}.pid"
