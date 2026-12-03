@@ -649,7 +649,7 @@ check_account_password_state(struct audit_check_result *result)
         }
         if (!field) {
             unknown++;
-        } else if (field[0] == '\\0') {
+        } else if (field[0] == '\0') {
             empty_password++;
         } else if (strncmp(field, "*LOCKED*", 8) == 0) {
             locked++;
