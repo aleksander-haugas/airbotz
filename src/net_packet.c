@@ -1348,15 +1348,23 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             option[0] == 3) {
             if (option_length != 32U || option[2] > 128U)
                 return -1;
-            if ((unsigned int)observation->ra_prefix_count <
-                NET_IPV6_ND_RA_PREFIX_MAX) {
-                struct net_ipv6_nd_prefix *prefix =
-                    &observation->ra_prefixes[
-                        observation->ra_prefix_count++];
-                prefix->length = option[2];
-                memcpy(prefix->address, option + 16, 16);
-            } else {
-                observation->ra_prefix_overflow = 1;
+            /*
+             * RFC 6496 resource authorization applies to prefixes used for
+             * on-link determination (L) or SLAAC (A). A PIO with neither
+             * flag set is still structurally validated, but does not make
+             * an address prefix claim that the proxy certificate must cover.
+             */
+            if ((option[3] & 0xc0U) != 0) {
+                if ((unsigned int)observation->ra_prefix_count <
+                    NET_IPV6_ND_RA_PREFIX_MAX) {
+                    struct net_ipv6_nd_prefix *prefix =
+                        &observation->ra_prefixes[
+                            observation->ra_prefix_count++];
+                    prefix->length = option[2];
+                    memcpy(prefix->address, option + 16, 16);
+                } else {
+                    observation->ra_prefix_overflow = 1;
+                }
             }
         }
         if (is_cert_discovery) {
