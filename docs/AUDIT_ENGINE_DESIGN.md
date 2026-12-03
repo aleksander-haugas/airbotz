@@ -242,3 +242,13 @@ ya pasó según el reloj local. Las cuentas expiradas generan WARN/LOW para
 revisión contextual, no una conclusión automática de acceso posible o
 imposible. Se aplica el límite de 4096 entradas; errores de reloj, inventario
 vacío o exceso de entradas producen ERROR. Es de solo lectura y no requiere root.
+## 21. Inventario de clases de login asignadas
+
+El catálogo incorpora `AUTH-ACCOUNTS-007` en la categoría `accounts`.
+Enumera la base local mediante `getpwent()` y clasifica las entradas según
+tengan una clase de login explícita (`pw_class`) o utilicen la clase por
+defecto. La evidencia contiene solo recuentos agregados; no expone nombres
+de cuentas ni valores de clases. El resultado es INFO: una clase explícita
+o por defecto no implica por sí sola una configuración insegura. Se aplica
+el límite de 4096 entradas; inventario vacío o exceso de entradas producen
+ERROR. Es de solo lectura y no requiere root.
