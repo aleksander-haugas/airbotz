@@ -356,10 +356,12 @@ que tendrán su propio check.
 La comprobación requiere root e inventaría las cuentas locales mediante
 `getpwent()`. Revisa los directorios home y `.ssh`, además de los archivos
 `authorized_keys` y `authorized_keys2`, usando descriptores, `O_NOFOLLOW`
-y `fstat()`. Los directorios deben pertenecer a root o a la cuenta
-correspondiente y no ser modificables por grupo/otros; los archivos deben
-ser regulares, pertenecer a root o al usuario y no ser modificables por
-grupo/otros. No sigue symlinks en el componente final de cada apertura.
+y `fstat()`. La ruta home se canonicaliza y después se recorre desde `/`
+con descriptores `openat()` y `O_NOFOLLOW` en cada componente. Los directorios
+deben pertenecer a root o a la cuenta correspondiente y no ser modificables
+por grupo/otros; los archivos deben ser regulares, pertenecer a root o al
+usuario y no ser modificables por grupo/otros. No se siguen symlinks durante
+el recorrido fijado de directorios ni al abrir los archivos.
 
 Solo examina los archivos públicos de claves autorizadas; nunca abre ni lee
 claves privadas. Cada archivo se limita a 8 KiB y cada línea a 4096 bytes.
