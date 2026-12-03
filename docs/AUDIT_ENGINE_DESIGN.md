@@ -383,3 +383,10 @@ Consulta la salida efectiva de `sshd -T` y evalúa las listas `Ciphers`, `MACs` 
 El resultado es `WARN` cuando encuentra alguno y `PASS` cuando no encuentra coincidencias de la lista auditada. La severidad es MEDIUM para cifrados/KEX heredados y LOW para MAC heredados. La recomendación exige revisar compatibilidad de clientes antes de retirar algoritmos. La lista es una baseline explícita, no una afirmación de que cubre todas las debilidades criptográficas posibles.
 
 Fuente: `/usr/sbin/sshd -T -f /etc/ssh/sshd_config`, con las mismas restricciones de entorno, permisos, tamaño y timeout que `AUTH-SSH-001`. No modifica configuración ni reinicia el servicio. No evalúa configuraciones contextuales `Match` por conexión ni parámetros personalizados del daemon.
+
+
+## 28. AUTH-SSH-005 — restricciones de acceso por usuario y grupo
+
+Consulta mediante `sshd -T` las directivas efectivas `AllowUsers`, `AllowGroups`, `DenyUsers` y `DenyGroups`. La evidencia contiene solo el número de entradas de cada lista; no expone nombres de cuentas, grupos ni patrones. Las listas ausentes se interpretan como no configuradas.
+
+El resultado es INFO cuando existe al menos una lista y WARN/LOW cuando no hay restricciones explícitas por usuario/grupo, recomendando revisar si el rol del host requiere una lista de permitidos. No interpreta patrones, no calcula la intersección entre directivas ni demuestra que una cuenta concreta pueda autenticarse. Las reglas `Match` dependientes de conexión y los parámetros personalizados del daemon quedan fuera del alcance de esta consulta global.
