@@ -932,12 +932,29 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
                     failed = 1;
                     break;
                 }
-            } else if (snprintf(absolute_pattern, sizeof(absolute_pattern),
-                                "/etc/ssh/%s", pattern) >=
-                       (int)sizeof(absolute_pattern)) {
-                audit->read_errors++;
-                failed = 1;
-                break;
+            } else {
+                const char *last_slash = strrchr(path, '/');
+                int written;
+                if (!last_slash) {
+                    audit->read_errors++;
+                    failed = 1;
+                    break;
+                }
+                if (last_slash == path)
+                    written = snprintf(absolute_pattern,
+                                       sizeof(absolute_pattern), "/%s",
+                                       pattern);
+                else
+                    written = snprintf(absolute_pattern,
+                                       sizeof(absolute_pattern), "%.*s/%s",
+                                       (int)(last_slash - path), path,
+                                       pattern);
+                if (written < 0 ||
+                    (size_t)written >= sizeof(absolute_pattern)) {
+                    audit->read_errors++;
+                    failed = 1;
+                    break;
+                }
             }
             memset(&matches, 0, sizeof(matches));
             grc = glob(absolute_pattern, GLOB_NOSORT, NULL, &matches);
