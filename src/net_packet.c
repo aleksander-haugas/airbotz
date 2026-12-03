@@ -966,9 +966,10 @@ done:
 }
 
 /*
- * Bounded volatile SEND public-key cache. A key is learned only after its
- * CGA parameters, Key Hash and RSA signature have all verified in one packet.
- * This is cryptographic key reuse, not a trust-anchor or authorization policy.
+ * Bounded volatile SEND public-key cache. Keys are learned only after either
+ * CGA parameters, Key Hash and RSA signature verify in one packet, or a full
+ * local X.509 certification path has validated. This cache alone is not an
+ * authorization decision.
  */
 #define IPV6_SEND_KEY_CACHE_MAX 256
 #define IPV6_SEND_KEY_CACHE_KEY_MAX 2048U
