@@ -168,3 +168,8 @@ inválida, 10 = advertencias, 11 = hallazgos FAIL/error de comprobación,
 12 = error de ejecución o daemon inaccesible. Si coexisten resultados,
 el código de mayor prioridad es 12, después 11 y después 10.
 Los comandos distintos de audit conservan su comportamiento previo.
+
+
+## 14. Prueba determinista del supervisor del worker
+
+El objetivo `tests/test_core_lifecycle` compila el core con `AIRBOTZ_AUDIT_WORKER_TESTING`, que añade una demora fija únicamente en el proceso hijo de prueba y wrappers no disponibles en producción. La prueba comprueba que una segunda solicitud se rechaza mientras el primer PID sigue activo, que el estado informa RUNNING, que el informe final se recibe y que la cancelación mata y recolecta el proceso. La demora no existe en el binario normal. La validación en FreeBSD sigue pendiente.
