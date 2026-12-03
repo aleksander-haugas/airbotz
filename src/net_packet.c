@@ -1092,7 +1092,7 @@ ipv6_send_dns_name_valid(const unsigned char *name, size_t length)
 
 static int
 ipv6_send_trust_anchor_option_valid(const unsigned char *option,
-    size_t option_length)
+    size_t option_length, size_t *name_length_out)
 {
     size_t padding_length, name_length, der_length;
 
@@ -1106,11 +1106,18 @@ ipv6_send_trust_anchor_option_valid(const unsigned char *option,
         return 0;
 
     if (option[2] == 1) {
-        return ipv6_send_der_sequence_length(option + 4, name_length,
-            &der_length) && der_length == name_length;
+        if (!ipv6_send_der_sequence_length(option + 4, name_length,
+                &der_length) || der_length != name_length)
+            return 0;
+    } else if (option[2] == 2) {
+        if (!ipv6_send_dns_name_valid(option + 4, name_length))
+            return 0;
+    } else {
+        return 0;
     }
-    if (option[2] == 2)
-        return ipv6_send_dns_name_valid(option + 4, name_length);
+    if (name_length_out)
+        *name_length_out = name_length;
+    return 1;
     return 0;
 }
 
@@ -1308,8 +1315,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             return -1;
         if (is_cert_discovery) {
             if (option[0] == 15) {
+                size_t trust_anchor_name_length = 0;
                 if (!ipv6_send_trust_anchor_option_valid(option,
-                        option_length))
+                        option_length, &trust_anchor_name_length))
                     return -1;
                 if (message_type == 148 && !trust_anchor_seen &&
                     option[2] != 1)
@@ -1323,6 +1331,18 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                         return -1;
                 }
                 trust_anchor_seen = 1;
+                if (message_type == 149) {
+                    observation->send_trust_anchor_name_type = option[2];
+                    if (trust_anchor_name_length <=
+                        sizeof(observation->send_trust_anchor_name)) {
+                        memcpy(observation->send_trust_anchor_name,
+                            option + 4, trust_anchor_name_length);
+                        observation->send_trust_anchor_name_length =
+                            (uint16_t)trust_anchor_name_length;
+                    } else {
+                        observation->send_trust_anchor_name_oversize = 1;
+                    }
+                }
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
             } else if (message_type == 149 && option[0] == 16) {
