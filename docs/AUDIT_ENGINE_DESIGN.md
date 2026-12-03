@@ -366,8 +366,7 @@ el recorrido fijado de directorios ni al abrir los archivos.
 Solo examina los archivos públicos de claves autorizadas; nunca abre ni lee
 claves privadas. Cada archivo se limita a 8 KiB y cada línea a 4096 bytes.
 La evidencia es agregada y no muestra nombres, rutas, líneas ni material de
-clave. Las apariciones de `command=` y `environment=` se contabilizan como
-opciones que requieren revisión contextual. Las rutas inseguras o permisos
+clave. Las opciones se tokenizan por comas respetando valores entre comillas y escapes; solo los nombres exactos `command` y `environment` se contabilizan para revisión contextual. Los textos que simplemente contienen esas cadenas dentro de `from=` u otra opción no generan falsos positivos. Las comillas mal cerradas o campos de opciones excesivos producen ERROR de inventario incompleto. Las rutas inseguras o permisos
 incorrectos generan WARN/HIGH; esas opciones generan WARN/MEDIUM; errores o
 límites producen ERROR. No modifica permisos ni configuración.
 
