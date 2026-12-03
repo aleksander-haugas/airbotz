@@ -77,8 +77,8 @@ Reglas:
 - [x] Definir IDs estables, severidades, estados y reglas de redacción de evidencia. Especificación: docs/AUDIT_ENGINE_DESIGN.md.
 - [x] Definir límites de tiempo, memoria, número de comprobaciones y tamaño máximo de salida. Presupuestos iniciales y límites pendientes de validación de implementación: docs/AUDIT_ENGINE_DESIGN.md.
 - [x] Establecer qué comprobaciones requieren root y cuáles deben funcionar sin privilegios: cada check declara none/user/root; sin privilegios suficientes se informa SKIP y nunca se eleva automáticamente. docs/AUDIT_ENGINE_DESIGN.md.
-- [ ] Definir detección de FreeBSD/arquitectura/versión y compatibilidad por versión.
-- [ ] Definir cómo se manejan errores, señales, cancelación y resultados parciales.
+- [x] Definir detección de FreeBSD/arquitectura/versión y compatibilidad por versión: FreeBSD 15.1 es la primera plataforma objetivo; las versiones no validadas no heredan criterios y producen SKIP donde corresponda. docs/AUDIT_ENGINE_DESIGN.md.
+- [x] Definir cómo se manejan errores, señales, cancelación y resultados parciales, conservando resultados completados y evitando convertir incompletos en PASS. docs/AUDIT_ENGINE_DESIGN.md.
 - [x] Documentar amenazas al propio auditor: archivos manipulados, symlinks, TOCTOU, entorno contaminado, PATH, salidas inesperadas y permisos insuficientes. Controles definidos en docs/AUDIT_ENGINE_DESIGN.md.
 
 **Aceptación:** diseño documentado, sin ejecución de comandos arbitrarios construidos desde datos externos y sin ampliar privilegios de forma implícita.
