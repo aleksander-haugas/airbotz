@@ -1478,19 +1478,19 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     uint16_t all_components = read_be16(icmp + 6);
                     uint16_t component = read_be16(icmp + 8);
                     /*
-                     * A CPA carries one Trust Anchor identifier, in the
-                     * trust-anchor-side component. Reject duplicates rather
-                     * than letting a later option silently replace the name
-                     * used to validate the certificate path.
+                     * RFC 3971 permits zero or more Trust Anchor options
+                     * in the first CPA component (Component = N - 1).
+                     * Validate every option, but retain the first one for
+                     * the current single-anchor path validator so a later
+                     * option cannot silently replace it.
                      */
-                    if (trust_anchor_seen ||
-                        (all_components == 0 && component != 0) ||
+                    if ((all_components == 0 && component != 0) ||
                         (all_components != 0 &&
                          component != (uint16_t)(all_components - 1U)))
                         return -1;
                 }
                 trust_anchor_seen = 1;
-                if (message_type == 149) {
+                if (message_type == 149 && !trust_anchor_seen) {
                     observation->send_trust_anchor_name_type = option[2];
                     if (trust_anchor_name_length <=
                         sizeof(observation->send_trust_anchor_name)) {
