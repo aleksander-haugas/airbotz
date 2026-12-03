@@ -1489,7 +1489,6 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                          component != (uint16_t)(all_components - 1U)))
                         return -1;
                 }
-                trust_anchor_seen = 1;
                 if (message_type == 149 && !trust_anchor_seen) {
                     observation->send_trust_anchor_name_type = option[2];
                     if (trust_anchor_name_length <=
@@ -1502,6 +1501,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                         observation->send_trust_anchor_name_oversize = 1;
                     }
                 }
+                trust_anchor_seen = 1;
                 observation->send_option_flags |=
                     NET_IPV6_ND_SEND_TRUST_ANCHOR;
             } else if (message_type == 149 && option[0] == 16) {
