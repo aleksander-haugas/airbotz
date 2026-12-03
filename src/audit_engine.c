@@ -12,6 +12,9 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <glob.h>
+#include <ctype.h>
+#include "path_security.h"
 #include <sys/utsname.h>
 #include <pwd.h>
 #include <grp.h>
@@ -802,6 +805,211 @@ check_login_session_policy(struct audit_check_result *result)
 }
 
 
+
+#define AUDIT_SSH_CONFIG_FILE_LIMIT 128U
+#define AUDIT_SSH_CONFIG_DEPTH_LIMIT 8U
+#define AUDIT_SSH_CONFIG_BYTES_LIMIT (1024U * 1024U)
+#define AUDIT_SSH_CONFIG_LINE_LIMIT 4096U
+
+#if defined(__FreeBSD__)
+struct ssh_config_audit {
+    char visited[AUDIT_SSH_CONFIG_FILE_LIMIT][PATH_MAX];
+    size_t files;
+    size_t include_patterns;
+    size_t unsafe_files;
+    size_t read_errors;
+    size_t bytes;
+};
+
+static int
+ssh_config_path_seen(const struct ssh_config_audit *audit, const char *path)
+{
+    size_t i;
+    for (i = 0; i < audit->files; i++) {
+        if (strcmp(audit->visited[i], path) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int
+ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
+                      unsigned int depth)
+{
+    int fd;
+    FILE *stream;
+    struct stat st;
+    char *line = NULL;
+    size_t capacity = 0;
+    ssize_t length;
+    int failed = 0;
+
+    if (depth > AUDIT_SSH_CONFIG_DEPTH_LIMIT ||
+        audit->files >= AUDIT_SSH_CONFIG_FILE_LIMIT) {
+        audit->read_errors++;
+        return -1;
+    }
+    if (ssh_config_path_seen(audit, path))
+        return 0;
+    fd = path_open_file(path, O_RDONLY, 0);
+    if (fd < 0) {
+        audit->unsafe_files++;
+        return -1;
+    }
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || (st.st_mode & 0022) != 0) {
+        audit->unsafe_files++;
+        close(fd);
+        return -1;
+    }
+    if (strlen(path) >= sizeof(audit->visited[0])) {
+        audit->read_errors++;
+        close(fd);
+        return -1;
+    }
+    snprintf(audit->visited[audit->files],
+             sizeof(audit->visited[audit->files]), "%s", path);
+    audit->files++;
+
+    stream = fdopen(fd, "r");
+    if (!stream) {
+        audit->read_errors++;
+        close(fd);
+        return -1;
+    }
+    while ((length = getline(&line, &capacity, stream)) >= 0) {
+        char *comment, *save = NULL, *directive, *pattern;
+        if ((size_t)length > AUDIT_SSH_CONFIG_LINE_LIMIT ||
+            audit->bytes + (size_t)length > AUDIT_SSH_CONFIG_BYTES_LIMIT) {
+            audit->read_errors++;
+            failed = 1;
+            break;
+        }
+        audit->bytes += (size_t)length;
+        comment = strchr(line, '#');
+        if (comment)
+            *comment = '\0';
+        directive = strtok_r(line, " \t\r\n", &save);
+        if (!directive || strcasecmp(directive, "Include") != 0)
+            continue;
+        pattern = strtok_r(NULL, " \t\r\n", &save);
+        if (!pattern) {
+            audit->read_errors++;
+            failed = 1;
+            continue;
+        }
+        while (pattern) {
+            char absolute_pattern[PATH_MAX];
+            glob_t matches;
+            int grc;
+            size_t i;
+
+            audit->include_patterns++;
+            if (pattern[0] == '/') {
+                if (snprintf(absolute_pattern, sizeof(absolute_pattern),
+                             "%s", pattern) >= (int)sizeof(absolute_pattern)) {
+                    audit->read_errors++;
+                    failed = 1;
+                    break;
+                }
+            } else if (snprintf(absolute_pattern, sizeof(absolute_pattern),
+                                "/etc/ssh/%s", pattern) >=
+                       (int)sizeof(absolute_pattern)) {
+                audit->read_errors++;
+                failed = 1;
+                break;
+            }
+            memset(&matches, 0, sizeof(matches));
+            grc = glob(absolute_pattern, GLOB_NOSORT, NULL, &matches);
+            if (grc == GLOB_NOSPACE || grc == GLOB_ABORTED) {
+                audit->read_errors++;
+                failed = 1;
+            } else if (grc == 0) {
+                for (i = 0; i < matches.gl_pathc; i++) {
+                    if (ssh_config_audit_file(audit, matches.gl_pathv[i],
+                                              depth + 1) != 0)
+                        failed = 1;
+                }
+            }
+            globfree(&matches);
+            pattern = strtok_r(NULL, " \t\r\n", &save);
+        }
+    }
+    if (ferror(stream)) {
+        audit->read_errors++;
+        failed = 1;
+    }
+    free(line);
+    fclose(stream);
+    return failed ? -1 : 0;
+}
+#endif
+
+static int
+check_ssh_config_permissions(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    struct ssh_config_audit audit;
+    int rc;
+
+    if (!result)
+        return -1;
+    memset(&audit, 0, sizeof(audit));
+    rc = ssh_config_audit_file(&audit, "/etc/ssh/sshd_config", 0);
+    if (audit.files == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_config_file_unavailable_or_unsafe");
+        snprintf(result->source, sizeof(result->source),
+                 "path_open_file+fstat");
+        return -1;
+    }
+    if (audit.unsafe_files != 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_config_permissions_or_path_risk_detected");
+    } else if (audit.read_errors != 0 || rc != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_config_include_inventory_incomplete");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_config_files_have_trusted_permissions");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;include_patterns=%lu;unsafe_files=%lu;"
+             "read_errors=%lu;bytes_scanned=%lu",
+             (unsigned long)audit.files,
+             (unsigned long)audit.include_patterns,
+             (unsigned long)audit.unsafe_files,
+             (unsigned long)audit.read_errors,
+             (unsigned long)audit.bytes);
+    snprintf(result->expected, sizeof(result->expected),
+             "ssh_config_files_root_owned_and_not_group_or_world_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             audit.unsafe_files ? "review_ssh_config_file_ownership_permissions_and_paths" :
+             (audit.read_errors ? "review_ssh_config_include_inventory_completeness" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat+Include");
+    return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "openssh_config_permissions_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "path_open_file+fstat");
+    return 0;
+#endif
+}
+
+
 #define AUDIT_SSHD_OUTPUT_MAX 65536U
 #define AUDIT_SSHD_TIMEOUT_MS 5000
 
@@ -1155,6 +1363,13 @@ static const struct audit_check_descriptor checks[] = {
         "OpenSSH effective authentication policy",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_authentication_policy
+    },
+    {
+        "AUTH-SSH-002",
+        "ssh",
+        "OpenSSH configuration file permissions",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_config_permissions
     }
 };
 
