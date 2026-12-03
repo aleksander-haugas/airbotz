@@ -506,7 +506,7 @@ static const struct audit_check_descriptor checks[] = {
         "Root account metadata inventory",
         AUDIT_PRIVILEGE_NONE,
         check_root_account_metadata
-    ,
+    },
     {
         "AUTH-ACCOUNTS-006",
         "accounts",
