@@ -68,13 +68,13 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
+tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 	$(CC) $(CFLAGS) -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto
 
 tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c include/audit_engine.h
 	$(CC) $(CFLAGS) -o $@ tests/test_audit_engine.c src/audit_engine.c
 
-tests/test_status: tests/test_status.c src/path_security.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
+tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto
 
 # Optional Clang/libFuzzer target; never part of the production build.
