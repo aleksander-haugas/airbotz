@@ -252,3 +252,13 @@ de cuentas ni valores de clases. El resultado es INFO: una clase explícita
 o por defecto no implica por sí sola una configuración insegura. Se aplica
 el límite de 4096 entradas; inventario vacío o exceso de entradas producen
 ERROR. Es de solo lectura y no requiere root.
+
+## 19. AUTH-ACCOUNTS-008 — política de clases y límites de login
+
+La comprobación usa las interfaces nativas de FreeBSD `login_getpwclass()` y `login_getcapnum()` de `libutil`. Consulta la clase efectiva de cada entrada passwd, incluyendo la resolución de `tc=` y la selección de `root`/`default` que realiza la biblioteca. No analiza manualmente la sintaxis de `login.conf` ni interpreta una configuración incompleta como válida.
+
+Se inventarían únicamente contadores agregados: entradas consultadas, registros resueltos, errores de consulta, asignaciones efectivas a `default`/ `root`, cuentas con al menos un límite explícito y número de campos de límite configurados entre `maxproc`, `openfiles`, `login-retries` y `sessionlimit`. No se emiten nombres de cuenta/clase ni valores concretos de límites.
+
+La consulta distingue capacidad ausente de error mediante valores centinela de la API. Cualquier error de capacidad o resolución produce WARN/LOW y queda contabilizado; ausencia de un límite no se interpreta automáticamente como vulnerabilidad porque el límite puede heredarse del proceso o de otra política. La comprobación es solo lectura y no llama a `setusercontext()`, no cambia límites del proceso y no requiere root. En plataformas distintas de FreeBSD devuelve SKIP.
+
+La compilación enlaza `libutil` para el binario, el test del motor y los tests que integran `audit_engine.c`. Validación operativa pendiente en FreeBSD 15.1.
