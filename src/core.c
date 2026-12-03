@@ -1381,6 +1381,8 @@ network_ipv6_send_cert_crl_distribution_points_valid(X509 *certificate)
     DIST_POINT *point;
     GENERAL_NAME *general_name;
     ASN1_IA5STRING *uri;
+    const unsigned char *uri_data;
+    int uri_length;
     X509_EXTENSION *extension;
     int extension_index, i, rsync_found = 0, valid = 0;
 
@@ -1414,12 +1416,14 @@ network_ipv6_send_cert_crl_distribution_points_valid(X509 *certificate)
         if (!general_name || general_name->type != GEN_URI)
             goto done;
         uri = general_name->d.uniformResourceIdentifier;
-        if (!uri || ASN1_STRING_length(uri) <= 0 ||
-            memchr(ASN1_STRING_get0_data(uri), '\0',
-                (size_t)ASN1_STRING_length(uri)) != NULL)
+        if (!uri)
             goto done;
-        if (ASN1_STRING_length(uri) >= 8 &&
-            memcmp(ASN1_STRING_get0_data(uri), "rsync://", 8) == 0)
+        uri_data = ASN1_STRING_get0_data(uri);
+        uri_length = ASN1_STRING_length(uri);
+        if (!uri_data || uri_length <= 0 ||
+            memchr(uri_data, '\0', (size_t)uri_length) != NULL)
+            goto done;
+        if (uri_length > 8 && memcmp(uri_data, "rsync://", 8) == 0)
             rsync_found = 1;
     }
     valid = rsync_found;
