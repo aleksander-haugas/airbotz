@@ -172,7 +172,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Detección de cambios repetidos de MAC para una misma IPv4: `ARP_ALERT rule=arp_mac_flip_flop`, al menos tres transiciones entre MAC distintas dentro de 60 segundos, confianza moderada y `alert_only`.
 - [x] Supresión de alertas idénticas de suplantación local durante 30 segundos.
 - [x] Contadores STATUS dedicados para alertas ARP de respuestas no solicitadas, discrepancias de MAC del gateway y cambios repetidos de MAC (`arp_unsolicited_reply_findings`, `arp_gateway_mismatch_findings`, `arp_mac_flip_flop_findings`).
-- [ ] Validación de visibilidad ARP y comportamiento del driver WLAN en el host real.
+- [x] Validación operativa de visibilidad ARP en el host FreeBSD 15.1: `airbotz status` confirmó paquetes ARP válidos capturados en `wlan0` (2 en la última muestra), sin paquetes ARP malformados. Esto confirma que el driver entrega observaciones ARP Ethernet a BPF; no garantiza visibilidad de todo el tráfico de la LAN ni de clientes Wi-Fi aislados.
 - [x] Detección inicial de cambios IPv6/MAC en Neighbor Discovery (`neighbor_mac_conflict`), limitada a identidades observadas en la interfaz.
 - [x] Primera línea base explícita de routers IPv6 por IPv6 link-local + MAC, configurable con `ipv6_trusted_routers` (máximo 32).
 - [x] Gestión dinámica IPC/CLI root-only de routers IPv6 confiables: `ipv6 routers trusted list|add|remove`; almacenamiento atómico separado `ipv6_trusted_routers.list`, restauración al iniciar y combinación con `ipv6_trusted_routers` de configuración.
