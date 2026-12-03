@@ -8,7 +8,7 @@
 
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
-#define SCENARIO_COUNT 34U
+#define SCENARIO_COUNT 37U
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -66,7 +66,10 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"candidate_benign_stale_automation_credential_summary", 0},
     {"candidate_benign_shared_jump_host_account_rotation", 0},
     {"candidate_benign_fleet_automation_shared_account", 0},
-    {"candidate_benign_admin_typos_then_success", 0}
+    {"candidate_benign_admin_typos_then_success", 0},
+    {"attack_publickey_source_account_bruteforce", RULE_BRUTE_FORCE},
+    {"benign_pam_failure_summary_burst", 0},
+    {"benign_maxstartups_rate_limit_drop_burst", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -465,6 +468,27 @@ run_scenario(unsigned int index)
         event = identified("192.0.2.35", "administrator", "4600", 56000,
                            SSH_EVENT_ACCEPTED_PASSWORD);
         process_event(&event, 3);
+        break;
+    case 34: /* Explicit attack-labelled public-key failures exercise non-password auth. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD; ++i) {
+            event = failed("192.0.2.36", "deploy-key", 0);
+            event.type = SSH_EVENT_FAILED_PUBLICKEY;
+            process_event(&event, i);
+        }
+        break;
+    case 35: /* PAM aggregate diagnostics are not individual authentication attempts. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD * 2U; ++i) {
+            event = failed("192.0.2.37", "service-account", 0);
+            event.type = SSH_EVENT_PAM_FAILURE_SUMMARY;
+            process_event(&event, i);
+        }
+        break;
+    case 36: /* MaxStartups rate-limit drops are not authentication failures. */
+        for (i = 0; i < SSH_DETECTION_BRUTE_FORCE_THRESHOLD * 2U; ++i) {
+            event = failed("192.0.2.38", "unknown", 0);
+            event.type = SSH_EVENT_MAXSTARTUPS_DROP;
+            process_event(&event, i);
+        }
         break;
     default:
         break;
