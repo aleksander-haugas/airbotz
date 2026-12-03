@@ -1472,7 +1472,7 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
 {
     STACK_OF(X509_REVOKED) *revoked;
     AUTHORITY_KEYID *authority_key_id = NULL;
-    ASN1_INTEGER *crl_number = NULL;
+    ASN1_INTEGER *crl_number = NULL, *zero = NULL;
     int aki_index, number_index, i, valid = 0;
 
     if (!crl || X509_CRL_get_version(crl) != 1 ||
@@ -1503,11 +1503,13 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
     authority_key_id = X509_CRL_get_ext_d2i(crl,
         NID_authority_key_identifier, NULL, NULL);
     crl_number = X509_CRL_get_ext_d2i(crl, NID_crl_number, NULL, NULL);
+    zero = ASN1_INTEGER_new();
     if (!authority_key_id || !authority_key_id->keyid ||
         ASN1_STRING_length(authority_key_id->keyid) != 20 ||
         authority_key_id->issuer != NULL ||
         authority_key_id->serial != NULL ||
-        !crl_number || ASN1_INTEGER_get(crl_number) < 0)
+        !crl_number || !zero || ASN1_INTEGER_set(zero, 0) != 1 ||
+        ASN1_INTEGER_cmp(crl_number, zero) < 0)
         goto done;
 
     revoked = X509_CRL_get_REVOKED(crl);
@@ -1521,6 +1523,7 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
 done:
     AUTHORITY_KEYID_free(authority_key_id);
     ASN1_INTEGER_free(crl_number);
+    ASN1_INTEGER_free(zero);
     return valid;
 }
 
