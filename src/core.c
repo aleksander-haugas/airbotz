@@ -7705,6 +7705,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         const char *pf_state = "not-configured";
         char temp_state[24] = "unavailable";
         char perm_state[24] = "unavailable";
+        char temp_drift_state[64] = "unavailable";
+        char perm_drift_state[64] = "unavailable";
         size_t overlap_count = 0, address_i, address_j;
 
         for (address_i = 0; address_i < manager->permanent_count; address_i++)
@@ -7716,21 +7718,65 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
 
         if (manager->pf_enabled) {
-            char entries[PF_SNAPSHOT_MAX_ENTRIES][PF_IP_LEN];
+            char temp_entries[PF_SNAPSHOT_MAX_ENTRIES][PF_IP_LEN];
+            char perm_entries[PF_SNAPSHOT_MAX_ENTRIES][PF_IP_LEN];
             size_t temp_count = 0, perm_count = 0;
-            int enabled = 0;
+            size_t temp_missing = 0, temp_unmanaged = 0;
+            size_t perm_missing = 0, perm_unmanaged = 0;
+            size_t i, j;
+            int temp_snapshot_ok, perm_snapshot_ok, enabled = 0;
 
             if (pf_get_status(&enabled) == 0)
                 pf_state = enabled ? "enabled" : "disabled";
             else
                 pf_state = "unavailable";
 
-            if (pf_temp_snapshot(entries, PF_SNAPSHOT_MAX_ENTRIES,
-                                 &temp_count) == 0)
+            temp_snapshot_ok =
+                pf_temp_snapshot(temp_entries, PF_SNAPSHOT_MAX_ENTRIES,
+                                 &temp_count) == 0;
+            perm_snapshot_ok =
+                pf_perm_snapshot(perm_entries, PF_SNAPSHOT_MAX_ENTRIES,
+                                 &perm_count) == 0;
+            if (temp_snapshot_ok) {
                 snprintf(temp_state, sizeof(temp_state), "%zu", temp_count);
-            if (pf_perm_snapshot(entries, PF_SNAPSHOT_MAX_ENTRIES,
-                                 &perm_count) == 0)
+                for (i = 0; i < manager->temporary_count; i++) {
+                    for (j = 0; j < temp_count; j++)
+                        if (strcmp(manager->temporary[i].ip,
+                                   temp_entries[j]) == 0)
+                            break;
+                    if (j == temp_count) temp_missing++;
+                }
+                for (i = 0; i < temp_count; i++) {
+                    for (j = 0; j < manager->temporary_count; j++)
+                        if (strcmp(temp_entries[i],
+                                   manager->temporary[j].ip) == 0)
+                            break;
+                    if (j == manager->temporary_count) temp_unmanaged++;
+                }
+            }
+            if (perm_snapshot_ok) {
                 snprintf(perm_state, sizeof(perm_state), "%zu", perm_count);
+                for (i = 0; i < manager->permanent_count; i++) {
+                    for (j = 0; j < perm_count; j++)
+                        if (strcmp(manager->permanent[i],
+                                   perm_entries[j]) == 0)
+                            break;
+                    if (j == perm_count) perm_missing++;
+                }
+                for (i = 0; i < perm_count; i++) {
+                    for (j = 0; j < manager->permanent_count; j++)
+                        if (strcmp(perm_entries[i],
+                                   manager->permanent[j]) == 0)
+                            break;
+                    if (j == manager->permanent_count) perm_unmanaged++;
+                }
+            }
+            snprintf(temp_drift_state, sizeof(temp_drift_state),
+                     temp_snapshot_ok ? "missing:%zu,unmanaged:%zu" : "unavailable",
+                     temp_missing, temp_unmanaged);
+            snprintf(perm_drift_state, sizeof(perm_drift_state),
+                     perm_snapshot_ok ? "missing:%zu,unmanaged:%zu" : "unavailable",
+                     perm_missing, perm_unmanaged);
         }
         {
             struct ssh_reader_stats ss;
@@ -7869,11 +7915,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             ssh_detection_get_stats(&ds);
             net_packet_ipv6_reassembly_get_stats(&ipv6_reassembly);
             snprintf(response, response_size,
-                "OK running permanent=%zu temporary=%zu overlap=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_capture_interfaces=%s network_capture_link_type=ethernet network_ipv6_fragments_received=%llu network_ipv6_fragments_queued=%llu network_ipv6_fragments_rejected=%llu network_ipv6_datagrams_completed=%llu network_ipv6_datagrams_expired=%llu network_ipv6_datagrams_evicted=%llu network_ipv6_datagrams_active=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_nd_sweep_active=%zu network_ipv6_nd_sweep_responses=%llu network_ipv6_nd_distributed_findings=%llu network_ipv6_nd_distributed_evictions=%llu network_ipv6_nd_distributed_active=%zu network_ipv6_nd_distributed_responses=%llu network_ipv6_rs_findings=%llu network_ipv6_rs_evictions=%llu network_ipv6_rs_active=%zu network_ipv6_dad_conflicts=%llu network_ipv6_dad_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_kernel_drop_percent=%.2f network_kernel_stats_interfaces=%zu network_kernel_stats_errors=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu ipv6_network_findings_retained=%zu ipv6_network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
+                "OK running permanent=%zu temporary=%zu overlap=%zu pf=%s ssh_auto_blocking=%s pf_temp_entries=%s pf_perm_entries=%s pf_temp_drift=%s pf_perm_drift=%s ssh_source=%s ssh_seen=%llu ssh_parsed=%llu ssh_classified=%llu ssh_unknown=%llu ssh_ignored=%llu ssh_malformed=%llu ssh_oversized=%llu ssh_read_errors=%llu ssh_rotations=%llu ssh_missing=%llu ssh_recovered=%llu ssh_last_read=%lld ssh_last_record=%lld ssh_auth_failures=%llu ssh_auth_failures_represented=%llu ssh_bruteforce_findings=%llu ssh_password_spray_findings=%llu ssh_distributed_bruteforce_findings=%llu ssh_distributed_password_spray_findings=%llu ssh_invalid_account_enumeration_findings=%llu ssh_success_after_failure_findings=%llu ssh_detection_active=%u ssh_detection_evictions=%llu ssh_detection_partial=%u network_capture=%s network_interfaces=%zu network_configured_interfaces=%zu network_capture_interfaces=%s network_capture_link_type=ethernet network_ipv6_fragments_received=%llu network_ipv6_fragments_queued=%llu network_ipv6_fragments_rejected=%llu network_ipv6_datagrams_completed=%llu network_ipv6_datagrams_expired=%llu network_ipv6_datagrams_evicted=%llu network_ipv6_datagrams_active=%zu network_packets=%llu network_bytes=%llu network_arp_packets=%llu network_arp_malformed_packets=%llu network_ipv4_packets=%llu network_ipv6_packets=%llu network_ipv6_nd_packets=%llu network_ipv6_nd_malformed=%llu network_ipv6_nd_conflicts=%llu network_ipv6_nd_evictions=%llu network_ipv6_nd_sweep_findings=%llu network_ipv6_nd_sweep_evictions=%llu network_ipv6_nd_sweep_active=%zu network_ipv6_nd_sweep_responses=%llu network_ipv6_nd_distributed_findings=%llu network_ipv6_nd_distributed_evictions=%llu network_ipv6_nd_distributed_active=%zu network_ipv6_nd_distributed_responses=%llu network_ipv6_rs_findings=%llu network_ipv6_rs_evictions=%llu network_ipv6_rs_active=%zu network_ipv6_dad_conflicts=%llu network_ipv6_dad_evictions=%llu network_ipv6_router_advertisements=%llu network_ipv6_ra_untrusted_findings=%llu network_ipv6_ra_mac_mismatch_findings=%llu network_ipv6_ra_link_layer_mismatch_findings=%llu network_tcp_packets=%llu network_udp_packets=%llu network_read_errors=%llu network_malformed_records=%llu network_kernel_received=%llu network_kernel_dropped=%llu network_kernel_drop_percent=%.2f network_kernel_stats_interfaces=%zu network_kernel_stats_errors=%llu network_truncated_packets=%llu network_arp_conflict_observations=%llu network_arp_neighbor_count=%zu network_arp_evictions=%llu network_device_inventory_count=%zu network_device_inventory_evictions=%llu network_findings_retained=%zu network_findings_evictions=%llu ipv6_network_findings_retained=%zu ipv6_network_findings_evictions=%llu network_scan_findings=%llu network_scan_evictions=%llu network_scan_active=%zu network_scan_horizontal_findings=%llu network_scan_host_evictions=%llu network_scan_host_active=%zu network_scan_distributed_findings=%llu network_scan_distributed_evictions=%llu network_scan_distributed_active=%zu network_discovery_findings=%llu network_discovery_evictions=%llu network_discovery_active=%zu network_arp_sweep_findings=%llu network_arp_sweep_evictions=%llu network_arp_sweep_active=%zu arp_unsolicited_reply_findings=%llu arp_mac_flip_flop_findings=%llu arp_trusted_mapping_count=%u arp_trusted_mapping_mismatch_findings=%llu arp_gateway_mismatch_findings=%llu network_scan_enabled=%s arp_gateway_monitor=%s arp_gateway_state=%s arp_gateway_ip=%s arp_gateway_mac=%s arp_gateway_changes=%llu\n",
                 manager->permanent_count, manager->temporary_count,
                 overlap_count, pf_state,
                 cfg.automatic_blocking ? "enabled" : "disabled",
-                temp_state, perm_state,
+                temp_state, perm_state, temp_drift_state, perm_drift_state,
                 ss.source_available ? "available" : "unavailable", ss.records_seen,
                 ss.records_parsed, ss.events_classified, ss.events_unknown,
                 ss.records_ignored, ss.records_malformed, ss.records_oversized, ss.read_errors,
