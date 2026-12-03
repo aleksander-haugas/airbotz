@@ -1719,8 +1719,8 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
      * RFC 3971 section 5.3.4: an RSA-signed ND message without a Timestamp
      * is discarded. Signed Router/Neighbor Solicitations also require a
      * Nonce so that a later advertisement can be matched to the request.
-     * This parser has no solicitation nonce cache yet, so it validates only
-     * mandatory presence; it does not claim replay protection.
+     * This parser validates mandatory option presence; the core maintains
+     * the bounded Nonce correlation and Timestamp replay state.
      */
     if (((observation->send_option_flags &
           NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ||
