@@ -314,17 +314,15 @@ No hay otro daemon, servicio, proceso auxiliar ni ruta de instalación pendiente
 
 
 
-## 12. Siguiente fase del proyecto: auditoría del sistema
+## 12. Auditoría del sistema
 
-Esta fase queda expresamente fuera del alcance de PF y monitorización de red y no se inicia hasta cerrar los cuatro puntos pendientes de la sección 11.
+La auditoría se ejecuta dentro del daemon existente mediante el socket IPC root-only. No crea otro servicio, proceso permanente ni ruta de instalación.
 
-- [ ] Integrar el comando `airbotz audit` en el CLI/IPC y en el daemon existentes, sin crear otro servicio, proceso permanente ni ruta de instalación.
-- [ ] Definir una auditoría de solo lectura que revise el estado y la configuración efectiva de AirBotz y los controles relevantes del sistema FreeBSD; no cambiar configuración, reglas PF, servicios ni permisos automáticamente.
-- [ ] Presentar resultados estructurados por comprobación, con estado, evidencia concreta, severidad y recomendación; distinguir claramente errores, advertencias e información.
-- [ ] Respetar privilegios mínimos, validar entradas y limitar la información sensible mostrada o registrada; no exponer secretos, credenciales ni contenido privado de logs.
-- [ ] Documentar exactamente qué comprueba `airbotz audit`, qué no comprueba y qué permisos necesita.
-
-La especificación detallada y la implementación de esta fase se abordarán después de completar y actualizar la sección 11. Este apartado registra el compromiso de trabajo futuro; no afirma que el comando exista actualmente.
+- [x] Integrar `airbotz audit` en el CLI, IPC y daemon existentes. El CLI envía `AUDIT`; el daemon genera el informe usando su configuración efectiva y estado en memoria.
+- [x] Definir una auditoría de solo lectura. Comprueba: disponibilidad del daemon/IPC; estado efectivo de captura BPF y número de interfaces configuradas activas; estado de PF cuando está configurado; metadatos de seguridad del archivo de log SSH (tipo regular y ausencia de escritura por grupo/otros); y propietario/permisos del directorio de almacenamiento. No lee el contenido del log ni archivos de datos, no ejecuta sondas de red y no cambia configuración, PF, servicios, permisos ni persistencia.
+- [x] Presentar una línea estructurada por comprobación con `check`, `status`, `severity`, `evidence` y `recommendation`. Los niveles emitidos son `info`, `warning` y `error`; los resultados no afirman que una comprobación no realizada haya sido satisfactoria.
+- [x] Respetar privilegios mínimos y limitar datos: el socket IPC ya exige UID root mediante credenciales del peer; `airbotz audit` no acepta argumentos; el informe no muestra rutas absolutas, direcciones, credenciales, secretos ni contenido privado de logs. Solo consulta estado y metadatos de archivos mediante `stat`.
+- [x] Documentar alcance y permisos. Ejecutar como root (`sudo airbotz audit`) porque el socket de control rechaza clientes no root. La auditoría no es un escáner de vulnerabilidades ni una certificación de seguridad; no comprueba el contenido de reglas PF, la corrección de toda la configuración, la integridad del sistema operativo, la exposición externa, ni el contenido o rotación de logs. Sus resultados son una instantánea del estado del daemon al recibir la petición.
 
 ## Etiquetas manuales de identidades de red
 
