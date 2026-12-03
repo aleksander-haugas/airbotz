@@ -360,3 +360,10 @@ La auditoría podrá comprobar el estado de PF, SSH, BPF, ARP y ND, pero no sust
 ### Validación del worker en FreeBSD 15.1 (3 de diciembre de 2026)
 
 La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` terminó correctamente. Verifica inicio, exclusión de segundo trabajo, estado RUNNING, entrega del informe, cancelación y recolección del proceso. La prueba se ejecuta con `AIRBOTZ_AUDIT_WORKER_TESTING`; la demora artificial no está presente en el binario de producción. La prueba de ocho clientes IPC y `status` concurrente también terminó sin errores; esa prueba no se usa como evidencia de solapamiento, que queda cubierto por el test determinista.
+
+
+### Primera comprobación de identidad/cuentas (3 de diciembre de 2026)
+
+- Implementado `AUTH-ACCOUNTS-001`: inventario local mediante la API de cuentas, detección de UID duplicados, evidencia agregada sin nombres ni hashes y límite de 4096 entradas.
+- Añadida selección de categoría `accounts` y prueba del catálogo que acepta tanto PASS como WARN según el estado real de la base local.
+- Pendiente compilar y ejecutar `tests/test_audit_engine` en FreeBSD 15.1 y validar `sudo airbotz audit --category accounts` contra el daemon instalado.
