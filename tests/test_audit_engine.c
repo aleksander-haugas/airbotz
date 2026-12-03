@@ -63,6 +63,8 @@ main(void)
     assert(audit_engine_selection_matches(6, NULL, "AUTH-ACCOUNTS-006"));
     assert(audit_engine_selection_matches(7, "accounts", NULL));
     assert(audit_engine_selection_matches(7, NULL, "AUTH-ACCOUNTS-007"));
+    assert(audit_engine_selection_matches(11, "ssh", NULL));
+    assert(audit_engine_selection_matches(11, NULL, "AUTH-SSH-001"));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
@@ -193,6 +195,6 @@ main(void)
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata and account controls");
+    puts("PASS: audit catalog, platform metadata, account and SSH controls");
     return 0;
 }
