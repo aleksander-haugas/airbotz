@@ -191,6 +191,7 @@ ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
         char component[sizeof(parent)];
         const char *start;
         size_t length;
+        int final_component;
         struct stat st;
 
         while (*p == '/')
@@ -218,6 +219,12 @@ ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
         }
         memcpy(component, start, length);
         component[length] = '\0';
+        {
+            const char *q = p;
+            while (*q == '/')
+                q++;
+            final_component = (*q == '\0');
+        }
         next = openat(current, component,
                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (next < 0) {
@@ -234,6 +241,7 @@ ipc_open_socket_parent(const char *path, char *basename, size_t basename_size)
             return -1;
         }
         if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+            (final_component && (st.st_mode & 0022) != 0) ||
             ((st.st_mode & 0022) != 0 &&
              (st.st_mode & S_ISVTX) == 0)) {
             close(next);
