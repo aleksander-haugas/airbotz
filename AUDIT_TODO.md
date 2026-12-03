@@ -116,7 +116,9 @@ This is a separate path from the six behaviour-correlation rules.
   - third and subsequent non-permanent levels: `ssh_block_temp_level3_seconds`.
 - Retains escalation history for `ssh_block_promotion_window_seconds`.
 - Promotes the source to the permanent list when its escalation level reaches `ssh_block_permanent_after`.
-- Removes the temporary managed entry after permanent promotion; if cleanup fails, the code reports an error and the permanent record is retained.
+- Removes the temporary managed entry after permanent promotion; if cleanup fails, the permanent record is retained and takes precedence over the residual temporary copy.
+- Refuses to create or renew a temporary entry for an address already in the permanent list. Existing overlaps survive restoration until the temporary copy is removed or expires; expiry never removes the permanent entry.
+- STATUS reports the overlap count; LIST emits an overlapping address once as permanent and includes the residual temporary expiry for diagnosis.
 - Persists escalation history so recurrence can continue across daemon restarts.
 - Skips configured exact-address exemptions in `ssh_block_exempt_addresses` (maximum 16 IPv4/IPv6 addresses). An empty or omitted list exempts nobody.
 - Skips an address already present in the permanent managed list.
@@ -383,7 +385,7 @@ The following work extends or hardens the existing implementation. It must not r
 ### P0 — Make the existing SSH/PF response operationally safe and observable
 - [x] Define and document the operator's PF ruleset contract in `docs/PF_OPERATOR_CONTRACT.md`: exact table references, dual-stack examples, rule ordering/`quick` semantics, read-only table membership checks, rule-counter verification and recovery boundaries. This documents operator-owned PF configuration; it does not change the live ruleset or prove the host's current rules reference the tables.
 - [x] Emit a startup `WARN` when both PF and automatic SSH blocking are enabled but `ssh_block_exempt_addresses` is empty. The warning states that legitimate management addresses may be blocked; no address is inferred or exempted automatically.
-- [ ] Decide and document the policy for an IP present in both temporary and permanent persisted state after interrupted promotion; make STATUS/LIST representation unambiguous.
+- [x] Define permanent precedence for overlapping temporary/permanent state. Existing overlaps are retained as recoverable evidence after interrupted promotion; permanent membership is effective, temporary expiry only removes the temporary copy, and new temporary adds are ignored for permanent addresses. STATUS reports overlap=N; LIST emits one permanent row with overlap=temporary and its residual expiry. Policy documented in docs/PF_OPERATOR_CONTRACT.md.
 - [ ] Define a safe PF drift-reporting policy that reports differences without deleting unknown entries.
 - [ ] Add a documented recovery procedure for PF/storage divergence and uncertain durability/rollback errors.
 - [ ] Review and document system clock changes because temporary expiry and recurrence windows use wall-clock timestamps for persistence.
