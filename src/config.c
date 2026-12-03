@@ -73,6 +73,83 @@ static char *trim(char *s) {
     return s;
 }
 
+#define IPV6_SEND_TRUSTED_KEY_MAX 32U
+
+static int
+hex_value(unsigned char ch)
+{
+    if (ch >= '0' && ch <= '9') return (int)(ch - '0');
+    if (ch >= 'a' && ch <= 'f') return (int)(ch - 'a') + 10;
+    if (ch >= 'A' && ch <= 'F') return (int)(ch - 'A') + 10;
+    return -1;
+}
+
+/* Entries are interface@IPv6-address=32-hex-digit-RSA-Key-Hash. */
+static int
+parse_ipv6_send_trusted_keys(const char *value, struct ab_config *cfg)
+{
+    char copy[2048], *cursor, *comma;
+
+    if (!value || strlen(value) >= sizeof(copy))
+        return -1;
+    if (!*value)
+        return 0;
+    snprintf(copy, sizeof(copy), "%s", value);
+    cursor = copy;
+    while (cursor && *cursor) {
+        char *entry, *at, *equals;
+        unsigned char address[16], key_hash[16];
+        size_t i, interface_length;
+        comma = strchr(cursor, ',');
+        if (comma) *comma = '\0';
+        entry = trim(cursor);
+        at = strchr(entry, '@');
+        equals = at ? strchr(at + 1, '=') : NULL;
+        if (!at || !equals || strchr(equals + 1, '=') ||
+            strchr(at + 1, '@'))
+            return -1;
+        *at++ = '\0';
+        *equals++ = '\0';
+        entry = trim(entry);
+        at = trim(at);
+        equals = trim(equals);
+        interface_length = strlen(entry);
+        if (interface_length == 0 || interface_length >= 16 ||
+            strlen(equals) != 32 ||
+            inet_pton(AF_INET6, at, address) != 1 ||
+            cfg->ipv6_send_trusted_key_count >= IPV6_SEND_TRUSTED_KEY_MAX)
+            return -1;
+        for (i = 0; i < interface_length; i++) {
+            unsigned char ch = (unsigned char)entry[i];
+            if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+                return -1;
+        }
+        for (i = 0; i < 16; i++) {
+            int high = hex_value((unsigned char)equals[i * 2]);
+            int low = hex_value((unsigned char)equals[i * 2 + 1]);
+            if (high < 0 || low < 0)
+                return -1;
+            key_hash[i] = (unsigned char)((high << 4) | low);
+        }
+        for (i = 0; i < cfg->ipv6_send_trusted_key_count; i++) {
+            if (strcmp(cfg->ipv6_send_trusted_key_interface[i], entry) == 0 &&
+                memcmp(cfg->ipv6_send_trusted_key_address[i], address, 16) == 0)
+                return -1;
+        }
+        snprintf(cfg->ipv6_send_trusted_key_interface[
+            cfg->ipv6_send_trusted_key_count], 16, "%s", entry);
+        memcpy(cfg->ipv6_send_trusted_key_address[
+            cfg->ipv6_send_trusted_key_count], address, 16);
+        memcpy(cfg->ipv6_send_trusted_key_hash[
+            cfg->ipv6_send_trusted_key_count], key_hash, 16);
+        cfg->ipv6_send_trusted_key_count++;
+        cursor = comma ? comma + 1 : NULL;
+        if (cursor && !*cursor)
+            return -1;
+    }
+    return 0;
+}
+
 #define IPV6_TRUSTED_ROUTER_MAX 32U
 static int
 parse_ipv6_trusted_routers(const char *value, struct ab_config *cfg)
@@ -517,6 +594,13 @@ int config_load(const char *path, struct ab_config *c) {
                 fclose(f);
                 return -1;
             }
+        } else if (!strcmp(k, "ipv6_send_trusted_keys")) {
+            bit = UINT64_C(1) << 55;
+            if ((seen & bit) || parse_ipv6_send_trusted_keys(v, c) != 0) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
         } else if (!strcmp(k, "ipv6_trusted_routers")) {
             bit = UINT64_C(1) << 50;
             if ((seen & bit) || parse_ipv6_trusted_routers(v, c) != 0) {
