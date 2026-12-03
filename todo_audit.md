@@ -88,7 +88,7 @@ Reglas:
 - [x] Incorporar `airbotz audit` al parser CLI. Ya implementado en src/main.c; el cliente envía AUDIT por el IPC existente.
 - [x] Integrar la petición mediante el IPC existente y el daemon único. Ya está conectado al handler AUDIT de src/core.c; no crea otro proceso ni socket.
 - [x] Añadir ejecución inicial de comprobaciones por módulos, con catálogo explícito. Catálogo versionado y primer check SYS-PLATFORM-001 en include/audit_engine.h y src/audit_engine.c; integrado en src/core.c. El catálogo se ampliará por fases.
-- [ ] Añadir modo de auditoría completa y selección de categorías/checks.
+- [x] Añadir modo de auditoría completa y selección de categorías/checks. `airbotz audit` conserva el informe completo; `airbotz audit --category system` y `airbotz audit --check SYS-PLATFORM-001` ejecutan el subconjunto registrado. `system` es la única categoría disponible en el catálogo actual.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas.
 - [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto.
 - [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura.
