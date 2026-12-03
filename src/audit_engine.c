@@ -8,6 +8,7 @@
 
 #include <sys/types.h>
 #include <limits.h>
+#include <stdint.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
