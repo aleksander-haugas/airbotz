@@ -425,6 +425,7 @@ struct network_ipv6_send_cert_session {
     uint16_t all_components;
     uint32_t verified_links;
     uint32_t invalid_links;
+    uint8_t trust_anchor_list_seen;
     uint8_t trust_anchor_count;
     uint8_t trust_anchor_overflow;
     uint8_t trust_checked;
