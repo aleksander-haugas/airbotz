@@ -1393,7 +1393,7 @@ network_ipv6_send_cert_key_usage_valid(X509 *certificate, int is_ca)
 {
     ASN1_BIT_STRING *usage = NULL;
     X509_EXTENSION *extension;
-    int extension_index, bit, valid = 0;
+    int extension_index, bit, usage_length, valid = 0;
     unsigned int required = is_ca ?
         ((1U << 5) | (1U << 6)) : (1U << 0);
 
@@ -1409,8 +1409,15 @@ network_ipv6_send_cert_key_usage_valid(X509 *certificate, int is_ca)
     if (!extension || X509_EXTENSION_get_critical(extension) == 0)
         return 0;
     usage = X509_get_ext_d2i(certificate, NID_key_usage, NULL, NULL);
-    if (!usage || ASN1_BIT_STRING_num_bits(usage) > 9)
+    if (!usage)
         goto done;
+    usage_length = ASN1_STRING_length(usage);
+    if (usage_length < 0 || usage_length > 2)
+        goto done;
+    for (bit = 9; bit < usage_length * 8; bit++) {
+        if (ASN1_BIT_STRING_get_bit(usage, bit) != 0)
+            goto done;
+    }
 
     for (bit = 0; bit <= 8; bit++) {
         int set = ASN1_BIT_STRING_get_bit(usage, bit);
