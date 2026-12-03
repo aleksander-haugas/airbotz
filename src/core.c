@@ -6443,7 +6443,7 @@ network_packet_received(const char *interface_name,
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
                     logger_log_rate_limited("INFO", 60,
-                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s identity_trust=%s certificate_identity=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
+                        "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s proxy_signature=%s identity_trust=%s certificate_identity=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_SIGNATURE_INVALID) != 0 ?
@@ -6460,6 +6460,12 @@ network_packet_received(const char *interface_name,
                         (nd.send_option_flags &
                          NET_IPV6_ND_SEND_RSA_SIGNATURE) != 0 ?
                             "unavailable" : "not_applicable",
+                        (nd.send_proxy_flags &
+                         NET_IPV6_ND_SEND_PROXY_VERIFIED) != 0 ?
+                            "verified" :
+                        (nd.send_proxy_flags &
+                         NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0 ?
+                            "unverified_key_unavailable" : "not_present",
                         network_ipv6_send_identity_trust(interface_name, &nd),
                         network_ipv6_send_cert_identity_observe(&nd),
                         timestamp_state, nonce_state);
