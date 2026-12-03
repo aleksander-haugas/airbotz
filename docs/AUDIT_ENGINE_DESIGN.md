@@ -301,12 +301,14 @@ no requiere root y devuelve SKIP fuera de FreeBSD.
 ## 24. AUTH-SSH-001 — política efectiva de autenticación OpenSSH
 
 La comprobación consulta la configuración efectiva del servidor mediante
-`/usr/sbin/sshd -T -f /etc/ssh/sshd_config`, sin iniciar ni recargar el
-servicio. La invocación usa `execve()` con ruta y argumentos fijos, entorno
-mínimo, salida estándar acotada a 64 KiB y timeout de cinco segundos; no usa
-shell ni acepta parámetros del IPC. El descriptor requiere root para leer la
-configuración completa. Se valida que el archivo principal sea regular,
-propiedad de root y no modificable por grupo/otros. Si OpenSSH o el archivo
+`/usr/sbin/sshd -T`, sin iniciar ni recargar el servicio. Abre
+`/etc/ssh/sshd_config` sin seguir symlinks, valida el descriptor (archivo
+regular, propiedad de root y no modificable por grupo/otros) y entrega ese
+mismo descriptor al proceso mediante `/dev/fd`, evitando reabrir el archivo
+principal por nombre. La invocación usa `execve()` con ruta y argumentos fijos,
+entorno mínimo, salida estándar acotada a 64 KiB y timeout de cinco segundos;
+no usa shell ni acepta parámetros del IPC. El descriptor requiere root para
+leer la configuración completa. Si OpenSSH o el archivo
 predeterminado no existen, el check devuelve SKIP; errores de sintaxis,
 ejecución o salida incompleta producen ERROR.
 
