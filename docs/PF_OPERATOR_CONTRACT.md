@@ -103,3 +103,47 @@ La presencia temporal residual es información de una operación incompleta, no 
 - Las direcciones que aparecen en ambas listas persistidas se contabilizan conforme a cada tabla por separado; `overlap=N` identifica el solapamiento persistido entre temporal y permanente.
 
 El informe no presupone que una entrada PF no administrada sea maliciosa ni que una entrada persistida ausente pueda recrearse sin consecuencias. AirBotz no elimina, añade ni modifica entradas durante esta comparación. Investigar y reconciliar cualquier diferencia de forma explícita antes de aplicar cambios; conservar entradas desconocidas hasta que el operador confirme su procedencia y política.
+
+## 8. Recuperación ante divergencias PF/almacenamiento
+
+Este procedimiento es conservador: primero conserva evidencia, después identifica qué estado es autoritativo y solo entonces permite una reconciliación deliberada. No vaciar tablas PF ni editar archivos de persistencia mientras AirBotz está activo.
+
+### 8.1 Capturar el estado antes de intervenir
+
+1. Registrar la salida completa de sudo airbotz status, especialmente permanent, temporary, overlap, pf_temp_entries, pf_perm_entries, pf_temp_drift y pf_perm_drift.
+2. Consultar las tablas configuradas, usando los nombres reales de pf_temp_table y pf_perm_table:
+   ```sh
+   sudo pfctl -t airbotz_temp -T show
+   sudo pfctl -t airbotz_perm -T show
+   ```
+3. Detener el único servicio antes de copiar o restaurar almacenamiento:
+   ```sh
+   sudo service airbotz stop
+   ```
+4. Copiar el directorio indicado por storage_dir en la configuración activa a un destino de respaldo nuevo, preservando permisos y fechas. El valor de ejemplo es /var/db/airbotz; no asumirlo si la configuración activa indica otro:
+   ```sh
+   sudo install -d -m 0700 /var/db/airbotz-recovery
+   sudo cp -pR /var/db/airbotz/. /var/db/airbotz-recovery/
+   ```
+   No reutilizar un respaldo anterior ni sobrescribirlo. Mantener el respaldo fuera del directorio activo.
+
+### 8.2 Interpretar los errores de persistencia
+
+- Resultado -3 del gestor (commit visible, durabilidad incierta): el reemplazo del archivo ya se hizo visible; el fallo fue al confirmar la durabilidad de la entrada del directorio. No repetir inmediatamente la operación ni revertir PF suponiendo que el archivo antiguo sigue activo. Conservar el estado, revisar STATUS y las tablas, y permitir que el siguiente arranque restaure desde el contenido persistido visible.
+- Resultado -2 del gestor (compensación PF fallida): una operación de PF falló y también falló la operación compensatoria. El archivo administrado puede seguir reflejando el estado anterior mientras PF conserva un cambio parcial. Tratarlo como divergencia real; no asumir que PF o almacenamiento se revirtieron juntos.
+- Snapshot unavailable: no equivale a una tabla vacía. Resolver primero el fallo de consulta PF; no realizar reconciliaciones basadas en un recuento no disponible.
+
+### 8.3 Reconciliar sin destruir entradas ajenas
+
+1. Confirmar que el ruleset referencia las tablas correctas y que no existe otro proceso/administrador escribiendo en ellas.
+2. Comparar las direcciones concretas del respaldo y de las dos salidas PF. Los contadores missing y unmanaged solo cuantifican diferencias; no identifican por sí solos quién añadió una entrada ni por qué.
+3. Si el almacenamiento está íntegro y corresponde a la política deseada, arrancar el servicio:
+   ```sh
+   sudo service airbotz start
+   sudo airbotz status
+   ```
+   La restauración vuelve a aplicar las direcciones persistidas y temporales aún vigentes. No elimina entradas PF que no estén en el almacenamiento.
+4. Si quedan entradas unmanaged, no vaciar la tabla. Identificar cada dirección y su propietario antes de decidir una eliminación administrativa explícita. Si quedan direcciones missing, comprobar la causa del fallo PF antes de permitir que AirBotz las vuelva a aplicar.
+5. Si los archivos están corruptos o no se puede determinar qué reemplazo quedó visible, mantener el servicio detenido y restaurar únicamente desde un respaldo conocido y validado, conservando primero una copia íntegra del estado afectado. No reconstruir archivos manualmente ni inventar expiraciones.
+
+No usar pfctl -t ... -T flush, no borrar archivos para “sincronizar” y no modificar el ruleset global como método de recuperación. Si la procedencia de una entrada o el estado durable no puede establecerse, conservarla y escalar la decisión al operador responsable de PF.
