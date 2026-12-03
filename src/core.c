@@ -1013,6 +1013,70 @@ done:
 }
 
 /*
+ * RFC 3971 Trust Anchor FQDN values use DNS wire format. Match the exact
+ * ASCII FQDN against a dNSName entry in the trust-anchor certificate SAN.
+ * Wildcards are deliberately not expanded: the advertised name must equal
+ * an FQDN in subjectAltName.
+ */
+static int
+network_ipv6_send_cert_anchor_fqdn_matches(X509 *certificate,
+    const unsigned char *wire_name, size_t wire_length)
+{
+    GENERAL_NAMES *names = NULL;
+    char fqdn[256];
+    size_t input = 0, output = 0;
+    int i, matched = 0;
+
+    if (!certificate || !wire_name || wire_length < 2 ||
+        wire_length > 255)
+        return 0;
+    while (input < wire_length) {
+        size_t label_length = wire_name[input++];
+        if (label_length == 0) {
+            if (input != wire_length || output == 0)
+                return 0;
+            break;
+        }
+        if (label_length > 63 || label_length > wire_length - input ||
+            output + label_length + (output != 0 ? 1U : 0U) >=
+                sizeof(fqdn))
+            return 0;
+        if (output != 0)
+            fqdn[output++] = '.';
+        memcpy(fqdn + output, wire_name + input, label_length);
+        output += label_length;
+        input += label_length;
+    }
+    if (input != wire_length || output == 0)
+        return 0;
+    fqdn[output] = '\0';
+
+    names = X509_get_ext_d2i(certificate, NID_subject_alt_name, NULL, NULL);
+    if (!names)
+        return 0;
+    for (i = 0; i < sk_GENERAL_NAME_num(names); i++) {
+        GENERAL_NAME *name = sk_GENERAL_NAME_value(names, i);
+        const unsigned char *dns_data;
+        int dns_length;
+
+        if (!name || name->type != GEN_DNS || !name->d.dNSName)
+            continue;
+        dns_length = ASN1_STRING_length(name->d.dNSName);
+        dns_data = ASN1_STRING_get0_data(name->d.dNSName);
+        if (dns_length <= 0 || !dns_data ||
+            memchr(dns_data, '\0', (size_t)dns_length) != NULL ||
+            (size_t)dns_length != output)
+            continue;
+        if (strncasecmp((const char *)dns_data, fqdn, output) == 0) {
+            matched = 1;
+            break;
+        }
+    }
+    GENERAL_NAMES_free(names);
+    return matched;
+}
+
+/*
  * Verify the complete CPA path against only the explicitly configured PEM
  * trust store. The Trust Anchor option, when present, must name a subject in
  * that store; a network-supplied certificate is never promoted to a root.
@@ -1036,8 +1100,6 @@ network_ipv6_send_cert_trust_validate(
 
     if (!cfg.ipv6_send_trust_store[0])
         return "trust_store_not_configured";
-    if (session->trust_anchor_name_type == 2)
-        return "trust_anchor_fqdn_unsupported";
     if (session->trust_anchor_name_type == 1) {
         if (session->trust_anchor_name_length == 0)
             return "trust_anchor_name_invalid";
@@ -1097,9 +1159,13 @@ network_ipv6_send_cert_trust_validate(
             state = "trust_store_certificate_invalid_or_duplicate";
             goto done;
         }
-        if (advertised_name &&
-            X509_NAME_cmp(advertised_name,
-                X509_get_subject_name(certificate)) == 0)
+        if ((advertised_name &&
+             X509_NAME_cmp(advertised_name,
+                X509_get_subject_name(certificate)) == 0) ||
+            (session->trust_anchor_name_type == 2 &&
+             network_ipv6_send_cert_anchor_fqdn_matches(certificate,
+                session->trust_anchor_name,
+                session->trust_anchor_name_length)))
             anchor_match = 1;
         certificate_count++;
         X509_free(certificate);
@@ -1110,7 +1176,16 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_store_empty_or_unreadable";
         goto done;
     }
-    if (advertised_name && !anchor_match) {
+    if (session->trust_anchor_name_type == 2 &&
+        session->trust_anchor_name_length == 0) {
+        state = "trust_anchor_name_invalid";
+        goto done;
+    }
+    if (session->trust_anchor_name_type == 2 && !anchor_match) {
+        state = "advertised_anchor_not_in_store";
+        goto done;
+    }
+    if (session->trust_anchor_name_type == 1 && !anchor_match) {
         state = "advertised_anchor_not_in_store";
         goto done;
     }
