@@ -17,13 +17,13 @@ This is a source review, not a claim of stress-test or failure-injection validat
 - The daemon opens a bounded set of long-lived descriptors: configured SSH log, logger, storage directory descriptor, Unix control listener, and up to the configured network-capture interface count of BPF descriptors; ARP gateway polling uses a short-lived UDP socket.
 - IPC accepts and services one client synchronously. The listener is nonblocking; each accepted client has a monotonic absolute request/response deadline and is closed on every reviewed rejection/error path. Listen backlog is 8.
 - PF snapshot output is capped at 256 KiB and 4096 parsed entries. IPC request and response buffers are fixed-size. SSH records and detector observations are bounded by their respective compile-time/configuration limits. Persistent managed address lists are capped at 4096 entries.
-- No explicit `getrlimit()/setrlimit()` descriptor ceiling is installed by AirBotz. The design relies on the host's process limits and the bounded descriptor topology. This is a documented limitation, not a measured guarantee under an unusually low per-process descriptor limit.
+- Before daemon initialization, AirBotz now enforces `RLIMIT_NOFILE` at the lower of 128 and the inherited hard limit, and refuses startup if that ceiling is below 64. This leaves headroom above the maximum configured 16 BPF descriptors plus SSH, logger, storage, IPC, PF pipes and transient sockets. It never raises the inherited hard limit.
 
 ## Memory ceilings
 
 - The reviewed runtime uses fixed-size request/response and parser buffers, bounded detector/ring and network inventory capacities, bounded PF snapshots, and configured interface limits.
-- OpenSSL certificate/CRL parsing and PEM loading allocate dynamically, but input files are size-bounded by the implementation's path/file checks and parser limits. There is no process-wide `RLIMIT_AS`/data limit configured.
-- A hard process memory ceiling is therefore not currently enforced. This must not be described as a hard memory cap.
+- OpenSSL certificate/CRL parsing and PEM loading allocate dynamically, but input files are size-bounded by the implementation's path/file checks and parser limits.
+- Before daemon initialization, AirBotz now enforces `RLIMIT_DATA` at the lower of 512 MiB and the inherited hard limit, and refuses startup if the available hard ceiling is below 128 MiB. This bounds the traditional data/heap segment. It is not a total RSS or virtual-address-space cap; mmap-backed allocations may be outside it, so do not describe it as a complete process-memory ceiling.
 
 ## Shutdown
 
@@ -33,4 +33,4 @@ This is a source review, not a claim of stress-test or failure-injection validat
 
 ## Review conclusion
 
-The service PID ownership/recovery path, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. This review does **not** close the P2 process/resource item: PF child execution is now bounded and covered by focused timeout cases in `tests/test_pf.c`, but host execution has not yet been confirmed, and explicit policy for descriptor/memory ceilings remains unresolved. No host limits, service state or active configuration were changed by this review.
+The service PID ownership/recovery path, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. AirBotz now applies explicit descriptor and data-segment ceilings before daemon initialization; these limits do not claim to cap total RSS/virtual memory. This review does **not** close the P2 process/resource item: host execution of the PF timeout and resource-limit startup path has not yet been confirmed. No host limits, service state or active configuration were changed by this source change; the limits apply only to the AirBotz daemon process when the updated binary is started.
