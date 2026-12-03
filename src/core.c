@@ -19,6 +19,7 @@
 
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
@@ -7755,6 +7756,169 @@ handle_audit_request(char *response, size_t response_size,
     return 0;
 }
 
+/*
+ * Audit runs in a forked worker. The child receives a copy-on-write snapshot
+ * of daemon state, so it cannot race with the live SSH/PF/capture event loop.
+ * Only one worker is permitted; its bounded report is streamed through a pipe.
+ */
+static pid_t audit_worker_pid = -1;
+static int audit_worker_fd = -1;
+static int audit_worker_done;
+static size_t audit_worker_used;
+static char audit_worker_report[IPC_RESPONSE_SIZE];
+
+static int
+audit_worker_start(const char *category_filter, const char *check_filter)
+{
+    int pipefd[2], flags;
+    pid_t pid;
+
+    if (audit_worker_pid > 0)
+        return 1;
+    if (pipe(pipefd) != 0)
+        return -1;
+    flags = fcntl(pipefd[0], F_GETFL, 0);
+    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        char report[IPC_RESPONSE_SIZE];
+        size_t used;
+        ssize_t written;
+        int rc;
+
+        close(pipefd[0]);
+        memset(report, 0, sizeof(report));
+        rc = handle_audit_request(report, sizeof(report),
+                                  category_filter, check_filter);
+        if (report[0] == '\0')
+            (void)snprintf(report, sizeof(report),
+                           "ERROR audit worker could not produce a report\n");
+        used = strnlen(report, sizeof(report));
+        while (used > 0) {
+            written = write(pipefd[1], report, used);
+            if (written < 0 && errno == EINTR)
+                continue;
+            if (written <= 0)
+                break;
+            report[0] = report[0]; /* Keep the buffer immutable for the write loop. */
+            memmove(report, report + written, used - (size_t)written);
+            used -= (size_t)written;
+        }
+        close(pipefd[1]);
+        _exit(rc == 0 ? 0 : 1);
+    }
+
+    close(pipefd[1]);
+    audit_worker_pid = pid;
+    audit_worker_fd = pipefd[0];
+    audit_worker_done = 0;
+    audit_worker_used = 0;
+    audit_worker_report[0] = '\0';
+    return 0;
+}
+
+static void
+audit_worker_poll(void)
+{
+    char chunk[4096];
+    ssize_t n;
+    int status;
+    pid_t waited;
+
+    if (audit_worker_fd >= 0) {
+        for (;;) {
+            n = read(audit_worker_fd, chunk, sizeof(chunk));
+            if (n > 0) {
+                size_t copy = (size_t)n;
+                if (copy > sizeof(audit_worker_report) - 1 - audit_worker_used)
+                    copy = sizeof(audit_worker_report) - 1 - audit_worker_used;
+                if (copy > 0) {
+                    memcpy(audit_worker_report + audit_worker_used, chunk, copy);
+                    audit_worker_used += copy;
+                    audit_worker_report[audit_worker_used] = '\0';
+                }
+                continue;
+            }
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                break;
+            if (n == 0 || n < 0) {
+                close(audit_worker_fd);
+                audit_worker_fd = -1;
+                break;
+            }
+        }
+    }
+    if (audit_worker_pid > 0) {
+        waited = waitpid(audit_worker_pid, &status, WNOHANG);
+        if (waited == audit_worker_pid) {
+            audit_worker_pid = -1;
+            audit_worker_done = 1;
+            if (audit_worker_used == 0) {
+                (void)snprintf(audit_worker_report,
+                    sizeof(audit_worker_report),
+                    "ERROR audit worker exited without a report\n");
+                audit_worker_used = strlen(audit_worker_report);
+            }
+        } else if (waited < 0 && errno != EINTR) {
+            audit_worker_pid = -1;
+            audit_worker_done = 1;
+            (void)snprintf(audit_worker_report, sizeof(audit_worker_report),
+                           "ERROR could not collect audit worker status\n");
+            audit_worker_used = strlen(audit_worker_report);
+        }
+    }
+}
+
+static int
+audit_worker_status(char *response, size_t response_size)
+{
+    audit_worker_poll();
+    if (audit_worker_pid > 0) {
+        (void)snprintf(response, response_size, "RUNNING audit worker active\n");
+        return 0;
+    }
+    if (!audit_worker_done) {
+        (void)snprintf(response, response_size, "ERROR no audit job available\n");
+        return -1;
+    }
+    if (audit_worker_used >= response_size) {
+        (void)snprintf(response, response_size,
+                       "ERROR audit report exceeds IPC response limit\n");
+        return -1;
+    }
+    memcpy(response, audit_worker_report, audit_worker_used + 1);
+    return strncmp(response, "OK", 2) == 0 ? 0 : -1;
+}
+
+static void
+audit_worker_shutdown(void)
+{
+    if (audit_worker_pid > 0) {
+        (void)kill(audit_worker_pid, SIGTERM);
+        while (waitpid(audit_worker_pid, NULL, 0) < 0 && errno == EINTR)
+            ;
+        audit_worker_pid = -1;
+    }
+    if (audit_worker_fd >= 0) {
+        close(audit_worker_fd);
+        audit_worker_fd = -1;
+    }
+    audit_worker_done = 0;
+    audit_worker_used = 0;
+    audit_worker_report[0] = '\0';
+}
+
 static int
 handle_ipc_request(const char *request, char *response, size_t response_size,
                    void *context)
@@ -7777,21 +7941,49 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         tokens[count++] = token;
     }
     if (count == 1 && strcmp(tokens[0], "AUDIT") == 0) {
-        int rc = handle_audit_request(response, response_size, NULL, NULL);
-        if (rc != 0 && response[0] == '\0')
-            snprintf(response, response_size, "ERROR audit report unavailable\n");
-        return rc;
+        int rc = audit_worker_start(NULL, NULL);
+        if (rc == 1) {
+            (void)snprintf(response, response_size, "ERROR audit already running\n");
+            return -1;
+        }
+        if (rc != 0) {
+            (void)snprintf(response, response_size, "ERROR could not start audit worker\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size, "RUNNING audit worker started\n");
+        return 0;
     }
     if (count == 3 && strcmp(tokens[0], "AUDIT") == 0 &&
         strcmp(tokens[1], "CATEGORY") == 0) {
-        int rc = handle_audit_request(response, response_size, tokens[2], NULL);
-        return rc;
+        int rc = audit_worker_start(tokens[2], NULL);
+        if (rc == 1) {
+            (void)snprintf(response, response_size, "ERROR audit already running\n");
+            return -1;
+        }
+        if (rc != 0) {
+            (void)snprintf(response, response_size, "ERROR could not start audit worker\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size, "RUNNING audit worker started\n");
+        return 0;
     }
     if (count == 3 && strcmp(tokens[0], "AUDIT") == 0 &&
         strcmp(tokens[1], "CHECK") == 0) {
-        int rc = handle_audit_request(response, response_size, NULL, tokens[2]);
-        return rc;
+        int rc = audit_worker_start(NULL, tokens[2]);
+        if (rc == 1) {
+            (void)snprintf(response, response_size, "ERROR audit already running\n");
+            return -1;
+        }
+        if (rc != 0) {
+            (void)snprintf(response, response_size, "ERROR could not start audit worker\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size, "RUNNING audit worker started\n");
+        return 0;
     }
+    if (count == 2 && strcmp(tokens[0], "AUDIT") == 0 &&
+        strcmp(tokens[1], "STATUS") == 0)
+        return audit_worker_status(response, response_size);
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
         const char *pf_state = "not-configured";
         char temp_state[24] = "unavailable";
@@ -9368,6 +9560,7 @@ core_run(void)
         network_ipv6_findings_flush(0);
         if (cfg.arp_gateway_monitor_enabled)
             arp_gateway_poll();
+        audit_worker_poll();
         if (ipc_process() != 0)
             logger_log("ERROR", "Control socket processing failed");
         {
@@ -9397,6 +9590,7 @@ core_run(void)
 void
 core_shutdown(void)
 {
+    audit_worker_shutdown();
     network_device_inventory_flush(1);
     ipv6_device_inventory_flush(1);
     network_findings_flush(1);
