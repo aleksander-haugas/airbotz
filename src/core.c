@@ -747,6 +747,13 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
             EVP_sha1(), NULL) != 1 || digest_length < 16)
         goto done;
 
+    /*
+     * The certification path has already passed X509_verify_cert() before
+     * this routine is called. Make its RSA key available to the packet
+     * parser so RFC 6496 Proxy Signature options can be verified.
+     */
+    net_packet_ipv6_send_trusted_key_store(der, (size_t)der_length, digest);
+
     for (i = 0; i < NETWORK_IPV6_SEND_CERT_IDENTITY_CACHE_MAX; i++) {
         struct network_ipv6_send_cert_identity *entry =
             &network_ipv6_send_cert_identity_cache[i];
