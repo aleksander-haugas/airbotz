@@ -102,6 +102,7 @@ Reglas:
 **Implementado en el catálogo modular (validación operativa pendiente en FreeBSD):**
 - `AUTH-ACCOUNTS-001`: inventario agregado de UID duplicados, sin revelar nombres.
 - `AUTH-ACCOUNTS-002`: detección de cuentas adicionales con UID 0 y verificación de la entrada root, con evidencia agregada.
+- `AUTH-ACCOUNTS-003`: inventario agregado de membresías explícitas y GID primario en `wheel` y `operator`, sin revelar nombres.
 
 Auditar:
 
