@@ -343,6 +343,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s audit\n"
             "  %s audit --category <name>\n"
             "  %s audit --check <check-id>\n"
+            "  %s audit cancel\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
             "  %s ip add <address> temporary <seconds>\n"
@@ -369,7 +370,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
