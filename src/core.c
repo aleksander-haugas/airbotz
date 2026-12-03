@@ -1144,7 +1144,9 @@ network_ipv6_send_cert_key_identifiers_valid(X509 *certificate,
     if (!authority_key_id || !authority_key_id->keyid ||
         ASN1_STRING_length(authority_key_id->keyid) != 20 ||
         authority_key_id->issuer != NULL ||
-        authority_key_id->serial != NULL)
+        authority_key_id->serial != NULL ||
+        (self_issued &&
+         ASN1_STRING_cmp(authority_key_id->keyid, subject_key_id) != 0))
         goto done;
     valid = 1;
 
