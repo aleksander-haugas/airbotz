@@ -395,7 +395,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [ ] Add explicit handling only for message families with a defined event contract; never count transport/rate-limit/PAM summary messages as authentication failures by phrase matching.
 - [ ] Expand labelled evaluation with operator-reviewed benign and attack examples. Keep synthetic scenario results separate from production accuracy claims.
 - [ ] Define whether trusted automation/jump-host/fleet context belongs in a future explicit configuration or inventory layer; do not infer it from IP patterns or add broad implicit allowlists.
-- [ ] Document exact timestamp, repetition-count and per-rule correlation-key semantics for operators.
+- [x] Document timestamp, repetition-count and per-rule correlation-key semantics in docs/SSH_PRODUCTION_READINESS.md: detections use daemon processing time on CLOCK_MONOTONIC, syslog repeat N counts N additional copies, and each rule's identity/counting key is explicit.
 
 ### P2 — Operational completeness of current daemon
 - [ ] Complete remaining process/resource-limit review: child handling, descriptor ceilings, memory ceilings, shutdown under failure and rc.d PID recovery on the supported host.
