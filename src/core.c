@@ -7945,7 +7945,7 @@ audit_worker_cancel(char *response, size_t response_size)
 {
     audit_worker_poll();
     if (audit_worker_pid <= 0 && !audit_worker_pending) {
-        (void)snprintf(response, response_size, "ERROR no active audit worker\\n");
+        (void)snprintf(response, response_size, "ERROR no active audit worker\n");
         return -1;
     }
     audit_worker_pending = 0;
@@ -7962,9 +7962,9 @@ audit_worker_cancel(char *response, size_t response_size)
     audit_worker_timed_out = 0;
     audit_worker_done = 1;
     (void)snprintf(audit_worker_report, sizeof(audit_worker_report),
-                   "ERROR audit cancelled by operator\\n");
+                   "ERROR audit cancelled by operator\n");
     audit_worker_used = strlen(audit_worker_report);
-    (void)snprintf(response, response_size, "OK audit cancelled\\n");
+    (void)snprintf(response, response_size, "OK audit cancelled\n");
     return 0;
 }
 
