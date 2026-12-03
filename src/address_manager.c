@@ -171,6 +171,8 @@ address_manager_add_temporary(struct address_manager *m, const char *ip,
     int is_new, added_pf = 0;
 
     if (!m || !pf_valid_address(ip) || expires_at <= time(NULL)) return -1;
+    /* Permanent membership dominates; never create or renew a temporary copy. */
+    if (has_permanent(m, ip)) return 0;
     index = find_temporary(m, ip);
     is_new = index == m->temporary_count;
     if (is_new && m->temporary_count >= STORAGE_MAX_ENTRIES) return -1;
