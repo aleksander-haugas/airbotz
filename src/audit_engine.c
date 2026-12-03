@@ -864,6 +864,13 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
         close(fd);
         return -1;
     }
+    if (st.st_size < 0 ||
+        (uintmax_t)st.st_size > AUDIT_SSH_CONFIG_BYTES_LIMIT ||
+        audit->bytes + (size_t)st.st_size > AUDIT_SSH_CONFIG_BYTES_LIMIT) {
+        audit->read_errors++;
+        close(fd);
+        return -1;
+    }
     if (strlen(path) >= sizeof(audit->visited[0])) {
         audit->read_errors++;
         close(fd);
