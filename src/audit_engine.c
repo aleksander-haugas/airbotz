@@ -61,6 +61,21 @@ audit_engine_check_at(size_t index)
 }
 
 int
+audit_engine_selection_matches(size_t index, const char *category,
+                               const char *check_id)
+{
+    const struct audit_check_descriptor *check = audit_engine_check_at(index);
+
+    if (!check)
+        return 0;
+    if (category && strcmp(category, check->category) != 0)
+        return 0;
+    if (check_id && strcmp(check_id, check->check_id) != 0)
+        return 0;
+    return 1;
+}
+
+int
 audit_engine_run_check(size_t index, struct audit_check_result *result)
 {
     const struct audit_check_descriptor *check;
