@@ -129,3 +129,10 @@ La plataforma se identificará mediante interfaces nativas del sistema (uname y 
 Cada check se ejecutará con su propio resultado y deadline. Un fallo de un check producirá ERROR para ese check y el coordinador continuará con los checks independientes cuando el estado del proceso siga siendo seguro. Si se alcanza el deadline global, se detendrá el trabajo, se conservarán los resultados ya completados y los checks no iniciados/en curso se representarán como SKIP/ERROR con motivo explícito; nunca como PASS. Una cancelación o señal de terminación no debe impedir la limpieza de descriptores y procesos hijos. No se instalarán manejadores de señal globales nuevos desde el módulo de auditoría: la cancelación se integrará con el mecanismo de parada existente del daemon.
 
 Los resultados parciales deben incluir un indicador global de completitud y la causa (completo, timeout, cancelado, límite de salida o error interno). El formateador no puede convertir un informe parcial en un resumen verde.
+
+
+## 10. Primera integración de código
+
+La primera iteración del catálogo está implementada en include/audit_engine.h y src/audit_engine.c. El catálogo estático contiene SYS-PLATFORM-001, una comprobación sin privilegios que obtiene sistema, release y arquitectura mediante uname. Cada ejecución devuelve schema_version, ID/categoría/título, estado/severidad, evidencia mínima, fuente, privilegio, timestamp UTC y duración monotónica. src/core.c ejecuta el catálogo desde el handler AUDIT existente y añade el registro versionado a la respuesta, sin crear otro proceso ni socket.
+
+Esta iteración es deliberadamente parcial: las comprobaciones heredadas de PF, captura, SSH log y almacenamiento siguen en el handler antiguo y conservan su formato legacy. Todavía no existen selección por categoría/check, perfiles, salida JSON, códigos de salida diferenciados, cancelación ni ejecución fuera del bucle principal. Por ello, el contrato v1 está iniciado, no completado, y la Fase 1 permanece abierta hasta cerrar esos puntos y migrar los checks restantes.
