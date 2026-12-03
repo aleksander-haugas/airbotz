@@ -74,6 +74,8 @@ struct net_ipv6_nd_observation {
     uint8_t source[16];
     uint8_t destination[16];
     uint8_t target[16];
+    uint8_t redirect_target[16];
+    uint8_t redirect_destination[16];
     uint8_t ethernet_source[6];
     uint8_t link_layer_address[6];
     uint8_t icmpv6_type;
