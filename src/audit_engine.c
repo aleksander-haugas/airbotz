@@ -93,6 +93,13 @@ audit_engine_run_check(size_t index, struct audit_check_result *result)
     snprintf(result->title, sizeof(result->title), "%s", check->title);
     result->privilege = check->privilege;
     result->severity = AUDIT_SEVERITY_INFO;
+    {
+        time_t now = time(NULL);
+        struct tm utc;
+        if (now != (time_t)-1 && gmtime_r(&now, &utc) != NULL)
+            (void)strftime(result->timestamp, sizeof(result->timestamp),
+                           "%Y-%m-%dT%H:%M:%SZ", &utc);
+    }
     if (check->privilege == AUDIT_PRIVILEGE_ROOT && geteuid() != 0) {
         result->status = AUDIT_STATUS_SKIP;
         snprintf(result->summary, sizeof(result->summary),
@@ -103,13 +110,6 @@ audit_engine_run_check(size_t index, struct audit_check_result *result)
                  "run_audit_with_root_privileges");
         snprintf(result->source, sizeof(result->source), "privilege_guard");
         return 0;
-    }
-    {
-        time_t now = time(NULL);
-        struct tm utc;
-        if (now != (time_t)-1 && gmtime_r(&now, &utc) != NULL)
-            (void)strftime(result->timestamp, sizeof(result->timestamp),
-                           "%Y-%m-%dT%H:%M:%SZ", &utc);
     }
     if (clock_gettime(CLOCK_MONOTONIC, &start) != 0)
         memset(&start, 0, sizeof(start));
