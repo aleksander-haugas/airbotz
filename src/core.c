@@ -1214,6 +1214,15 @@ network_ipv6_send_crl_profile_valid(X509_CRL *crl)
             number_index) >= 0 ||
         X509_CRL_get_ext_count(crl) != 2)
         return 0;
+    /*
+     * RFC 5280 defines both CRL Authority Key Identifier and CRL Number
+     * as non-critical; RFC 6487 permits no other CRL extensions.
+     */
+    if (X509_EXTENSION_get_critical(
+            X509_CRL_get_ext(crl, aki_index)) != 0 ||
+        X509_EXTENSION_get_critical(
+            X509_CRL_get_ext(crl, number_index)) != 0)
+        return 0;
 
     revoked = X509_CRL_get_REVOKED(crl);
     for (i = 0; revoked && i < sk_X509_REVOKED_num(revoked); i++) {
