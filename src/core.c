@@ -496,6 +496,10 @@ network_ipv6_send_cert_trust_validate(
 
     ERR_clear_error();
     while ((certificate = PEM_read_X509(file, NULL, NULL, NULL)) != NULL) {
+        if (X509_check_ca(certificate) <= 0) {
+            state = "trust_store_contains_non_ca_certificate";
+            goto done;
+        }
         if (X509_STORE_add_cert(store, certificate) != 1) {
             state = "trust_store_certificate_invalid_or_duplicate";
             goto done;
