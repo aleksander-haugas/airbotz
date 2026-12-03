@@ -7941,6 +7941,34 @@ audit_worker_poll(void)
 }
 
 static int
+audit_worker_cancel(char *response, size_t response_size)
+{
+    audit_worker_poll();
+    if (audit_worker_pid <= 0 && !audit_worker_pending) {
+        (void)snprintf(response, response_size, "ERROR no active audit worker\\n");
+        return -1;
+    }
+    audit_worker_pending = 0;
+    if (audit_worker_pid > 0) {
+        (void)kill(audit_worker_pid, SIGKILL);
+        while (waitpid(audit_worker_pid, NULL, 0) < 0 && errno == EINTR)
+            ;
+        audit_worker_pid = -1;
+    }
+    if (audit_worker_fd >= 0) {
+        close(audit_worker_fd);
+        audit_worker_fd = -1;
+    }
+    audit_worker_timed_out = 0;
+    audit_worker_done = 1;
+    (void)snprintf(audit_worker_report, sizeof(audit_worker_report),
+                   "ERROR audit cancelled by operator\\n");
+    audit_worker_used = strlen(audit_worker_report);
+    (void)snprintf(response, response_size, "OK audit cancelled\\n");
+    return 0;
+}
+
+static int
 audit_worker_status(char *response, size_t response_size)
 {
     audit_worker_poll();
@@ -8046,6 +8074,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     if (count == 2 && strcmp(tokens[0], "AUDIT") == 0 &&
         strcmp(tokens[1], "STATUS") == 0)
         return audit_worker_status(response, response_size);
+    if (count == 2 && strcmp(tokens[0], "AUDIT") == 0 &&
+        strcmp(tokens[1], "CANCEL") == 0)
+        return audit_worker_cancel(response, response_size);
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
         const char *pf_state = "not-configured";
         char temp_state[24] = "unavailable";
