@@ -1193,6 +1193,7 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
     const unsigned char *ip6, *icmp, *cga_public_key = NULL;
     size_t cga_public_key_length = 0;
     int is_cert_discovery, trust_anchor_seen = 0;
+    int proxy_option_present = 0;
 
     if (!packet || !observation || !packet->data ||
         packet->link_type != 1U || packet->captured_length < 14)
@@ -1311,6 +1312,29 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         }
     }
 
+    /*
+     * RFC 6496 receiver processing gives PS precedence: CGA and RSA
+     * Signature options are ignored, even when they precede PS. Discover
+     * PS first so those options are not semantically validated as SEND.
+     */
+    if (!is_cert_discovery) {
+        size_t scan_offset = fixed_length;
+        while (scan_offset < icmp_length) {
+            const unsigned char *scan_option = icmp + scan_offset;
+            size_t scan_length;
+            if (icmp_length - scan_offset < 2 || scan_option[1] == 0)
+                return -1;
+            scan_length = (size_t)scan_option[1] * 8U;
+            if (scan_length > icmp_length - scan_offset)
+                return -1;
+            if (scan_option[0] == 32) {
+                proxy_option_present = 1;
+                break;
+            }
+            scan_offset += scan_length;
+        }
+    }
+
     option_offset = fixed_length;
     while (option_offset < icmp_length) {
         const unsigned char *option = icmp + option_offset;
@@ -1392,6 +1416,8 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
             switch (option[0]) {
             case 11: {
                 size_t parameters_length;
+                if (proxy_option_present)
+                    break;
                 if ((observation->send_option_flags &
                      NET_IPV6_ND_SEND_CGA) != 0 ||
                     !ipv6_send_cga_option_valid(option, option_length))
@@ -1427,6 +1453,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     0x08, 0x6f, 0xca, 0x5e, 0x10, 0xb2, 0x00, 0xc9,
                     0x9c, 0x8c, 0xe0, 0x01, 0x64, 0x27, 0x7c, 0x08
                 };
+                /* RFC 6496: ignore RSA Signature when PS is present. */
+                if (proxy_option_present)
+                    break;
                 /* Header + 128-bit Key Hash + non-empty signature. */
                 if (option_length < 24)
                     return -1;
@@ -1516,12 +1545,18 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 size_t proxy_key_length = 0;
                 const unsigned char *proxy_key;
 
-                /* RFC 6496: PS is terminal and cannot coexist with CGA/RSA. */
-                if ((observation->send_option_flags &
-                     (NET_IPV6_ND_SEND_CGA |
-                      NET_IPV6_ND_SEND_RSA_SIGNATURE)) != 0 ||
-                    option_length < 24U)
+                /*
+                 * RFC 6496: CGA and RSA Signature options are ignored for
+                 * PS processing; the first PS terminates option processing.
+                 */
+                if (option_length < 24U)
                     return -1;
+                observation->send_option_flags &=
+                    (uint8_t)~(NET_IPV6_ND_SEND_CGA |
+                        NET_IPV6_ND_SEND_RSA_SIGNATURE |
+                        NET_IPV6_ND_SEND_SIGNATURE_VERIFIED |
+                        NET_IPV6_ND_SEND_SIGNATURE_INVALID);
+                observation->send_signature_key_source = 0;
                 memcpy(observation->send_key_hash, option + 4, 16);
                 observation->send_proxy_flags |=
                     NET_IPV6_ND_SEND_PROXY_SIGNATURE;
