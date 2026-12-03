@@ -262,3 +262,21 @@ Se inventarían únicamente contadores agregados: entradas consultadas, registro
 La consulta distingue capacidad ausente de error mediante valores centinela de la API. Cualquier error de capacidad o resolución produce WARN/LOW y queda contabilizado; ausencia de un límite no se interpreta automáticamente como vulnerabilidad porque el límite puede heredarse del proceso o de otra política. La comprobación es solo lectura y no llama a `setusercontext()`, no cambia límites del proceso y no requiere root. En plataformas distintas de FreeBSD devuelve SKIP.
 
 La compilación enlaza `libutil` para el binario, el test del motor y los tests que integran `audit_engine.c`. Validación operativa pendiente en FreeBSD 15.1.
+
+
+## 22. AUTH-ACCOUNTS-009 — estado de bloqueo y campo de contraseña
+
+En FreeBSD, la comprobación inspecciona el campo `pw_passwd` devuelto por
+`getpwent()` únicamente para clasificar estados documentados: prefijo
+`*LOCKED*` (cuenta bloqueada), valor exacto `*` (autenticación mediante
+contraseña deshabilitada), campo vacío, campo no vacío distinto de esos
+marcadores y campo no disponible. Nunca copia, imprime, compara parcialmente,
+almacena ni transmite el contenido de un hash o contraseña; solo incrementa
+contadores agregados. Un campo vacío genera WARN/HIGH; un campo no disponible
+genera WARN/LOW. Los estados bloqueado y contraseña deshabilitada se informan
+como inventario, no como fallo automático.
+
+El check requiere root: sin privilegios suficientes, la API puede ocultar el
+campo real y devolver un marcador de sustitución, por lo que se emite SKIP
+mediante el guard general. En plataformas distintas de FreeBSD devuelve
+SKIP. Es de solo lectura y aplica el límite de 4096 cuentas.
