@@ -1312,6 +1312,21 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         option_length = (size_t)option[1] * 8U;
         if (option_length > icmp_length - option_offset)
             return -1;
+        if (!is_cert_discovery && message_type == 134 &&
+            option[0] == 3) {
+            if (option_length != 32U || option[2] > 128U)
+                return -1;
+            if (observation->ra_prefix_count <
+                NET_IPV6_ND_RA_PREFIX_MAX) {
+                struct net_ipv6_nd_prefix *prefix =
+                    &observation->ra_prefixes[
+                        observation->ra_prefix_count++];
+                prefix->length = option[2];
+                memcpy(prefix->address, option + 16, 16);
+            } else {
+                observation->ra_prefix_overflow = 1;
+            }
+        }
         if (is_cert_discovery) {
             if (option[0] == 15) {
                 size_t trust_anchor_name_length = 0;
