@@ -1,6 +1,7 @@
 #include "core.h"
 #include "ipc.h"
 #include "config.h"
+#include "resource_limits.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -325,6 +326,8 @@ main(int argc, char **argv)
         fprintf(stderr, "Usage: %s [-c config]\n", argv[0]);
         return 2;
     }
+    if (resource_limits_apply() != 0)
+        return 1;
     if (core_init(config) != 0) {
         fprintf(stderr, "AirBotz initialization failed\n");
         return 1;
