@@ -123,6 +123,7 @@ Auditar:
 - [ ] Configuración de contraseñas mediante metadatos seguros, sin leer ni mostrar hashes.
 - [ ] Políticas de bloqueo, expiración y calidad solo cuando el sistema realmente las aplique.
 - [ ] Configuración de SSH: root login, password authentication, public-key authentication, forwarding, agentes, X11, usuarios/grupos permitidos, algoritmos y límites de intentos.
+  - `AUTH-SSH-001` validado en FreeBSD 15.1: pruebas del catálogo como usuario normal y root, y compilación completa; queda pendiente la validación del comando integrado y ampliar controles SSH.
 - [ ] Permisos y propietarios de `sshd_config`, includes y directorios de claves autorizadas.
   - `AUTH-SSH-002` implementado: valida `sshd_config` y patrones `Include` con `path_open_file()` (directorios padres fijados, sin symlinks), propiedad root, tipo regular y ausencia de escritura por grupo/otros; validación FreeBSD 15.1 pendiente.
 - [ ] Permisos de `authorized_keys` y opciones peligrosas; no leer ni imprimir claves privadas.
