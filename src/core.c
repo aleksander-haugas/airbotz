@@ -7917,7 +7917,7 @@ audit_worker_poll(void)
             if (audit_worker_timed_out) {
                 (void)snprintf(audit_worker_report,
                     sizeof(audit_worker_report),
-                    "ERROR audit worker exceeded the 15-second deadline\\n");
+                    "ERROR audit worker exceeded the 15-second deadline\n");
                 audit_worker_used = strlen(audit_worker_report);
             } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                 (void)snprintf(audit_worker_report,
@@ -7966,7 +7966,7 @@ audit_worker_shutdown(void)
 {
     audit_worker_pending = 0;
     if (audit_worker_pid > 0) {
-        (void)kill(audit_worker_pid, SIGTERM);
+        (void)kill(audit_worker_pid, SIGKILL);
         while (waitpid(audit_worker_pid, NULL, 0) < 0 && errno == EINTR)
             ;
         audit_worker_pid = -1;
