@@ -1093,7 +1093,8 @@ network_ipv6_send_cert_trust_validate(
     const unsigned char *cursor;
     FILE *file = NULL;
     struct stat st;
-    int fd = -1, certificate_count = 0, anchor_match = 0;
+    int fd = -1, certificate_count = 0, store_certificate_count = 0;
+    int anchor_match = 0;
     int result = 0;
     size_t i;
     const char *state = "certificate_path_invalid";
@@ -1155,18 +1156,33 @@ network_ipv6_send_cert_trust_validate(
             state = "trust_anchor_ipv6_resources_missing_or_invalid";
             goto done;
         }
-        if (X509_STORE_add_cert(store, certificate) != 1) {
-            state = "trust_store_certificate_invalid_or_duplicate";
-            goto done;
+        {
+            int matches_anchor =
+                (advertised_name &&
+                 X509_NAME_cmp(advertised_name,
+                    X509_get_subject_name(certificate)) == 0) ||
+                (session->trust_anchor_name_type == 2 &&
+                 network_ipv6_send_cert_anchor_fqdn_matches(certificate,
+                    session->trust_anchor_name,
+                    session->trust_anchor_name_length));
+
+            if (matches_anchor)
+                anchor_match = 1;
+
+            /*
+             * If CPA names a Trust Anchor, build the verification store
+             * from that named CA only. Merely finding the advertised name
+             * in a larger store must not allow OpenSSL to terminate the
+             * path at a different locally trusted CA.
+             */
+            if (session->trust_anchor_name_type == 0 || matches_anchor) {
+                if (X509_STORE_add_cert(store, certificate) != 1) {
+                    state = "trust_store_certificate_invalid_or_duplicate";
+                    goto done;
+                }
+                store_certificate_count++;
+            }
         }
-        if ((advertised_name &&
-             X509_NAME_cmp(advertised_name,
-                X509_get_subject_name(certificate)) == 0) ||
-            (session->trust_anchor_name_type == 2 &&
-             network_ipv6_send_cert_anchor_fqdn_matches(certificate,
-                session->trust_anchor_name,
-                session->trust_anchor_name_length)))
-            anchor_match = 1;
         certificate_count++;
         X509_free(certificate);
         certificate = NULL;
@@ -1181,12 +1197,13 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_anchor_name_invalid";
         goto done;
     }
-    if (session->trust_anchor_name_type == 2 && !anchor_match) {
+    if ((session->trust_anchor_name_type == 1 ||
+         session->trust_anchor_name_type == 2) && !anchor_match) {
         state = "advertised_anchor_not_in_store";
         goto done;
     }
-    if (session->trust_anchor_name_type == 1 && !anchor_match) {
-        state = "advertised_anchor_not_in_store";
+    if (store_certificate_count == 0) {
+        state = "trust_store_empty_or_unreadable";
         goto done;
     }
 
