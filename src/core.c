@@ -7616,10 +7616,12 @@ handle_audit_request(char *response, size_t response_size,
                 result.schema_version, result.check_id, result.category,
                 audit_status_name(result.status),
                 audit_severity_name(result.severity),
-                result.evidence[0] ? result.evidence : result.summary,
+                result.summary[0] ? result.summary : "not_provided",
+                result.evidence[0] ? result.evidence : "not_provided",
+                result.recommendation[0] ? result.recommendation : "none",
                 result.source,
-                result.privilege == AUDIT_PRIVILEGE_ROOT ? "root" :
-                (result.privilege == AUDIT_PRIVILEGE_USER ? "user" : "none"),
+                audit_privilege_name(result.privilege),
+                geteuid() == 0 ? "root" : "user",
                 result.duration_ms,
                 result.timestamp[0] ? result.timestamp : "unavailable");
             if (n < 0 || (size_t)n >= response_size - used)
@@ -7654,10 +7656,12 @@ handle_audit_request(char *response, size_t response_size,
                     result.schema_version, result.check_id, result.category,
                     audit_status_name(result.status),
                     audit_severity_name(result.severity),
-                    result.evidence[0] ? result.evidence : result.summary,
+                    result.summary[0] ? result.summary : "not_provided",
+                    result.evidence[0] ? result.evidence : "not_provided",
+                    result.recommendation[0] ? result.recommendation : "none",
                     result.source,
-                    result.privilege == AUDIT_PRIVILEGE_ROOT ? "root" :
-                    (result.privilege == AUDIT_PRIVILEGE_USER ? "user" : "none"),
+                    audit_privilege_name(result.privilege),
+                    geteuid() == 0 ? "root" : "user",
                     result.duration_ms, result.timestamp[0] ? result.timestamp : "unavailable");
                 if (n < 0 || (size_t)n >= response_size - used)
                     return -1;
