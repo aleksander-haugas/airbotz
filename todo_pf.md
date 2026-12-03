@@ -212,7 +212,7 @@ Los inventarios registran identidades observadas mediante ARP (IPv4) y Neighbor 
 - [x] Mantener el gestor PF existente y sus tablas temporales/permanentes.
 - [x] Bloqueo automático SSH según las políticas SSH configuradas.
 - [x] Las alertas de escaneo, descubrimiento y ARP no modifican PF.
-- [ ] No activar bloqueo de red/ARP hasta definir atribución fiable, política explícita, exclusiones y una operación de recuperación segura.
+- [x] Mantener desactivado el bloqueo automático por eventos de red/ARP: decisión de seguridad cerrada para esta fase. Los detectores permanecen en `alert_only`/`observe_only`; cualquier futura política de bloqueo requerirá diseño independiente y aprobación explícita, como se detalla en la sección 4.
 
 ## 8. STATUS, logs y operación
 
