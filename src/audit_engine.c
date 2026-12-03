@@ -1,11 +1,16 @@
 #include "audit_engine.h"
 
+#include <sys/types.h>
 #include <sys/utsname.h>
+#include <pwd.h>
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <unistd.h>
+
+#define AUDIT_ACCOUNT_LIMIT 4096
 
 static int
 check_platform(struct audit_check_result *result)
@@ -37,6 +42,84 @@ check_platform(struct audit_check_result *result)
     return 0;
 }
 
+static int
+compare_uids(const void *left, const void *right)
+{
+    uid_t a = *(const uid_t *)left;
+    uid_t b = *(const uid_t *)right;
+
+    return (a > b) - (a < b);
+}
+
+static int
+check_duplicate_uids(struct audit_check_result *result)
+{
+    uid_t uids[AUDIT_ACCOUNT_LIMIT];
+    struct passwd *account;
+    size_t count = 0, duplicate_groups = 0, duplicate_accounts = 0;
+    size_t i;
+
+    if (!result)
+        return -1;
+
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (count == AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->expected, sizeof(result->expected),
+                     "account_inventory_within_safety_limit");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "review_local_account_database");
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        uids[count++] = account->pw_uid;
+    }
+    endpwent();
+
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+
+    qsort(uids, count, sizeof(uids[0]), compare_uids);
+    for (i = 0; i < count;) {
+        size_t end = i + 1;
+        while (end < count && uids[end] == uids[i])
+            end++;
+        if (end - i > 1) {
+            duplicate_groups++;
+            duplicate_accounts += end - i;
+        }
+        i = end;
+    }
+
+    result->severity = duplicate_groups ? AUDIT_SEVERITY_MEDIUM :
+        AUDIT_SEVERITY_LOW;
+    result->status = duplicate_groups ? AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
+    snprintf(result->summary, sizeof(result->summary),
+             duplicate_groups ? "duplicate_account_uids_detected" :
+             "no_duplicate_account_uids_detected");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;duplicate_uid_groups=%lu;duplicate_uid_accounts=%lu",
+             (unsigned long)count, (unsigned long)duplicate_groups,
+             (unsigned long)duplicate_accounts);
+    snprintf(result->expected, sizeof(result->expected),
+             "each_local_account_has_a_unique_uid");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             duplicate_groups ? "review_accounts_sharing_uids" : "none");
+    snprintf(result->source, sizeof(result->source), "getpwent");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -44,6 +127,13 @@ static const struct audit_check_descriptor checks[] = {
         "Platform identification",
         AUDIT_PRIVILEGE_NONE,
         check_platform
+    },
+    {
+        "AUTH-ACCOUNTS-001",
+        "accounts",
+        "Duplicate local account UIDs",
+        AUDIT_PRIVILEGE_NONE,
+        check_duplicate_uids
     }
 };
 
