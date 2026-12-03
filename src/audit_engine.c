@@ -965,13 +965,20 @@ check_ssh_config_permissions(struct audit_check_result *result)
     memset(&audit, 0, sizeof(audit));
     rc = ssh_config_audit_file(&audit, "/etc/ssh/sshd_config", 0);
     if (audit.files == 0) {
-        result->status = AUDIT_STATUS_ERROR;
+        result->status = audit.unsafe_files ? AUDIT_STATUS_WARN :
+            AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_HIGH;
         snprintf(result->summary, sizeof(result->summary),
-                 "openssh_config_file_unavailable_or_unsafe");
+                 audit.unsafe_files ?
+                 "openssh_config_path_or_permissions_unsafe" :
+                 "openssh_config_file_unavailable");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "files_checked=0;unsafe_paths=%lu;read_errors=%lu",
+                 (unsigned long)audit.unsafe_files,
+                 (unsigned long)audit.read_errors);
         snprintf(result->source, sizeof(result->source),
                  "path_open_file+fstat");
-        return -1;
+        return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
     }
     if (audit.unsafe_files != 0) {
         result->status = AUDIT_STATUS_WARN;
