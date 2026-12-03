@@ -93,7 +93,7 @@ Reglas:
 - [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto.
 - [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura.
 - [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura.
-- [ ] No introducir otro servicio, socket permanente, daemon o ruta de instalación.
+- [x] No introducir otro servicio, socket permanente, daemon o ruta de instalación. El catálogo se integra en el binario, daemon e IPC existentes; Makefile no añade artefactos de servicio.
 
 **Aceptación:** el comando funciona a través de la arquitectura actual, devuelve resultados estructurados y no altera el estado del host.
 
