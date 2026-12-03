@@ -107,7 +107,11 @@ Reglas:
 - `AUTH-ACCOUNTS-005`: metadatos de la cuenta root (UID, home configurado y shell listado), sin revelar rutas ni credenciales.
 - `AUTH-ACCOUNTS-006`: inventario agregado de metadatos `pw_change`/`pw_expire` y cuentas cuya expiración ya pasó, sin leer hashes ni mostrar nombres (implementado; compilación y prueba unitaria validadas en FreeBSD 15.1).
 - `AUTH-ACCOUNTS-007`: inventario agregado de clases de login explícitas y clase por defecto, sin exponer nombres de usuarios ni valores de clase (validado en FreeBSD 15.1: test unitario y compilación completa).
-- `AUTH-ACCOUNTS-008`: resolución de clases efectivas y conteo agregado de límites `maxproc`, `openfiles`, `login-retries` y `sessionlimit`, sin exponer valores ni nombres (validado en FreeBSD 15.1: test unitario y compilación completa).\n- `AUTH-ACCOUNTS-009`: inventario agregado de cuentas bloqueadas, autenticación por contraseña deshabilitada, campos vacíos y campos con contraseña configurada; no expone hashes ni nombres (validado en FreeBSD 15.1: pruebas como usuario normal y root, más compilación completa).\n- `AUTH-ACCOUNTS-010`: inventario agregado de límites temporales efectivos de sesión (`daytime`, `idletime`, `monthtime`, `sessiontime`, `weektime`) mediante `login_getcaptime`; no expone valores ni nombres (implementado; validación FreeBSD 15.1 pendiente).
+- `AUTH-ACCOUNTS-008`: resolución de clases efectivas y conteo agregado de límites `maxproc`, `openfiles`, `login-retries` y `sessionlimit`, sin exponer valores ni nombres (validado en FreeBSD 15.1: test unitario y compilación completa).
+- `AUTH-ACCOUNTS-009`: inventario agregado de cuentas bloqueadas, autenticación por contraseña deshabilitada, campos vacíos y campos con contraseña configurada; no expone hashes ni nombres (validado en FreeBSD 15.1: pruebas como usuario normal y root, más compilación completa).
+- `AUTH-ACCOUNTS-010`: inventario agregado de límites temporales efectivos de sesión (`daytime`, `idletime`, `monthtime`, `sessiontime`, `weektime`) mediante `login_getcaptime`; no expone valores ni nombres (validado en FreeBSD 15.1: pruebas normal/root y compilación completa).
+
+- `AUTH-SSH-001`: consulta de configuración efectiva OpenSSH mediante `sshd -T`; inventaría acceso root, autenticación por contraseña/clave pública, forwarding y límite de intentos. No muestra líneas completas ni modifica configuración (implementado; validación FreeBSD 15.1 pendiente).
 
 Auditar:
 
@@ -115,7 +119,7 @@ Auditar:
 - [ ] Existencia y configuración de root; acceso remoto y métodos de autenticación.
 - [ ] Usuarios con shell interactiva, cuentas bloqueadas y cuentas sin uso detectable.
 - [ ] Grupos privilegiados y pertenencia a wheel, operator y grupos locales relevantes.
-- [ ] Configuración de `login.conf`, clases de login, límites y políticas de sesión. `AUTH-ACCOUNTS-007` y `AUTH-ACCOUNTS-008` cubren inventario de clases y límites; quedan por ampliar las capacidades de sesión.
+- [ ] Configuración de `login.conf`, clases de login, límites y políticas de sesión. `AUTH-ACCOUNTS-007`, `AUTH-ACCOUNTS-008` y `AUTH-ACCOUNTS-010` cubren clases, límites y políticas temporales de sesión.
 - [ ] Configuración de contraseñas mediante metadatos seguros, sin leer ni mostrar hashes.
 - [ ] Políticas de bloqueo, expiración y calidad solo cuando el sistema realmente las aplique.
 - [ ] Configuración de SSH: root login, password authentication, public-key authentication, forwarding, agentes, X11, usuarios/grupos permitidos, algoritmos y límites de intentos.
