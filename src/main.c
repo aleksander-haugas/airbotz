@@ -22,7 +22,8 @@ run_client(int argc, char **argv, const char *config_path)
      */
     if (config_load(config_path, &cfg) != 0) {
         int readonly_query =
-            (argc == 2 && strcmp(argv[1], "status") == 0) ||
+            (argc == 2 && (strcmp(argv[1], "status") == 0 ||
+                            strcmp(argv[1], "audit") == 0)) ||
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
              strcmp(argv[2], "list") == 0) ||
             ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
@@ -57,6 +58,8 @@ run_client(int argc, char **argv, const char *config_path)
 
     if (argc == 2 && strcmp(argv[1], "status") == 0) {
         snprintf(request, sizeof(request), "STATUS");
+    } else if (argc == 2 && strcmp(argv[1], "audit") == 0) {
+        snprintf(request, sizeof(request), "AUDIT");
     } else if (argc == 3 && strcmp(argv[1], "ip") == 0 &&
                strcmp(argv[2], "list") == 0) {
         snprintf(request, sizeof(request), "LIST");
@@ -269,6 +272,7 @@ run_client(int argc, char **argv, const char *config_path)
             "Usage:\n"
             "  %s [-c config]\n"
             "  %s status\n"
+            "  %s audit\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
             "  %s ip add <address> temporary <seconds>\n"
@@ -292,7 +296,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ipv6 routers trusted remove <link-local-ipv6>\n"
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
-argv[0], argv[0], argv[0], argv[0], argv[0],
+argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
