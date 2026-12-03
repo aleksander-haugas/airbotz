@@ -484,7 +484,7 @@ check_login_class_inventory(struct audit_check_result *result)
             snprintf(result->source, sizeof(result->source), "getpwent");
             return -1;
         }
-        if (account->pw_class && account->pw_class[0] != '\\0')
+        if (account->pw_class && account->pw_class[0] != '\0')
             explicit_class++;
         else
             default_class++;
@@ -562,7 +562,7 @@ static const struct audit_check_descriptor checks[] = {
         "Account expiry metadata inventory",
         AUDIT_PRIVILEGE_NONE,
         check_account_expiry_metadata
-    ,
+    },
     {
         "AUTH-ACCOUNTS-007",
         "accounts",
