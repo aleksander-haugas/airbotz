@@ -7561,7 +7561,7 @@ audit_append_result(char *response, size_t response_size, size_t *used,
     if (!response || !used || *used >= response_size)
         return -1;
     n = snprintf(response + *used, response_size - *used,
-        "check=%s status=%s severity=%s evidence=%s recommendation=%s\\n",
+        "check=%s status=%s severity=%s evidence=%s recommendation=%s\n",
         check, status, severity, evidence, recommendation);
     if (n < 0 || (size_t)n >= response_size - *used)
         return -1;
@@ -7576,6 +7576,12 @@ handle_audit_request(char *response, size_t response_size)
     size_t used = 0, active = 0, i;
     int pf_enabled = 0;
     int pf_rc = -1;
+
+    if (!response || response_size < 32)
+        return -1;
+    if (snprintf(response, response_size, "OK audit completed\\n") < 0)
+        return -1;
+    used = strlen(response);
 
     if (audit_append_result(response, response_size, &used,
             "daemon_ipc", "ok", "info",
@@ -7664,7 +7670,7 @@ handle_audit_request(char *response, size_t response_size)
 
     if (used == 0 || used >= response_size)
         return -1;
-    response[used] = '\\0';
+    response[used] = '\0';
     return 0;
 }
 
@@ -7691,16 +7697,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     }
     if (count == 1 && strcmp(tokens[0], "AUDIT") == 0) {
         int rc = handle_audit_request(response, response_size);
-        if (rc != 0 && response[0] == '\\0')
+        if (rc != 0 && response[0] == '\0')
             snprintf(response, response_size, "ERROR audit report unavailable\\n");
-        else if (rc == 0) {
-            char *first_line = response;
-            size_t remaining = response_size - strlen(response);
-            if (remaining > 1)
-                (void)snprintf(response + strlen(response), remaining,
-                               "OK audit completed\\n");
-            (void)first_line;
-        }
         return rc;
     }
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
