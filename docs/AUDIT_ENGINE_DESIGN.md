@@ -374,3 +374,12 @@ Limitación: esta versión inspecciona únicamente los nombres estándar bajo
 `.ssh`; no interpreta `AuthorizedKeysFile` personalizado ni ubicaciones
 externas configuradas en `sshd_config`. Las opciones detectadas son señales
 para revisión, no una afirmación automática de explotación.
+
+
+## 27. AUTH-SSH-004 — algoritmos criptográficos efectivos de OpenSSH
+
+Consulta la salida efectiva de `sshd -T` y evalúa las listas `Ciphers`, `MACs` y `KexAlgorithms`. La comprobación identifica mediante coincidencia exacta cifrados CBC/Arcfour y otros cifrados heredados, MAC basados en MD5/SHA-1 o UMAC-64, y KEX basados en SHA-1. No registra ni muestra las listas completas: la evidencia contiene únicamente el número de algoritmos heredados por familia.
+
+El resultado es `WARN` cuando encuentra alguno y `PASS` cuando no encuentra coincidencias de la lista auditada. La severidad es MEDIUM para cifrados/KEX heredados y LOW para MAC heredados. La recomendación exige revisar compatibilidad de clientes antes de retirar algoritmos. La lista es una baseline explícita, no una afirmación de que cubre todas las debilidades criptográficas posibles.
+
+Fuente: `/usr/sbin/sshd -T -f /etc/ssh/sshd_config`, con las mismas restricciones de entorno, permisos, tamaño y timeout que `AUTH-SSH-001`. No modifica configuración ni reinicia el servicio. No evalúa configuraciones contextuales `Match` por conexión ni parámetros personalizados del daemon.
