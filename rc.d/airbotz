@@ -153,6 +153,7 @@ airbotz_validate_binary_path()
     }
     binary_dir=${airbotz_binary%/*}
     binary_name=${airbotz_binary##*/}
+    uid=$(/usr/bin/id -u) || return 1
     [ -n "${binary_dir}" ] || binary_dir="/"
     case "${binary_name}" in
     ""|"."|"..")
@@ -205,8 +206,8 @@ airbotz_validate_binary_path()
         mode=$((0$2))
         write_bits=$((mode & 0022))
         sticky_bit=$((mode & 01000))
-        [ "$owner" = "0" ] || {
-            warn "airbotz: executable directory is not root-owned: ${current}"
+        [ "$owner" = "0" ] || [ "$owner" = "${uid}" ] || {
+            warn "airbotz: executable directory has an untrusted owner: ${current}"
             return 1
         }
 
@@ -234,8 +235,9 @@ airbotz_validate_binary_path()
     info=$(/usr/bin/stat -f '%u %p' "${airbotz_binary}") || return 1
     set -- ${info}
     mode=$((0$2))
-    if [ "$1" != "0" ] || [ $((mode & 0022)) -ne 0 ]; then
-        warn "airbotz: executable must be root-owned and not group/other writable"
+    if { [ "$1" != "0" ] && [ "$1" != "${uid}" ]; } ||
+       [ $((mode & 0022)) -ne 0 ]; then
+        warn "airbotz: executable has an untrusted owner or is group/other writable"
         return 1
     fi
     return 0
