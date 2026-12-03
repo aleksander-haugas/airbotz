@@ -103,6 +103,8 @@ main(void)
     assert(audit_engine_selection_matches(12, "ssh", NULL));
     assert(audit_engine_selection_matches(12, NULL, "AUTH-SSH-002"));
     assert(audit_engine_selection_matches(13, "ssh", NULL));
+    assert(audit_engine_selection_matches(16, "ssh", NULL));
+    assert(audit_engine_selection_matches(16, NULL, "AUTH-SSH-006"));
     assert(audit_engine_selection_matches(13, NULL, "AUTH-SSH-003"));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
@@ -293,7 +295,25 @@ main(void)
                result.status == AUDIT_STATUS_SKIP ||
                result.status == AUDIT_STATUS_INFO);
     }
-    assert(audit_engine_run_check(16, &result) != 0);
+    {
+        int rc = audit_engine_run_check(16, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "AUTH-SSH-006") == 0);
+        assert(strcmp(result.category, "ssh") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP ||
+               result.status == AUDIT_STATUS_INFO);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "use_pam=") != NULL ||
+                   strstr(result.evidence, "pam_service_file") != NULL);
+            assert(result.source[0] != '\\0');
+        }
+    }
+    assert(audit_engine_run_check(17, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
