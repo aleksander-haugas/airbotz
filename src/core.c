@@ -836,11 +836,23 @@ network_ipv6_send_cert_proxy_resource_authorization(
             "proxy_certificate_resource_target_mismatch";
     case 133:
     case 135:
-    case 136: /* RFC 6496 binds proxy authorization to the source address. */
+    case 136: {
+        static const unsigned char unspecified[16] = { 0 };
+        const unsigned char *claimed_address;
+
+        /*
+         * A DAD Neighbor Solicitation has source ::; its claimed address is
+         * the Target Address. For all other proxy owner messages, RFC 6496
+         * resource authorization is tied to the IPv6 source address.
+         */
+        claimed_address = nd->icmpv6_type == 135 &&
+            memcmp(nd->source, unspecified, sizeof(unspecified)) == 0 ?
+            nd->target : nd->source;
         return network_ipv6_send_cert_resource_address_covers(identity,
-            nd->source) ?
+            claimed_address) ?
             "proxy_certificate_resource_source_match" :
             "proxy_certificate_resource_source_mismatch";
+    }
     default:
         return "proxy_resource_message_type_not_applicable";
     }
