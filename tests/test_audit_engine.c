@@ -24,6 +24,9 @@ main(void)
     assert(audit_engine_test_ssh_weak_algorithms("not-aes128-cbc", 0) == 0);
     assert(audit_engine_test_ssh_weak_algorithms("", 0) == -1);
     assert(audit_engine_test_ssh_weak_algorithms("aes128-cbc", 3) == -1);
+    assert(audit_engine_test_ssh_access_list_count("") == 0);
+    assert(audit_engine_test_ssh_access_list_count("alice bob group\tcarol") == 3);
+    assert(audit_engine_test_ssh_access_list_count(NULL) == -1);
 
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
@@ -42,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 15);
+    assert(audit_engine_check_count() == 16);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -77,7 +80,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(15) == NULL);
+    assert(audit_engine_check_at(16) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -279,7 +282,18 @@ main(void)
             assert(strcmp(result.source, "sshd_-T") == 0);
         }
     }
-    assert(audit_engine_run_check(15, &result) != 0);
+    {
+        int rc = audit_engine_run_check(15, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "AUTH-SSH-005") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP ||
+               result.status == AUDIT_STATUS_INFO);
+    }
+    assert(audit_engine_run_check(16, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
