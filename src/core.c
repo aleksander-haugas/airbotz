@@ -33,6 +33,9 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/x509v3.h>
 
 static struct ab_config cfg;
 static struct address_manager addresses;
@@ -350,6 +353,210 @@ network_ipv6_send_nonce_observe(const char *interface_name,
     free_slot->nonce_length = nd->send_nonce_length;
     free_slot->created_at = now;
     return "solicitation_cached";
+}
+
+#define NETWORK_IPV6_SEND_CERT_SESSION_MAX 8
+#define NETWORK_IPV6_SEND_CERT_COMPONENT_MAX 16
+#define NETWORK_IPV6_SEND_CERT_LIFETIME_SECONDS 300
+
+struct network_ipv6_send_cert_component {
+    int used;
+    uint16_t der_length;
+    unsigned char der[NET_IPV6_SEND_CERT_DER_MAX];
+};
+
+struct network_ipv6_send_cert_session {
+    int used;
+    int conflicted;
+    char interface_name[16];
+    unsigned char source[16];
+    unsigned char destination[16];
+    uint16_t identifier;
+    uint16_t all_components;
+    uint32_t verified_links;
+    uint32_t invalid_links;
+    struct timespec updated_at;
+    struct network_ipv6_send_cert_component
+        components[NETWORK_IPV6_SEND_CERT_COMPONENT_MAX];
+};
+
+static struct network_ipv6_send_cert_session
+    network_ipv6_send_cert_sessions[NETWORK_IPV6_SEND_CERT_SESSION_MAX];
+
+static int
+network_ipv6_send_cert_link_verify(const unsigned char *child_der,
+    size_t child_length, const unsigned char *issuer_der,
+    size_t issuer_length)
+{
+    const unsigned char *cursor;
+    X509 *child = NULL, *issuer = NULL;
+    EVP_PKEY *issuer_key = NULL;
+    int result = 0;
+
+    if (!child_der || !issuer_der || child_length == 0 ||
+        issuer_length == 0 || child_length > LONG_MAX ||
+        issuer_length > LONG_MAX)
+        return 0;
+    cursor = child_der;
+    child = d2i_X509(NULL, &cursor, (long)child_length);
+    if (!child || cursor != child_der + child_length)
+        goto done;
+    cursor = issuer_der;
+    issuer = d2i_X509(NULL, &cursor, (long)issuer_length);
+    if (!issuer || cursor != issuer_der + issuer_length ||
+        X509_NAME_cmp(X509_get_issuer_name(child),
+            X509_get_subject_name(issuer)) != 0 ||
+        X509_check_ca(issuer) <= 0)
+        goto done;
+    issuer_key = X509_get_pubkey(issuer);
+    if (!issuer_key)
+        goto done;
+    result = X509_verify(child, issuer_key) == 1;
+
+done:
+    EVP_PKEY_free(issuer_key);
+    X509_free(issuer);
+    X509_free(child);
+    return result;
+}
+
+/*
+ * CPA components are sent from the trust-anchor end toward the sender.
+ * Component N-1 is therefore the first certificate; component N-2 is
+ * verified by N-1, and so on. This cache verifies links between certificates
+ * actually received, but deliberately does not claim trust in the first
+ * certificate because the local trust anchor is not yet configured.
+ */
+static const char *
+network_ipv6_send_cert_chain_observe(const char *interface_name,
+    const struct net_ipv6_nd_observation *nd)
+{
+    struct network_ipv6_send_cert_session *session = NULL, *free_slot = NULL;
+    struct timespec now;
+    uint16_t component, total;
+    size_t i;
+    int link_verified = 0;
+
+    if (!interface_name || !nd || nd->icmpv6_type != 149 ||
+        (nd->send_option_flags & NET_IPV6_ND_SEND_CERTIFICATE) == 0)
+        return "no_certificate";
+    if (nd->send_cert_der_oversize)
+        return "certificate_exceeds_cache_limit";
+    if (nd->send_cert_der_length == 0)
+        return "certificate_unavailable";
+    total = nd->send_cert_all_components;
+    component = nd->send_cert_component;
+    if (total == 0 || component >= total)
+        return "invalid_component";
+    if (total > NETWORK_IPV6_SEND_CERT_COMPONENT_MAX)
+        return "component_limit";
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return "clock_unavailable";
+
+    for (i = 0; i < NETWORK_IPV6_SEND_CERT_SESSION_MAX; i++) {
+        struct network_ipv6_send_cert_session *candidate =
+            &network_ipv6_send_cert_sessions[i];
+        if (!candidate->used) {
+            if (!free_slot)
+                free_slot = candidate;
+            continue;
+        }
+        if (now.tv_sec - candidate->updated_at.tv_sec >
+            NETWORK_IPV6_SEND_CERT_LIFETIME_SECONDS) {
+            memset(candidate, 0, sizeof(*candidate));
+            if (!free_slot)
+                free_slot = candidate;
+            continue;
+        }
+        if (strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, nd->source, 16) == 0 &&
+            memcmp(candidate->destination, nd->destination, 16) == 0 &&
+            candidate->identifier == nd->send_cert_identifier &&
+            candidate->all_components == total) {
+            session = candidate;
+            break;
+        }
+    }
+
+    if (!session) {
+        if (!free_slot)
+            return "session_cache_full";
+        session = free_slot;
+        memset(session, 0, sizeof(*session));
+        session->used = 1;
+        snprintf(session->interface_name, sizeof(session->interface_name),
+            "%s", interface_name);
+        memcpy(session->source, nd->source, 16);
+        memcpy(session->destination, nd->destination, 16);
+        session->identifier = nd->send_cert_identifier;
+        session->all_components = total;
+    }
+
+    if (session->conflicted)
+        return "conflicting_component";
+    {
+        struct network_ipv6_send_cert_component *entry =
+            &session->components[component];
+        if (entry->used) {
+            if (entry->der_length != nd->send_cert_der_length ||
+                memcmp(entry->der, nd->send_cert_der,
+                    nd->send_cert_der_length) != 0) {
+                session->conflicted = 1;
+                return "conflicting_component";
+            }
+        } else {
+            entry->used = 1;
+            entry->der_length = nd->send_cert_der_length;
+            memcpy(entry->der, nd->send_cert_der,
+                nd->send_cert_der_length);
+        }
+    }
+    session->updated_at = now;
+
+    /* Verify this certificate against the next component, if already seen. */
+    if (component + 1U < total &&
+        session->components[component + 1U].used) {
+        struct network_ipv6_send_cert_component *child =
+            &session->components[component];
+        struct network_ipv6_send_cert_component *issuer =
+            &session->components[component + 1U];
+        if (network_ipv6_send_cert_link_verify(child->der,
+                child->der_length, issuer->der, issuer->der_length))
+            session->verified_links |= UINT32_C(1) << component;
+        else
+            session->invalid_links |= UINT32_C(1) << component;
+        link_verified = 1;
+    }
+
+    /* Also verify a previously received child when its issuer arrives late. */
+    if (component > 0 && session->components[component - 1U].used) {
+        struct network_ipv6_send_cert_component *child =
+            &session->components[component - 1U];
+        struct network_ipv6_send_cert_component *issuer =
+            &session->components[component];
+        if (network_ipv6_send_cert_link_verify(child->der,
+                child->der_length, issuer->der, issuer->der_length))
+            session->verified_links |= UINT32_C(1) << (component - 1U);
+        else
+            session->invalid_links |= UINT32_C(1) << (component - 1U);
+        link_verified = 1;
+    }
+
+    if (session->invalid_links != 0)
+        return "issuer_signature_invalid";
+    {
+        uint32_t expected_links = total > 1 ?
+            (UINT32_C(1) << (total - 1U)) - 1U : 0;
+        uint32_t present_components = 0;
+        for (i = 0; i < total; i++) {
+            if (session->components[i].used)
+                present_components |= UINT32_C(1) << i;
+        }
+        if (present_components == ((UINT32_C(1) << total) - 1U) &&
+            session->verified_links == expected_links)
+            return "complete_unanchored";
+    }
+    return link_verified ? "issuer_link_verified" : "component_stored_waiting_for_issuer";
 }
 
 static void
@@ -5464,9 +5671,13 @@ network_packet_received(const char *interface_name,
         nd_result = net_packet_parse_ipv6_nd(analysis_packet, &nd);
         if (nd_result == 1) {
             if (nd.icmpv6_type == 148 || nd.icmpv6_type == 149) {
+                const char *certificate_chain_state =
+                    network_ipv6_send_cert_chain_observe(interface_name, &nd);
                 logger_log_rate_limited("INFO", 60,
-                    "IPV6_SEND_CERT_DISCOVERY message_type=%u options=0x%02x verification=not_performed trust=unknown action=observe_only",
-                    nd.icmpv6_type, nd.send_option_flags);
+                    "IPV6_SEND_CERT_DISCOVERY message_type=%u options=0x%02x certificate_chain=%s component=%u/%u verification=partial trust=unknown action=observe_only",
+                    nd.icmpv6_type, nd.send_option_flags,
+                    certificate_chain_state, nd.send_cert_component,
+                    nd.send_cert_all_components);
             } else {
                 slot->ipv6_nd_packets++;
                 if (nd.send_option_flags != 0) {
