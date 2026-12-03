@@ -23,7 +23,7 @@ rc_script="$stage$rcdir/airbotz"
 persistent_dir="$stage/var/db/airbotz"
 mkdir -p "$persistent_dir"
 chmod 0700 "$persistent_dir"
-printf '%s\\n' '192.0.2.10' > "$persistent_dir/permanent.list"
+printf '%s\n' '192.0.2.10' > "$persistent_dir/permanent.list"
 chmod 0600 "$persistent_dir/permanent.list"
 
 make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" install
