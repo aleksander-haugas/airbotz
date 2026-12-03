@@ -1400,9 +1400,11 @@ authkey_risky_options(const char *line)
 {
     char field[2048];
     const char *p = line;
-    size_t n = 0;
-    int quoted = 0, escaped = 0;
+    size_t n = 0, start = 0, i;
+    int quoted = 0, escaped = 0, has_option = 0, risky = 0;
 
+    if (!line)
+        return -1;
     while (*p && *p != '\n' && *p != '\r') {
         if (escaped)
             escaped = 0;
@@ -1416,12 +1418,50 @@ authkey_risky_options(const char *line)
             return -1;
         field[n++] = *p++;
     }
+    if (quoted || escaped)
+        return -1;
     field[n] = '\0';
-    if (!strchr(field, '='))
-        return 0;
-    return strstr(field, "command=") != NULL ||
-           strstr(field, "environment=") != NULL;
+
+    /*
+     * The first authorized_keys field is either an options list or a key
+     * type. Parse comma-separated option names exactly; substring matching
+     * misclassified values such as environment-like text inside from=.
+     */
+    for (i = 0; i <= n; i++) {
+        if (i < n && field[i] == '"')
+            quoted = !quoted;
+        else if (i < n && field[i] == '\\' && quoted) {
+            if (i + 1 < n)
+                i++;
+        } else if (i == n || (field[i] == ',' && !quoted)) {
+            size_t end = i, eq = start, key_len;
+
+            while (eq < end && field[eq] != '=')
+                eq++;
+            if (eq < end) {
+                has_option = 1;
+                key_len = eq - start;
+                if ((key_len == sizeof("command") - 1 &&
+                     memcmp(field + start, "command", key_len) == 0) ||
+                    (key_len == sizeof("environment") - 1 &&
+                     memcmp(field + start, "environment", key_len) == 0))
+                    risky = 1;
+            }
+            start = i + 1;
+        }
+    }
+    if (quoted)
+        return -1;
+    return has_option ? risky : 0;
 }
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_authorized_key_options(const char *line)
+{
+    return authkey_risky_options(line);
+}
+#endif
 
 static int
 check_authorized_keys(struct audit_check_result *result)
