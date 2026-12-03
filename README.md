@@ -16,6 +16,7 @@ This repository distinguishes implemented behavior from planned capabilities. A 
 - [PF operator contract](docs/PF_OPERATOR_CONTRACT.md): table declarations, dual-stack rule examples, ordering and verification boundaries.
 - [Audit history](docs/AUDIT_HISTORY.md): archived implementation notes, intermediate findings, validation outputs and commit references; historical statuses are not current task status.
 - [Configuration upgrade and rollback](docs/CONFIG_UPGRADE_ROLLBACK.md): backup, safe installation, manual config merge and full persistent-state restoration.
+- [Operator manual](docs/OPERATOR_MANUAL.md): service operation, status interpretation, manual IP management, SSH exemptions, ban durations and emergency recovery.
 
 ## Current implemented core
 
