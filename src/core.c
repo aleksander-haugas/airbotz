@@ -178,7 +178,7 @@ network_ipv6_send_identity_trust(const char *interface_name,
 
 static const char *
 network_ipv6_send_timestamp_observe(const char *interface_name,
-    const struct net_ipv6_nd_observation *nd)
+    const struct net_ipv6_nd_observation *nd, const char *nonce_state)
 {
     struct network_ipv6_send_timestamp_entry *entry = NULL, *free_slot = NULL;
     struct timespec realtime_now, monotonic_now;
@@ -201,6 +201,19 @@ network_ipv6_send_timestamp_observe(const char *interface_name,
                NET_IPV6_ND_SEND_PROXY_VERIFIED)) ||
         (nd->send_option_flags & NET_IPV6_ND_SEND_TIMESTAMP) == 0)
         return "not_verified";
+
+    /*
+     * RFC 3971: solicitations need their Nonce; a solicited RA/NA carrying
+     * an unknown Nonce is not accepted and must not advance replay state.
+     * An RA/NA without a Nonce may still be treated as unsolicited.
+     */
+    if ((nd->icmpv6_type == 133 || nd->icmpv6_type == 135) &&
+        nonce_state && strcmp(nonce_state, "solicitation_cached") != 0)
+        return "nonce_not_accepted";
+    if ((nd->icmpv6_type == 134 || nd->icmpv6_type == 136) &&
+        (nd->send_option_flags & NET_IPV6_ND_SEND_NONCE) != 0 &&
+        (!nonce_state || strcmp(nonce_state, "matched") != 0))
+        return "nonce_unmatched";
 
     proxy_message = (nd->send_proxy_flags &
         NET_IPV6_ND_SEND_PROXY_SIGNATURE) != 0;
@@ -6461,10 +6474,11 @@ network_packet_received(const char *interface_name,
             } else {
                 slot->ipv6_nd_packets++;
                 if (nd.send_option_flags != 0) {
-                    const char *timestamp_state =
-                        network_ipv6_send_timestamp_observe(interface_name, &nd);
                     const char *nonce_state =
                         network_ipv6_send_nonce_observe(interface_name, &nd);
+                    const char *timestamp_state =
+                        network_ipv6_send_timestamp_observe(interface_name, &nd,
+                                                            nonce_state);
                     logger_log_rate_limited("INFO", 60,
                         "IPV6_ND_SEND options=0x%02x cga_validation=when_present signature_verification=%s signature_key_source=%s proxy_signature=%s identity_trust=%s certificate_identity=%s timestamp_replay=%s nonce_correlation=%s authentication=unknown action=observe_only",
                         nd.send_option_flags,
