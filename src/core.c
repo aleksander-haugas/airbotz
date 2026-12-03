@@ -7764,54 +7764,75 @@ handle_audit_request(char *response, size_t response_size,
 static pid_t audit_worker_pid = -1;
 static int audit_worker_fd = -1;
 static int audit_worker_done;
+static int audit_worker_pending;
+static char audit_worker_category[64];
+static char audit_worker_check[128];
 static size_t audit_worker_used;
 static char audit_worker_report[IPC_RESPONSE_SIZE];
 
 static int
 audit_worker_start(const char *category_filter, const char *check_filter)
 {
+    if (audit_worker_pid > 0 || audit_worker_pending)
+        return 1;
+    audit_worker_category[0] = '\0';
+    audit_worker_check[0] = '\0';
+    if (category_filter &&
+        strlcpy(audit_worker_category, category_filter,
+                sizeof(audit_worker_category)) >= sizeof(audit_worker_category))
+        return -1;
+    if (check_filter &&
+        strlcpy(audit_worker_check, check_filter,
+                sizeof(audit_worker_check)) >= sizeof(audit_worker_check))
+        return -1;
+    audit_worker_pending = 1;
+    return 0;
+}
+
+static void
+audit_worker_launch_pending(void)
+{
     int pipefd[2], flags;
     pid_t pid;
 
-    if (audit_worker_pid > 0)
-        return 1;
+    if (!audit_worker_pending)
+        return;
     if (pipe(pipefd) != 0)
-        return -1;
+        goto failed;
     flags = fcntl(pipefd[0], F_GETFL, 0);
     if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
         close(pipefd[0]);
         close(pipefd[1]);
-        return -1;
+        goto failed;
     }
     pid = fork();
     if (pid < 0) {
         close(pipefd[0]);
         close(pipefd[1]);
-        return -1;
+        goto failed;
     }
     if (pid == 0) {
         char report[IPC_RESPONSE_SIZE];
-        size_t used;
+        size_t offset = 0, used;
         ssize_t written;
         int rc;
 
         close(pipefd[0]);
         memset(report, 0, sizeof(report));
         rc = handle_audit_request(report, sizeof(report),
-                                  category_filter, check_filter);
+            audit_worker_category[0] ? audit_worker_category : NULL,
+            audit_worker_check[0] ? audit_worker_check : NULL);
         if (report[0] == '\0')
             (void)snprintf(report, sizeof(report),
                            "ERROR audit worker could not produce a report\n");
         used = strnlen(report, sizeof(report));
-        while (used > 0) {
-            written = write(pipefd[1], report, used);
+        while (offset < used) {
+            written = write(pipefd[1], report + offset, used - offset);
             if (written < 0 && errno == EINTR)
                 continue;
             if (written <= 0)
                 break;
-            report[0] = report[0]; /* Keep the buffer immutable for the write loop. */
-            memmove(report, report + written, used - (size_t)written);
-            used -= (size_t)written;
+            offset += (size_t)written;
         }
         close(pipefd[1]);
         _exit(rc == 0 ? 0 : 1);
@@ -7823,7 +7844,15 @@ audit_worker_start(const char *category_filter, const char *check_filter)
     audit_worker_done = 0;
     audit_worker_used = 0;
     audit_worker_report[0] = '\0';
-    return 0;
+    audit_worker_pending = 0;
+    return;
+
+failed:
+    audit_worker_pending = 0;
+    audit_worker_done = 1;
+    (void)snprintf(audit_worker_report, sizeof(audit_worker_report),
+                   "ERROR could not launch audit worker process\n");
+    audit_worker_used = strlen(audit_worker_report);
 }
 
 static void
@@ -7904,6 +7933,7 @@ audit_worker_status(char *response, size_t response_size)
 static void
 audit_worker_shutdown(void)
 {
+    audit_worker_pending = 0;
     if (audit_worker_pid > 0) {
         (void)kill(audit_worker_pid, SIGTERM);
         while (waitpid(audit_worker_pid, NULL, 0) < 0 && errno == EINTR)
@@ -9563,6 +9593,7 @@ core_run(void)
         audit_worker_poll();
         if (ipc_process() != 0)
             logger_log("ERROR", "Control socket processing failed");
+        audit_worker_launch_pending();
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
             if (expire_rc == -3)
