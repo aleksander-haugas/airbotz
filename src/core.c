@@ -1101,6 +1101,44 @@ network_ipv6_send_cert_anchor_fqdn_matches(X509 *certificate,
  * trust store. The Trust Anchor option, when present, must name a subject in
  * that store; a network-supplied certificate is never promoted to a root.
  */
+static int
+network_ipv6_send_cert_key_usage_valid(X509 *certificate, int is_ca)
+{
+    ASN1_BIT_STRING *usage = NULL;
+    X509_EXTENSION *extension;
+    int extension_index, bit, valid = 0;
+    unsigned int required = is_ca ?
+        ((1U << 5) | (1U << 6)) : (1U << 0);
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_key_usage, -1);
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_key_usage,
+            extension_index) >= 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) == 0)
+        return 0;
+    usage = X509_get_ext_d2i(certificate, NID_key_usage, NULL, NULL);
+    if (!usage || ASN1_BIT_STRING_num_bits(usage) > 9)
+        goto done;
+
+    for (bit = 0; bit <= 8; bit++) {
+        int set = ASN1_BIT_STRING_get_bit(usage, bit);
+        if (set < 0)
+            goto done;
+        if (set != ((required & (1U << bit)) != 0))
+            goto done;
+    }
+    valid = 1;
+
+done:
+    ASN1_BIT_STRING_free(usage);
+    return valid;
+}
+
 static const char *
 network_ipv6_send_cert_trust_validate(
     const struct network_ipv6_send_cert_session *session)
@@ -1182,6 +1220,10 @@ network_ipv6_send_cert_trust_validate(
             state = "trust_store_contains_non_ca_certificate";
             goto done;
         }
+        if (!network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
+            state = "trust_anchor_key_usage_invalid";
+            goto done;
+        }
         if (!network_ipv6_send_cert_ipv6_resources_valid(certificate)) {
             state = "trust_anchor_ipv6_resources_missing_or_invalid";
             goto done;
@@ -1245,6 +1287,11 @@ network_ipv6_send_cert_trust_validate(
             state = "intermediate_certificate_invalid";
             goto done;
         }
+        if (X509_check_ca(certificate) <= 0 ||
+            !network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
+            state = "intermediate_key_usage_or_ca_profile_invalid";
+            goto done;
+        }
         if (!network_ipv6_send_cert_ipv6_resources_valid(certificate)) {
             state = "intermediate_ipv6_resources_missing_or_invalid";
             goto done;
@@ -1262,6 +1309,11 @@ network_ipv6_send_cert_trust_validate(
     if (!leaf || cursor != session->components[0].der +
             session->components[0].der_length) {
         state = "leaf_certificate_invalid";
+        goto done;
+    }
+    if (X509_check_ca(leaf) > 0 ||
+        !network_ipv6_send_cert_key_usage_valid(leaf, 0)) {
+        state = "leaf_key_usage_or_ee_profile_invalid";
         goto done;
     }
     if (!network_ipv6_send_cert_ipv6_resources_valid(leaf)) {
