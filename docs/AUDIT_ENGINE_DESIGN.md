@@ -79,6 +79,7 @@ Valores iniciales de diseño para la primera versión; deberán validarse contra
 - máximo 64 resultados por check (si se supera, resumir y marcar truncamiento);
 - máximo 256 bytes para cada clave y 1024 bytes para cada valor de evidencia;
 - máximo 64 KiB para el documento completo de resultados;
+- presupuesto de memoria de 8 MiB para el coordinador, buffers y resultados de auditoría (límite de diseño que deberá hacerse cumplir explícitamente, no un RLIMIT global del daemon);
 - máximo 15 segundos de tiempo total por trabajo de auditoría;
 - máximo una auditoría activa por daemon;
 - cada check debe tener deadline y no puede esperar indefinidamente a un comando o descriptor;
