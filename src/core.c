@@ -425,11 +425,14 @@ struct network_ipv6_send_cert_session {
     uint16_t all_components;
     uint32_t verified_links;
     uint32_t invalid_links;
-    uint16_t trust_anchor_name_length;
-    uint8_t trust_anchor_name_type;
+    uint8_t trust_anchor_count;
+    uint8_t trust_anchor_overflow;
     uint8_t trust_checked;
     char trust_state[64];
-    unsigned char trust_anchor_name[512];
+    uint8_t trust_anchor_name_type[NET_IPV6_SEND_TRUST_ANCHOR_MAX];
+    uint16_t trust_anchor_name_length[NET_IPV6_SEND_TRUST_ANCHOR_MAX];
+    unsigned char trust_anchor_name[NET_IPV6_SEND_TRUST_ANCHOR_MAX]
+        [NET_IPV6_SEND_TRUST_ANCHOR_NAME_MAX];
     struct timespec created_at;
     struct network_ipv6_send_cert_component
         components[NETWORK_IPV6_SEND_CERT_COMPONENT_MAX];
