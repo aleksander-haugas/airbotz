@@ -7698,7 +7698,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     if (count == 1 && strcmp(tokens[0], "AUDIT") == 0) {
         int rc = handle_audit_request(response, response_size);
         if (rc != 0 && response[0] == '\0')
-            snprintf(response, response_size, "ERROR audit report unavailable\\n");
+            snprintf(response, response_size, "ERROR audit report unavailable\n");
         return rc;
     }
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
