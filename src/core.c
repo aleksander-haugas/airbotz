@@ -916,8 +916,15 @@ network_ipv6_send_cert_identity_observe(
         if ((nd->send_option_flags &
              NET_IPV6_ND_SEND_SIGNATURE_VERIFIED) == 0)
             return "unverified_signature";
-        if ((nd->send_option_flags & NET_IPV6_ND_SEND_CGA) == 0)
-            return "cga_not_verified";
+
+        /*
+         * Do not require CGA here. RFC 3971 permits the trust-anchor
+         * authorization method independently of CGA verification. The
+         * certificate identity cache below supplies the alternative proof:
+         * a validated path, matching RSA Key Hash, SEND EKU and RFC 3779
+         * address resources. CGA-based authorization remains available
+         * separately through network_ipv6_send_identity_trust().
+         */
 
         /* Standard (non-proxied) SEND message-to-EKU mapping, RFC 6494. */
         switch (nd->icmpv6_type) {
