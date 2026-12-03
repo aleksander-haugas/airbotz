@@ -7579,7 +7579,7 @@ handle_audit_request(char *response, size_t response_size)
 
     if (!response || response_size < 32)
         return -1;
-    if (snprintf(response, response_size, "OK audit completed\\n") < 0)
+    if (snprintf(response, response_size, "OK audit completed\n") < 0)
         return -1;
     used = strlen(response);
 
