@@ -375,7 +375,7 @@ struct network_ipv6_send_cert_session {
     uint16_t all_components;
     uint32_t verified_links;
     uint32_t invalid_links;
-    struct timespec updated_at;
+    struct timespec created_at;
     struct network_ipv6_send_cert_component
         components[NETWORK_IPV6_SEND_CERT_COMPONENT_MAX];
 };
@@ -461,7 +461,7 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
                 free_slot = candidate;
             continue;
         }
-        if (now.tv_sec - candidate->updated_at.tv_sec >
+        if (now.tv_sec - candidate->created_at.tv_sec >
             NETWORK_IPV6_SEND_CERT_LIFETIME_SECONDS) {
             memset(candidate, 0, sizeof(*candidate));
             if (!free_slot)
@@ -490,6 +490,7 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
         memcpy(session->destination, nd->destination, 16);
         session->identifier = nd->send_cert_identifier;
         session->all_components = total;
+        session->created_at = now;
     }
 
     if (session->conflicted)
@@ -511,8 +512,6 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
                 nd->send_cert_der_length);
         }
     }
-    session->updated_at = now;
-
     /* Verify this certificate against the next component, if already seen. */
     if (component + 1U < total &&
         session->components[component + 1U].used) {
