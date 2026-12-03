@@ -1118,7 +1118,11 @@ static int
 ipv6_send_certificate_option_valid(const unsigned char *option,
     size_t option_length)
 {
+    const unsigned char *der_cursor;
+    X509 *certificate = NULL;
+    EVP_PKEY *public_key = NULL;
     size_t der_length, padding_length;
+    int valid = 0, key_bits;
 
     if (!option || option_length < 8 || option[0] != 16 ||
         option[2] != 1)
@@ -1128,8 +1132,35 @@ ipv6_send_certificate_option_valid(const unsigned char *option,
             &der_length))
         return 0;
     padding_length = option_length - 4U - der_length;
-    return padding_length ==
-        ((8U - ((4U + der_length) & 7U)) & 7U);
+    if (padding_length !=
+        ((8U - ((4U + der_length) & 7U)) & 7U) ||
+        der_length > LONG_MAX)
+        return 0;
+
+    /*
+     * Decode the complete DER object rather than accepting any SEQUENCE.
+     * SEND RSA signatures require an RSA certificate public key. This checks
+     * certificate syntax/version/key type only; it does not validate time,
+     * issuer signatures, a path, or a local trust anchor.
+     */
+    der_cursor = option + 4;
+    certificate = d2i_X509(NULL, &der_cursor, (long)der_length);
+    if (!certificate || der_cursor != option + 4 + der_length ||
+        X509_get_version(certificate) != 2)
+        goto done;
+
+    public_key = X509_get_pubkey(certificate);
+    if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
+        goto done;
+    key_bits = EVP_PKEY_get_bits(public_key);
+    if (key_bits < 1024 || key_bits > 8192)
+        goto done;
+    valid = 1;
+
+done:
+    EVP_PKEY_free(public_key);
+    X509_free(certificate);
+    return valid;
 }
 
 int
