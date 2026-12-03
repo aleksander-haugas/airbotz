@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 
 static int
 check_platform(struct audit_check_result *result)
@@ -92,6 +93,17 @@ audit_engine_run_check(size_t index, struct audit_check_result *result)
     snprintf(result->title, sizeof(result->title), "%s", check->title);
     result->privilege = check->privilege;
     result->severity = AUDIT_SEVERITY_INFO;
+    if (check->privilege == AUDIT_PRIVILEGE_ROOT && geteuid() != 0) {
+        result->status = AUDIT_STATUS_SKIP;
+        snprintf(result->summary, sizeof(result->summary),
+                 "check_skipped_required_privilege_unavailable");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "required_privilege=root;effective_privilege=user");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "run_audit_with_root_privileges");
+        snprintf(result->source, sizeof(result->source), "privilege_guard");
+        return 0;
+    }
     {
         time_t now = time(NULL);
         struct tm utc;
@@ -139,4 +151,15 @@ audit_severity_name(enum audit_severity severity)
     case AUDIT_SEVERITY_INFO: return "INFO";
     }
     return "INFO";
+}
+
+const char *
+audit_privilege_name(enum audit_privilege privilege)
+{
+    switch (privilege) {
+    case AUDIT_PRIVILEGE_NONE: return "none";
+    case AUDIT_PRIVILEGE_USER: return "user";
+    case AUDIT_PRIVILEGE_ROOT: return "root";
+    }
+    return "unknown";
 }
