@@ -382,6 +382,8 @@ struct network_ipv6_send_cert_session {
     uint32_t invalid_links;
     uint16_t trust_anchor_name_length;
     uint8_t trust_anchor_name_type;
+    uint8_t trust_checked;
+    char trust_state[64];
     unsigned char trust_anchor_name[512];
     struct timespec created_at;
     struct network_ipv6_send_cert_component
@@ -662,6 +664,10 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
             session->conflicted = 1;
             return "conflicting_trust_anchor";
         }
+        if (session->trust_anchor_name_length == 0) {
+            session->trust_checked = 0;
+            session->trust_state[0] = '\0';
+        }
         session->trust_anchor_name_type =
             nd->send_trust_anchor_name_type;
         session->trust_anchor_name_length =
@@ -727,8 +733,16 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
                 present_components |= UINT32_C(1) << i;
         }
         if (present_components == ((UINT32_C(1) << total) - 1U) &&
-            session->verified_links == expected_links)
-            return network_ipv6_send_cert_trust_validate(session);
+            session->verified_links == expected_links) {
+            if (!session->trust_checked) {
+                const char *trust_state =
+                    network_ipv6_send_cert_trust_validate(session);
+                snprintf(session->trust_state,
+                    sizeof(session->trust_state), "%s", trust_state);
+                session->trust_checked = 1;
+            }
+            return session->trust_state;
+        }
     }
     return link_verified ? "issuer_link_verified" : "component_stored_waiting_for_issuer";
 }
