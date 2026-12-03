@@ -162,7 +162,7 @@ main(void)
                strcmp(result.source, "FreeBSD_master_passwd") == 0);
     }
 
-    assert(audit_engine_run_check(9, &result) != 0);
+    assert(audit_engine_run_check(10, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
