@@ -268,7 +268,7 @@ run_pfctl_capture(char *const argv[], char **output,
         if (remaining <= 0) {
             close(pipefd[0]);
             kill_and_reap_pfctl(pid);
-            log_pfctl_failure(argv, "timed out after 15 seconds; child killed and reaped");
+            log_pfctl_failure(argv, "timed out; child killed and reaped");
             free(buffer);
             return -1;
         }
