@@ -280,3 +280,19 @@ El check requiere root: sin privilegios suficientes, la API puede ocultar el
 campo real y devolver un marcador de sustitución, por lo que se emite SKIP
 mediante el guard general. En plataformas distintas de FreeBSD devuelve
 SKIP. Es de solo lectura y aplica el límite de 4096 cuentas.
+
+
+## 23. AUTH-ACCOUNTS-010 — límites temporales de sesión
+
+La comprobación usa `login_getpwclass()` y `login_getcaptime()` de
+`libutil` para resolver las capacidades efectivas `daytime`, `idletime`,
+`monthtime`, `sessiontime` y `weektime`. La API convierte las unidades
+de tiempo de `login.conf` a segundos y resuelve las clases heredadas. Se
+registran únicamente cuentas consultadas/resueltas, errores y cantidades
+agregadas de cuentas/capacidades con límites configurados; no se muestran
+valores ni nombres de clases o cuentas.
+
+Una capacidad ausente no se interpreta como fallo: el límite puede no formar
+parte de la política del host. Los errores de consulta producen WARN/LOW;
+inventario vacío o ninguna clase resoluble produce ERROR. Es de solo lectura,
+no requiere root y devuelve SKIP fuera de FreeBSD.
