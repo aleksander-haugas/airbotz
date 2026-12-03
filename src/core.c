@@ -7601,7 +7601,7 @@ handle_audit_request(char *response, size_t response_size)
             {
                 int n = snprintf(response + used, response_size - used,
                     "schema=%u check=%s category=%s status=%s severity=%s "
-                    "evidence=%s source=%s privilege=%s duration_ms=%ld\\n",
+                    "evidence=%s source=%s privilege=%s duration_ms=%ld timestamp=%s\\n",
                     result.schema_version, result.check_id, result.category,
                     audit_status_name(result.status),
                     audit_severity_name(result.severity),
@@ -7609,7 +7609,7 @@ handle_audit_request(char *response, size_t response_size)
                     result.source,
                     result.privilege == AUDIT_PRIVILEGE_ROOT ? "root" :
                     (result.privilege == AUDIT_PRIVILEGE_USER ? "user" : "none"),
-                    result.duration_ms);
+                    result.duration_ms, result.timestamp[0] ? result.timestamp : "unavailable");
                 if (n < 0 || (size_t)n >= response_size - used)
                     return -1;
                 used += (size_t)n;
