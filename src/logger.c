@@ -8,7 +8,6 @@
 #include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
-#include <limits.h>
 #include <errno.h>
 
 static FILE *out;
@@ -29,9 +28,19 @@ logger_open_stream(const char *path)
     fd = path_open_file(path, O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0)
         return NULL;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != geteuid() || fchmod(fd, 0600) != 0) {
-        int saved = errno ? errno : EPERM;
+    if (fstat(fd, &st) != 0) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return NULL;
+    }
+    if (!S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+        close(fd);
+        errno = EPERM;
+        return NULL;
+    }
+    if (fchmod(fd, 0600) != 0) {
+        int saved = errno;
         close(fd);
         errno = saved;
         return NULL;
