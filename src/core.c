@@ -7828,7 +7828,7 @@ audit_worker_launch_pending(void)
         rc = handle_audit_request(report, sizeof(report),
             audit_worker_category[0] ? audit_worker_category : NULL,
             audit_worker_check[0] ? audit_worker_check : NULL);
-        if (rc != 0)
+        if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
             (void)snprintf(report, sizeof(report),
                            "ERROR audit report incomplete or failed\n");
         else if (report[0] == '\0')
@@ -7844,7 +7844,7 @@ audit_worker_launch_pending(void)
             offset += (size_t)written;
         }
         close(pipefd[1]);
-        _exit(rc == 0 ? 0 : 1);
+        _exit(rc == 0 || strncmp(report, "ERROR", 5) == 0 ? 0 : 1);
     }
 
     close(pipefd[1]);
