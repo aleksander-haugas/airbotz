@@ -8750,12 +8750,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
             if (append_text(response, response_size, &used,
                             overlap_expiry ?
-                            "permanent %s overlap=temporary expires=%s\\n" :
-                            "permanent %s\\n",
+                            "permanent %s overlap=temporary expires=%s\n" :
+                            "permanent %s\n",
                             manager->permanent[i],
                             overlap_expiry ? overlap_expiry : "") != 0) {
                 snprintf(response, response_size,
-                         "ERROR IP list exceeds response capacity\\n");
+                         "ERROR IP list exceeds response capacity\n");
                 return -1;
             }
         }
@@ -8773,10 +8773,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 strftime(expiry, sizeof(expiry), "%Y-%m-%dT%H:%M:%SZ", &tmv) == 0)
                 snprintf(expiry, sizeof(expiry), "unknown");
             if (append_text(response, response_size, &used,
-                            "temporary %s expires=%s\\n",
+                            "temporary %s expires=%s\n",
                             manager->temporary[i].ip, expiry) != 0) {
                 snprintf(response, response_size,
-                         "ERROR IP list exceeds response capacity\\n");
+                         "ERROR IP list exceeds response capacity\n");
                 return -1;
             }
         }
