@@ -381,7 +381,7 @@ These are real boundaries of the current implementation, not reasons to recreate
 The following work extends or hardens the existing implementation. It must not recreate the completed SSH reader, parser, six detection rules, address manager, storage, IPC or ban lifecycle.
 
 ### P0 — Make the existing SSH/PF response operationally safe and observable
-- [ ] Define and document the operator's PF ruleset contract: exact table references, IPv4/IPv6 behaviour, rule ordering and how to verify a table entry actually blocks traffic.
+- [x] Define and document the operator's PF ruleset contract in `docs/PF_OPERATOR_CONTRACT.md`: exact table references, dual-stack examples, rule ordering/`quick` semantics, read-only table membership checks, rule-counter verification and recovery boundaries. This documents operator-owned PF configuration; it does not change the live ruleset or prove the host's current rules reference the tables.
 - [ ] Add a clear startup/runtime warning when automatic blocking is enabled but no trusted/management address exemptions are configured. Do not silently add an inferred exemption.
 - [ ] Decide and document the policy for an IP present in both temporary and permanent persisted state after interrupted promotion; make STATUS/LIST representation unambiguous.
 - [ ] Define a safe PF drift-reporting policy that reports differences without deleting unknown entries.
