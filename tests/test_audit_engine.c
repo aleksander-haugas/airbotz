@@ -10,6 +10,13 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
+    assert(audit_engine_test_authorized_key_noninteractive_shell("/sbin/nologin") == 1);
+    assert(audit_engine_test_authorized_key_noninteractive_shell("/usr/sbin/nologin") == 1);
+    assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/false") == 1);
+    assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/sh") == 0);
+    assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/notnologin") == 0);
+    assert(audit_engine_test_authorized_key_noninteractive_shell("") == 0);
+
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
     assert(audit_engine_test_authorized_key_options(
@@ -243,7 +250,7 @@ main(void)
         if (result.status != AUDIT_STATUS_SKIP) {
             assert(strstr(result.evidence, "files_checked=") != NULL ||
                    result.status == AUDIT_STATUS_ERROR);
-            assert(strcmp(result.source, "getpwent+openat+fstat") == 0 ||
+            assert(strcmp(result.source, "getpwent+getusershell+openat+fstat") == 0 ||
                    result.status == AUDIT_STATUS_ERROR);
         }
     }
