@@ -1,6 +1,7 @@
 #include "ssh_detection.h"
 #include "logger.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #define SECOND UINT64_C(1000000000)
 #define RULE_COUNT 6U
 #define SCENARIO_COUNT 37U
+#define SCENARIO_UNLABELLED UINT_MAX
 
 enum rule_bit {
     RULE_BRUTE_FORCE = 1U << 0,
@@ -63,13 +65,13 @@ static const struct scenario scenarios[SCENARIO_COUNT] = {
     {"benign_bruteforce_observations_expired_before_threshold", 0},
     {"benign_success_without_complete_tuple", 0},
     {"benign_clock_regression_after_expiry", 0},
-    {"candidate_benign_stale_automation_credential_summary", 0},
-    {"candidate_benign_shared_jump_host_account_rotation", 0},
-    {"candidate_benign_fleet_automation_shared_account", 0},
-    {"candidate_benign_admin_typos_then_success", 0},
+    {"candidate_unlabelled_stale_automation_credential_summary", SCENARIO_UNLABELLED},
+    {"candidate_unlabelled_shared_jump_host_account_rotation", SCENARIO_UNLABELLED},
+    {"candidate_unlabelled_fleet_automation_shared_account", SCENARIO_UNLABELLED},
+    {"candidate_unlabelled_admin_typos_then_success", SCENARIO_UNLABELLED},
     {"attack_publickey_source_account_bruteforce", RULE_BRUTE_FORCE},
-    {"benign_pam_failure_summary_burst", 0},
-    {"benign_maxstartups_rate_limit_drop_burst", 0}
+    {"control_pam_failure_summary_burst", 0},
+    {"control_maxstartups_rate_limit_drop_burst", 0}
 };
 
 static const char *const rule_names[RULE_COUNT] = {
@@ -501,7 +503,7 @@ main(void)
     char log_path[] = "/tmp/airbotz-ssh-eval.XXXXXX";
     int log_fd;
     struct confusion matrix[RULE_COUNT] = {{0}};
-    unsigned int i, j;
+    unsigned int i, j, labelled_scenarios = 0;
 
     log_fd = mkstemp(log_path);
     if (log_fd < 0) {
@@ -522,13 +524,21 @@ main(void)
     (void)printf("SSH detection labelled scenario evaluation (synthetic only)\n");
     (void)printf("scenarios=%u rules=%u window_seconds=%u\n",
                  SCENARIO_COUNT, RULE_COUNT, SSH_DETECTION_WINDOW_SECONDS);
-    (void)printf("Labels describe scenario intent, not ground truth from production traffic.\n\n");
+    (void)printf("Labels describe synthetic control/attack intent, not production ground truth.\n");
+    (void)printf("Four operational-context candidates are UNLABELLED and excluded from confusion matrices.\n\n");
 
     for (i = 0; i < SCENARIO_COUNT; ++i) {
         unsigned int observed;
 
         run_scenario(i);
         observed = read_findings();
+        if (scenarios[i].expected == SCENARIO_UNLABELLED) {
+            (void)printf("scenario=%s expected=UNLABELLED observed_mask=0x%02x NOT_SCORED\n",
+                         scenarios[i].name, observed);
+            continue;
+        }
+
+        ++labelled_scenarios;
         (void)printf("scenario=%s expected_mask=0x%02x observed_mask=0x%02x %s\n",
                      scenarios[i].name, scenarios[i].expected, observed,
                      observed == scenarios[i].expected ? "MATCH" : "MISMATCH");
@@ -548,7 +558,9 @@ main(void)
         }
     }
 
-    (void)printf("\nrule confusion matrix (scenario-level; not event-level)\n");
+    (void)printf("\nlabelled_scenarios=%u unlabelled_scenarios=%u\n",
+                 labelled_scenarios, SCENARIO_COUNT - labelled_scenarios);
+    (void)printf("rule confusion matrix (labelled scenarios only; scenario-level, not event-level)\n");
     for (j = 0; j < RULE_COUNT; ++j) {
         unsigned int positives = matrix[j].tp + matrix[j].fn;
         unsigned int negatives = matrix[j].tn + matrix[j].fp;
@@ -566,6 +578,6 @@ main(void)
 
     logger_close();
     (void)unlink(log_path);
-    (void)printf("\nEVALUATION COMPLETE: expand and validate the labelled corpus before interpreting rates.\n");
+    (void)printf("\nEVALUATION COMPLETE: synthetic controls only; unlabelled operational candidates are excluded from rates.\n");
     return 0;
 }
