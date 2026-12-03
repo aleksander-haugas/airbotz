@@ -55,12 +55,12 @@ No se debe añadir una opción de configuración hasta que el código la consuma
 - [x] Transporte IPv6 TCP/UDP para los analizadores pasivos descritos en esta hoja de ruta, con soporte acotado de cabeceras de extensión.
 - [x] Reensamblado IPv6 acotado integrado antes de los analizadores TCP/UDP/ICMPv6/ND: 8 datagramas simultáneos, máximo 65535 bytes por datagrama, máximo 256 fragmentos por datagrama, expiración por inactividad de 30 segundos y estado separado por interfaz + origen + destino + identification + next-header. Rechaza fragmentos solapados (incluidas retransmisiones), cabeceras inconsistentes, tamaños inválidos y datos posteriores al fragmento final; descarta datagramas incompletos. No hace recuperación de fragmentos perdidos ni modifica PF. La validación SEND está parcialmente implementada y sigue sin declarar autenticidad.
 - [x] STATUS expone contadores acumulados del reensamblador IPv6: entradas de fragmentos recibidas, fragmentos encolados, entradas rechazadas, datagramas completados, expirados y expulsados por presión de capacidad, además del número de contextos activos. Los contadores se reinician al reiniciar el daemon. La expiración se contabiliza durante la recepción de fragmentos y también al consultar STATUS, que limpia los contextos vencidos; por tanto, el número de contextos activos refleja la expiración al momento de consultar el estado. Los rechazos incluyen paquetes IPv6 inválidos detectados por el reensamblador, no solo solapamientos.
-- [ ] No se admiten link types distintos de Ethernet.
-- [ ] La visibilidad de `wlan0` depende de que el driver BPF entregue tramas Ethernet compatibles. No se fuerza monitor mode ni se descifra Wi-Fi.
-- [ ] No se garantiza ver todo el tráfico de una LAN conmutada ni todo el tráfico entre clientes Wi-Fi.
+- [x] Limitación aceptada: no se admiten link types distintos de Ethernet; el parser de esta fase trabaja con `DLT_EN10MB`.
+- [x] Limitación aceptada: la visibilidad de `wlan0` depende de que el driver BPF entregue tramas Ethernet compatibles. No se fuerza monitor mode ni se descifra Wi-Fi.
+- [x] Limitación aceptada: no se garantiza ver todo el tráfico de una LAN conmutada ni todo el tráfico entre clientes Wi-Fi.
 - [x] Reintento de apertura BPF cada 10 segundos cuando una interfaz configurada no pudo abrirse al inicio o cuando una lectura falla; el slot se conserva y STATUS refleja `degraded`/`unavailable` hasta recuperar la captura. El contador de reaperturas queda en el log.
 - [x] Sondeo cada 10 segundos del estado administrativo de cada interfaz configurada mediante `if_nametoindex` + `SIOCGIFFLAGS`: detecta interfaz retirada o `IFF_UP` desactivado aunque el descriptor BPF no haya fallado, cierra la captura mientras está down y vuelve a abrirla cuando reaparece/está up. Registra transiciones y recuperación; no fuerza cambios de estado ni activa monitor mode. No detecta necesariamente pérdida de carrier si el driver mantiene `IFF_UP`.
-- [ ] La validación final de visibilidad y link type debe hacerse en el host FreeBSD 15.1 y en el driver WLAN real.
+- [x] Validación operativa realizada en el host FreeBSD 15.1: BPF en `wlan0` permanece activo y entrega `DLT_EN10MB`/`EN10MB`; la visibilidad de tráfico sigue sujeta a las limitaciones del driver y de la red.
 
 ## 4. Detección de escaneos y reconocimiento
 
@@ -97,8 +97,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Sondeos UDP.
 - [x] Correlación de una fuente contra varios destinos dentro de la ventana.
 - [x] Barrido ARP who-has por interfaz y MAC de origen, con cardinalidad de objetivos configurable.
-- [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.
-- [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
+- [x] Contabilización de Neighbor Discovery y observación inicial de identidades IPv6.- [x] Barrido IPv6 Neighbor Solicitation: correlación por interfaz + IPv6 origen, objetivos IPv6 distintos, ventana/umbral de descubrimiento configurables y alerta `neighbor_solicitation_sweep` (alert_only).
 - [x] Detección de Router Advertisements IPv6 no autorizados: fuente link-local + MAC, allowlist estática opcional `ipv6_trusted_routers` y alertas `router_advertisement_untrusted` / `router_advertisement_mac_mismatch` / `router_advertisement_link_layer_mismatch` (Ethernet vs SLLA); solo alert_only.
 - [x] Detección DAD IPv6: correlaciona NS con origen no especificado por interfaz/objetivo; alerta ante dos MAC distintas sondeando la misma dirección y ante NA que responde a un DAD pendiente. Ventana acotada de 60 s, tabla de 128 objetivos y alert_only.
 - [x] Correlación distribuida IPv6 de Neighbor Solicitation: múltiples fuentes IPv6 distintas consultando el mismo objetivo en la misma interfaz, ventana y umbral de fuentes configurables; tabla acotada y alerta `distributed_neighbor_solicitation` (alert_only). Las sondas DAD con origen no especificado quedan excluidas.
@@ -197,8 +196,7 @@ Todos los hallazgos de esta sección son observacionales: no bloquean la fuente 
 - [x] Clasificar identidades IPv4/IPv6 como `active` o `historical` según `network_device_active_seconds` (60–2592000 s; valor por defecto 86400). Las consultas `arp devices list`, `arp devices list-filtered`, `ipv6 devices list` e `ipv6 devices list-filtered` muestran también `age_seconds`; las identidades históricas se conservan y no se eliminan automáticamente, evitando pérdida silenciosa de historial.
 - [x] Enriquecer alertas de escaneo vertical/horizontal/distribuido, TCP connect y descubrimiento IP con MAC e indicador `*_device_known`, resolviendo la identidad más recientemente observada para la misma interfaz e IPv4.
 - [x] Historial persistente IPv6 separado en `ipv6_network_findings.list`, limitado a 512 eventos, restaurado al iniciar y guardado atómicamente cada 30 segundos si hay cambios y durante apagado. Registra conflictos de vecino IPv6/MAC, DAD, RA no confiables o inconsistentes, barridos NS, NS distribuidos, RS con origen IPv6 especificado y NA correlacionadas temporalmente. Identidad de riesgo: interfaz + IPv6 + MAC Ethernet; no se mezclan direcciones IPv4 e IPv6.
-- [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect, descubrimiento IP y alertas ARP; restauración al iniciar, guardado atómico periódico y durante apagado.
-- [x] Consulta CLI/IPC `airbotz arp devices risk <ipv4>`: muestra puntuación por identidad interfaz/IP/MAC e historial retenido (hasta 20 eventos por consulta).
+- [x] Historial persistente acotado a 512 hallazgos de escaneo vertical/horizontal/distribuido, TCP connect, descubrimiento IP y alertas ARP; restauración al iniciar, guardado atómico periódico y durante apagado.- [x] Consulta CLI/IPC `airbotz arp devices risk <ipv4>`: muestra puntuación por identidad interfaz/IP/MAC e historial retenido (hasta 20 eventos por consulta).
 - [x] Puntuación explicable: critical=40, high=25, medium=15, low=5; confianza low reduce el peso a la mitad; máximo 100. No modifica PF ni bloquea.
 - [x] Registrar en el mismo historial persistente las alertas ARP: respuestas no solicitadas, discrepancias de mappings confiables, suplantación de IP local, conflictos IP/MAC y gratuitous ARP, cambios repetidos de MAC, discrepancias del gateway y barridos ARP who-has.
 - [x] Asociar cada hallazgo ARP a la identidad observada interfaz/IPv4/MAC del emisor; las sondas ARP con IPv4 de origen 0.0.0.0 se excluyen de la identidad de riesgo.
@@ -297,8 +295,7 @@ El historial está limitado y puede agrupar observaciones repetidas en episodios
 - Explotar vulnerabilidades, ejecutar payloads o recopilar credenciales.
 - Bloquear automáticamente por escaneos o alertas ARP.
 - Corregir ARP, transmitir anuncios ARP o modificar la caché de vecinos.
-- Descifrar Wi-Fi, romper claves, contener puntos de acceso falsos o forzar monitor mode.
-- Garantizar visibilidad de todos los dispositivos o de todo el tráfico de una red conmutada.
+- Descifrar Wi-Fi, romper claves, contener puntos de acceso falsos o forzar monitor mode.- Garantizar visibilidad de todos los dispositivos o de todo el tráfico de una red conmutada.
 - Afirmar que una alerta demuestra que se utilizó Nmap o que un host fue comprometido.
 
 ## 11. Próximas prioridades reales
