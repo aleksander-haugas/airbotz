@@ -53,7 +53,7 @@ static void test_pfctl_failures(void) {
     assert(pf_temp_add("192.0.2.77") == -1);
     assert(log_contains(log_path, "terminated by signal"));
 
-    write_script(script, "sleep 5\n");
+    write_script(script, "exec /bin/sleep 5\n");
     pf_test_set_timeout_seconds(1);
     {
         struct timespec begin, end;
@@ -66,7 +66,7 @@ static void test_pfctl_failures(void) {
         assert(elapsed < 4.0);
     }
     assert(log_contains(log_path, "timed out; child killed and reaped"));
-    write_script(script, "exec /bin/sleep 5\\n");
+    write_script(script, "exec /bin/sleep 5\n");
     pf_test_set_timeout_seconds(1);
     assert(pf_temp_snapshot(entries, 2, &count) == -1);
     assert(log_contains(log_path, "timed out; child killed and reaped"));
