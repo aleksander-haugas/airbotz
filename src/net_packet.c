@@ -1581,7 +1581,13 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                 memcpy(observation->link_layer_address, option + 2, 6);
                 observation->has_link_layer_address = 1;
             }
-            if (option[0] == 12 || option[0] == 32)
+            /*
+             * A preceding RSA Signature option is ignored when a later
+             * Proxy Signature option is present. Do not let it terminate
+             * the scan before the PS option is reached.
+             */
+            if ((option[0] == 12 && !proxy_option_present) ||
+                option[0] == 32)
                 break;
         }
         option_offset += option_length;
