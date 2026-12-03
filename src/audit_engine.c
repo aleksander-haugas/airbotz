@@ -7,6 +7,11 @@
 #include "audit_engine.h"
 
 #include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/utsname.h>
 #include <pwd.h>
 #include <grp.h>
@@ -796,6 +801,273 @@ check_login_session_policy(struct audit_check_result *result)
 #endif
 }
 
+
+#define AUDIT_SSHD_OUTPUT_MAX 65536U
+#define AUDIT_SSHD_TIMEOUT_MS 5000
+
+#if defined(__FreeBSD__)
+static int
+read_sshd_effective_config(char *output, size_t output_size)
+{
+    static char *const argv[] = {
+        (char *)"sshd", (char *)"-T", (char *)"-f",
+        (char *)"/etc/ssh/sshd_config", NULL
+    };
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    struct stat config_stat;
+    struct timespec start, now;
+    int config_fd = -1, pipefd[2] = {-1, -1};
+    int flags, status = 0, child_done = 0, eof = 0;
+    pid_t child = -1;
+    size_t used = 0;
+
+    if (!output || output_size < 2)
+        return -1;
+    output[0] = '\0';
+
+    config_fd = open("/etc/ssh/sshd_config", O_RDONLY | O_NOFOLLOW);
+    if (config_fd < 0)
+        return errno == ENOENT ? 1 : -1;
+    if (fstat(config_fd, &config_stat) != 0 ||
+        !S_ISREG(config_stat.st_mode) || config_stat.st_uid != 0 ||
+        (config_stat.st_mode & 0022) != 0) {
+        close(config_fd);
+        errno = EPERM;
+        return -1;
+    }
+    close(config_fd);
+
+    if (access("/usr/sbin/sshd", X_OK) != 0)
+        return errno == ENOENT ? 1 : -1;
+    if (pipe(pipefd) != 0)
+        return -1;
+    flags = fcntl(pipefd[0], F_GETFL, 0);
+    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0)
+        goto fail;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0)
+        goto fail;
+
+    child = fork();
+    if (child < 0)
+        goto fail;
+    if (child == 0) {
+        int nullfd;
+
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+            _exit(126);
+        close(pipefd[1]);
+        nullfd = open("/dev/null", O_WRONLY);
+        if (nullfd >= 0) {
+            (void)dup2(nullfd, STDERR_FILENO);
+            if (nullfd != STDERR_FILENO)
+                close(nullfd);
+        }
+        execve("/usr/sbin/sshd", argv, envp);
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+    pipefd[1] = -1;
+    while (!eof || !child_done) {
+        struct pollfd pfd;
+        int poll_result;
+        pid_t waited;
+
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+            goto terminate;
+        if ((now.tv_sec - start.tv_sec) * 1000LL +
+            (now.tv_nsec - start.tv_nsec) / 1000000LL >=
+            AUDIT_SSHD_TIMEOUT_MS)
+            goto terminate;
+
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        poll_result = poll(&pfd, 1, 100);
+        if (poll_result < 0 && errno != EINTR)
+            goto terminate;
+        if (poll_result > 0) {
+            for (;;) {
+                ssize_t n;
+                if (used + 1 >= output_size ||
+                    used >= AUDIT_SSHD_OUTPUT_MAX)
+                    goto terminate;
+                n = read(pipefd[0], output + used,
+                         output_size - used - 1);
+                if (n > 0) {
+                    used += (size_t)n;
+                    output[used] = '\0';
+                    continue;
+                }
+                if (n == 0)
+                    eof = 1;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                         errno != EINTR)
+                    goto terminate;
+                break;
+            }
+        }
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child)
+            child_done = 1;
+        else if (waited < 0 && errno != EINTR)
+            goto terminate;
+        if (child_done && eof)
+            break;
+    }
+    close(pipefd[0]);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || used == 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    return 0;
+
+terminate:
+    (void)kill(child, SIGKILL);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+        ;
+fail:
+    if (pipefd[0] >= 0)
+        close(pipefd[0]);
+    if (pipefd[1] >= 0)
+        close(pipefd[1]);
+    return -1;
+}
+
+static int
+sshd_value(const char *output, const char *key,
+           char *value, size_t value_size)
+{
+    const char *line = output;
+    size_t key_len = strlen(key);
+
+    while (*line) {
+        const char *end = strchr(line, '\n');
+        size_t length = end ? (size_t)(end - line) : strlen(line);
+        if (length > key_len && strncmp(line, key, key_len) == 0 &&
+            line[key_len] == ' ') {
+            size_t value_len = length - key_len - 1;
+            if (value_len == 0 || value_len >= value_size)
+                return -1;
+            memcpy(value, line + key_len + 1, value_len);
+            value[value_len] = '\0';
+            return 0;
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return -1;
+}
+#endif
+
+static int
+check_ssh_authentication_policy(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    char output[AUDIT_SSHD_OUTPUT_MAX + 1];
+    char permit_root[64], password_auth[16], publickey_auth[16];
+    char tcp_forwarding[16], agent_forwarding[16], x11_forwarding[16];
+    char max_auth_tries[16];
+    int root_enabled, password_enabled, publickey_enabled;
+    int tcp_enabled, agent_enabled, x11_enabled;
+    int rc;
+
+    if (!result)
+        return -1;
+    rc = read_sshd_effective_config(output, sizeof(output));
+    if (rc == 1) {
+        result->status = AUDIT_STATUS_SKIP;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_server_or_default_configuration_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "/usr/sbin/sshd+/etc/ssh/sshd_config");
+        return 0;
+    }
+    if (rc != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_effective_configuration_query_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "sshd_-T");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_sshd_config_permissions_syntax_and_includes");
+        return -1;
+    }
+    if (sshd_value(output, "permitrootlogin", permit_root,
+                   sizeof(permit_root)) != 0 ||
+        sshd_value(output, "passwordauthentication", password_auth,
+                   sizeof(password_auth)) != 0 ||
+        sshd_value(output, "pubkeyauthentication", publickey_auth,
+                   sizeof(publickey_auth)) != 0 ||
+        sshd_value(output, "allowtcpforwarding", tcp_forwarding,
+                   sizeof(tcp_forwarding)) != 0 ||
+        sshd_value(output, "allowagentforwarding", agent_forwarding,
+                   sizeof(agent_forwarding)) != 0 ||
+        sshd_value(output, "x11forwarding", x11_forwarding,
+                   sizeof(x11_forwarding)) != 0 ||
+        sshd_value(output, "maxauthtries", max_auth_tries,
+                   sizeof(max_auth_tries)) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "openssh_effective_configuration_incomplete");
+        snprintf(result->source, sizeof(result->source), "sshd_-T");
+        return -1;
+    }
+
+    root_enabled = strcmp(permit_root, "no") != 0;
+    password_enabled = strcmp(password_auth, "yes") == 0;
+    publickey_enabled = strcmp(publickey_auth, "yes") == 0;
+    tcp_enabled = strcmp(tcp_forwarding, "no") != 0;
+    agent_enabled = strcmp(agent_forwarding, "yes") == 0;
+    x11_enabled = strcmp(x11_forwarding, "yes") == 0;
+
+    result->status = (strcmp(permit_root, "yes") == 0 ||
+                      password_enabled || !publickey_enabled) ?
+        AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = strcmp(permit_root, "yes") == 0 ?
+        AUDIT_SEVERITY_HIGH :
+        ((password_enabled || !publickey_enabled) ?
+         AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
+    snprintf(result->summary, sizeof(result->summary),
+             result->status == AUDIT_STATUS_WARN ?
+             "openssh_authentication_policy_needs_review" :
+             "openssh_authentication_policy_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "root_login=%s;password_auth=%s;publickey_auth=%s;"
+             "tcp_forwarding=%s;agent_forwarding=%s;x11_forwarding=%s;"
+             "max_auth_tries=%s",
+             root_enabled ? "enabled" : "disabled",
+             password_enabled ? "enabled" : "disabled",
+             publickey_enabled ? "enabled" : "disabled",
+             tcp_enabled ? "enabled" : "disabled",
+             agent_enabled ? "enabled" : "disabled",
+             x11_enabled ? "enabled" : "disabled", max_auth_tries);
+    snprintf(result->expected, sizeof(result->expected),
+             "ssh_authentication_and_forwarding_policy_reviewed");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_WARN ?
+             "review_root_login_password_auth_and_publickey_policy" :
+             "review_forwarding_and_authentication_limits_for_host_role");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "openssh_effective_configuration_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "sshd_-T");
+    return 0;
+#endif
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -873,6 +1145,13 @@ static const struct audit_check_descriptor checks[] = {
         "Login session time policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_login_session_policy
+    },
+    {
+        "AUTH-SSH-001",
+        "ssh",
+        "OpenSSH effective authentication policy",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_authentication_policy
     }
 };
 
