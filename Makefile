@@ -3,7 +3,7 @@ RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
+SRC=src/main.c src/audit_engine.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz
