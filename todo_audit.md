@@ -348,3 +348,10 @@ La hoja de ruta se actualizará junto con el código. No se marcarán checks com
 La auditoría se inicia como fase de desarrollo después de cerrar todos los puntos pendientes de `todo_pf.md`. Mientras tanto, este documento sirve para fijar alcance y evitar que la futura implementación se convierta en una colección de checks superficiales.
 
 La auditoría podrá comprobar el estado de PF, SSH, BPF, ARP y ND, pero no sustituirá los analizadores de red ni cambiará sus políticas. El bloqueo automático de escaneos/ARP/ND seguirá desactivado por defecto salvo decisión explícita y documentada independiente.
+
+
+### Prueba determinista del worker (3 de diciembre de 2026)
+
+- Añadida a `tests/test_core_lifecycle.c` una prueba aislada del ciclo de vida real del supervisor: inicio, rechazo de segundo trabajo mientras el primero sigue activo, estado RUNNING, recolección del resultado y cancelación/recolección.
+- El retardo de 400 ms existe exclusivamente al compilar el test con `AIRBOTZ_AUDIT_WORKER_TESTING`; no se compila en el binario de producción ni cambia el tiempo de auditoría real.
+- La prueba se incorpora al objetivo existente `make test`. Pendiente de ejecución en FreeBSD.
