@@ -100,6 +100,7 @@ struct net_ipv6_nd_observation {
     uint16_t send_cert_identifier;
     uint16_t send_cert_all_components;
     uint16_t send_cert_component;
+    uint8_t send_trust_anchor_list_present;
     uint8_t send_trust_anchor_count;
     uint8_t send_trust_anchor_overflow;
     uint8_t send_trust_anchor_name_type[NET_IPV6_SEND_TRUST_ANCHOR_MAX];
