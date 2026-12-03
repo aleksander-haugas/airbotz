@@ -1091,7 +1091,7 @@ network_ipv6_send_cert_trust_validate(
     X509_STORE *store = NULL;
     X509_STORE_CTX *store_context = NULL;
     STACK_OF(X509) *untrusted = NULL;
-    X509_NAME *advertised_name = NULL;
+    X509_NAME *advertised_names[NET_IPV6_SEND_TRUST_ANCHOR_MAX] = { NULL };
     X509 *leaf = NULL, *certificate = NULL;
     const unsigned char *cursor;
     FILE *file = NULL;
@@ -1099,20 +1099,30 @@ network_ipv6_send_cert_trust_validate(
     int fd = -1, certificate_count = 0, store_certificate_count = 0;
     int anchor_match = 0;
     int result = 0;
-    size_t i;
+    size_t i, j;
     const char *state = "certificate_path_invalid";
 
     if (!cfg.ipv6_send_trust_store[0])
         return "trust_store_not_configured";
-    if (session->trust_anchor_name_type == 1) {
-        if (session->trust_anchor_name_length == 0)
-            return "trust_anchor_name_invalid";
-        cursor = session->trust_anchor_name;
-        advertised_name = d2i_X509_NAME(NULL, &cursor,
-            (long)session->trust_anchor_name_length);
-        if (!advertised_name ||
-            cursor != session->trust_anchor_name +
-                session->trust_anchor_name_length) {
+    if (session->trust_anchor_overflow ||
+        session->trust_anchor_count > NET_IPV6_SEND_TRUST_ANCHOR_MAX)
+        return "trust_anchor_candidate_limit";
+    for (j = 0; j < session->trust_anchor_count; j++) {
+        if (session->trust_anchor_name_length[j] == 0) {
+            state = "trust_anchor_name_invalid";
+            goto done;
+        }
+        if (session->trust_anchor_name_type[j] == 1) {
+            cursor = session->trust_anchor_name[j];
+            advertised_names[j] = d2i_X509_NAME(NULL, &cursor,
+                (long)session->trust_anchor_name_length[j]);
+            if (!advertised_names[j] ||
+                cursor != session->trust_anchor_name[j] +
+                    session->trust_anchor_name_length[j]) {
+                state = "trust_anchor_name_invalid";
+                goto done;
+            }
+        } else if (session->trust_anchor_name_type[j] != 2) {
             state = "trust_anchor_name_invalid";
             goto done;
         }
@@ -1160,25 +1170,30 @@ network_ipv6_send_cert_trust_validate(
             goto done;
         }
         {
-            int matches_anchor =
-                (advertised_name &&
-                 X509_NAME_cmp(advertised_name,
-                    X509_get_subject_name(certificate)) == 0) ||
-                (session->trust_anchor_name_type == 2 &&
-                 network_ipv6_send_cert_anchor_fqdn_matches(certificate,
-                    session->trust_anchor_name,
-                    session->trust_anchor_name_length));
+            int matches_anchor = 0;
+            for (j = 0; j < session->trust_anchor_count; j++) {
+                if ((advertised_names[j] &&
+                     X509_NAME_cmp(advertised_names[j],
+                        X509_get_subject_name(certificate)) == 0) ||
+                    (session->trust_anchor_name_type[j] == 2 &&
+                     network_ipv6_send_cert_anchor_fqdn_matches(certificate,
+                        session->trust_anchor_name[j],
+                        session->trust_anchor_name_length[j]))) {
+                    matches_anchor = 1;
+                    break;
+                }
+            }
 
             if (matches_anchor)
                 anchor_match = 1;
 
             /*
-             * If CPA names a Trust Anchor, build the verification store
-             * from that named CA only. Merely finding the advertised name
-             * in a larger store must not allow OpenSSL to terminate the
-             * path at a different locally trusted CA.
+             * If CPA advertises Trust Anchor candidates, build the
+             * verification store only from local CAs matching at least
+             * one candidate. A different CA in the PEM file must not
+             * become an unintended path terminus.
              */
-            if (session->trust_anchor_name_type == 0 || matches_anchor) {
+            if (session->trust_anchor_count == 0 || matches_anchor) {
                 if (X509_STORE_add_cert(store, certificate) != 1) {
                     state = "trust_store_certificate_invalid_or_duplicate";
                     goto done;
@@ -1195,13 +1210,7 @@ network_ipv6_send_cert_trust_validate(
         state = "trust_store_empty_or_unreadable";
         goto done;
     }
-    if (session->trust_anchor_name_type == 2 &&
-        session->trust_anchor_name_length == 0) {
-        state = "trust_anchor_name_invalid";
-        goto done;
-    }
-    if ((session->trust_anchor_name_type == 1 ||
-         session->trust_anchor_name_type == 2) && !anchor_match) {
+    if (session->trust_anchor_count != 0 && !anchor_match) {
         state = "advertised_anchor_not_in_store";
         goto done;
     }
@@ -1265,7 +1274,8 @@ network_ipv6_send_cert_trust_validate(
 done:
     X509_free(certificate);
     X509_free(leaf);
-    X509_NAME_free(advertised_name);
+    for (j = 0; j < NET_IPV6_SEND_TRUST_ANCHOR_MAX; j++)
+        X509_NAME_free(advertised_names[j]);
     X509_STORE_CTX_free(store_context);
     sk_X509_pop_free(untrusted, X509_free);
     X509_STORE_free(store);
