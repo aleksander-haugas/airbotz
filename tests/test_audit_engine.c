@@ -10,7 +10,7 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
-    assert(audit_engine_check_count() == 10);
+    assert(audit_engine_check_count() == 11);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -45,7 +45,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(10) == NULL);
+    assert(audit_engine_check_at(11) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -162,7 +162,20 @@ main(void)
                strcmp(result.source, "FreeBSD_master_passwd") == 0);
     }
 
-    assert(audit_engine_run_check(10, &result) != 0);
+    assert(audit_engine_run_check(10, &result) == 0);
+    assert(strcmp(result.check_id, "AUTH-ACCOUNTS-010") == 0);
+    assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+    assert(result.status == AUDIT_STATUS_INFO || result.status == AUDIT_STATUS_WARN ||
+           result.status == AUDIT_STATUS_SKIP);
+    assert(strstr(result.evidence, "accounts_with_session_policy=") != NULL ||
+           result.status == AUDIT_STATUS_SKIP);
+    assert(strstr(result.evidence, "configured_time_fields=") != NULL ||
+           result.status == AUDIT_STATUS_SKIP);
+    assert(strcmp(result.source,
+                  "getpwent+login_getpwclass+login_getcaptime") == 0 ||
+           result.status == AUDIT_STATUS_SKIP);
+
+    assert(audit_engine_run_check(11, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
