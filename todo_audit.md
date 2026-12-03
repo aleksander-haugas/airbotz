@@ -90,7 +90,7 @@ Reglas:
 - [x] Añadir ejecución inicial de comprobaciones por módulos, con catálogo explícito. Catálogo versionado y primer check SYS-PLATFORM-001 en include/audit_engine.h y src/audit_engine.c; integrado en src/core.c. El catálogo se ampliará por fases.
 - [ ] Añadir modo de auditoría completa y selección de categorías/checks. Implementado en CLI, IPC y catálogo: `airbotz audit` conserva el informe completo; `airbotz audit --category system` y `airbotz audit --check SYS-PLATFORM-001` ejecutan el subconjunto registrado. Pendiente validar compilación e integración en FreeBSD. `system` es la única categoría disponible en el catálogo actual.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas. Implementado el guard: checks que requieren root se marcan SKIP cuando el daemon no tiene EUID 0, con motivo, evidencia y recomendación; cada resultado expone privilegio requerido y contexto efectivo. Pendiente validar en FreeBSD.
-- [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto.
+- [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto. Implementado en CLI: 0=sin hallazgos, 2=uso/selección inválida, 10=advertencia, 11=hallazgo, 12=error de ejecución/daemon. Pendiente validación FreeBSD.
 - [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura.
 - [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura.
 - [x] No introducir otro servicio, socket permanente, daemon o ruta de instalación. El catálogo se integra en el binario, daemon e IPC existentes; Makefile no añade artefactos de servicio.
