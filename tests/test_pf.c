@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <time.h>
 
 
 static void write_script(const char *path, const char *body) {
@@ -51,6 +52,21 @@ static void test_pfctl_failures(void) {
     write_script(script, "kill -TERM \"$$\"\n");
     assert(pf_temp_add("192.0.2.77") == -1);
     assert(log_contains(log_path, "terminated by signal"));
+
+    write_script(script, "sleep 5\n");
+    pf_test_set_timeout_seconds(1);
+    {
+        struct timespec begin, end;
+        double elapsed;
+        assert(clock_gettime(CLOCK_MONOTONIC, &begin) == 0);
+        assert(pf_temp_add("192.0.2.77") == -1);
+        assert(clock_gettime(CLOCK_MONOTONIC, &end) == 0);
+        elapsed = (double)(end.tv_sec - begin.tv_sec) +
+                  (double)(end.tv_nsec - begin.tv_nsec) / 1000000000.0;
+        assert(elapsed < 4.0);
+    }
+    assert(log_contains(log_path, "timed out; child killed and reaped"));
+    pf_test_set_timeout_seconds(0);
 
     write_script(script,
         "dd if=/dev/zero bs=262145 count=1 2>/dev/null\n");
