@@ -464,6 +464,7 @@ struct network_ipv6_send_cert_identity {
     unsigned char key_hash[16];
     unsigned int eku_mask;
     struct timespec validated_at;
+    time_t expires_at;
     struct network_ipv6_send_cert_resource
         resources[NETWORK_IPV6_SEND_CERT_RESOURCE_MAX];
 };
@@ -755,6 +756,8 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
     unsigned int digest_length = 0, eku_mask;
     int der_length, i, resources_inherit = 0, result = 0;
     struct timespec now;
+    ASN1_TIME *current_time = NULL;
+    time_t expires_at = 0;
 
     if (!leaf || !store_context ||
         (eku_mask = network_ipv6_send_cert_eku_mask(leaf)) == 0 ||
@@ -770,8 +773,24 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
     validated_chain = X509_STORE_CTX_get1_chain(store_context);
     if (!validated_chain)
         return 0;
+    current_time = X509_gmtime_adj(NULL, 0);
+    if (!current_time)
+        goto done;
+    expires_at = now.tv_sec + NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS;
     for (i = 0; i < sk_X509_num(validated_chain); i++) {
-        resource_certificate = sk_X509_value(validated_chain, i);
+        X509 *path_certificate = sk_X509_value(validated_chain, i);
+        int days = 0, seconds = 0;
+        if (ASN1_TIME_diff(&days, &seconds, current_time,
+                X509_get0_notAfter(path_certificate)) != 1 ||
+            days < 0 || (days == 0 && seconds <= 0))
+            goto done;
+        {
+            time_t remaining = (time_t)days * 86400 + (time_t)seconds;
+            time_t certificate_expiry = now.tv_sec + remaining;
+            if (certificate_expiry < expires_at)
+                expires_at = certificate_expiry;
+        }
+        resource_certificate = path_certificate;
         if (!network_ipv6_send_cert_resources_extract(
                 resource_certificate, resources, &resource_count,
                 &resources_inherit))
@@ -832,9 +851,11 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
     memcpy(slot->key_hash, digest, 16);
     slot->eku_mask = eku_mask;
     slot->validated_at = now;
+    slot->expires_at = expires_at;
     result = 1;
 
 done:
+    ASN1_TIME_free(current_time);
     sk_X509_pop_free(validated_chain, X509_free);
     OPENSSL_free(der);
     EVP_PKEY_free(public_key);
@@ -954,8 +975,7 @@ network_ipv6_send_cert_identity_observe(
             &network_ipv6_send_cert_identity_cache[i];
         if (!entry->used)
             continue;
-        if (now.tv_sec - entry->validated_at.tv_sec >
-            NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS) {
+        if (now.tv_sec >= entry->expires_at) {
             memset(entry, 0, sizeof(*entry));
             continue;
         }
