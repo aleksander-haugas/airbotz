@@ -15,6 +15,9 @@ main(void)
     char target[] = "/tmp/airbotz-logger-target.XXXXXX";
     char linkpath[] = "/tmp/airbotz-logger-link.XXXXXX";
     char directory[] = "/tmp/airbotz-logger-dir.XXXXXX";
+    char rotate_path[] = "/tmp/airbotz-logger-rotate.XXXXXX";
+    char rotated_path[] = "/tmp/airbotz-logger-rotated.XXXXXX";
+    char truncate_path[] = "/tmp/airbotz-logger-truncate.XXXXXX";
     char buffer[256];
     int fd;
     struct stat st;
@@ -40,6 +43,62 @@ main(void)
     assert(strstr(buffer, "logger hardening regression") != NULL);
     assert(close(fd) == 0);
     assert(unlink(regular) == 0);
+
+    /* Rename-and-create rotation switches subsequent writes to the new file. */
+    fd = mkstemp(rotate_path);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    fd = mkstemp(rotated_path);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    assert(unlink(rotated_path) == 0);
+    assert(logger_init(rotate_path) == 0);
+    logger_log("TEST", "before rename rotation");
+    assert(rename(rotate_path, rotated_path) == 0);
+    fd = open(rotate_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    logger_log("TEST", "after rename rotation");
+    logger_close();
+
+    fd = open(rotated_path, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\\0';
+    assert(strstr(buffer, "before rename rotation") != NULL);
+    assert(strstr(buffer, "after rename rotation") == NULL);
+    assert(close(fd) == 0);
+    fd = open(rotate_path, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\\0';
+    assert(strstr(buffer, "after rename rotation") != NULL);
+    assert(close(fd) == 0);
+    assert(unlink(rotated_path) == 0);
+    assert(unlink(rotate_path) == 0);
+
+    /* Copy-truncate rotation resynchronizes the stream to the new end. */
+    fd = mkstemp(truncate_path);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    assert(logger_init(truncate_path) == 0);
+    logger_log("TEST", "before copy truncate");
+    fd = open(truncate_path, O_WRONLY | O_TRUNC);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    logger_log("TEST", "after copy truncate");
+    logger_close();
+    fd = open(truncate_path, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\\0';
+    assert(strstr(buffer, "after copy truncate") != NULL);
+    assert(strstr(buffer, "before copy truncate") == NULL);
+    assert(close(fd) == 0);
+    assert(unlink(truncate_path) == 0);
 
     /* A final-component symlink must not be followed or modified. */
     fd = mkstemp(target);
