@@ -9,7 +9,7 @@ OBJ=$(SRC:.c=.o)
 all: airbotz
 
 airbotz: $(OBJ)
-	$(CC) $(LDFLAGS) -o $@ $(OBJ) -lcrypto
+	$(CC) $(LDFLAGS) -o $@ $(OBJ) -lcrypto -lutil
 
 .c.o:
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -69,13 +69,13 @@ tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
 tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto
+	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto -lutil
 
 tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c include/audit_engine.h
-	$(CC) $(CFLAGS) -o $@ tests/test_audit_engine.c src/audit_engine.c
+	$(CC) $(CFLAGS) -o $@ tests/test_audit_engine.c src/audit_engine.c -lutil
 
 tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
-	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto
+	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c -lcrypto -lutil
 
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
