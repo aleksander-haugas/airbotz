@@ -10,7 +10,7 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
-    assert(audit_engine_check_count() == 7);
+    assert(audit_engine_check_count() == 8);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -61,6 +61,8 @@ main(void)
     assert(audit_engine_selection_matches(5, NULL, "AUTH-ACCOUNTS-005"));
     assert(audit_engine_selection_matches(6, "accounts", NULL));
     assert(audit_engine_selection_matches(6, NULL, "AUTH-ACCOUNTS-006"));
+    assert(audit_engine_selection_matches(7, "accounts", NULL));
+    assert(audit_engine_selection_matches(7, NULL, "AUTH-ACCOUNTS-007"));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
@@ -126,7 +128,14 @@ main(void)
     assert(strstr(result.evidence, "accounts_past_expiry=") != NULL);
     assert(strcmp(result.source, "getpwent+time") == 0);
 
-    assert(audit_engine_run_check(7, &result) != 0);
+    assert(audit_engine_run_check(7, &result) == 0);
+    assert(strcmp(result.check_id, "AUTH-ACCOUNTS-007") == 0);
+    assert(result.status == AUDIT_STATUS_INFO);
+    assert(strstr(result.evidence, "explicit_login_class=") != NULL);
+    assert(strstr(result.evidence, "default_login_class=") != NULL);
+    assert(strcmp(result.source, "getpwent") == 0);
+
+    assert(audit_engine_run_check(8, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
