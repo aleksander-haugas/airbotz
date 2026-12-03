@@ -296,3 +296,28 @@ Una capacidad ausente no se interpreta como fallo: el límite puede no formar
 parte de la política del host. Los errores de consulta producen WARN/LOW;
 inventario vacío o ninguna clase resoluble produce ERROR. Es de solo lectura,
 no requiere root y devuelve SKIP fuera de FreeBSD.
+
+
+## 24. AUTH-SSH-001 — política efectiva de autenticación OpenSSH
+
+La comprobación consulta la configuración efectiva del servidor mediante
+`/usr/sbin/sshd -T -f /etc/ssh/sshd_config`, sin iniciar ni recargar el
+servicio. La invocación usa `execve()` con ruta y argumentos fijos, entorno
+mínimo, salida estándar acotada a 64 KiB y timeout de cinco segundos; no usa
+shell ni acepta parámetros del IPC. El descriptor requiere root para leer la
+configuración completa. Se valida que el archivo principal sea regular,
+propiedad de root y no modificable por grupo/otros. Si OpenSSH o el archivo
+predeterminado no existen, el check devuelve SKIP; errores de sintaxis,
+ejecución o salida incompleta producen ERROR.
+
+Se extraen únicamente los valores de `permitrootlogin`,
+`passwordauthentication`, `pubkeyauthentication`, `allowtcpforwarding`,
+`allowagentforwarding`, `x11forwarding` y `maxauthtries`. La evidencia
+resume los controles como habilitados/deshabilitados y el límite de intentos;
+no copia la salida completa ni expone secretos. El acceso root irrestricto,
+la autenticación por contraseña habilitada o la autenticación por clave
+pública deshabilitada generan WARN para revisión contextual. La consulta
+representa los valores globales que devuelve `sshd -T` sin contexto
+`-C`; las reglas `Match` que dependan de usuario, dirección o host pueden
+producir políticas distintas y requieren comprobaciones contextuales
+posteriores. Es una observación de solo lectura y no cambia `sshd_config`.
