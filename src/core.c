@@ -690,9 +690,12 @@ network_ipv6_send_cert_resource_authorization(
 }
 
 static int
-network_ipv6_send_cert_identity_cache_store(X509 *leaf)
+network_ipv6_send_cert_identity_cache_store(X509 *leaf,
+    X509_STORE_CTX *store_context)
 {
     struct network_ipv6_send_cert_identity *slot = NULL;
+    STACK_OF(X509) *validated_chain = NULL;
+    X509 *resource_certificate = NULL;
     EVP_PKEY *public_key = NULL;
     unsigned char *der = NULL, *cursor;
     unsigned char digest[EVP_MAX_MD_SIZE];
@@ -703,11 +706,31 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf)
     int der_length, i, resources_inherit = 0, result = 0;
     struct timespec now;
 
-    if (!leaf || (eku_mask = network_ipv6_send_cert_eku_mask(leaf)) == 0 ||
-        !network_ipv6_send_cert_resources_extract(leaf, resources,
-            &resource_count, &resources_inherit) ||
+    if (!leaf || !store_context ||
+        (eku_mask = network_ipv6_send_cert_eku_mask(leaf)) == 0 ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return 0;
+
+    /*
+     * RFC 6487 resource inheritance is resolved from the validated
+     * certification path. OpenSSL has already checked resource nesting
+     * during X509_verify_cert(); use the first explicit IPv6 resource set
+     * walking from the leaf toward the trust anchor.
+     */
+    validated_chain = X509_STORE_CTX_get1_chain(store_context);
+    if (!validated_chain)
+        return 0;
+    for (i = 0; i < sk_X509_num(validated_chain); i++) {
+        resource_certificate = sk_X509_value(validated_chain, i);
+        if (!network_ipv6_send_cert_resources_extract(
+                resource_certificate, resources, &resource_count,
+                &resources_inherit))
+            goto done;
+        if (!resources_inherit)
+            break;
+    }
+    if (resources_inherit || i >= sk_X509_num(validated_chain))
+        goto done;
     public_key = X509_get_pubkey(leaf);
     if (!public_key || EVP_PKEY_base_id(public_key) != EVP_PKEY_RSA)
         goto done;
@@ -755,6 +778,7 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf)
     result = 1;
 
 done:
+    sk_X509_pop_free(validated_chain, X509_free);
     OPENSSL_free(der);
     EVP_PKEY_free(public_key);
     return result;
@@ -1011,8 +1035,8 @@ network_ipv6_send_cert_trust_validate(
     X509_STORE_CTX_set_purpose(store_context, X509_PURPOSE_ANY);
     result = X509_verify_cert(store_context);
     if (result == 1) {
-        state = network_ipv6_send_cert_identity_cache_store(leaf) ?
-            "trusted_certificate_path" :
+        state = network_ipv6_send_cert_identity_cache_store(leaf,
+            store_context) ? "trusted_certificate_path" :
             "trusted_certificate_identity_cache_unavailable";
     } else {
         state = "certificate_path_verification_failed";
