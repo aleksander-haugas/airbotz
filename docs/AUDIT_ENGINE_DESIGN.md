@@ -173,3 +173,8 @@ Los comandos distintos de audit conservan su comportamiento previo.
 ## 14. Prueba determinista del supervisor del worker
 
 El objetivo `tests/test_core_lifecycle` compila el core con `AIRBOTZ_AUDIT_WORKER_TESTING`, que añade una demora fija únicamente en el proceso hijo de prueba y wrappers no disponibles en producción. La prueba comprueba que una segunda solicitud se rechaza mientras el primer PID sigue activo, que el estado informa RUNNING, que el informe final se recibe y que la cancelación mata y recolecta el proceso. La demora no existe en el binario normal. La validación en FreeBSD sigue pendiente.
+
+
+## 15. Inventario local de cuentas: UID duplicados
+
+El catálogo incorpora `AUTH-ACCOUNTS-001` en la categoría `accounts`. Usa la API de la base local de cuentas (`setpwent/getpwent/endpwent`) y no ejecuta comandos ni lee directamente hashes. Ordena los UID obtenidos para detectar grupos duplicados, sin incluir nombres de cuenta ni UID concretos en la evidencia. La salida informa únicamente el total de cuentas, grupos con UID repetido y cuentas implicadas. El inventario tiene un límite fijo de 4096 entradas; si se supera, devuelve ERROR y no presenta un resultado parcial como PASS. La comprobación no requiere root y no modifica el sistema. La validación operativa en FreeBSD queda pendiente.
