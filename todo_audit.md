@@ -91,8 +91,8 @@ Reglas:
 - [ ] Añadir modo de auditoría completa y selección de categorías/checks. Implementado en CLI, IPC y catálogo: `airbotz audit` conserva el informe completo; `airbotz audit --category system` y `airbotz audit --check SYS-PLATFORM-001` ejecutan el subconjunto registrado. Pendiente validar compilación e integración en FreeBSD. `system` es la única categoría disponible en el catálogo actual.
 - [ ] Añadir control de privilegios y explicación de comprobaciones omitidas. Implementado el guard: checks que requieren root se marcan SKIP cuando el daemon no tiene EUID 0, con motivo, evidencia y recomendación; cada resultado expone privilegio requerido y contexto efectivo. Pendiente validar en FreeBSD.
 - [ ] Definir códigos de salida estables para PASS, hallazgos, errores de ejecución y uso incorrecto. Implementado en CLI: 0=sin hallazgos, 2=uso/selección inválida, 10=advertencia, 11=hallazgo, 12=error de ejecución/daemon. Pendiente validación FreeBSD.
-- [ ] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura. Implementado worker de proceso asíncrono (`fork`) con estado consultable por el IPC existente; el proceso hijo usa memoria copy-on-write, y el daemon drena el informe sin bloquear el ciclo. Pendiente compilar y validar la respuesta concurrente del daemon en FreeBSD.
-- [ ] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura. Implementados máximo de un worker activo, buffer de informe limitado al tamaño IPC, timeout global de 15 segundos y cancelación explícita mediante `airbotz audit cancel`; pendiente validar en FreeBSD.
+- [x] Garantizar que una auditoría no bloquea el bucle principal ni degrada SSH/PF/captura. Validado en FreeBSD 15.1: el worker aislado se inicia fuera del handler IPC, el daemon sigue atendiendo `status` durante la carga de clientes y la prueba determinista confirma el estado RUNNING y la finalización del trabajo.
+- [x] Evitar ejecuciones simultáneas ilimitadas; establecer límites y cancelación segura. Validado en FreeBSD 15.1 mediante prueba determinista: se rechaza una segunda solicitud con un worker activo, se completa el trabajo y se cancela/recolecta un worker. Se mantienen el máximo de un worker, el buffer limitado al tamaño IPC y el timeout global de 15 segundos.
 - [x] No introducir otro servicio, socket permanente, daemon o ruta de instalación. El catálogo se integra en el binario, daemon e IPC existentes; Makefile no añade artefactos de servicio.
 
 **Aceptación:** el comando funciona a través de la arquitectura actual, devuelve resultados estructurados y no altera el estado del host.
@@ -355,3 +355,8 @@ La auditoría podrá comprobar el estado de PF, SSH, BPF, ARP y ND, pero no sust
 - Añadida a `tests/test_core_lifecycle.c` una prueba aislada del ciclo de vida real del supervisor: inicio, rechazo de segundo trabajo mientras el primero sigue activo, estado RUNNING, recolección del resultado y cancelación/recolección.
 - El retardo de 400 ms existe exclusivamente al compilar el test con `AIRBOTZ_AUDIT_WORKER_TESTING`; no se compila en el binario de producción ni cambia el tiempo de auditoría real.
 - La prueba se incorpora al objetivo existente `make test`. Pendiente de ejecución en FreeBSD.
+
+
+### Validación del worker en FreeBSD 15.1 (3 de diciembre de 2026)
+
+La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` terminó correctamente. Verifica inicio, exclusión de segundo trabajo, estado RUNNING, entrega del informe, cancelación y recolección del proceso. La prueba se ejecuta con `AIRBOTZ_AUDIT_WORKER_TESTING`; la demora artificial no está presente en el binario de producción. La prueba de ocho clientes IPC y `status` concurrente también terminó sin errores; esa prueba no se usa como evidencia de solapamiento, que queda cubierto por el test determinista.
