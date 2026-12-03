@@ -1102,6 +1102,93 @@ network_ipv6_send_cert_anchor_fqdn_matches(X509 *certificate,
  * that store; a network-supplied certificate is never promoted to a root.
  */
 static int
+network_ipv6_send_cert_sia_valid(X509 *certificate, int is_ca)
+{
+    AUTHORITY_INFO_ACCESS *access = NULL;
+    ACCESS_DESCRIPTION *description;
+    GENERAL_NAME *location;
+    ASN1_OBJECT *ca_repository = NULL, *rpki_manifest = NULL;
+    ASN1_OBJECT *signed_object = NULL;
+    X509_EXTENSION *extension;
+    int extension_index, i, repo_seen = 0, manifest_seen = 0;
+    int repo_rsync = 0, manifest_rsync = 0, signed_seen = 0;
+    int signed_rsync = 0, valid = 0;
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_sinfo_access, -1);
+    if (extension_index < 0 ||
+        X509_get_ext_by_NID(certificate, NID_sinfo_access,
+            extension_index) >= 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    if (!extension || X509_EXTENSION_get_critical(extension) != 0)
+        return 0;
+
+    ca_repository = OBJ_txt2obj("1.3.6.1.5.5.7.48.5", 1);
+    rpki_manifest = OBJ_txt2obj("1.3.6.1.5.5.7.48.10", 1);
+    signed_object = OBJ_txt2obj("1.3.6.1.5.5.7.48.11", 1);
+    access = X509_get_ext_d2i(certificate, NID_sinfo_access, NULL, NULL);
+    if (!ca_repository || !rpki_manifest || !signed_object ||
+        !access || sk_ACCESS_DESCRIPTION_num(access) == 0)
+        goto done;
+
+    for (i = 0; i < sk_ACCESS_DESCRIPTION_num(access); i++) {
+        const unsigned char *uri_data;
+        int uri_length, method;
+
+        description = sk_ACCESS_DESCRIPTION_value(access, i);
+        if (!description || !description->method ||
+            !description->location ||
+            description->location->type != GEN_URI)
+            goto done;
+        method = OBJ_cmp(description->method, ca_repository) == 0 ? 1 :
+            OBJ_cmp(description->method, rpki_manifest) == 0 ? 2 :
+            OBJ_cmp(description->method, signed_object) == 0 ? 3 : 0;
+        if ((is_ca && method != 1 && method != 2) ||
+            (!is_ca && method != 3))
+            goto done;
+
+        location = description->location;
+        uri_data = ASN1_STRING_get0_data(
+            location->d.uniformResourceIdentifier);
+        uri_length = ASN1_STRING_length(
+            location->d.uniformResourceIdentifier);
+        if (!uri_data || uri_length <= 0 ||
+            memchr(uri_data, '\0', (size_t)uri_length) != NULL)
+            goto done;
+
+        if (method == 1)
+            repo_seen = 1;
+        else if (method == 2)
+            manifest_seen = 1;
+        else
+            signed_seen = 1;
+
+        if (uri_length > 8 && memcmp(uri_data, "rsync://", 8) == 0) {
+            if (method == 1)
+                repo_rsync = 1;
+            else if (method == 2)
+                manifest_rsync = 1;
+            else
+                signed_rsync = 1;
+        }
+    }
+
+    valid = is_ca ?
+        (repo_seen && manifest_seen && repo_rsync && manifest_rsync) :
+        (signed_seen && signed_rsync);
+
+done:
+    AUTHORITY_INFO_ACCESS_free(access);
+    ASN1_OBJECT_free(ca_repository);
+    ASN1_OBJECT_free(rpki_manifest);
+    ASN1_OBJECT_free(signed_object);
+    return valid;
+}
+
+static int
 network_ipv6_send_cert_policy_valid(X509 *certificate)
 {
     CERTIFICATEPOLICIES *policies = NULL;
@@ -1465,6 +1552,7 @@ network_ipv6_send_cert_trust_validate(
             !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
             !network_ipv6_send_cert_key_identifiers_valid(certificate, 1) ||
             !network_ipv6_send_cert_policy_valid(certificate) ||
+            !network_ipv6_send_cert_sia_valid(certificate, 1) ||
             !network_ipv6_send_cert_ca_eku_absent(certificate)) {
             state = "trust_anchor_basic_constraints_or_eku_invalid";
             goto done;
@@ -1573,6 +1661,7 @@ network_ipv6_send_cert_trust_validate(
             !network_ipv6_send_cert_basic_constraints_valid(certificate, 1) ||
             !network_ipv6_send_cert_key_identifiers_valid(certificate, 0) ||
             !network_ipv6_send_cert_policy_valid(certificate) ||
+            !network_ipv6_send_cert_sia_valid(certificate, 1) ||
             !network_ipv6_send_cert_ca_eku_absent(certificate) ||
             !network_ipv6_send_cert_key_usage_valid(certificate, 1)) {
             state = "intermediate_key_usage_or_ca_profile_invalid";
@@ -1606,6 +1695,7 @@ network_ipv6_send_cert_trust_validate(
         !network_ipv6_send_cert_basic_constraints_valid(leaf, 0) ||
         !network_ipv6_send_cert_key_identifiers_valid(leaf, 0) ||
         !network_ipv6_send_cert_policy_valid(leaf) ||
+        !network_ipv6_send_cert_sia_valid(leaf, 0) ||
         !network_ipv6_send_cert_key_usage_valid(leaf, 0)) {
         state = "leaf_key_usage_or_ee_profile_invalid";
         goto done;
