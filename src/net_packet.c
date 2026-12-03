@@ -1118,7 +1118,6 @@ ipv6_send_trust_anchor_option_valid(const unsigned char *option,
     if (name_length_out)
         *name_length_out = name_length;
     return 1;
-    return 0;
 }
 
 static int
