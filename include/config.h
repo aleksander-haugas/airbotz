@@ -61,6 +61,10 @@ struct ab_config {
     unsigned ipv6_trusted_router_count;
     unsigned char ipv6_trusted_router_address[32][16];
     unsigned char ipv6_trusted_router_mac[32][6];
+    unsigned ipv6_send_trusted_key_count;
+    char ipv6_send_trusted_key_interface[32][16];
+    unsigned char ipv6_send_trusted_key_address[32][16];
+    unsigned char ipv6_send_trusted_key_hash[32][16];
 };
 int config_load(const char *path, struct ab_config *cfg);
 #endif
