@@ -10,15 +10,22 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
-    assert(audit_engine_check_count() == 1);
+    assert(audit_engine_check_count() == 2);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(1) == NULL);
+    check = audit_engine_check_at(1);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "AUTH-ACCOUNTS-001") == 0);
+    assert(strcmp(check->category, "accounts") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_NONE);
+    assert(audit_engine_check_at(2) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
-    assert(audit_engine_selection_matches(0, NULL, "SYS-PLATFORM-001"));
+    assert(audit_engine_selection_matches(1, "accounts", NULL));
+    assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
     assert(!audit_engine_selection_matches(0, "network", NULL));
+    assert(!audit_engine_selection_matches(1, "system", NULL));
     assert(!audit_engine_selection_matches(0, NULL, "UNKNOWN-CHECK"));
 
     assert(audit_engine_run_check(0, &result) == 0);
@@ -31,10 +38,21 @@ main(void)
     assert(result.platform[0] != '\0');
     assert(result.timestamp[0] != '\0');
     assert(result.duration_ms >= 0);
-    assert(audit_engine_run_check(1, &result) != 0);
+
+    assert(audit_engine_run_check(1, &result) == 0);
+    assert(strcmp(result.check_id, "AUTH-ACCOUNTS-001") == 0);
+    assert(result.category[0] != '\0');
+    assert(result.status == AUDIT_STATUS_PASS ||
+           result.status == AUDIT_STATUS_WARN);
+    assert(strstr(result.evidence, "accounts=") != NULL);
+    assert(strstr(result.evidence, "duplicate_uid_groups=") != NULL);
+    assert(strcmp(result.source, "getpwent") == 0);
+    assert(result.duration_ms >= 0);
+
+    assert(audit_engine_run_check(2, &result) != 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog registration, platform result and metadata");
+    puts("PASS: audit catalog, platform metadata and duplicate-UID inventory");
     return 0;
 }
