@@ -401,6 +401,69 @@ check_root_account_metadata(struct audit_check_result *result)
     return 0;
 }
 
+static int
+check_account_expiry_metadata(struct audit_check_result *result)
+{
+    struct passwd *account;
+    time_t now;
+    size_t count = 0, password_change_set = 0;
+    size_t account_expiry_set = 0, account_expired = 0;
+
+    if (!result)
+        return -1;
+    now = time(NULL);
+    if (now == (time_t)-1) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_expiry_clock_unavailable");
+        snprintf(result->source, sizeof(result->source), "time+getpwent");
+        return -1;
+    }
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        if (account->pw_change != 0)
+            password_change_set++;
+        if (account->pw_expire != 0) {
+            account_expiry_set++;
+            if (account->pw_expire <= now)
+                account_expired++;
+        }
+    }
+    endpwent();
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+    result->status = account_expired ? AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = account_expired ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "account_expiry_metadata_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;password_change_metadata_set=%lu;"
+             "account_expiry_metadata_set=%lu;accounts_past_expiry=%lu",
+             (unsigned long)count, (unsigned long)password_change_set,
+             (unsigned long)account_expiry_set, (unsigned long)account_expired);
+    snprintf(result->expected, sizeof(result->expected),
+             "account_expiry_metadata_reviewed_for_host_policy");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_expired_accounts_and_password_change_policy_contextually");
+    snprintf(result->source, sizeof(result->source), "getpwent+time");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -443,6 +506,13 @@ static const struct audit_check_descriptor checks[] = {
         "Root account metadata inventory",
         AUDIT_PRIVILEGE_NONE,
         check_root_account_metadata
+    ,
+    {
+        "AUTH-ACCOUNTS-006",
+        "accounts",
+        "Account expiry metadata inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_account_expiry_metadata
     }
 };
 
