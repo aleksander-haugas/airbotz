@@ -349,3 +349,27 @@ espacios; patrones con comillas o escapes se consideran inventario incompleto
 en vez de declarar PASS. Las rutas relativas se resuelven desde el directorio
 del archivo que contiene cada directiva `Include`. No inspecciona todavía directorios/archivos `authorized_keys`,
 que tendrán su propio check.
+
+
+## 26. AUTH-SSH-003 — permisos y opciones de authorized_keys
+
+La comprobación requiere root e inventaría las cuentas locales mediante
+`getpwent()`. Revisa los directorios home y `.ssh`, además de los archivos
+`authorized_keys` y `authorized_keys2`, usando descriptores, `O_NOFOLLOW`
+y `fstat()`. Los directorios deben pertenecer a root o a la cuenta
+correspondiente y no ser modificables por grupo/otros; los archivos deben
+ser regulares, pertenecer a root o al usuario y no ser modificables por
+grupo/otros. No sigue symlinks en el componente final de cada apertura.
+
+Solo examina los archivos públicos de claves autorizadas; nunca abre ni lee
+claves privadas. Cada archivo se limita a 8 KiB y cada línea a 4096 bytes.
+La evidencia es agregada y no muestra nombres, rutas, líneas ni material de
+clave. Las apariciones de `command=` y `environment=` se contabilizan como
+opciones que requieren revisión contextual. Las rutas inseguras o permisos
+incorrectos generan WARN/HIGH; esas opciones generan WARN/MEDIUM; errores o
+límites producen ERROR. No modifica permisos ni configuración.
+
+Limitación: esta versión inspecciona únicamente los nombres estándar bajo
+`.ssh`; no interpreta `AuthorizedKeysFile` personalizado ni ubicaciones
+externas configuradas en `sshd_config`. Las opciones detectadas son señales
+para revisión, no una afirmación automática de explotación.
