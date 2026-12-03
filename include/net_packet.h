@@ -92,6 +92,7 @@ struct net_ipv6_nd_observation {
     uint8_t send_key_hash[16];
     /* 0=unknown, 1=inline CGA key, 2=previously verified cached key. */
     uint8_t send_signature_key_source;
+    uint8_t send_proxy_flags;
     uint8_t send_nonce_digest[32];
     uint16_t send_nonce_length;
     uint16_t send_cert_identifier;
