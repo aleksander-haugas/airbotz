@@ -394,6 +394,52 @@ static struct network_ipv6_send_cert_session
     network_ipv6_send_cert_sessions[NETWORK_IPV6_SEND_CERT_SESSION_MAX];
 
 static int
+network_ipv6_send_cert_eku_valid(X509 *certificate)
+{
+    static const char *const send_eku_oids[] = {
+        "1.3.6.1.5.5.7.3.23", /* id-kp-sendRouter */
+        "1.3.6.1.5.5.7.3.24", /* id-kp-sendProxiedRouter */
+        "1.3.6.1.5.5.7.3.25", /* id-kp-sendOwner */
+        "1.3.6.1.5.5.7.3.26"  /* id-kp-sendProxiedOwner */
+    };
+    EXTENDED_KEY_USAGE *usage = NULL;
+    X509_EXTENSION *extension;
+    int extension_index, i, j, valid = 0;
+
+    if (!certificate)
+        return 0;
+    extension_index = X509_get_ext_by_NID(certificate,
+        NID_ext_key_usage, -1);
+    if (extension_index < 0)
+        return 0;
+    extension = X509_get_ext(certificate, extension_index);
+    /* RFC 6494 requires EKU to be present and non-critical. */
+    if (!extension || X509_EXTENSION_get_critical(extension) != 0)
+        return 0;
+    usage = X509_get_ext_d2i(certificate, NID_ext_key_usage, NULL, NULL);
+    if (!usage)
+        return 0;
+
+    for (i = 0; i < sk_ASN1_OBJECT_num(usage) && !valid; i++) {
+        char oid[80];
+        ASN1_OBJECT *object = sk_ASN1_OBJECT_value(usage, i);
+        int length = OBJ_obj2txt(oid, sizeof(oid), object, 1);
+
+        if (length <= 0 || (size_t)length >= sizeof(oid))
+            continue;
+        for (j = 0; j < (int)(sizeof(send_eku_oids) /
+                sizeof(send_eku_oids[0])); j++) {
+            if (strcmp(oid, send_eku_oids[j]) == 0) {
+                valid = 1;
+                break;
+            }
+        }
+    }
+    EXTENDED_KEY_USAGE_free(usage);
+    return valid;
+}
+
+static int
 network_ipv6_send_cert_link_verify(const unsigned char *child_der,
     size_t child_length, const unsigned char *issuer_der,
     size_t issuer_length)
@@ -548,6 +594,10 @@ network_ipv6_send_cert_trust_validate(
     if (!leaf || cursor != session->components[0].der +
             session->components[0].der_length) {
         state = "leaf_certificate_invalid";
+        goto done;
+    }
+    if (!network_ipv6_send_cert_eku_valid(leaf)) {
+        state = "send_eku_missing_or_invalid";
         goto done;
     }
     store_context = X509_STORE_CTX_new();
