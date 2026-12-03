@@ -7571,7 +7571,8 @@ audit_append_result(char *response, size_t response_size, size_t *used,
 }
 
 static int
-handle_audit_request(char *response, size_t response_size)
+handle_audit_request(char *response, size_t response_size,
+                     const char *category_filter, const char *check_filter)
 {
     struct stat st;
     size_t used = 0, active = 0, i;
@@ -7580,6 +7581,54 @@ handle_audit_request(char *response, size_t response_size)
 
     if (!response || response_size < 32)
         return -1;
+    if (category_filter || check_filter) {
+        size_t check_index, matched = 0;
+        if (category_filter && strcmp(category_filter, "system") != 0) {
+            (void)snprintf(response, response_size,
+                           "ERROR unsupported audit category\n");
+            return -1;
+        }
+        for (check_index = 0; check_index < audit_engine_check_count();
+             check_index++)
+            if (audit_engine_selection_matches(check_index,
+                    category_filter, check_filter))
+                matched++;
+        if (matched == 0) {
+            (void)snprintf(response, response_size,
+                           "ERROR no audit checks match selection\n");
+            return -1;
+        }
+        if (snprintf(response, response_size,
+                     "OK audit selection completed\n") < 0)
+            return -1;
+        used = strlen(response);
+        for (check_index = 0; check_index < audit_engine_check_count();
+             check_index++) {
+            struct audit_check_result result;
+            int n;
+            if (!audit_engine_selection_matches(check_index,
+                    category_filter, check_filter))
+                continue;
+            (void)audit_engine_run_check(check_index, &result);
+            n = snprintf(response + used, response_size - used,
+                "schema=%u check=%s category=%s status=%s severity=%s "
+                "evidence=%s source=%s privilege=%s duration_ms=%ld timestamp=%s\n",
+                result.schema_version, result.check_id, result.category,
+                audit_status_name(result.status),
+                audit_severity_name(result.severity),
+                result.evidence[0] ? result.evidence : result.summary,
+                result.source,
+                result.privilege == AUDIT_PRIVILEGE_ROOT ? "root" :
+                (result.privilege == AUDIT_PRIVILEGE_USER ? "user" : "none"),
+                result.duration_ms,
+                result.timestamp[0] ? result.timestamp : "unavailable");
+            if (n < 0 || (size_t)n >= response_size - used)
+                return -1;
+            used += (size_t)n;
+        }
+        response[used] = '\0';
+        return 0;
+    }
     if (snprintf(response, response_size, "OK audit completed\n") < 0)
         return -1;
     used = strlen(response);
@@ -7724,9 +7773,19 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         tokens[count++] = token;
     }
     if (count == 1 && strcmp(tokens[0], "AUDIT") == 0) {
-        int rc = handle_audit_request(response, response_size);
+        int rc = handle_audit_request(response, response_size, NULL, NULL);
         if (rc != 0 && response[0] == '\0')
             snprintf(response, response_size, "ERROR audit report unavailable\n");
+        return rc;
+    }
+    if (count == 3 && strcmp(tokens[0], "AUDIT") == 0 &&
+        strcmp(tokens[1], "CATEGORY") == 0) {
+        int rc = handle_audit_request(response, response_size, tokens[2], NULL);
+        return rc;
+    }
+    if (count == 3 && strcmp(tokens[0], "AUDIT") == 0 &&
+        strcmp(tokens[1], "CHECK") == 0) {
+        int rc = handle_audit_request(response, response_size, NULL, tokens[2]);
         return rc;
     }
     if (count == 1 && strcmp(tokens[0], "STATUS") == 0) {
