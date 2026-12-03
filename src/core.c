@@ -742,7 +742,7 @@ network_ipv6_send_cert_resource_authorization(
 
 static int
 network_ipv6_send_cert_identity_cache_store(X509 *leaf,
-    X509_STORE_CTX *store_context)
+    X509_STORE_CTX *store_context, time_t revocation_expires_at)
 {
     struct network_ipv6_send_cert_identity *slot = NULL;
     STACK_OF(X509) *validated_chain = NULL;
@@ -778,6 +778,8 @@ network_ipv6_send_cert_identity_cache_store(X509 *leaf,
     if (!current_time)
         goto done;
     expires_at = now.tv_sec + NETWORK_IPV6_SEND_CERT_IDENTITY_LIFETIME_SECONDS;
+    if (revocation_expires_at < expires_at)
+        expires_at = revocation_expires_at;
     for (i = 0; i < sk_X509_num(validated_chain); i++) {
         X509 *path_certificate = sk_X509_value(validated_chain, i);
         int days = 0, seconds = 0;
@@ -1559,10 +1561,18 @@ network_ipv6_send_cert_trust_validate(
     int anchor_match = 0;
     int result = 0;
     size_t i, j;
+    struct timespec monotonic_now;
+    ASN1_TIME *current_time = NULL;
+    time_t crl_expires_at = 0;
     const char *state = "certificate_path_invalid";
 
     if (!cfg.ipv6_send_trust_store[0])
         return "trust_store_not_configured";
+    if (clock_gettime(CLOCK_MONOTONIC, &monotonic_now) != 0)
+        return "clock_unavailable";
+    current_time = X509_gmtime_adj(NULL, 0);
+    if (!current_time)
+        return "clock_unavailable";
     if (session->trust_anchor_overflow ||
         session->trust_anchor_count > NET_IPV6_SEND_TRUST_ANCHOR_MAX)
         return "trust_anchor_candidate_limit";
@@ -1698,11 +1708,24 @@ network_ipv6_send_cert_trust_validate(
         X509_CRL *crl = NULL;
         int crl_count = 0;
         while ((crl = PEM_read_X509_CRL(file, NULL, NULL, NULL)) != NULL) {
+            int days = 0, seconds = 0;
+            time_t this_crl_expiry;
             if (!network_ipv6_send_crl_profile_valid(crl)) {
                 X509_CRL_free(crl);
                 state = "trust_store_crl_profile_invalid";
                 goto done;
             }
+            if (ASN1_TIME_diff(&days, &seconds, current_time,
+                    X509_CRL_get0_nextUpdate(crl)) != 1 ||
+                days < 0 || (days == 0 && seconds <= 0)) {
+                X509_CRL_free(crl);
+                state = "trust_store_crl_expired_or_missing_next_update";
+                goto done;
+            }
+            this_crl_expiry = monotonic_now.tv_sec +
+                (time_t)days * 86400 + (time_t)seconds;
+            if (crl_expires_at == 0 || this_crl_expiry < crl_expires_at)
+                crl_expires_at = this_crl_expiry;
             if (X509_STORE_add_crl(store, crl) != 1) {
                 X509_CRL_free(crl);
                 state = "trust_store_crl_invalid_or_duplicate";
@@ -1802,7 +1825,7 @@ network_ipv6_send_cert_trust_validate(
     result = X509_verify_cert(store_context);
     if (result == 1) {
         state = network_ipv6_send_cert_identity_cache_store(leaf,
-            store_context) ? "trusted_certificate_path" :
+            store_context, crl_expires_at) ? "trusted_certificate_path" :
             "trusted_certificate_identity_cache_unavailable";
     } else {
         state = "certificate_path_verification_failed";
@@ -1813,6 +1836,7 @@ done:
     X509_free(leaf);
     for (j = 0; j < NET_IPV6_SEND_TRUST_ANCHOR_MAX; j++)
         X509_NAME_free(advertised_names[j]);
+    ASN1_TIME_free(current_time);
     X509_STORE_CTX_free(store_context);
     sk_X509_pop_free(untrusted, X509_free);
     X509_STORE_free(store);
