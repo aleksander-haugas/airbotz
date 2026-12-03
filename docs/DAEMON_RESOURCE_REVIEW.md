@@ -2,13 +2,15 @@
 
 Target: FreeBSD 15.1, current `rebuild/minimal-pf-ssh` branch.
 
-This combines source review with the operator's reported FreeBSD 15.1 runtime observations. It does not claim stress-test or failure-injection validation.
+This combines source review with the operator's reported FreeBSD 15.1 runtime observations and focused isolated test results. It does not claim stress-test or live PF failure-injection validation.
 
 ## Process and child lifecycle
 
 - AirBotz has one long-running daemon process. The rc.d service starts it through FreeBSD `daemon(8) -f -p`; daemon(8) writes the child PID file and rc.subr uses that PID file with the configured executable as procname.
 - The service script validates the PID path before start: absolute path, no dot components or symlinked directories, trusted directory ownership, non-writable final parent, and a regular existing PID file with an accepted owner.
+- Focused operator validation, FreeBSD 15.1: `make test-rcd` passed. Its isolated fixture recovered from a stale PID file and exercised rc.d start/status/stop plus PID/config path validation; it did not invoke or restart the installed AirBotz service.
 - PF commands are the only production child processes found in the reviewed runtime sources. They are started with `fork()` + `execv("/sbin/pfctl", argv)`; no shell is invoked. Both normal and table-snapshot paths call `waitpid()`, retrying on EINTR, so normally exited children are reaped.
+- Focused operator validation, FreeBSD 15.1: `make tests/test_pf && ./tests/test_pf` compiled and ran successfully (exit status 0). This exercises the controlled child-command and table-snapshot timeout paths using test fixtures; it does not hang or alter the host's real `/sbin/pfctl`.
 - PF command execution and table snapshots now share a 15-second `CLOCK_MONOTONIC` deadline. Snapshot collection polls its output pipe while checking that deadline, rather than blocking on `read()` until EOF. On timeout, AirBotz sends SIGKILL to the direct `pfctl` child and reaps it with `waitpid()`; the operation fails and logs an explicit timeout. The same deadline bounds the post-EOF child wait. A timeout during a PF mutation can leave the operation's external outcome uncertain, so callers must treat the returned failure conservatively and the existing PF/storage drift and recovery procedures remain authoritative. This does not claim to terminate hypothetical descendants of `pfctl`.
 - No other fork/exec, worker process, pthread or detached child path was found in the reviewed production sources.
 
@@ -35,4 +37,4 @@ This combines source review with the operator's reported FreeBSD 15.1 runtime ob
 
 ## Review conclusion
 
-The service PID ownership checks, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. On the operator's FreeBSD 15.1 host, the updated daemon started successfully, survived a `service airbotz restart`, and `procstat -l` confirmed `openfiles=128` and `datasize=524288 KB` soft/hard limits. This confirms normal service restart and both configured limits. The P2 process/resource item remains open only for runtime confirmation of the PF child timeout and failure-path shutdown/PID recovery; no stress or failure injection is claimed.
+The service PID ownership checks, single-client IPC model, fixed/bounded buffers and normal PF child reaping are present. On the operator's FreeBSD 15.1 host, the updated daemon started successfully, survived a `service airbotz restart`, and `procstat -l` confirmed `openfiles=128` and `datasize=524288 KB` soft/hard limits. The isolated PF timeout tests and rc.d stale-PID/start/status/stop test also passed. The dedicated `tests/test_core_lifecycle` failure-initialization cleanup test has not yet been run by the operator; no stress or live PF failure injection is claimed.
