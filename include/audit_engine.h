@@ -44,6 +44,7 @@ struct audit_check_result {
     enum audit_privilege privilege;
     char source[64];
     char platform[96];
+    char timestamp[32];
     long duration_ms;
 };
 
