@@ -10,6 +10,23 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
+    assert(audit_engine_test_authorized_key_options(
+        "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
+    assert(audit_engine_test_authorized_key_options(
+        "environment=\"FOO=bar\" ssh-ed25519 AAAA") == 1);
+    assert(audit_engine_test_authorized_key_options(
+        "from=\"command=echo,10.0.0.0/8\" ssh-ed25519 AAAA") == 0);
+    assert(audit_engine_test_authorized_key_options(
+        "permitopen=\"host:22\",no-pty ssh-ed25519 AAAA") == 0);
+    assert(audit_engine_test_authorized_key_options(
+        "commandish=\"value\" ssh-ed25519 AAAA") == 0);
+    assert(audit_engine_test_authorized_key_options(
+        "environmental=\"value\" ssh-ed25519 AAAA") == 0);
+    assert(audit_engine_test_authorized_key_options(
+        "ssh-ed25519 AAAA") == 0);
+    assert(audit_engine_test_authorized_key_options(
+        "command=\"unterminated ssh-ed25519 AAAA") == -1);
+
     assert(audit_engine_check_count() == 14);
     check = audit_engine_check_at(0);
     assert(check != NULL);
