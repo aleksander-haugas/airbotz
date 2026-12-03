@@ -966,6 +966,84 @@ done:
 }
 
 /*
+ * RFC 6496 proxy signatures exclude any CGA and RSA Signature options
+ * preceding PS from the signed input, although all other preceding NDP
+ * options remain covered.
+ */
+static int
+ipv6_send_proxy_signature_valid(const unsigned char *public_key,
+    size_t public_key_length, const unsigned char *proxy_option,
+    size_t proxy_option_length, size_t fixed_length,
+    const unsigned char *ip6, const unsigned char *icmp,
+    const unsigned char signature_tag[16])
+{
+    const unsigned char *der_cursor = public_key;
+    EVP_PKEY *key = NULL;
+    EVP_MD_CTX *context = NULL;
+    EVP_PKEY_CTX *key_context = NULL;
+    size_t option_offset, signature_length;
+    int result = 0;
+
+    if (!public_key || !proxy_option || !ip6 || !icmp || !signature_tag ||
+        public_key_length == 0 || public_key_length > LONG_MAX ||
+        fixed_length < 4U || proxy_option < icmp + fixed_length ||
+        proxy_option_length < 24U)
+        return 0;
+
+    key = d2i_PUBKEY(NULL, &der_cursor, (long)public_key_length);
+    if (!key || der_cursor != public_key + public_key_length ||
+        EVP_PKEY_base_id(key) != EVP_PKEY_RSA)
+        goto done;
+
+    signature_length = (size_t)EVP_PKEY_get_size(key);
+    if (signature_length < 128U || signature_length > 1024U ||
+        proxy_option_length < 20U + signature_length ||
+        proxy_option_length - 20U - signature_length > 7U)
+        goto done;
+
+    context = EVP_MD_CTX_new();
+    if (!context ||
+        EVP_DigestVerifyInit(context, &key_context, EVP_sha1(), NULL,
+            key) != 1 ||
+        !key_context ||
+        EVP_PKEY_CTX_set_rsa_padding(key_context, RSA_PKCS1_PADDING) <= 0)
+        goto done;
+
+    if (EVP_DigestVerifyUpdate(context, signature_tag, 16U) != 1 ||
+        EVP_DigestVerifyUpdate(context, ip6 + 8, 32U) != 1 ||
+        EVP_DigestVerifyUpdate(context, icmp, 4U) != 1 ||
+        EVP_DigestVerifyUpdate(context, icmp + 4,
+            fixed_length - 4U) != 1)
+        goto done;
+
+    option_offset = fixed_length;
+    while (icmp + option_offset < proxy_option) {
+        const unsigned char *option = icmp + option_offset;
+        size_t option_length;
+
+        if ((size_t)(proxy_option - option) < 2U || option[1] == 0)
+            goto done;
+        option_length = (size_t)option[1] * 8U;
+        if (option_length > (size_t)(proxy_option - option))
+            goto done;
+        if (option[0] != 11U && option[0] != 12U &&
+            EVP_DigestVerifyUpdate(context, option, option_length) != 1)
+            goto done;
+        option_offset += option_length;
+    }
+    if (icmp + option_offset != proxy_option)
+        goto done;
+
+    result = EVP_DigestVerifyFinal(context, proxy_option + 20U,
+        signature_length) == 1;
+
+done:
+    EVP_MD_CTX_free(context);
+    EVP_PKEY_free(key);
+    return result;
+}
+
+/*
  * Bounded volatile SEND public-key cache. Keys are learned only after either
  * CGA parameters, Key Hash and RSA signature verify in one packet, or a full
  * local X.509 certification path has validated. This cache alone is not an
@@ -1344,6 +1422,15 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
         option_length = (size_t)option[1] * 8U;
         if (option_length > icmp_length - option_offset)
             return -1;
+        /*
+         * With PS present RFC 6496 requires CGA and RSA options to be
+         * ignored for both signature verification and ND processing.
+         */
+        if (proxy_option_present &&
+            (option[0] == 11U || option[0] == 12U)) {
+            option_offset += option_length;
+            continue;
+        }
         if (!is_cert_discovery && message_type == 134 &&
             option[0] == 3) {
             if (option_length != 32U || option[2] > 128U)
@@ -1570,9 +1657,9 @@ net_packet_parse_ipv6_nd(const struct net_capture_packet *packet,
                     NET_IPV6_ND_SEND_PROXY_SIGNATURE;
                 proxy_key = ipv6_send_key_cache_lookup(option + 4,
                     &proxy_key_length);
-                if (proxy_key && ipv6_send_signature_valid(proxy_key,
-                        proxy_key_length, option, option_length, ip6, icmp,
-                        proxy_tag))
+                if (proxy_key && ipv6_send_proxy_signature_valid(proxy_key,
+                        proxy_key_length, option, option_length, fixed_length,
+                        ip6, icmp, proxy_tag))
                     observation->send_proxy_flags |=
                         NET_IPV6_ND_SEND_PROXY_VERIFIED;
                 break;
