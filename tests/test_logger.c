@@ -124,6 +124,6 @@ main(void)
     logger_close();
     assert(rmdir(directory) == 0);
 
-    puts("PASS: logger regular-file append, symlink rejection and non-regular-file rejection");
+    puts("PASS: logger append, rename/copy-truncate rotation, symlink rejection and non-regular-file rejection");
     return 0;
 }
