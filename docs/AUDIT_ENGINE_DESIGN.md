@@ -1,6 +1,6 @@
 # Diseño del motor de auditoría local de AirBotz
 
-Estado: especificación de arquitectura; todavía no implementa nuevos checks ni cambia el comportamiento del daemon.
+Estado: diseño de referencia; la integración inicial del catálogo y la ejecución asíncrona ya están conectadas en el daemon. La cobertura de checks sigue siendo parcial y requiere validación operativa en FreeBSD.
 
 ## 1. Inventario de la arquitectura existente
 
@@ -31,7 +31,7 @@ El CLI ya acepta airbotz audit y envía el mensaje IPC AUDIT. Esto es una interf
 5. Resultado: cada check produce un registro estructurado en memoria; el formateador genera texto o JSON desde el mismo modelo.
 6. CLI: presenta la respuesta sin modificar el host. La exportación a archivo queda fuera de la primera implementación.
 
-El coordinador no debe bloquear el bucle principal. La implementación elegida deberá usar un trabajo acotado y una respuesta IPC consultable/streaming acotado, o un mecanismo equivalente compatible con el protocolo actual. No se debe ejecutar una auditoría completa síncrona dentro del handler IPC. La elección concreta se cerrará antes de implementar el motor.
+El coordinador no bloquea el bucle principal. La implementación actual encola la petición desde el handler IPC y, una vez cerrada la conexión del cliente, lanza un único proceso worker mediante fork(). El worker hereda una instantánea copy-on-write del estado del daemon; así puede consultar configuración, contadores de captura y estado PF sin leer memoria que el bucle principal esté modificando. El resultado se transmite por una tubería acotada al proceso padre. El daemon drena esa tubería durante su ciclo normal y responde a `AUDIT STATUS`; el CLI consulta hasta recibir el informe final. El worker tiene un límite de 15 segundos y se admite una sola auditoría activa. Se elige aislamiento por proceso en lugar de pthreads porque el handler heredado consulta numerosas estructuras globales; fork evita introducir carreras de datos y no requiere convertir todos los subsistemas a acceso sincronizado.
 
 ## 3. Contrato normalizado de resultados (versión 1)
 
@@ -80,13 +80,13 @@ Valores iniciales de diseño para la primera versión; deberán validarse contra
 - máximo 256 bytes para cada clave y 1024 bytes para cada valor de evidencia;
 - máximo 64 KiB para el documento completo de resultados;
 - presupuesto de memoria de 8 MiB para el coordinador, buffers y resultados de auditoría (límite de diseño que deberá hacerse cumplir explícitamente, no un RLIMIT global del daemon);
-- máximo 15 segundos de tiempo total por trabajo de auditoría;
-- máximo una auditoría activa por daemon;
+- máximo 15 segundos de tiempo total por trabajo de auditoría (implementado en el supervisor del worker);
+- máximo una auditoría activa por daemon (implementado);
 - cada check debe tener deadline y no puede esperar indefinidamente a un comando o descriptor;
 - no ejecutar comandos mediante shell; usar APIs del sistema o argv fijo, salida y entorno acotados;
 - no aceptar rutas, nombres de binario, sysctl arbitrarios ni comandos del cliente como instrucciones ejecutables.
 
-Los límites anteriores son límites de diseño, no capacidades implementadas ni validadas aún. La integración deberá resolver la incompatibilidad potencial entre el presupuesto de 64 KiB y el tamaño de respuesta IPC actual sin aumentar ilimitadamente buffers.
+El timeout de 15 segundos, la ejecución única y el buffer de informe acotado al tamaño de respuesta IPC están implementados. El presupuesto total de memoria de 8 MiB, el truncamiento explícito de resultados y los deadlines individuales por check siguen pendientes de implementación/validación.
 
 ## 5. Privilegios y solo lectura
 
@@ -115,7 +115,7 @@ No se construirá un segundo daemon, segundo socket, servicio auxiliar, motor de
 
 ## 8. Pendiente antes de implementar
 
-- Confirmar el formato de transporte IPC para resultados superiores al tamaño actual, manteniendo el bucle principal responsivo.
+- Validar en FreeBSD el transporte asíncrono por tubería y la consulta de estado IPC, incluyendo la respuesta del daemon durante una auditoría.
 - Definir catálogo/registro estático de checks y códigos de salida CLI.
 - Definir detección de plataforma y versión con fuentes nativas y comportamiento SKIP en versiones no soportadas.
 - Convertir estos límites de diseño en constantes verificadas y pruebas de límites.
@@ -135,7 +135,7 @@ Los resultados parciales deben incluir un indicador global de completitud y la c
 
 La primera iteración del catálogo está implementada en include/audit_engine.h y src/audit_engine.c. El catálogo estático contiene SYS-PLATFORM-001, una comprobación sin privilegios que obtiene sistema, release y arquitectura mediante uname. Cada ejecución devuelve schema_version, ID/categoría/título, estado/severidad, evidencia mínima, fuente, privilegio, timestamp UTC y duración monotónica. src/core.c ejecuta el catálogo desde el handler AUDIT existente y añade el registro versionado a la respuesta, sin crear otro proceso ni socket.
 
-Esta iteración es deliberadamente parcial: las comprobaciones heredadas de PF, captura, SSH log y almacenamiento siguen en el handler antiguo y conservan su formato legacy. La selección inicial por categoría/check ya está conectada para el catálogo modular (solo categoría system y SYS-PLATFORM-001 en esta iteración). Todavía no existen perfiles, salida JSON, códigos de salida diferenciados, cancelación ni ejecución fuera del bucle principal. Por ello, el contrato v1 está iniciado, no completado, y la Fase 1 permanece abierta hasta cerrar esos puntos y migrar los checks restantes.
+Esta iteración es deliberadamente parcial: las comprobaciones heredadas de PF, captura, SSH log y almacenamiento siguen en el handler antiguo y conservan su formato legacy. La selección inicial por categoría/check ya está conectada para el catálogo modular (solo categoría system y SYS-PLATFORM-001 en esta iteración). Todavía no existen perfiles ni salida JSON. Los códigos de salida diferenciados están conectados en el CLI. La auditoría se ejecuta en un worker de proceso asíncrono con límite global y una ejecución simultánea; la cancelación explícita desde el CLI todavía no está implementada. Por ello, el contrato v1 está iniciado, no completado, y la Fase 1 permanece abierta hasta cerrar esos puntos y migrar los checks restantes.
 
 
 ## 11. Selección inicial de alcance
