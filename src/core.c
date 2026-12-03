@@ -1139,6 +1139,36 @@ done:
     return valid;
 }
 
+static int
+network_ipv6_send_crl_profile_valid(X509_CRL *crl)
+{
+    STACK_OF(X509_REVOKED) *revoked;
+    int aki_index, number_index, i;
+
+    if (!crl || X509_CRL_get_version(crl) != 1)
+        return 0; /* RFC 6487 requires a v2 CRL. */
+
+    aki_index = X509_CRL_get_ext_by_NID(crl,
+        NID_authority_key_identifier, -1);
+    number_index = X509_CRL_get_ext_by_NID(crl,
+        NID_crl_number, -1);
+    if (aki_index < 0 || number_index < 0 ||
+        X509_CRL_get_ext_by_NID(crl, NID_authority_key_identifier,
+            aki_index) >= 0 ||
+        X509_CRL_get_ext_by_NID(crl, NID_crl_number,
+            number_index) >= 0 ||
+        X509_CRL_get_ext_count(crl) != 2)
+        return 0;
+
+    revoked = X509_CRL_get_REVOKED(crl);
+    for (i = 0; revoked && i < sk_X509_REVOKED_num(revoked); i++) {
+        X509_REVOKED *entry = sk_X509_REVOKED_value(revoked, i);
+        if (!entry || X509_REVOKED_get_ext_count(entry) != 0)
+            return 0;
+    }
+    return 1;
+}
+
 static const char *
 network_ipv6_send_cert_trust_validate(
     const struct network_ipv6_send_cert_session *session)
@@ -1288,6 +1318,11 @@ network_ipv6_send_cert_trust_validate(
         X509_CRL *crl = NULL;
         int crl_count = 0;
         while ((crl = PEM_read_X509_CRL(file, NULL, NULL, NULL)) != NULL) {
+            if (!network_ipv6_send_crl_profile_valid(crl)) {
+                X509_CRL_free(crl);
+                state = "trust_store_crl_profile_invalid";
+                goto done;
+            }
             if (X509_STORE_add_crl(store, crl) != 1) {
                 X509_CRL_free(crl);
                 state = "trust_store_crl_invalid_or_duplicate";
