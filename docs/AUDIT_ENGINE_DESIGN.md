@@ -390,3 +390,22 @@ Fuente: `/usr/sbin/sshd -T -f /etc/ssh/sshd_config`, con las mismas restriccione
 Consulta mediante `sshd -T` las directivas efectivas `AllowUsers`, `AllowGroups`, `DenyUsers` y `DenyGroups`. La evidencia contiene solo el número de entradas de cada lista; no expone nombres de cuentas, grupos ni patrones. Las listas ausentes se interpretan como no configuradas.
 
 El resultado es INFO cuando existe al menos una lista y WARN/LOW cuando no hay restricciones explícitas por usuario/grupo, recomendando revisar si el rol del host requiere una lista de permitidos. No interpreta patrones, no calcula la intersección entre directivas ni demuestra que una cuenta concreta pueda autenticarse. Las reglas `Match` dependientes de conexión y los parámetros personalizados del daemon quedan fuera del alcance de esta consulta global.
+
+
+## 24. Auditoría de integración PAM de OpenSSH
+
+El catálogo incorpora `AUTH-SSH-006` en la categoría `ssh`. Consulta
+`UsePAM` efectivo mediante la salida acotada de `sshd -T`. Si PAM está
+deshabilitado, informa `INFO` y no exige que exista un archivo de servicio
+PAM. Si está habilitado, abre `/etc/pam.d/sshd` mediante
+`path_open_file()`, que fija y valida los directorios padres y no sigue
+symlinks en el componente final; comprueba con `fstat()` que sea un archivo
+regular, propiedad de root y no modificable por grupo u otros. Un archivo
+ausente o vacío genera `WARN`; rutas no confiables o permisos inseguros
+generan `WARN` de severidad alta; fallos de lectura/metadatos generan
+`ERROR`. Solo se emiten indicadores booleanos, sin contenido PAM.
+
+El control no interpreta directivas `include`, no evalúa la semántica ni el
+orden de módulos y no declara que una pila PAM sea correcta para todos los
+roles. Esas comprobaciones requieren políticas específicas del host y se
+mantienen fuera de este control inicial. La auditoría es de solo lectura.
