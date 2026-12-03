@@ -13,6 +13,7 @@ This repository distinguishes implemented behavior from planned capabilities. A 
 - [SSH detection design](docs/SSHD_DETECTION_DESIGN.md): current detection semantics, thresholds, limits and response boundary.
 - [SSH parser research log](docs/SSHD_PARSER_RESEARCH.md): parser grammar research, observed message families and regression history.
 - [Active security audit checklist](AUDIT_TODO.md): one current status per task and the remaining SSH 1.0 work.
+- [PF operator contract](docs/PF_OPERATOR_CONTRACT.md): table declarations, dual-stack rule examples, ordering and verification boundaries.
 - [Audit history](docs/AUDIT_HISTORY.md): archived implementation notes, intermediate findings, validation outputs and commit references; historical statuses are not current task status.
 
 ## Current implemented core
