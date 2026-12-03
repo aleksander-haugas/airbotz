@@ -24,6 +24,7 @@ open_trusted_parent(char *path, char basename[NAME_MAX + 1])
     char *slash, *p;
     size_t basename_length;
     int current;
+    struct stat root_st;
 
     if (!path || path[0] != '/') {
         errno = EINVAL;
