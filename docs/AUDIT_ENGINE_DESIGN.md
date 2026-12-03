@@ -314,9 +314,9 @@ Se extraen únicamente los valores de `permitrootlogin`,
 `passwordauthentication`, `pubkeyauthentication`, `allowtcpforwarding`,
 `allowagentforwarding`, `x11forwarding` y `maxauthtries`. La evidencia
 resume los controles como habilitados/deshabilitados y el límite de intentos;
-no copia la salida completa ni expone secretos. El acceso root irrestricto,
-la autenticación por contraseña habilitada o la autenticación por clave
-pública deshabilitada generan WARN para revisión contextual. La consulta
+no copia la salida completa ni expone secretos. Cualquier acceso root permitido, la autenticación por contraseña habilitada o
+la autenticación por clave pública deshabilitada generan WARN para revisión
+contextual; `PermitRootLogin yes` eleva la severidad a HIGH. La consulta
 representa los valores globales que devuelve `sshd -T` sin contexto
 `-C`; las reglas `Match` que dependan de usuario, dirección o host pueden
 producir políticas distintas y requieren comprobaciones contextuales
