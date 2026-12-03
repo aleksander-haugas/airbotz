@@ -69,6 +69,7 @@ const char *audit_privilege_name(enum audit_privilege privilege);
 
 #ifdef AUDIT_ENGINE_TESTING
 int audit_engine_test_authorized_key_options(const char *line);
+int audit_engine_test_authorized_key_noninteractive_shell(const char *shell);
 #endif
 
 #endif
