@@ -367,6 +367,40 @@ check_interactive_shell_inventory(struct audit_check_result *result)
     return 0;
 }
 
+static int
+check_root_account_metadata(struct audit_check_result *result)
+{
+    struct passwd *root;
+    int home_configured, shell_listed;
+
+    if (!result)
+        return -1;
+    root = getpwnam("root");
+    if (!root) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "root_account_lookup_failed");
+        snprintf(result->source, sizeof(result->source), "getpwnam");
+        return -1;
+    }
+    home_configured = root->pw_dir && root->pw_dir[0] == '/';
+    shell_listed = shell_is_listed(root->pw_shell);
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "root_account_metadata_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "uid_zero=%d;home_configured=%d;shell_listed_in_etc_shells=%d",
+             root->pw_uid == 0, home_configured, shell_listed);
+    snprintf(result->expected, sizeof(result->expected),
+             "root_account_metadata_reviewed_in_host_context");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_root_home_and_login_shell_for_host_role");
+    snprintf(result->source, sizeof(result->source),
+             "getpwnam+getusershell");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -402,6 +436,13 @@ static const struct audit_check_descriptor checks[] = {
         "Interactive shell account inventory",
         AUDIT_PRIVILEGE_NONE,
         check_interactive_shell_inventory
+    ,
+    {
+        "AUTH-ACCOUNTS-005",
+        "accounts",
+        "Root account metadata inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_root_account_metadata
     }
 };
 
