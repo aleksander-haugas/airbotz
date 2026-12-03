@@ -122,6 +122,70 @@ check_duplicate_uids(struct audit_check_result *result)
     return 0;
 }
 
+
+static int
+check_uid_zero_accounts(struct audit_check_result *result)
+{
+    struct passwd *account;
+    size_t count = 0, root_accounts = 0, other_uid_zero = 0;
+
+    if (!result)
+        return -1;
+
+    setpwent();
+    while ((account = getpwent()) != NULL) {
+        if (++count > AUDIT_ACCOUNT_LIMIT) {
+            endpwent();
+            result->status = AUDIT_STATUS_ERROR;
+            snprintf(result->summary, sizeof(result->summary),
+                     "account_inventory_limit_exceeded");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "maximum_accounts=%u", (unsigned int)AUDIT_ACCOUNT_LIMIT);
+            snprintf(result->expected, sizeof(result->expected),
+                     "account_inventory_within_safety_limit");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "review_local_account_database");
+            snprintf(result->source, sizeof(result->source), "getpwent");
+            return -1;
+        }
+        if (account->pw_uid == 0) {
+            if (account->pw_name && strcmp(account->pw_name, "root") == 0)
+                root_accounts++;
+            else
+                other_uid_zero++;
+        }
+    }
+    endpwent();
+
+    if (count == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        snprintf(result->summary, sizeof(result->summary),
+                 "account_inventory_unavailable_or_empty");
+        snprintf(result->source, sizeof(result->source), "getpwent");
+        return -1;
+    }
+
+    result->severity = (other_uid_zero || root_accounts != 1) ?
+        AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_LOW;
+    result->status = (other_uid_zero || root_accounts != 1) ?
+        AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
+    snprintf(result->summary, sizeof(result->summary),
+             other_uid_zero ? "additional_uid_zero_accounts_detected" :
+             (root_accounts != 1 ? "root_account_inventory_unexpected" :
+              "only_expected_root_uid_zero_account_detected"));
+    snprintf(result->evidence, sizeof(result->evidence),
+             "accounts=%lu;root_uid_zero_entries=%lu;other_uid_zero_entries=%lu",
+             (unsigned long)count, (unsigned long)root_accounts,
+             (unsigned long)other_uid_zero);
+    snprintf(result->expected, sizeof(result->expected),
+             "exactly_one_root_account_has_uid_zero");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (other_uid_zero || root_accounts != 1) ?
+             "review_uid_zero_accounts_and_root_identity" : "none");
+    snprintf(result->source, sizeof(result->source), "getpwent");
+    return 0;
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -136,6 +200,13 @@ static const struct audit_check_descriptor checks[] = {
         "Duplicate local account UIDs",
         AUDIT_PRIVILEGE_NONE,
         check_duplicate_uids
+    },
+    {
+        "AUTH-ACCOUNTS-002",
+        "accounts",
+        "Unexpected UID 0 accounts",
+        AUDIT_PRIVILEGE_NONE,
+        check_uid_zero_accounts
     }
 };
 
