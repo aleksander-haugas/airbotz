@@ -67,4 +67,8 @@ const char *audit_status_name(enum audit_status status);
 const char *audit_severity_name(enum audit_severity severity);
 const char *audit_privilege_name(enum audit_privilege privilege);
 
+#ifdef AUDIT_ENGINE_TESTING
+int audit_engine_test_authorized_key_options(const char *line);
+#endif
+
 #endif
