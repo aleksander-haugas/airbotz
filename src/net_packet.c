@@ -1140,8 +1140,9 @@ ipv6_send_certificate_option_valid(const unsigned char *option,
     /*
      * Decode the complete DER object rather than accepting any SEQUENCE.
      * SEND RSA signatures require an RSA certificate public key. This checks
-     * certificate syntax/version/key type only; it does not validate time,
-     * issuer signatures, a path, or a local trust anchor.
+     * certificate syntax/version, validity interval and key type. Issuer
+     * signatures are checked later when CPA components are correlated; this
+     * parser alone does not establish a path or local trust.
      */
     der_cursor = option + 4;
     certificate = d2i_X509(NULL, &der_cursor, (long)der_length);
