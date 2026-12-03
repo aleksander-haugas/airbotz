@@ -7824,6 +7824,14 @@ audit_worker_launch_pending(void)
         int rc;
 
         close(pipefd[0]);
+#ifdef AIRBOTZ_AUDIT_WORKER_TESTING
+        {
+            struct timespec test_delay = { 0, 400000000L };
+            while (nanosleep(&test_delay, &test_delay) != 0 &&
+                   errno == EINTR)
+                ;
+        }
+#endif
         memset(report, 0, sizeof(report));
         rc = handle_audit_request(report, sizeof(report),
             audit_worker_category[0] ? audit_worker_category : NULL,
@@ -8008,6 +8016,32 @@ audit_worker_shutdown(void)
     audit_worker_used = 0;
     audit_worker_report[0] = '\0';
 }
+
+#ifdef AIRBOTZ_AUDIT_WORKER_TESTING
+int
+core_test_audit_worker_start(void)
+{
+    return audit_worker_start(NULL, NULL);
+}
+
+void
+core_test_audit_worker_launch(void)
+{
+    audit_worker_launch_pending();
+}
+
+int
+core_test_audit_worker_status(char *response, size_t response_size)
+{
+    return audit_worker_status(response, response_size);
+}
+
+int
+core_test_audit_worker_cancel(char *response, size_t response_size)
+{
+    return audit_worker_cancel(response, response_size);
+}
+#endif
 
 static int
 handle_ipc_request(const char *request, char *response, size_t response_size,
