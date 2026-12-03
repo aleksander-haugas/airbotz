@@ -1329,6 +1329,98 @@ check_ssh_authentication_policy(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 static int
+authkey_open_home(const char *home, uid_t uid)
+{
+    char copy[PATH_MAX], *p;
+    int current;
+    struct stat st;
+
+    if (!home || home[0] != '/' || strlen(home) >= sizeof(copy)) {
+        errno = EINVAL;
+        return -1;
+    }
+    snprintf(copy, sizeof(copy), "%s", home);
+    current = open("/", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (current < 0)
+        return -1;
+    if (fstat(current, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        st.st_uid != 0 || (st.st_mode & 0022) != 0) {
+        close(current);
+        errno = EPERM;
+        return -1;
+    }
+    p = copy + 1;
+    while (*p) {
+        char *end;
+        int next;
+        while (*p == '/')
+            p++;
+        if (!*p)
+            break;
+        end = p;
+        while (*end && *end != '/')
+            end++;
+        if ((size_t)(end - p) > NAME_MAX ||
+            (end - p == 1 && p[0] == '.') ||
+            (end - p == 2 && p[0] == '.' && p[1] == '.')) {
+            close(current);
+            errno = EINVAL;
+            return -1;
+        }
+        if (*end)
+            *end = '\0';
+        next = openat(current, p,
+                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0) {
+            close(current);
+            return -1;
+        }
+        if (fstat(next, &st) != 0 || !S_ISDIR(st.st_mode) ||
+            (st.st_uid != 0 && st.st_uid != uid) ||
+            (st.st_mode & 0022) != 0) {
+            close(next);
+            close(current);
+            errno = EPERM;
+            return -1;
+        }
+        close(current);
+        current = next;
+        if (!*end)
+            break;
+        p = end + 1;
+    }
+    return current;
+}
+
+static int
+authkey_risky_options(const char *line)
+{
+    char field[2048];
+    const char *p = line;
+    size_t n = 0;
+    int quoted = 0, escaped = 0;
+
+    while (*p && *p != '\n' && *p != '\r') {
+        if (escaped)
+            escaped = 0;
+        else if (*p == '\\' && quoted)
+            escaped = 1;
+        else if (*p == '"')
+            quoted = !quoted;
+        else if ((*p == ' ' || *p == '\t') && !quoted)
+            break;
+        if (n + 1 >= sizeof(field))
+            return -1;
+        field[n++] = *p++;
+    }
+    field[n] = '\0';
+    if (!strchr(field, '='))
+        return 0;
+    return strstr(field, "command=") != NULL ||
+           strstr(field, "environment=") != NULL;
+}
+
+static int
 check_authorized_keys(struct audit_check_result *result)
 {
     struct passwd *pw;
@@ -1358,7 +1450,7 @@ check_authorized_keys(struct audit_check_result *result)
             continue;
         }
         /* Require a canonical, symlink-free home and .ssh path. */
-        homefd = open(pw->pw_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        homefd = authkey_open_home(pw->pw_dir, pw->pw_uid);
         if (homefd < 0) {
             if (errno == ENOENT) skipped++; else unsafe++;
             continue;
