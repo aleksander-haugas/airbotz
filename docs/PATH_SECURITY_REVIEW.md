@@ -36,8 +36,8 @@ This review covers the configured SSH source, AirBotz log, configuration and SEN
 
 ## Service executable and PID file
 
-- Before invoking `daemon(8)`, rc.d now validates the executable path independently of the PID path: every parent component must be a real directory, not a symlink, root-owned, and not group/other writable. Root-owned sticky ancestors are allowed, but the final executable directory must not be writable or sticky.
-- The executable itself must be a regular, non-symlink file, root-owned, executable and not group/other writable. This closes the previous gap where rc.d checked only `-x` before launching a root service.
+- Before invoking `daemon(8)`, rc.d now validates the executable path independently of the PID path: every parent component must be a real directory, not a symlink, owned by root or the invoking service UID, and not group/other writable. Root-owned sticky ancestors are allowed, but the final executable directory must not be writable or sticky. When the service runs as root, the ownership rule therefore requires root ownership throughout.
+- The executable itself must be a regular, non-symlink file, owned by root or the invoking UID, executable and not group/other writable. When launched as the intended root service, only a root-owned executable is accepted. This closes the previous gap where rc.d checked only `-x` before launching a root service.
 - The existing PID-path validator rejects dot components and symlinks, checks each parent directory's owner and permissions, rejects a writable/sticky final parent, and validates any existing PID file as a regular non-symlink file with a trusted owner.
 - The rc.conf-selected configuration path is checked again by the daemon's descriptor-based `config_load()`; rc.d's `-f` check is only an early diagnostic.
 - `/usr/sbin/daemon` and `/sbin/pfctl` are fixed FreeBSD system paths and remain part of the trusted operating-system installation boundary.
