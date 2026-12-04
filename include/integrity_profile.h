@@ -12,8 +12,14 @@ struct integrity_profile_resolution { size_t selected_roots; size_t missing_opti
 /* Fixed initial FreeBSD 15.1 profile; caller owns neither array nor strings. */
 const struct integrity_root_candidate *integrity_profile_default_candidates(size_t *count);
 
-/* Only ENOENT on optional roots is skippable. Symlinks and other errors fail closed. */
-void integrity_profile_roots_free(struct integrity_scan_root *roots, size_t root_count);\nint integrity_profile_resolve(const struct integrity_root_candidate *candidates,
+/*
+ * Resolve pins each selected root in an open descriptor. The returned array
+ * owns those descriptors; release it with integrity_profile_roots_free().
+ * For caller-constructed roots, set fd to -1 to request safe path resolution.
+ * Only ENOENT on optional roots is skippable; symlinks and other errors fail closed.
+ */
+void integrity_profile_roots_free(struct integrity_scan_root *roots, size_t root_count);
+int integrity_profile_resolve(const struct integrity_root_candidate *candidates,
     size_t candidate_count, struct integrity_scan_root **roots,
     struct integrity_profile_resolution *resolution);
 int integrity_scan_roots(const struct integrity_scan_root *roots, size_t root_count,
