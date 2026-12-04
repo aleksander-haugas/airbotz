@@ -468,14 +468,14 @@ out:
 }
 
 int
-integrity_scan_root(const char *root, struct integrity_entry **entries,
-                    size_t *count, struct integrity_scan_stats *stats)
+integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
+                       size_t *count, struct integrity_scan_stats *stats)
 {
     struct scan_context ctx;
-    struct stat root_st;
-    int root_fd = -1, saved_errno, rc = -1;
+    struct stat root_before, root_after;
+    int saved_errno, rc = -1;
 
-    if (!root || !entries || !count || !stats) {
+    if (root_fd < 0 || !entries || !count || !stats) {
         errno = EINVAL;
         return -1;
     }
@@ -484,13 +484,21 @@ integrity_scan_root(const char *root, struct integrity_entry **entries,
     memset(stats, 0, sizeof(*stats));
     memset(&ctx, 0, sizeof(ctx));
 
-    root_fd = open_root_nofollow(root, &root_st);
-    if (root_fd < 0)
+    if (fstat(root_fd, &root_before) != 0)
         return -1;
-    ctx.root_device = root_st.st_dev;
-
+    if (!S_ISDIR(root_before.st_mode)) {
+        errno = ENOTDIR;
+        return -1;
+    }
+    ctx.root_device = root_before.st_dev;
     if (scan_directory(&ctx, root_fd, "", 0) != 0)
         goto out;
+    if (fstat(root_fd, &root_after) != 0)
+        goto out;
+    if (!same_object_stat(&root_before, &root_after)) {
+        errno = ESTALE;
+        goto out;
+    }
     ctx.stats.bytes_hashed = ctx.bytes_hashed;
     *entries = ctx.items;
     *count = ctx.used;
@@ -499,9 +507,32 @@ integrity_scan_root(const char *root, struct integrity_entry **entries,
     rc = 0;
 out:
     saved_errno = errno;
-    if (root_fd >= 0)
-        close(root_fd);
     free(ctx.items);
+    errno = saved_errno;
+    return rc;
+}
+
+int
+integrity_scan_root(const char *root, struct integrity_entry **entries,
+                    size_t *count, struct integrity_scan_stats *stats)
+{
+    struct stat root_st;
+    int root_fd, saved_errno, rc;
+
+    if (!root || !entries || !count || !stats) {
+        errno = EINVAL;
+        return -1;
+    }
+    root_fd = open_root_nofollow(root, &root_st);
+    if (root_fd < 0) {
+        *entries = NULL;
+        *count = 0;
+        memset(stats, 0, sizeof(*stats));
+        return -1;
+    }
+    rc = integrity_scan_root_fd(root_fd, entries, count, stats);
+    saved_errno = errno;
+    close(root_fd);
     errno = saved_errno;
     return rc;
 }
