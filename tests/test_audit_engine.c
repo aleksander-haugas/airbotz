@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 21);
+    assert(audit_engine_check_count() == 22);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -80,7 +80,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(21) == NULL);
+    assert(audit_engine_check_at(22) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -384,6 +384,21 @@ main(void)
         assert(strstr(result.evidence, "available=") != NULL);
         assert(strstr(result.evidence, "see_other_uids=") != NULL);
         assert(strcmp(result.source, "sysctlbyname:security.bsd") == 0);
+    }
+    assert(audit_engine_selection_matches(21, "system", NULL));
+    assert(audit_engine_selection_matches(21, NULL, "SYS-KERNEL-004"));
+    assert(audit_engine_run_check(21, &result) == 0 ||
+           result.status == AUDIT_STATUS_ERROR);
+    assert(strcmp(result.check_id, "SYS-KERNEL-004") == 0);
+    assert(strcmp(result.category, "system") == 0);
+    assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+    assert(result.status == AUDIT_STATUS_INFO ||
+           result.status == AUDIT_STATUS_SKIP ||
+           result.status == AUDIT_STATUS_ERROR);
+    if (result.status == AUDIT_STATUS_INFO) {
+        assert(strstr(result.evidence, "available=") != NULL);
+        assert(strstr(result.evidence, "elf64_aslr=") != NULL);
+        assert(strcmp(result.source, "sysctlbyname:kern.elf") == 0);
     }
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
