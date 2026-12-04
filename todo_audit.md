@@ -469,3 +469,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Requiere root para consultar las estadísticas live del kernel. Es estrictamente de solo lectura y no activa, desactiva ni reconfigura swap.
 - El resultado es INFO: el porcentaje de swap utilizado debe interpretarse junto con presión de memoria, actividad de paginación y tendencia temporal; no se aplica un umbral universal.
 - Validado en FreeBSD 15.1: `swap_total_pages=4194272`, `swap_used_pages=0`, `swap_available_pages=4194272`, `page_size_bytes=4096`, `swap_used_percent=0`; estado `INFO`. Prueba unitaria, compilación completa, instalación, reinicio e integración daemon/CLI completados. El host dispone de 16 GiB de swap y no tenía páginas en uso durante la captura. No se modificó la configuración.
+
+
+### SYS-FILES-001 — metadatos de directorios críticos
+
+- Implementado como comprobación de solo lectura de los directorios fijos `/etc`, `/boot`, `/root`, `/usr`, `/var` y `/tmp`. Comprueba tipo de objeto, propietario root y escritura por grupo/otros; `/tmp` se trata de forma específica: debe conservar el sticky bit, por lo que su escritura global legítima no se considera por sí sola insegura.
+- Usa `path_open_file()` para validar los directorios padres y no seguir symlinks finales. No enumera contenidos ni revela rutas en la evidencia. Requiere root; en plataformas distintas de FreeBSD se marca SKIP.
+- El criterio es deliberadamente limitado: no impone modos exactos universales ni inspecciona subdirectorios/archivos. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
