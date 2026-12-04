@@ -43,6 +43,24 @@ Principios obligatorios:
 - Leer el contenido de archivos personales o secretos para “buscar” información sensible.
 - Sustituir herramientas nativas de administración, actualización, firewall o respuesta a incidentes.
 
+## 2.1. Cobertura comparada con Rootkit Hunter (rkhunter)
+
+AirBotz toma rkhunter como referencia de familias de detección, no como una equivalencia ni como una promesa de detección de rootkits. Cada familia debe tener evidencia propia y límites explícitos:
+
+| Familia de rkhunter | Cobertura AirBotz | Estado y límite |
+|---|---|---|
+| Cambios de hashes/propiedades de binarios | SYS-PKG-001; SYS-FILES-003/004 | Parcial. pkg verifica checksums de archivos de paquetes instalados frente a su base local; no cubre FreeBSD base, archivos no empaquetados ni una base local comprometida. SYS-FILES-004 inventaría SUID/SGID, no compara una baseline histórica. |
+| Permisos y propietarios anómalos | SYS-FILES-001 a 012; AUTH-SSH-002/003/006 | Parcial y por rutas/categorías definidas; no es un barrido universal de todos los archivos. |
+| Rootkits, backdoors y malware conocidos | Ninguna comprobación equivalente todavía | Pendiente. Requerirá firmas offline versionadas, procedencia verificable, caducidad y tratamiento de falsos positivos; nunca descargar firmas durante una auditoría local. |
+| Archivos/directorios ocultos | Ninguna comprobación equivalente todavía | Pendiente. Debe limitarse a raíces confiables, no seguir symlinks y distinguir objetos legítimos de hallazgos. |
+| Strings sospechosas en módulos del kernel | SYS-KERNEL-013 | Solo inventario agregado de módulos KLD cargados; no inspecciona nombres, memoria ni contenido de módulos. No equivale a la detección de strings de rkhunter. |
+| Procesos ocultos o inconsistencias de procesos | Ninguna comprobación equivalente todavía | Pendiente. Necesita comparar fuentes independientes del kernel y evitar afirmar ocultación por diferencias normales de carrera. |
+| Puertos/listeners e interfaces | Fases 4 y 5 | Planificado; los checks actuales de sysctl no sustituyen un inventario de sockets por interfaz. |
+| Configuración de arranque y SSH | SYS-BOOT-001 a 004; AUTH-SSH-001 a 006 | Parcial. Hay metadatos y políticas efectivas, pero no una baseline de integridad del contenido de todos los scripts de arranque. |
+| Root login, cuentas y privilegios | AUTH-ACCOUNTS-001 a 011; SYS-BOOT-002/003 | Parcial y con evidencia agregada; sesiones activas y reglas semánticas sudo/doas siguen pendientes. |
+
+Regla de aceptación: no se marcará una familia de rkhunter como cubierta por una comprobación de metadatos o inventario si no ejecuta realmente la misma clase de verificación. La integridad de paquetes no demuestra que el host esté libre de rootkits; una base local de checksums también puede estar desactualizada o comprometida.
+
 ## 3. Modelo de resultados y severidad
 
 Cada comprobación emitirá un resultado estructurado con, como mínimo:
@@ -242,7 +260,7 @@ Auditar:
 - [ ] Actualizaciones pendientes de FreeBSD base y paquetes, diferenciando ambos sistemas.
 - [ ] Versión de kernel y userland, y discrepancias tras actualizaciones que requieran reinicio.
 - [ ] Paquetes huérfanos, duplicados o instalados desde repositorios inesperados cuando sea verificable.
-- [ ] Integridad de archivos administrados por paquetes. SYS-PKG-001 implementado: ejecuta pkg check -s -a -q sin reparar ni recalcular metadatos; pendiente de pruebas, compilación e integración FreeBSD 15.1.
+- [ ] Integridad de archivos administrados por paquetes. SYS-PKG-001 implementado: ejecuta pkg check -s -a sin reparar ni recalcular metadatos; pendiente de pruebas, compilación e integración FreeBSD 15.1.
 - [ ] Puertos compilados localmente y límites de la información disponible.
 - [ ] Antigüedad de bases de vulnerabilidades; nunca presentar una base desactualizada como evaluación actual.
 - [ ] Opción futura de consulta de avisos oficiales, separada del modo offline y con fuentes/fecha claramente indicadas.
