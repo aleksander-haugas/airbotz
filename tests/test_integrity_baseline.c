@@ -26,6 +26,9 @@ int main(void)
     assert(fd>=0 && write(fd,"original",8)==8 && close(fd)==0);
     statefd=open(state,O_RDONLY|O_DIRECTORY); assert(statefd>=0);
     candidate.path=root; candidate.prefix="root"; candidate.required=1;
+    errno=0;
+    assert(integrity_baseline_update_at(statefd,"missing.db",getuid(),
+        &candidate,1,1,&result)==-1 && errno==ENOENT);
     assert(integrity_baseline_init_at(statefd,"baseline.db",getuid(),&candidate,1,1,&result)==0);
     errno=0;
     assert(integrity_baseline_init_at(statefd,"baseline.db",getuid(),&candidate,1,1,&result)==-1 && errno==EEXIST);
