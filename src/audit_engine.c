@@ -1847,6 +1847,19 @@ check_storage_capacity_pressure(struct audit_check_result *result)
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
+
+static int
+check_storage_swap_usage(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_swap_usage_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
 #endif
 
 #if defined(__FreeBSD__)
