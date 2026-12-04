@@ -51,7 +51,7 @@ AirBotz toma rkhunter como referencia de familias de detección, no como una equ
 |---|---|---|
 | Cambios de hashes/propiedades de binarios | SYS-PKG-001; SYS-FILES-003/004 | Parcial. pkg verifica checksums de archivos de paquetes instalados frente a su base local; no cubre FreeBSD base, archivos no empaquetados ni una base local comprometida. SYS-FILES-004 inventaría SUID/SGID, no compara una baseline histórica. |
 | Permisos y propietarios anómalos | SYS-FILES-001 a 012; AUTH-SSH-002/003/006 | Parcial y por rutas/categorías definidas; no es un barrido universal de todos los archivos. |
-| Rootkits, backdoors y malware conocidos | Ninguna comprobación equivalente todavía | Pendiente. Requerirá firmas offline versionadas, procedencia verificable, caducidad y tratamiento de falsos positivos; nunca descargar firmas durante una auditoría local. |
+| Rootkits, backdoors y malware conocidos | Ninguna; fuera del alcance actual | Omitido deliberadamente mientras AirBotz no disponga de un motor de detección y una fuente de firmas verificable. No se simula cobertura ni se presenta esta familia como implementada. Podrá reconsiderarse cuando exista ese motor. |
 | Archivos/directorios ocultos | Ninguna comprobación equivalente todavía | Pendiente. Debe limitarse a raíces confiables, no seguir symlinks y distinguir objetos legítimos de hallazgos. |
 | Strings sospechosas en módulos del kernel | SYS-KERNEL-013 | Solo inventario agregado de módulos KLD cargados; no inspecciona nombres, memoria ni contenido de módulos. No equivale a la detección de strings de rkhunter. |
 | Procesos ocultos o inconsistencias de procesos | Ninguna comprobación equivalente todavía | Pendiente. Necesita comparar fuentes independientes del kernel y evitar afirmar ocultación por diferencias normales de carrera. |
@@ -574,7 +574,7 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 ### SYS-PKG-001 — integridad de checksums de paquetes instalados
 
-- Implementado como comprobación de solo lectura mediante el gestor nativo de paquetes: pkg check -s -a -q. Compara los archivos administrados por paquetes con los checksums guardados en la base local de pkg; no actualiza la base, no repara archivos y no consulta repositorios ni Internet.
+- Implementado como comprobación de solo lectura mediante el gestor nativo de paquetes: pkg check -s -a. Compara los archivos administrados por paquetes con los checksums guardados en la base local de pkg; no actualiza la base, no repara archivos y no consulta repositorios ni Internet.
 - Valida el ejecutable /usr/local/sbin/pkg con path_open_file() y fstat() y lo ejecuta mediante fexecve() sobre el descriptor ya abierto, con entorno mínimo, timeout de 8 segundos y umbral de 64 KiB para marcar salida extensa. La salida se descarta después de contar líneas/bytes; no se conservan ni muestran rutas de archivos.
 - Una discrepancia comunicada por pkg genera WARN; errores de ejecución generan ERROR; si pkg no está instalado o la plataforma no es FreeBSD, devuelve SKIP. La evidencia es agregada y no incluye nombres de paquetes ni rutas.
-- Pendiente de pruebas unitarias, compilación completa e integración CLI/daemon en FreeBSD 15.1. El check no equivale a verificar el sistema base de FreeBSD, archivos no gestionados por paquetes ni una cadena de confianza comprometida.
+- Pruebas unitarias del catálogo y compilación completa superadas en FreeBSD 15.1. Pendiente de validación integrada CLI/daemon en el host. El check no equivale a verificar el sistema base de FreeBSD, archivos no gestionados por paquetes ni una cadena de confianza comprometida.
