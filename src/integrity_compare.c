@@ -28,9 +28,30 @@ valid_input(const struct integrity_entry *entries, size_t count)
     if (count > INTEGRITY_DB_MAX_ENTRIES || (count && !entries))
         return 0;
     for (i = 0; i < count; i++) {
-        if (!memchr(entries[i].path, '\0', sizeof(entries[i].path)) ||
-            entries[i].path[0] == '/' || entries[i].path[0] == '\0')
+        const char *path = entries[i].path;
+        size_t n, component = 0, k;
+        if (!memchr(path, '\0', sizeof(entries[i].path)) ||
+            path[0] == '/' || path[0] == '\0' ||
+            entries[i].type < INTEGRITY_OBJECT_REGULAR ||
+            entries[i].type > INTEGRITY_OBJECT_OTHER)
             return 0;
+        n = strlen(path);
+        if (n >= sizeof(entries[i].path) || path[n - 1] == '/')
+            return 0;
+        for (k = 0; k <= n; k++) {
+            unsigned char ch = (unsigned char)path[k];
+            if (ch == '/' || ch == '\0') {
+                if (component == 0 ||
+                    (component == 1 && path[k - 1] == '.') ||
+                    (component == 2 && path[k - 2] == '.' && path[k - 1] == '.'))
+                    return 0;
+                component = 0;
+            } else {
+                if (ch < 0x20 || ch == 0x7f || ch == '\\\\')
+                    return 0;
+                component++;
+            }
+        }
     }
     return 1;
 }
@@ -102,7 +123,7 @@ integrity_compare(const struct integrity_entry *baseline, size_t baseline_count,
                 source = old_sorted[i++];
                 type = INTEGRITY_CHANGE_REMOVED;
             } else if (cmp > 0) {
-                source = &new_sorted[j++];
+                source = new_sorted[j++];
                 type = INTEGRITY_CHANGE_ADDED;
             } else {
                 source = new_sorted[j];
