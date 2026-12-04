@@ -17,7 +17,7 @@ static int open_absolute_directory_nofollow(const char *path, struct stat *st);
 /*
  * Initial host profile. All roots are mandatory so a missing directory cannot
  * silently disappear from a persisted baseline. /boot/efi is separate because
- * it is a distinct filesystem and FTS_XDEV intentionally does not cross it.
+ * it is a distinct filesystem and the scanner does not cross mount boundaries.
  */
 static const struct integrity_root_candidate default_candidates[] = {
     { "/etc", "etc", 1 },
