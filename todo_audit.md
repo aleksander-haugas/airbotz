@@ -613,3 +613,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Ordena arrays de punteros, no duplica las estructuras completas; rechaza rutas inválidas y duplicados para evitar resultados ambiguos. La salida se ordena por ruta y ofrece contadores agregados.
 - Incluye `tests/test_integrity_compare.c` para los cuatro estados y comparación contra una baseline vacía. Conectado a `make test` y al binario.
 - Estado: código publicado, pendiente de compilación y ejecución de pruebas en FreeBSD 15.1. Aún no se integra con CLI ni carga/guarda automáticamente una baseline. La verificación no modifica el manifiesto.
+
+
+### SYS-INTEGRITY-001 — verificación de baseline local
+
+- Integrado al catálogo de auditoría como comprobación de solo lectura. Recibe el directorio de estado desde la configuración efectiva del daemon, lo abre mediante `path_open_file()` y exige directorio root-owned sin permisos de grupo/otros. Reutiliza el perfil fijo validado y `integrity_baseline_verify_at()`; nunca crea ni actualiza el manifiesto.
+- Sin manifiesto devuelve SKIP con instrucción de inicialización; coincidencia completa devuelve PASS; altas, bajas o modificaciones devuelven WARN con contadores agregados; incompatibilidad de política, manifiesto inválido o error de escaneo devuelven ERROR. No expone rutas modificadas.
+- El worker de auditoría mantiene 15 s para categorías acotadas y permite hasta 300 s para auditorías de sistema o auditoría completa, porque la verificación actual analiza aproximadamente 9,4 GB. El operador puede consultar el estado del worker mientras se ejecuta y cancelarlo. El timeout ampliado evita confundir una verificación extensa con un fallo del manifiesto; sigue siendo un límite operativo que deberá ajustarse según mediciones.
+- Pendiente: pruebas unitarias/build en FreeBSD 15.1 e integración real con `sudo airbotz audit --check SYS-INTEGRITY-001`. No declarar validado hasta recibir esos resultados.
