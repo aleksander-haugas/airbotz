@@ -1773,8 +1773,8 @@ check_storage_swap_usage(struct audit_check_result *result)
     result->severity = AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_inventory_completed");
     snprintf(result->evidence, sizeof(result->evidence),
-             "swap_devices=%d;swap_total_pages=%u;swap_used_pages=%u;swap_available_pages=%u;page_size_bytes=%d;swap_used_percent=%u",
-             devices, swap.ksw_total, swap.ksw_used, swap.ksw_total - swap.ksw_used,
+             "swap_total_pages=%u;swap_used_pages=%u;swap_available_pages=%u;page_size_bytes=%d;swap_used_percent=%u",
+             swap.ksw_total, swap.ksw_used, swap.ksw_total - swap.ksw_used,
              page_size, swap.ksw_total ? (unsigned int)(((uint64_t)swap.ksw_used * 100U) / swap.ksw_total) : 0U);
     snprintf(result->expected, sizeof(result->expected), "swap_capacity_and_current_usage_reviewed_in_host_context");
     snprintf(result->recommendation, sizeof(result->recommendation), "review_swap_usage_trends_and_memory_pressure_before_capacity_changes");
