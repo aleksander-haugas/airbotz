@@ -61,7 +61,10 @@ hash_regular(const char *path, const struct stat *expected,
         goto out;
     if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
         before.st_size != after.st_size ||
-        before.st_mtime != after.st_mtime || before.st_ctime != after.st_ctime ||
+        before.st_mtim.tv_sec != after.st_mtim.tv_sec ||
+        before.st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
+        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
+        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec ||
         total != (uint64_t)after.st_size) {
         errno = ESTALE;
         goto out;
@@ -107,7 +110,8 @@ hash_symlink(const char *path, const struct stat *expected,
     if (lstat(path, &after) != 0)
         return -1;
     if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
-        before.st_ctime != after.st_ctime) {
+        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
+        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
         errno = ESTALE;
         return -1;
     }
