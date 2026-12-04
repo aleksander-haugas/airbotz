@@ -4770,6 +4770,153 @@ check_suid_sgid_inventory(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+/*
+ * Inventory BSD file flags on a fixed set of security-sensitive files.
+ * This is metadata-only: no file contents are opened or read.
+ */
+static int
+check_sensitive_file_flags(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/etc/master.passwd",
+        "/etc/passwd",
+        "/etc/group",
+        "/etc/rc.conf",
+        "/etc/ssh/sshd_config",
+        "/boot/loader.conf",
+        "/usr/local/sbin/airbotz",
+        "/usr/local/etc/rc.d/airbotz",
+        "/usr/local/etc/airbotz/airbotz.conf"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+    size_t immutable = 0, append_only = 0, no_unlink = 0, nodump = 0;
+    size_t flagged_files = 0;
+
+    if (!result)
+        return -1;
+
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY | O_NONBLOCK, 0);
+        int saved_errno;
+
+        if (fd < 0) {
+            saved_errno = errno;
+            if (saved_errno == ENOENT) {
+                missing++;
+            } else if (saved_errno == EPERM || saved_errno == ELOOP ||
+                       saved_errno == EACCES) {
+                unsafe++;
+            } else {
+                errors++;
+            }
+            continue;
+        }
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode)) {
+            unsafe++;
+            continue;
+        }
+        checked++;
+        {
+            int has_security_flag = 0;
+#ifdef UF_IMMUTABLE
+            if ((st.st_flags & UF_IMMUTABLE) != 0) {
+                immutable++;
+                has_security_flag = 1;
+            }
+#endif
+#ifdef SF_IMMUTABLE
+            if ((st.st_flags & SF_IMMUTABLE) != 0) {
+                immutable++;
+                has_security_flag = 1;
+            }
+#endif
+#ifdef UF_APPEND
+            if ((st.st_flags & UF_APPEND) != 0) {
+                append_only++;
+                has_security_flag = 1;
+            }
+#endif
+#ifdef SF_APPEND
+            if ((st.st_flags & SF_APPEND) != 0) {
+                append_only++;
+                has_security_flag = 1;
+            }
+#endif
+#ifdef SF_NOUNLINK
+            if ((st.st_flags & SF_NOUNLINK) != 0) {
+                no_unlink++;
+                has_security_flag = 1;
+            }
+#endif
+#ifdef UF_NODUMP
+            if ((st.st_flags & UF_NODUMP) != 0)
+                nodump++;
+#endif
+            if (has_security_flag)
+                flagged_files++;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_flag_inventory_incomplete");
+    } else if (unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_flag_paths_require_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_flag_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_files=%lu;unsafe_files=%lu;"
+             "immutable_files=%lu;append_only_files=%lu;"
+             "no_unlink_files=%lu;nodump_files=%lu;"
+             "security_flagged_files=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)immutable,
+             (unsigned long)append_only, (unsigned long)no_unlink,
+             (unsigned long)nodump, (unsigned long)flagged_files,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "sensitive_file_flags_inventoried_without_reading_contents_or_following_symlinks");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (flagged_files || unsafe || errors) ?
+             "review_file_flags_and_unsafe_sensitive_paths_in_host_context" :
+             "review_whether_sensitive_files_need_explicit_protection_flags");
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat:st_flags");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_sensitive_file_flags(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "sensitive_file_flag_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -5078,6 +5225,13 @@ static const struct audit_check_descriptor checks[] = {
         "SUID and SGID executable inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_suid_sgid_inventory
+    },
+    {
+        "SYS-FILES-005",
+        "system",
+        "Sensitive file protection flags inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_sensitive_file_flags
     },
 };
 
