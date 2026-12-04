@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 20);
+    assert(audit_engine_check_count() == 21);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -369,6 +369,21 @@ main(void)
         assert(strstr(result.evidence, "runtime_securelevel=") != NULL);
         assert(strstr(result.evidence, "boot_configuration_complete=") != NULL);
         assert(strstr(result.source, "sysctlbyname:kern.securelevel") != NULL);
+    }
+    assert(audit_engine_selection_matches(20, "system", NULL));
+    assert(audit_engine_selection_matches(20, NULL, "SYS-KERNEL-003"));
+    assert(audit_engine_run_check(20, &result) == 0 ||
+           result.status == AUDIT_STATUS_ERROR);
+    assert(strcmp(result.check_id, "SYS-KERNEL-003") == 0);
+    assert(strcmp(result.category, "system") == 0);
+    assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+    assert(result.status == AUDIT_STATUS_INFO ||
+           result.status == AUDIT_STATUS_SKIP ||
+           result.status == AUDIT_STATUS_ERROR);
+    if (result.status == AUDIT_STATUS_INFO) {
+        assert(strstr(result.evidence, "available=") != NULL);
+        assert(strstr(result.evidence, "see_other_uids=") != NULL);
+        assert(strcmp(result.source, "sysctlbyname:security.bsd") == 0);
     }
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
