@@ -10,14 +10,14 @@
 #include <assert.h>
 #include <errno.h>
 
-static int
-has_path(const struct integrity_entry *entries, size_t count, const char *path)
+static const struct integrity_entry *
+find_path(const struct integrity_entry *entries, size_t count, const char *path)
 {
     size_t i;
     for (i = 0; i < count; i++)
         if (strcmp(entries[i].path, path) == 0)
-            return 1;
-    return 0;
+            return &entries[i];
+    return NULL;
 }
 
 int
@@ -25,9 +25,10 @@ main(void)
 {
     char base[] = "/tmp/airbotz-profile.XXXXXX";
     char *dir = mkdtemp(base);
-    char a[1024], b[1024], f[1024];
+    char a[1024], b[1024], f[1024], linkpath[1024];
     struct integrity_scan_root roots[2];
     struct integrity_entry *entries = NULL;
+    const struct integrity_entry *entry;
     struct integrity_scan_stats stats;
     size_t count = 0;
     int fd;
@@ -46,20 +47,40 @@ main(void)
     roots[0].path = a; roots[0].prefix = "etc";
     roots[1].path = b; roots[1].prefix = "usr/local/etc";
     assert(integrity_scan_roots(roots, 2, &entries, &count, &stats) == 0);
-    assert(count == 2 && stats.entries == 2 && stats.regular_files == 2);
-    assert(has_path(entries, count, "etc/file"));
-    assert(has_path(entries, count, "usr/local/etc/file"));
+    assert(count == 4 && stats.entries == 4 && stats.regular_files == 2);
+    assert(stats.directories == 2);
+    assert(find_path(entries, count, "etc") != NULL);
+    entry = find_path(entries, count, "etc");
+    assert(entry->type == INTEGRITY_OBJECT_DIRECTORY);
+    assert(entry->uid == (uint64_t)getuid());
+    assert(find_path(entries, count, "etc/file") != NULL);
+    assert(find_path(entries, count, "usr/local/etc") != NULL);
+    assert(find_path(entries, count, "usr/local/etc/file") != NULL);
     integrity_db_free(entries);
+    entries = NULL;
 
     roots[1].prefix = "etc";
     errno = 0;
     assert(integrity_scan_roots(roots, 2, &entries, &count, &stats) == -1);
     assert(errno == EEXIST);
+    roots[1].prefix = "etc/sub";
+    errno = 0;
+    assert(integrity_scan_roots(roots, 2, &entries, &count, &stats) == -1);
+    assert(errno == EEXIST);
 
+    assert(snprintf(linkpath, sizeof(linkpath), "%s/link", dir) > 0);
+    assert(symlink(a, linkpath) == 0);
+    roots[1].path = linkpath; roots[1].prefix = "opt";
+    errno = 0;
+    assert(integrity_scan_roots(&roots[1], 1, &entries, &count, &stats) == -1);
+    assert(errno == ELOOP);
+    assert(unlink(linkpath) == 0);
+
+    assert(snprintf(f, sizeof(f), "%s/file", b) > 0);
     assert(unlink(f) == 0);
     assert(snprintf(f, sizeof(f), "%s/file", a) > 0);
     assert(unlink(f) == 0);
     assert(rmdir(a) == 0 && rmdir(b) == 0 && rmdir(dir) == 0);
-    puts("PASS: integrity profile combines roots with distinct manifest namespaces");
+    puts("PASS: integrity profile records root metadata and rejects overlapping roots");
     return 0;
 }
