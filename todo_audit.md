@@ -63,26 +63,17 @@ Regla de aceptación: no se marcará una familia de rkhunter como cubierta por u
 
 ## 2.2. Baseline local de integridad (referencia estilo propupd)
 
-Se planifica una base de referencia local para detectar cambios entre auditorías, separada del inventario de checksums de pkg. No se creará ni actualizará automáticamente durante una auditoría.
+- Objetivo: manifiesto local aprobado para detectar archivos añadidos, eliminados o modificados. La captura y actualización son explícitas y separadas de la verificación; nunca se actualiza automáticamente al detectar diferencias.
+- Formato binario versionado con SHA-256 del payload, validación de rutas relativas, límites de tamaño/entradas, propietario root, archivo regular, modo restrictivo y rechazo de symlinks/hardlinks inesperados. Escritura transaccional mediante temporal, fsync y publicación atómica.
+- Escáner descriptor-relative: recorre raíces fijadas sin seguir symlinks, mantiene descriptores de raíces abiertas, comprueba metadatos antes/después, detecta cambios durante lectura y no cruza límites de filesystem. Límite de 100.000 entradas y 16 GiB de contenido por ejecución.
+- Perfil inicial FreeBSD: 16 raíces obligatorias (/etc, /boot, /boot/efi, /bin, /sbin, /lib, /libexec, /usr/bin, /usr/sbin, /usr/lib, /usr/libexec, /usr/local/bin, /usr/local/sbin, /usr/local/etc, /usr/local/lib y /usr/local/libexec). Se excluyen expresamente raíces volátiles y datos variables como /root, /home, /var, /tmp, /dev, /proc y el árbol completo /usr/local. /boot/efi se trata como raíz independiente por ser otro filesystem. El perfil no se presume portable a otros hosts sin validación.
+- El manifiesto conserva versión de política, cantidad de raíces y fingerprint del conjunto de raíces. Una deriva de política produce ESTALE y exige una decisión explícita; no se interpreta silenciosamente como cambios ordinarios.
+- Ciclo CLI implementado: `airbotz integrity init`, `verify` y `update --confirm`. Requiere UID real y efectivo 0 y directorio de estado root-only. `init` no sobrescribe una referencia existente; `update` exige una referencia previa válida; `verify` no modifica el manifiesto. Las diferencias devuelven código 10 y muestran hasta 100 rutas afectadas.
+- Validación real en FreeBSD 15.1: pruebas unitarias de DB, baseline, scanner, comparación y perfil superadas anteriormente; build completo sin warnings. La baseline del host se creó con 75.591 entradas (67.016 archivos regulares, 4.913 directorios, 3.662 symlinks; 9.443.429.021 bytes hasheados). La primera verificación real devolvió 75.591 sin cambios, cero altas/bajas/modificaciones y exit code 0.
+- Registro de operaciones: el CLI registra solicitudes y resultados en el log configurado. Se ha añadido `logger_log_sync()` para exigir fflush + fsync en eventos de mutación; las operaciones init/update deben registrar durablemente la solicitud antes de tocar la baseline. Este endurecimiento está publicado, pendiente de pruebas locales en FreeBSD.
+- Limitaciones: una baseline local no protege frente a un atacante con root que pueda modificar tanto el sistema como el manifiesto. La primera referencia debe crearse desde un estado conocido como limpio; para una garantía mayor se estudiará exportar o firmar la referencia fuera del host. El perfil actual no cubre todo el filesystem, archivos no gestionados fuera de las raíces ni detección de rootkits por firmas.
+- Pendiente: probar el nuevo contrato de logging durable; añadir el control de integridad al catálogo `airbotz audit` (SKIP si no existe baseline válida, WARN ante diferencias, ERROR ante fallo de verificación); decidir si las operaciones CLI deben pasar por IPC/daemon; valorar hash/digest de manifiesto y auditoría de identidad del administrador. Nunca actualizar automáticamente desde una auditoría.
 
-Interfaz propuesta:
-- `airbotz integrity init`: crear la primera referencia, solo mediante acción explícita de administrador.
-- `airbotz integrity update`: actualizarla explícitamente después de revisar los cambios; nunca aceptar automáticamente el estado observado.
-- `airbotz integrity verify`: comparar el sistema con la referencia y reportar archivos añadidos, eliminados, modificados o con metadatos alterados.
-- Integración posterior con `airbotz audit` como comprobación de solo lectura; si no existe referencia válida, devolver SKIP y explicar cómo inicializarla.
-
-Contenido previsto por entrada: ruta relativa a una raíz aprobada, tipo de objeto, SHA-256 del contenido de archivos regulares, UID, GID, modo, tamaño, número de enlaces y metadatos relevantes. Para symlinks se registra el destino como dato, sin seguirlo; para dispositivos, sockets y FIFOs solo se guardan metadatos, nunca se abren como archivos normales. Se excluyen sistemas de archivos volátiles y puntos de montaje ajenos a las raíces aprobadas.
-
-Protecciones y límites:
-- Base en directorio de estado root-only, archivo regular, propietario root, modo restrictivo, sin symlinks ni hardlinks inesperados.
-- Escritura transaccional: archivo temporal seguro, fsync y rename atómico; conservar la referencia anterior si la actualización falla.
-- Versión de esquema, fecha, plataforma, versión de AirBotz, raíces y política de exclusión guardadas en la referencia.
-- Escaneo descriptor-relative, sin seguir symlinks, con límites de tiempo, cantidad de entradas y memoria; detectar errores/races de lectura y no convertir escaneos incompletos en referencias válidas.
-- La auditoría nunca modifica la referencia. Actualizarla exige una orden distinta y confirmación explícita.
-- Una base local no protege frente a un atacante con root que pueda modificar tanto el sistema como la referencia. La primera referencia debe crearse desde un estado conocido como limpio; para mayor garantía futura se estudiará exportar/firmar la referencia fuera del host.
-- No se hará un barrido ciego de todo `/`: las raíces iniciales se definirán por plataforma y política, excluyendo datos variables, pseudo-filesystems, caches y directorios de runtime.
-
-Estado: primera etapa implementada en `include/integrity_db.h` y `src/integrity_db.c`: manifiesto binario versionado, SHA-256 del payload, validación de rutas relativas, límites de tamaño/entradas, lectura con `O_NOFOLLOW`, verificación de propietario/modo/tipo/enlaces, y escritura temporal con `fsync` + `renameat` atómico. Prueba aislada `tests/test_integrity_db.c` cubre ida/vuelta, rechazo de traversal, preservación de la referencia anterior ante entrada inválida y detección de corrupción. Esta etapa solo implementa almacenamiento; todavía no recorre el sistema ni ofrece comandos CLI. Pendiente validar en FreeBSD 15.1. Próximas etapas: escáner descriptor-relative con exclusiones y límites; comparación; comandos explícitos init/verify/update; integración en auditoría.
 
 ## 3. Modelo de resultados y severidad
 
