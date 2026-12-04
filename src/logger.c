@@ -151,6 +151,62 @@ logger_log(const char *level, const char *fmt, ...)
 }
 
 
+/* Durable audit write for security-sensitive state transitions. */
+int
+logger_log_sync(const char *level, const char *fmt, ...)
+{
+    time_t now;
+    struct tm tmv;
+    char stamp[32];
+    va_list ap;
+    int saved;
+
+    if (!out || out == stderr || !fmt) {
+        errno = EIO;
+        return -1;
+    }
+    logger_refresh_stream();
+    if (!out || out == stderr) {
+        errno = EIO;
+        return -1;
+    }
+    now = time(NULL);
+    if (localtime_r(&now, &tmv) == NULL ||
+        strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &tmv) == 0) {
+        errno = EIO;
+        return -1;
+    }
+    if (fprintf(out, "%s [%s] ", stamp, level ? level : "INFO") < 0) {
+        saved = errno ? errno : EIO;
+        clearerr(out);
+        errno = saved;
+        return -1;
+    }
+    va_start(ap, fmt);
+    if (vfprintf(out, fmt, ap) < 0) {
+        va_end(ap);
+        saved = errno ? errno : EIO;
+        clearerr(out);
+        errno = saved;
+        return -1;
+    }
+    va_end(ap);
+    if (fputc('\n', out) == EOF || fflush(out) != 0) {
+        saved = errno ? errno : EIO;
+        clearerr(out);
+        errno = saved;
+        return -1;
+    }
+    if (fsync(fileno(out)) != 0) {
+        saved = errno;
+        clearerr(out);
+        errno = saved;
+        return -1;
+    }
+    return 0;
+}
+
+
 #define LOGGER_RATE_LIMIT_MAX 256
 #define LOGGER_RATE_LIMIT_KEY_MAX 2048
 struct logger_rate_limit_entry {
