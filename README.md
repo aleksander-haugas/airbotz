@@ -57,6 +57,7 @@ Automatic SSH blocking is not part of this release. PF reconciliation that could
 - Samba, CUPS, DNS, HTTP, mail and other service adapters are conditional future modules.
 - BSM/auditpipe availability, policy, permissions and event coverage must be verified per host.
 - `pkg audit` is an optional package-vulnerability capability, not a substitute for base-system security advisories or integrity verification.
+- A local file-integrity baseline is available through the explicit root-only `integrity init`, `integrity verify` and `integrity update` commands. It records SHA-256 and filesystem metadata for the fixed initial FreeBSD profile; it is not an atomic filesystem snapshot or a rootkit signature engine.
 
 AirBotz does not silently install packages, enable services, change firewall policy, rewrite service configuration or scan networks. Optional integrations require explicit operator configuration.
 
@@ -85,6 +86,8 @@ Run the daemon in the foreground during development:
 ```sh
 sudo ./airbotz -c config/airbotz.conf
 sudo ./airbotz status
+sudo ./airbotz integrity init
+sudo ./airbotz integrity verify
 sudo ./airbotz ip list
 ```
 
