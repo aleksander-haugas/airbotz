@@ -1,491 +1,644 @@
-# AirBotz — comandos, uso e guía de interpretación
+# AirBotz — manual de comandos
 
-Referencia operativa para la rama \`rebuild/minimal-pf-ssh\`. Está escrita para FreeBSD y debe mantenerse sincronizada con la CLI real del código.
+**Alcance:** este documento describe la CLI que implementan `src/main.c`, el protocolo de control de `src/core.c`, el archivo `config/airbotz.conf` y los objetivos del `Makefile` en la rama `rebuild/minimal-pf-ssh`.
 
-> **Importante:** los ejemplos con direcciones IP y MAC son ficticios. Sustituye interfaces, rutas y direcciones por las de tu entorno. Ejecuta las operaciones de administración desde una consola con privilegios adecuados. No habilites bloqueo automático ni cambies la confianza de la red sin verificar antes los datos.
+No es una lista de comandos genéricos de FreeBSD ni una promesa de funciones futuras. Si un comando no aparece aquí, no debe darse por soportado por esta versión.
 
-## 1. Convenciones
+## 1. Antes de empezar
 
-En los ejemplos se usa la ruta instalada:
+AirBotz está orientado a FreeBSD. En los ejemplos:
 
-- Binario: \`/usr/local/sbin/airbotz\`
-- Configuración: \`/usr/local/etc/airbotz/airbotz.conf\`
-- Socket de control predeterminado: \`/var/run/airbotz.sock\`
-- Estado persistente predeterminado: \`/var/db/airbotz\`
+- `sudo airbotz` significa ejecutar el cliente con privilegios root.
+- `<...>` representa un argumento que debes sustituir.
+- Las direcciones IP y MAC de ejemplo pertenecen a rangos/documentación ficticios.
+- Los comandos de cliente requieren que el daemon esté activo y que el socket de control sea accesible. Las operaciones `integrity` se ejecutan directamente y exigen UID real y efectivo 0.
 
-Si has compilado en el repositorio, puedes sustituir \`airbotz\` por \`./airbotz\`.
+Rutas predeterminadas del código:
 
-Los comandos de consulta (por ejemplo, \`status\`, \`audit\`, \`ip list\` y los inventarios) no solicitan cambios de política. Los comandos \`add\`, \`remove\`, \`confirm\`, \`reset\`, \`label\` y las operaciones de baseline sí modifican estado o configuración persistente.
+| Elemento | Valor |
+|---|---|
+| Configuración activa | `/usr/local/etc/airbotz/airbotz.conf` |
+| Configuración de ejemplo instalada | `/usr/local/etc/airbotz/airbotz.conf.sample` |
+| Socket IPC | `/var/run/airbotz.sock` |
+| Log | `/var/log/airbotz.log` |
+| Directorio persistente | `/var/db/airbotz` |
+| Log SSH | `/var/log/auth.log` |
+| PID del servicio | `/var/run/airbotz.pid` |
+
+### Atención: configuración de ejemplo y bloqueo
+
+El archivo versionado `config/airbotz.conf` contiene explícitamente:
+
+```ini
+enable_pf=true
+automatic_blocking=true
+network_capture_enabled=false
+network_scan_detection_enabled=false
+```
+
+Por tanto, **no copies el sample y lo actives sin revisarlo**. Esa configuración de ejemplo habilita PF y el bloqueo automático SSH, aunque la captura de red y la detección de escaneos estén deshabilitadas. En cambio, si se omiten las opciones booleanas, el parser inicializa PF, bloqueo automático, captura y monitor de gateway como desactivados. Comprueba el archivo activo antes de arrancar el servicio.
+
+La instalación del Makefile coloca el archivo como `airbotz.conf.sample`; no crea ni sobrescribe el archivo activo `airbotz.conf`.
 
 ## 2. Compilar, probar e instalar
 
-Desde la raíz del repositorio:
+Desde el repositorio:
 
-\`\`\`sh
+```sh
 cd ~/Projects/airbotz
 make clean
 make
 make test
-\`\`\`
+```
 
-- \`make clean\`: elimina binarios y objetos generados.
-- \`make\`: compila el daemon \`airbotz\` y la utilidad \`airbotz-integrity-sign\`.
-- \`make test\`: ejecuta la suite de pruebas configurada en el Makefile.
-- \`make test-integrity-sign\`: ejecuta específicamente la prueba de firma Ed25519.
-- \`make test-ssh-log-audit\`: ejecuta la auditoría offline del parser de logs SSH.
-- \`make fuzz-ssh\`, \`make bench-ssh-detection\` y \`make eval-ssh-detection\`: objetivos de desarrollo, si están disponibles en la revisión compilada.
+- `make clean`: elimina los objetos, ejecutables y binarios de prueba listados en el objetivo `clean`.
+- `make`: compila `airbotz` y `airbotz-integrity-sign`.
+- `make test`: compila y ejecuta las pruebas incluidas en el objetivo `test`, además de los objetivos `test-integrity-sign`, `test-rcd` y `test-install`.
 
-Algunas pruebas de integración necesitan root. Si se ejecutan sin privilegios pueden mostrar \`SKIP\`; eso no equivale a una prueba superada. Ejecuta por separado los tests privilegiados indicados por el propio proyecto.
+Objetivos adicionales definidos en el Makefile:
 
-Instalación, una vez que compilación y pruebas hayan terminado correctamente:
+```sh
+make test-ssh-log-audit
+make fuzz-ssh
+make bench-ssh-detection
+make eval-ssh-detection
+make test-pf-live
+```
 
-\`\`\`sh
+- `test-ssh-log-audit`: auditoría offline del parser de logs SSH.
+- `fuzz-ssh`: requiere un compilador Clang con libFuzzer; ejecuta el corpus de fuzzing durante un máximo configurado de 60 segundos.
+- `bench-ssh-detection`: benchmark de detección SSH.
+- `eval-ssh-detection`: evaluación de escenarios sintéticos etiquetados; no es una prueba de calidad de producción.
+- `test-pf-live`: compila la prueba PF en vivo e indica ejecutarla manualmente como root; no forma parte del objetivo `test`.
+
+Algunas pruebas de integración pueden necesitar root y mostrar `SKIP` si se ejecutan sin privilegios. **SKIP no significa PASS.** Consulta el resultado de cada prueba y ejecuta aparte las pruebas privilegiadas pertinentes.
+
+Instalar después de compilar y probar:
+
+```sh
 sudo make install
-\`\`\`
+```
 
-La instalación copia los binarios, la configuración de ejemplo y el script rc.d. No significa que debas activar todas las funciones ni el bloqueo automático.
+El objetivo instala los dos ejecutables, el sample de configuración y el script rc.d. No habilita el servicio en `/etc/rc.conf` ni crea el archivo de configuración activo.
 
-## 3. Servicio y configuración
+## 3. Preparar y administrar el servicio
 
-AirBotz es un daemon. En FreeBSD, el servicio se administra con \`service\`:
+Después de revisar el sample, crea el archivo activo solo si aún no existe:
 
-\`\`\`sh
+```sh
+sudo cp /usr/local/etc/airbotz/airbotz.conf.sample \
+  /usr/local/etc/airbotz/airbotz.conf
+sudo vi /usr/local/etc/airbotz/airbotz.conf
+```
+
+Antes de arrancar, revisa especialmente `enable_pf` y `automatic_blocking`. No asumas que el sample es una configuración conservadora: sus valores actuales son `true`.
+
+El script rc.d define `airbotz_enable=NO` como valor predeterminado. Para habilitar el arranque automático, configura conscientemente `airbotz_enable="YES"` en `/etc/rc.conf`.
+
+Comandos FreeBSD:
+
+```sh
 sudo service airbotz start
 sudo service airbotz status
 sudo service airbotz restart
 sudo service airbotz stop
-\`\`\`
+```
 
-Interpretación:
+- `start`: valida las rutas del ejecutable, configuración y PID; después lanza el daemon.
+- `status`: consulta el estado gestionado por rc.subr.
+- `restart`: reinicia el proceso.
+- `stop`: solicita detener el proceso asociado al PID file.
 
-- \`start\`: solicita el arranque del daemon.
-- \`status\`: consulta el estado del servicio rc.d. Para el estado interno detallado usa también \`airbotz status\`.
-- \`restart\`: detiene y vuelve a iniciar el daemon; puede interrumpir temporalmente la supervisión.
-- \`stop\`: detiene el daemon.
+Para comprobar el estado interno y las métricas del daemon usa también `sudo airbotz status`.
 
-Para revisar la configuración instalada:
+## 4. Sintaxis de la CLI
 
-\`\`\`sh
-sudo less /usr/local/etc/airbotz/airbotz.conf
-\`\`\`
+El código implementa estas formas:
 
-Para validar un archivo alternativo, usa la opción global \`-c\`:
+```text
+airbotz [-c <config>]
+airbotz [-c <config>] status
+airbotz [-c <config>] audit
+airbotz [-c <config>] audit --category <name>
+airbotz [-c <config>] audit --check <check-id>
+airbotz [-c <config>] audit cancel
+airbotz [-c <config>] ip list
+airbotz [-c <config>] ip add <address> permanent
+airbotz [-c <config>] ip add <address> temporary <seconds>
+airbotz [-c <config>] ip remove <address> permanent|temporary
+airbotz [-c <config>] arp devices list [offset]
+airbotz [-c <config>] arp devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]
+airbotz [-c <config>] arp devices show <ipv4>
+airbotz [-c <config>] arp devices risk <ipv4>
+airbotz [-c <config>] arp devices labels
+airbotz [-c <config>] arp devices label set <interface> <ipv4> <mac> <label>
+airbotz [-c <config>] arp devices label remove <interface> <ipv4> <mac>
+airbotz [-c <config>] arp trusted list
+airbotz [-c <config>] arp trusted add <ipv4> <mac>
+airbotz [-c <config>] arp trusted remove <ipv4>
+airbotz [-c <config>] arp gateway confirm <ipv4> <mac>
+airbotz [-c <config>] arp gateway reset <ipv4> <mac>
+airbotz [-c <config>] ipv6 devices list [offset]
+airbotz [-c <config>] ipv6 devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]
+airbotz [-c <config>] ipv6 devices show <ipv6>
+airbotz [-c <config>] ipv6 devices risk <ipv6>
+airbotz [-c <config>] ipv6 routers trusted list
+airbotz [-c <config>] ipv6 routers trusted add <link-local-ipv6> <mac>
+airbotz [-c <config>] ipv6 routers trusted remove <link-local-ipv6>
+```
 
-\`\`\`sh
+La opción `-c` debe ir antes del comando:
+
+```sh
 sudo airbotz -c /ruta/airbotz.conf status
 sudo airbotz -c /ruta/airbotz.conf audit
 sudo airbotz -c /ruta/airbotz.conf integrity verify
-\`\`\`
+```
 
-La configuración debe ser válida y coherente con el servicio. Entre las opciones operativas están \`enable_pf\`, \`automatic_blocking\`, \`network_capture_enabled\`, \`network_scan_detection_enabled\`, \`network_interfaces\` y \`arp_gateway_monitor_enabled\`. La captura BPF requiere interfaces configuradas y privilegios adecuados. La detección de patrones de red depende de que la captura esté activa y vea el tráfico relevante.
+No se implementa una orden `help` ni una orden `version` en la CLI mostrada. Una sintaxis no reconocida imprime el uso y termina con código 2.
 
-**Seguridad:** no pongas \`automatic_blocking=true\` sin revisar antes PF, tablas, umbrales, exclusiones y un procedimiento de recuperación. El bloqueo automático SSH debe permanecer desactivado hasta que se haya validado expresamente.
+## 5. Estado del daemon
 
-## 4. Estado general
+```sh
+sudo airbotz status
+```
 
-### \`airbotz status\`
+Envía una petición de solo consulta al socket IPC y devuelve una respuesta de estado con información del daemon, PF, gestión de direcciones, SSH y captura de red.
 
-\`\`\`sh
-airbotz status
-\`\`\`
+En la sección de red, cuando está presente, presta atención a:
 
-Consulta el daemon a través del socket local. Devuelve el estado STATUS y métricas de los subsistemas disponibles.
+- Estado global de captura: `disabled`, `unavailable`, `degraded` o `active`.
+- Estado por interfaz: interfaz, estado de enlace, descriptor de captura, paquetes, errores, reaperturas y antigüedad del último paquete.
+- Contadores BPF: recibidos, descartados y porcentaje de drops cuando el kernel proporciona estadísticas válidas.
+- Contadores de paquetes ARP, IPv4, IPv6, Neighbor Discovery, TCP y UDP.
+- Paquetes malformados, truncados y errores de lectura.
 
 Interpretación:
 
-- Si no puede conectar: comprueba primero \`sudo service airbotz status\`, que el daemon esté iniciado, la ruta del socket y sus permisos.
-- Un proceso activo no significa que todas las funciones opcionales estén habilitadas.
-- Revisa los indicadores de salud, errores, capacidad, eventos descartados y estado de captura cuando aparezcan.
-- Si una función de red está deshabilitada en configuración, la ausencia de eventos de esa función no demuestra que la red esté limpia.
+- `disabled`: la captura no está habilitada por configuración.
+- `unavailable`: está configurada, pero no hay descriptor de captura activo.
+- `degraded`: hay interfaces configuradas que no están todas activas.
+- `active`: todas las interfaces configuradas tienen captura activa en ese momento.
 
-Ejemplo de comprobación operativa:
+Una captura `active` no garantiza visibilidad de todo el tráfico de la red. En redes con switches, AirBotz solo observa el tráfico que llega a la interfaz monitorizada. Un contador de drops distinto de cero indica pérdida de paquetes en BPF; la detección puede quedar incompleta.
 
-\`\`\`sh
-sudo service airbotz status
-airbotz status
-\`\`\`
+Si el cliente responde que el daemon no está disponible, revisa `service airbotz status`, la configuración cargada, el socket y sus permisos.
 
-## 5. Auditoría de seguridad del host
+## 6. Auditoría del host
 
-La auditoría es de lectura. Produce resultados estructurados con identificador de control, categoría, estado, severidad, evidencia y recomendación.
+### Auditoría completa
 
-### Ejecutar auditoría completa
-
-\`\`\`sh
+```sh
 sudo airbotz audit
-\`\`\`
+```
 
 ### Filtrar por categoría
 
-\`\`\`sh
-sudo airbotz audit --category system
-\`\`\`
+Las categorías registradas en esta rama son exactamente:
 
-Sustituye \`system\` por una categoría admitida por la versión instalada. Si el programa responde \`unsupported audit category\`, el nombre no existe en ese catálogo.
+- `system`
+- `accounts`
+- `ssh`
+
+Ejemplos:
+
+```sh
+sudo airbotz audit --category system
+sudo airbotz audit --category accounts
+sudo airbotz audit --category ssh
+```
 
 ### Ejecutar un control concreto
 
-\`\`\`sh
+```sh
 sudo airbotz audit --check SYS-INTEGRITY-001
-\`\`\`
+sudo airbotz audit --check AUTH-SSH-001
+```
 
-El identificador debe existir en el catálogo de controles de la versión instalada. Ejemplo: \`SYS-INTEGRITY-001\` verifica el baseline local de integridad.
+El identificador debe estar registrado en el catálogo compilado. Algunos controles actuales:
 
-### Consultar/cancelar un trabajo
+| ID | Categoría | Qué inventaría o comprueba |
+|---|---|---|
+| `SYS-PLATFORM-001` | system | SO, release y arquitectura |
+| `AUTH-ACCOUNTS-001..011` | accounts | UID duplicados, UID 0, grupos privilegiados, shells, metadatos de cuentas y políticas de login |
+| `AUTH-SSH-001..006` | ssh | Política efectiva de OpenSSH, permisos, authorized_keys, algoritmos, restricciones de acceso e integración PAM |
+| `SYS-KERNEL-001..013` | system | Securelevel, sysctls, mitigaciones, entropía, límites, forwarding, políticas TCP/ICMP y módulos cargados |
+| `SYS-BOOT-001..004` | system | Metadatos de configuración de arranque/sysctl y políticas de login root en terminales |
+| `SYS-STORAGE-001..005` | system | Montajes, flags, separación de rutas, capacidad y swap |
+| `SYS-FILES-001..012` | system | Metadatos de directorios/archivos críticos, SUID/SGID, flags, ACL, symlinks, hardlinks, claves SSH, IPC, instalación y log de AirBotz |
+| `SYS-PKG-001` | system | Integridad de checksums de paquetes instalados |
+| `SYS-INTEGRITY-001` | system | Verificación del baseline local |
 
-\`\`\`sh
-sudo airbotz audit
+Los rangos anteriores son familias de identificadores, no comandos de rango: para ejecutar un control hay que indicar un ID exacto existente.
+
+### Cancelar una auditoría
+
+```sh
 sudo airbotz audit cancel
-\`\`\`
+```
 
-La CLI espera el resultado del trabajo y consulta su estado mientras está en ejecución. La espera del cliente tiene un límite de 20 segundos; si se supera, puede devolver error aunque el worker haya seguido procesando. Consulta de nuevo el estado o los logs antes de concluir que el daemon ha fallado.
+Solicita cancelar el trabajo de auditoría activo. Si no hay un trabajo activo, la respuesta indicará esa situación. No equivale a detener el daemon.
 
-### Interpretación de resultados
+### Cómo interpretar cada registro
 
-Cada hallazgo puede contener campos como:
+Los resultados incluyen campos como:
 
-- \`check\`: identificador estable del control.
-- \`category\`: área auditada.
-- \`status\`: resultado del control.
-- \`severity\`: importancia asignada al hallazgo.
-- \`summary\`: resumen legible.
-- \`evidence\`: datos observados que justifican el resultado.
-- \`recommendation\`: acción sugerida.
-- \`required_privilege\` / \`execution_context\`: privilegios y contexto de ejecución.
-- \`duration_ms\`: duración del control.
+- `schema`: versión del esquema del registro.
+- `check`: identificador del control.
+- `category`: categoría.
+- `status`: resultado.
+- `severity`: severidad.
+- `summary`: resumen de la comprobación.
+- `evidence`: evidencia recogida.
+- `recommendation`: recomendación.
+- `source`: fuente consultada.
+- `required_privilege`: privilegio requerido.
+- `execution_context`: contexto de ejecución.
+- `duration_ms`: duración.
 
-Estados habituales:
+Estados definidos por el motor:
 
 | Estado | Interpretación |
 |---|---|
-| \`PASS\` | El control se ejecutó y no encontró la condición que busca. |
-| \`WARN\` | Se observó una condición que requiere revisión; no implica por sí sola compromiso. |
-| \`FAIL\` | El control detectó una condición negativa según su criterio. |
-| \`ERROR\` | El control no pudo ejecutarse correctamente o encontró un error de ejecución. |
-| \`SKIP\` | El control no se ejecutó, no era aplicable o faltaban condiciones necesarias. |
-| \`INFO\` | Información contextual; no es necesariamente un hallazgo. |
+| `PASS` | El control se ejecutó y su criterio se cumplió. |
+| `WARN` | El control detectó una condición que requiere revisión. |
+| `FAIL` | El criterio del control no se cumplió. |
+| `ERROR` | Error al ejecutar o evaluar el control. |
+| `SKIP` | No se ejecutó o no era aplicable. |
+| `INFO` | Inventario o información contextual, no necesariamente un hallazgo. |
 
-No confundas \`SKIP\` con \`PASS\`, ni un \`WARN\` con prueba concluyente de intrusión. Lee siempre \`evidence\` y \`recommendation\`.
+Severidades definidas: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFO`.
+
+No interpretes `SKIP` como `PASS`. Un `WARN` o `FAIL` tampoco demuestra por sí solo que exista un atacante: examina la evidencia y el contexto del equipo.
 
 ### Códigos de salida de auditoría
 
+La CLI interpreta el informe recibido así:
+
 | Código | Significado |
 |---:|---|
-| \`0\` | Auditoría completada sin WARN/FAIL/ERROR en los resultados analizados. |
-| \`2\` | Uso incorrecto, categoría no admitida o selección sin controles. |
-| \`10\` | Auditoría completada con al menos un WARN/degraded. |
-| \`11\` | Auditoría completada con al menos un FAIL/error de control. |
-| \`12\` | Error de ejecución, resultado ERROR, pérdida de comunicación o timeout del cliente. |
+| `0` | No se encontraron estados WARN/FAIL/ERROR en el informe procesado. |
+| `2` | Sintaxis incorrecta, categoría no soportada o selección sin controles. |
+| `10` | Existe al menos un `WARN` o `warning/degraded`. |
+| `11` | Existe al menos un `FAIL` o estado `error` en minúsculas. |
+| `12` | Respuesta no válida, estado `ERROR`, error de comunicación o espera agotada. |
 
-El código de salida complementa el informe; no sustituye la lectura de cada control.
+El cliente espera el resultado consultando el estado del worker. Su límite de espera es 20 segundos; si se supera, imprime un error de espera. Eso no demuestra que el worker haya terminado: consulta de nuevo el estado del trabajo/daemon y revisa el log.
 
-## 6. Baseline de integridad del sistema
+## 7. Baseline de integridad
 
-El baseline calcula hashes SHA-256 y metadatos de los objetos incluidos en el perfil fijo de AirBotz. Las operaciones requieren UID real y efectivo 0 (root). El directorio de estado debe ser propiedad de root y no permitir acceso a grupo/otros.
+La CLI implementa tres operaciones locales:
 
-Ruta predeterminada del manifiesto:
-
-\`\`\`text
-/var/db/airbotz/system-baseline.db
-\`\`\`
-
-La ruta efectiva depende de \`storage_dir\` en la configuración.
-
-### Inicializar por primera vez
-
-\`\`\`sh
+```sh
 sudo airbotz integrity init
-\`\`\`
-
-Crea el baseline inicial. Es una operación de escritura y no debe repetirse para intentar ocultar cambios posteriores. La inicialización no es una limpieza ni una reparación del sistema: registra el estado que existe en ese momento.
-
-Salida orientativa:
-
-\`\`\`text
-integrity=init entries=... regular_files=... directories=... symlinks=... bytes_hashed=...
-\`\`\`
-
-- \`entries\`: objetos incluidos en el escaneo.
-- \`regular_files\`: archivos regulares.
-- \`directories\`: directorios.
-- \`symlinks\`: enlaces simbólicos.
-- \`other\`: otros tipos de objeto.
-- \`bytes_hashed\`: bytes procesados para los hashes.
-- \`missing_optional_roots\`: raíces opcionales que no estaban presentes.
-
-### Verificar sin modificar el baseline
-
-\`\`\`sh
 sudo airbotz integrity verify
-\`\`\`
-
-Esta operación compara el estado actual con el manifiesto existente. No actualiza el baseline.
-
-Salida orientativa:
-
-\`\`\`text
-integrity=verified entries=... unchanged=... added=... removed=... modified=...
-\`\`\`
-
-Interpretación:
-
-- \`unchanged\`: entradas que coinciden con el baseline.
-- \`added\`: objetos que aparecen ahora y no estaban registrados.
-- \`removed\`: objetos registrados que ya no están.
-- \`modified\`: objetos cuyo contenido o metadatos relevantes difieren.
-- \`change=added|removed|modified path=...\`: ruta concreta de un cambio.
-- \`changes_truncated\`: indica que se omitieron rutas del listado por el límite de salida; los contadores siguen indicando el total.
-
-Códigos de salida de integridad:
-
-- \`0\`: verificación limpia o inicialización/actualización completada.
-- \`10\`: verificación completada con entradas añadidas, eliminadas o modificadas.
-- \`1\`: error operativo, permisos incorrectos, manifiesto ausente/corrupto o fallo al registrar la operación.
-- \`2\`: sintaxis incorrecta.
-
-Un resultado con cambios no identifica automáticamente malware. Puede corresponder a una actualización legítima, una instalación, un cambio administrativo o una alteración no autorizada. Investiga cada ruta y su contexto antes de decidir.
-
-### Actualizar deliberadamente el baseline
-
-\`\`\`sh
 sudo airbotz integrity update --confirm
-\`\`\`
+```
 
-Esta operación reemplaza el estado de referencia. Úsala solo después de investigar y aprobar los cambios (por ejemplo, tras una actualización del sistema). No la ejecutes como respuesta automática a un aviso.
+Requisitos: UID real y efectivo root, configuración legible, directorio `storage_dir` existente, propiedad de root y sin permisos de grupo/otros. El archivo utilizado se llama `system-baseline.db`; con el directorio predeterminado queda en:
 
-Flujo recomendado:
+```text
+/var/db/airbotz/system-baseline.db
+```
 
-1. Ejecuta \`integrity verify\`.
-2. Guarda la salida y revisa todas las rutas modificadas.
-3. Confirma que los cambios son esperados y que el host está en un estado confiable.
-4. Si corresponde, actualiza explícitamente con \`integrity update --confirm\`.
-5. Ejecuta de nuevo \`integrity verify\` y conserva los resultados.
+El perfil de esta versión contiene estas raíces:
 
-**Límite de confianza:** el baseline local no es una instantánea atómica ni protege frente a un atacante privilegiado que pueda modificar tanto el sistema como el manifiesto. Para reforzar la confianza, exporta el manifiesto y firma sus bytes en un equipo offline, manteniendo allí la clave privada.
+```text
+/etc
+/boot
+/boot/efi
+/bin
+/sbin
+/lib
+/libexec
+/usr/bin
+/usr/sbin
+/usr/lib
+/usr/libexec
+/usr/local/bin
+/usr/local/sbin
+/usr/local/etc
+/usr/local/lib
+/usr/local/libexec
+```
 
-## 7. Gestión de direcciones IP mediante PF
+No es un escaneo de todo el sistema de archivos. Por ejemplo, no incluye de forma general `/home`, `/root`, `/var` ni todo `/usr/local`.
 
-Estas órdenes administran las direcciones que AirBotz mantiene en sus tablas PF. Requieren daemon activo y privilegios adecuados. No son un sustituto de revisar las reglas PF y el acceso de administración.
+### Inicializar: `integrity init`
 
-### Listar direcciones gestionadas
+```sh
+sudo airbotz integrity init
+```
 
-\`\`\`sh
-airbotz ip list
-\`\`\`
+Crea el baseline inicial. La inicialización no sobrescribe un baseline ya existente. Debe realizarse solo después de comprobar que el sistema está en un estado conocido y confiable.
 
-Muestra las entradas administradas por AirBotz. Distingue las entradas temporales de las permanentes y revisa los tiempos/estado que presente la salida.
+Salida de forma:
+
+```text
+integrity=init entries=... regular_files=... directories=... symlinks=... other=... bytes_hashed=... missing_optional_roots=...
+```
+
+### Verificar: `integrity verify`
+
+```sh
+sudo airbotz integrity verify
+```
+
+Compara el estado actual con el baseline y no lo modifica.
+
+Salida de forma:
+
+```text
+integrity=verified entries=... unchanged=... added=... removed=... modified=... missing_optional_roots=... bytes_hashed=...
+```
+
+- `unchanged`: entradas sin diferencias.
+- `added`: entradas actuales ausentes del baseline.
+- `removed`: entradas del baseline que ya no están.
+- `modified`: entradas con diferencias de contenido o metadatos cubiertos por el manifiesto.
+- `change=added|removed|modified path=...`: ruta de una diferencia.
+- `changes_truncated`: quedan cambios sin mostrar en la salida; revisa el contador total.
+
+Código de salida de `verify`:
+
+- `0`: sin diferencias.
+- `10`: se detectaron altas, bajas o modificaciones.
+- `1`: error operativo, de permisos, lectura, manifiesto o registro de auditoría.
+- `2`: uso incorrecto.
+
+Un cambio no equivale automáticamente a malware. Puede deberse a una actualización legítima, instalación de software, cambio administrativo o alteración no autorizada. Identifica la causa antes de actuar.
+
+### Actualizar: `integrity update --confirm`
+
+```sh
+sudo airbotz integrity update --confirm
+```
+
+Reemplaza deliberadamente el baseline por el estado actual. La CLI exige el argumento literal `--confirm` y registra la solicitud de forma durable antes de modificar el baseline. Si no puede registrar el evento, rechaza la operación.
+
+**No uses update para borrar una alerta.** Primero verifica y revisa las rutas cambiadas; actualiza solo después de aprobar los cambios y confirmar que el host es confiable. Después de actualizar, vuelve a ejecutar `verify`.
+
+El baseline local no es una instantánea atómica ni protege frente a un atacante privilegiado que pueda alterar el sistema y el propio manifiesto. La firma Ed25519 descrita más abajo permite firmar una copia exportada, pero no está integrada automáticamente en `SYS-INTEGRITY-001`.
+
+## 8. Direcciones gestionadas por AirBotz / PF
+
+Estos comandos requieren el daemon activo. Administran las listas persistentes/temporales de direcciones de AirBotz; no son comandos generales de administración PF.
+
+### Listar
+
+```sh
+sudo airbotz ip list
+```
+
+Consulta las direcciones gestionadas. Compara el inventario con el estado PF que muestra `sudo airbotz status`; el daemon puede informar entradas ausentes o no gestionadas.
 
 ### Añadir una dirección permanente
 
-\`\`\`sh
+```sh
 sudo airbotz ip add 198.51.100.25 permanent
-\`\`\`
+```
 
-La dirección se añade a la lista permanente administrada por AirBotz y se conserva en su estado persistente. Usa solo direcciones que hayas verificado.
+Registra la dirección como permanente en AirBotz y solicita su gestión mediante PF cuando PF está habilitado.
 
 ### Añadir una dirección temporal
 
-\`\`\`sh
+```sh
 sudo airbotz ip add 198.51.100.25 temporary 900
-\`\`\`
+```
 
-El último argumento es la duración en segundos (en el ejemplo, 900 segundos = 15 minutos). La expiración se gestiona según la política temporal del daemon.
+El argumento final expresa la duración en segundos; aquí son 900 segundos (15 minutos). El parser de la CLI pasa ese valor al daemon; el daemon valida la solicitud y gestiona la expiración.
 
-### Eliminar una dirección
+### Eliminar
 
-\`\`\`sh
-sudo airbotz ip remove 198.51.100.25 temporary
+```sh
 sudo airbotz ip remove 198.51.100.25 permanent
-\`\`\`
+sudo airbotz ip remove 198.51.100.25 temporary
+```
 
-El tipo debe coincidir con la clase de entrada que quieres retirar. No asumas que una entrada que no aparece en la lista de AirBotz es propiedad de AirBotz; no limpies manualmente tablas PF compartidas sin revisar sus reglas y otros consumidores.
+Indica el tipo correcto. No elimines manualmente entradas de tablas PF compartidas sin revisar si pertenecen a AirBotz u otro servicio.
 
-## 8. Inventario ARP / IPv4
+## 9. Inventario ARP / IPv4
 
-Los comandos ARP consultan el inventario de dispositivos observados por AirBotz. Su utilidad depende de la visibilidad de tráfico en la interfaz monitorizada.
+Los comandos siguientes consultan o modifican el inventario y los anclajes de confianza locales de AirBotz.
 
-### Listar dispositivos
+### Listar y paginar
 
-\`\`\`sh
-airbotz arp devices list
-airbotz arp devices list 20
-\`\`\`
+```sh
+sudo airbotz arp devices list
+sudo airbotz arp devices list 20
+```
 
-El segundo ejemplo comienza en el desplazamiento (offset) 20. El offset admitido por la CLI es 0–512.
+El offset admitido por la CLI es de 0 a 512.
 
-### Filtrar inventario
+### Filtrar
 
-\`\`\`sh
-airbotz arp devices list-filtered
-airbotz arp devices list-filtered 0 em0 - recent
-airbotz arp devices list-filtered 0 - 02:00:5e:10:00:01 oldest
-\`\`\`
+```sh
+sudo airbotz arp devices list-filtered
+sudo airbotz arp devices list-filtered 0 em0 - recent
+sudo airbotz arp devices list-filtered 0 - 02:00:5e:10:00:01 oldest
+```
 
-Orden de argumentos:
+Sintaxis exacta:
 
-\`\`\`text
+```text
 list-filtered [offset] [interface|-] [mac|-] [recent|oldest]
-\`\`\`
+```
 
-- \`offset\`: posición inicial de la página.
-- \`interface\`: limita a una interfaz; \`-\` significa sin filtro.
-- \`mac\`: limita a una MAC; \`-\` significa sin filtro.
-- \`recent\` / \`oldest\`: orden temporal.
+El offset es opcional; también puede omitirse y comenzar directamente por el nombre de interfaz. Usa `-` para no aplicar un filtro. El orden admitido es `recent` o `oldest`. La MAC debe tener 17 caracteres.
 
-### Consultar un dispositivo
+### Mostrar un dispositivo y consultar su riesgo
 
-\`\`\`sh
-airbotz arp devices show 192.0.2.20
-airbotz arp devices risk 192.0.2.20
-\`\`\`
+```sh
+sudo airbotz arp devices show 192.0.2.20
+sudo airbotz arp devices risk 192.0.2.20
+```
 
-- \`show\`: muestra el registro del dispositivo observado.
-- \`risk\`: muestra el resumen/indicadores de riesgo que AirBotz ha asociado a esa dirección.
+- `show`: muestra el registro del IPv4 consultado.
+- `risk`: muestra los indicadores y el resumen de riesgo almacenados para ese IPv4.
 
-Una puntuación o etiqueta de riesgo es una señal de priorización, no una confirmación de ataque. Correlaciona IP, MAC, interfaz, hora y evidencia.
+El riesgo es una señal de priorización basada en observaciones; no es una identidad verificada ni prueba concluyente de ataque.
 
-### Etiquetas locales
+### Etiquetas
 
-\`\`\`sh
-airbotz arp devices labels
+```sh
+sudo airbotz arp devices labels
 sudo airbotz arp devices label set em0 192.0.2.20 02:00:5e:10:00:01 impresora
 sudo airbotz arp devices label remove em0 192.0.2.20 02:00:5e:10:00:01
-\`\`\`
+```
 
-Las etiquetas ayudan a reconocer equipos conocidos. No convierten por sí solas una MAC/IP en una identidad autenticada. Verifica los datos antes de asignar etiquetas.
+La etiqueta se asocia a la interfaz, IPv4 y MAC indicadas. Úsala como anotación administrativa; no como mecanismo de autenticación.
 
-### Direcciones IPv4/MAC de confianza
+### Asignaciones IPv4/MAC de confianza
 
-\`\`\`sh
-airbotz arp trusted list
+```sh
+sudo airbotz arp trusted list
 sudo airbotz arp trusted add 192.0.2.1 02:00:5e:10:00:01
 sudo airbotz arp trusted remove 192.0.2.1
-\`\`\`
+```
 
-Añadir una asignación declara que esperas esa relación IP/MAC. Una discrepancia posterior puede ser una señal de suplantación, cambio legítimo de hardware o error de inventario. Verifica por un canal independiente antes de confiar o retirar una entrada.
+- `list`: consulta las asignaciones de confianza.
+- `add`: añade la pareja IPv4/MAC.
+- `remove`: elimina la asignación para el IPv4.
 
-### Confirmar o restablecer la identidad del gateway
+Una discrepancia puede indicar spoofing, pero también cambios legítimos de hardware o configuración. Verifica la pareja por un canal independiente antes de añadirla como confiable.
 
-\`\`\`sh
+### Gateway IPv4
+
+```sh
 sudo airbotz arp gateway confirm 192.0.2.1 02:00:5e:10:00:01
 sudo airbotz arp gateway reset 192.0.2.1 02:00:5e:10:00:01
-\`\`\`
+```
 
-- \`confirm\`: confirma la pareja IPv4/MAC indicada como referencia del gateway.
-- \`reset\`: restablece la referencia usando los valores que proporcionas.
+Ambas órdenes envían al daemon la dirección IPv4 y la MAC indicadas: `confirm` confirma la identidad observada y `reset` restablece el estado de referencia con los valores proporcionados. No las uses para aceptar una alerta sin verificar previamente el gateway real.
 
-No uses estos comandos para aceptar una alerta sin verificar primero la IP/MAC real del router por una fuente fiable. Un baseline de gateway incorrecto puede normalizar un equipo impostor.
+## 10. Inventario IPv6 y routers de confianza
 
-## 9. Inventario IPv6 y routers de confianza
+### Listar y paginar
 
-### Listar y filtrar dispositivos IPv6
+```sh
+sudo airbotz ipv6 devices list
+sudo airbotz ipv6 devices list 20
+```
 
-\`\`\`sh
-airbotz ipv6 devices list
-airbotz ipv6 devices list 20
-airbotz ipv6 devices list-filtered
-airbotz ipv6 devices list-filtered 0 em0 - recent
-\`\`\`
+El offset admitido es de 0 a 512.
 
-La forma filtrada usa el mismo orden de argumentos que el inventario ARP:
+### Filtrar
 
-\`\`\`text
+```sh
+sudo airbotz ipv6 devices list-filtered
+sudo airbotz ipv6 devices list-filtered 0 em0 - recent
+```
+
+Sintaxis:
+
+```text
 list-filtered [offset] [interface|-] [mac|-] [recent|oldest]
-\`\`\`
+```
 
-### Consultar un dispositivo IPv6
+Tiene las mismas reglas de offset, interfaz, MAC y orden que el inventario ARP.
 
-\`\`\`sh
-airbotz ipv6 devices show 2001:db8::20
-airbotz ipv6 devices risk 2001:db8::20
-\`\`\`
+### Mostrar y consultar riesgo
 
-Las direcciones del ejemplo pertenecen al rango documental IPv6. Sustitúyelas por una dirección real observada en tu red.
+```sh
+sudo airbotz ipv6 devices show 2001:db8::20
+sudo airbotz ipv6 devices risk 2001:db8::20
+```
+
+Las direcciones `2001:db8::/32` son de documentación; reemplázalas por una dirección observada en tu red.
 
 ### Routers IPv6 de confianza
 
-\`\`\`sh
-airbotz ipv6 routers trusted list
+```sh
+sudo airbotz ipv6 routers trusted list
 sudo airbotz ipv6 routers trusted add fe80::1 02:00:5e:10:00:02
 sudo airbotz ipv6 routers trusted remove fe80::1
-\`\`\`
+```
 
-El comando \`add\` registra una dirección IPv6 link-local y su MAC como router de confianza. La dirección link-local puede repetirse en interfaces distintas; confirma que estás configurando la interfaz y el router correctos mediante la configuración y evidencia del inventario.
+- `list`: muestra los routers de confianza configurados/gestionados.
+- `add`: añade la dirección link-local IPv6 y la MAC.
+- `remove`: elimina el router por su dirección IPv6 link-local.
 
-Las alertas de Neighbor Discovery, Router Advertisement o SEND son observaciones de seguridad. No equivalen a prevención completa de ataques IPv6 ni modifican automáticamente rutas o cachés de vecinos.
+Las direcciones link-local pueden repetirse en interfaces distintas. Confirma la interfaz y el dispositivo correcto antes de modificar la confianza.
 
-## 10. Utilidad de firma Ed25519 de manifiestos
+## 11. Utilidad Ed25519 para manifiestos exportados
 
-\`airbotz-integrity-sign\` es una herramienta independiente del daemon. Firma y verifica los bytes exactos de un manifiesto exportado. No activa la verificación automática dentro de \`SYS-INTEGRITY-001\`.
+El ejecutable `airbotz-integrity-sign` es independiente del daemon. Su sintaxis implementada es:
 
-### Generar un par de claves
+```text
+airbotz-integrity-sign keygen <private.pem> <public.pem>
+airbotz-integrity-sign sign <manifest.db> <private.pem> <signature.bin>
+airbotz-integrity-sign verify <manifest.db> <public.pem> <signature.bin>
+```
+
+### Crear claves
 
 En un equipo de confianza, preferiblemente offline:
 
-\`\`\`sh
-./airbotz-integrity-sign keygen airbotz-integrity-private.pem airbotz-integrity-public.pem
-\`\`\`
+```sh
+airbotz-integrity-sign keygen airbotz-private.pem airbotz-public.pem
+```
 
-- La clave privada se crea con permisos \`0600\`.
-- La clave pública se crea con permisos \`0644\`.
-- Los ficheros de salida deben no existir previamente; la herramienta no los sobrescribe.
-- Mantén la clave privada offline. No la copies al servidor monitorizado ni al repositorio.
+La clave privada se crea con modo `0600`, la pública con modo `0644`. Los ficheros de salida no deben existir: la herramienta no los sobrescribe. Mantén la clave privada fuera del servidor monitorizado y fuera de Git.
 
-### Firmar un manifiesto exportado
+### Firmar una copia exportada
 
-\`\`\`sh
-./airbotz-integrity-sign sign system-baseline.db airbotz-integrity-private.pem system-baseline.db.sig
-\`\`\`
+Copia el manifiesto desde el directorio protegido por un procedimiento administrativo confiable y firma esa copia en el equipo offline:
 
-El tercer argumento es el fichero de firma detached que se crea. Transfiere el manifiesto y la firma por un canal confiable.
+```sh
+airbotz-integrity-sign sign system-baseline.db airbotz-private.pem system-baseline.db.sig
+```
 
-### Verificar la firma
+Salida de éxito:
 
-\`\`\`sh
-./airbotz-integrity-sign verify system-baseline.db airbotz-integrity-public.pem system-baseline.db.sig
-\`\`\`
+```text
+signature=created algorithm=Ed25519
+```
 
-Resultado válido esperado:
+### Verificar
 
-\`\`\`text
+```sh
+airbotz-integrity-sign verify system-baseline.db airbotz-public.pem system-baseline.db.sig
+```
+
+Salida válida:
+
+```text
 signature=valid algorithm=Ed25519
-\`\`\`
+```
 
-Si el manifiesto, la firma o la clave no corresponden, la verificación debe fallar. Un resultado válido demuestra que esos bytes fueron firmados por la clave privada correspondiente; **no** demuestra que el contenido estuviera limpio cuando se firmó ni evita volver a usar un manifiesto antiguo correctamente firmado.
+Una firma incorrecta o un manifiesto alterado produce `signature=INVALID algorithm=Ed25519` y código distinto de cero. Códigos: `0` éxito, `1` error/firma inválida y `2` uso incorrecto.
 
-## 11. Interpretar alertas de red sin sobrerreaccionar
+La utilidad rechaza entradas que sean symlinks, requiere ficheros regulares, limita el tamaño de las entradas a 128 MiB y exige que la clave privada no tenga permisos de grupo/otros. Los ficheros de salida se crean en exclusiva.
 
-AirBotz puede clasificar patrones de tráfico compatibles con sondeos TCP/UDP, escaneos verticales/horizontales/distribuidos y ciertos patrones ARP/IPv6 cuando la captura y la detección correspondientes están habilitadas.
+**Límite importante:** una firma válida demuestra que esos bytes fueron firmados por la clave privada correspondiente. No demuestra que el baseline estuviera limpio al firmarlo y no impide restaurar un manifiesto antiguo correctamente firmado. La verificación de firmas no está conectada automáticamente al daemon ni a `SYS-INTEGRITY-001`.
 
-Interpretación prudente:
+## 12. Opciones de configuración reconocidas
 
-1. Identifica la interfaz y confirma que la captura estaba activa.
-2. Comprueba hora, origen, destino, puertos/protocolo y repetición del patrón.
-3. Contrasta con inventarios autorizados, monitorización, backups, descubrimiento de red y pruebas de vulnerabilidades planificadas.
-4. Revisa si hubo pérdida de paquetes/captura; una captura incompleta puede distorsionar el resultado.
-5. Conserva evidencia antes de cambiar reglas o bloquear direcciones.
+La fuente de verdad es `config/airbotz.conf` junto con el parser `src/config.c`. Las claves principales reconocidas incluyen:
 
-Una clasificación compatible con un escaneo no identifica de forma fiable Nmap ni a una herramienta concreta. Los hallazgos de escaneo y ARP/IPv6 son actualmente observacionales/alert-only; no provocan bloqueo automático de escáneres.
+- Rutas y servicio: `ssh_log`, `log_file`, `storage_dir`, `socket_path`, `poll_interval`.
+- PF y bloqueo SSH: `enable_pf`, `automatic_blocking`, `pf_temp_table`, `pf_perm_table`, `ssh_block_threshold`, `ssh_block_window_seconds`, `ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`, `ssh_block_promotion_window_seconds`, `ssh_block_permanent_after`, `ssh_block_exempt_addresses`.
+- Correlación SSH: `ssh_detection_window_seconds`, `ssh_bruteforce_window_seconds`, `ssh_spray_window_seconds`, `ssh_distributed_bruteforce_window_seconds`, `ssh_distributed_spray_window_seconds`, `ssh_invalid_account_window_seconds`, `ssh_success_after_failures_window_seconds`, y sus opciones `*_threshold`, `*_account_threshold`, `*_source_threshold`, `*_per_account_max` y `*_per_source_max` definidas en el sample.
+- Captura y red: `network_capture_enabled`, `network_interfaces`, `network_capture_buffer_bytes`, `network_scan_detection_enabled`, `network_scan_window_seconds`, `network_scan_unique_ports_threshold`, `network_scan_unique_hosts_threshold`, `network_scan_unique_sources_threshold`, `network_slow_scan_window_seconds`, `network_slow_scan_unique_ports_threshold`, `network_device_active_seconds`, `network_risk_decay_half_life_seconds`.
+- ARP/IPv6: `arp_gateway_monitor_enabled`, `arp_trusted_mappings`, `ipv6_trusted_routers`, `ipv6_send_trusted_keys`, `ipv6_send_trust_store`.
 
-## 12. Diagnóstico rápido
+El parser rechaza claves desconocidas, claves repetidas, valores inválidos y configuraciones incoherentes. No inventes nombres de opciones: consulta el sample de la misma revisión antes de editar. Los valores permitidos y límites numéricos se validan en `src/config.c`.
 
-| Síntoma | Qué revisar |
+## 13. Interpretación de observaciones de red
+
+La captura BPF es pasiva: AirBotz no lanza un escaneo activo de la red. La captura está deshabilitada por defecto en el parser; para activarla se necesita `network_capture_enabled=true` y una lista de interfaces válida en `network_interfaces`. La detección de patrones de escaneo requiere además `network_scan_detection_enabled=true`.
+
+Las alertas de escaneo, ARP y IPv6 describen patrones observados. No identifican con certeza una herramienta concreta ni prueban por sí solas un ataque. Los hallazgos de escaneo y de seguridad ARP/IPv6 son de observación/alerta; no bloquean automáticamente escáneres.
+
+Ante una alerta:
+
+1. Comprueba interfaz, hora, origen, destino y protocolo.
+2. Revisa contadores de captura, drops y paquetes malformados en `status`.
+3. Contrasta el dispositivo con inventario y cambios de red autorizados.
+4. Verifica las parejas IP/MAC y los routers por una fuente independiente.
+5. Conserva logs y evidencia antes de modificar PF o listas de confianza.
+
+## 14. Diagnóstico breve
+
+| Síntoma | Interpretación / siguiente comprobación |
 |---|---|
-| \`daemon unavailable\` o socket inaccesible | Servicio rc.d, proceso, \`socket_path\`, permisos del socket y configuración cargada. |
-| \`Cannot read AirBotz configuration\` | Sintaxis, permisos y ruta del fichero indicado con \`-c\`. |
-| Auditoría devuelve \`SKIP\` | Privilegios, aplicabilidad del control y precondiciones; SKIP no es PASS. |
-| Auditoría devuelve \`WARN\` | Evidencia y recomendación del control; confirma si el cambio era esperado. |
-| \`integrity verify\` devuelve código 10 | Investiga las rutas añadidas, eliminadas o modificadas; no actualices el baseline todavía. |
-| Baseline no disponible o directorio inseguro | Propietario root, permisos restrictivos, \`storage_dir\` y existencia del manifiesto. |
-| No aparecen observaciones de red | Captura habilitada, interfaces correctas, visibilidad L2/L3, filtros y contadores de pérdida. |
-| Alertas ARP/IPv6 inesperadas | Verifica IP, MAC, interfaz, router legítimo, cambios de hardware y topología. |
+| No conecta con el daemon | Comprueba servicio, configuración activa, socket IPC y permisos. |
+| Error al cargar configuración | Revisa sintaxis, claves duplicadas/desconocidas, permisos y propietario del archivo. |
+| `audit` devuelve `SKIP` | Ese control no se ejecutó o no era aplicable; no lo cuentes como PASS. |
+| `audit` devuelve `WARN` o `FAIL` | Lee `evidence`, `expected` y `recommendation`; confirma si el cambio era esperado. |
+| `integrity verify` devuelve 10 | Investiga las rutas modificadas/añadidas/eliminadas antes de actualizar el baseline. |
+| Captura `unavailable` o `degraded` | Revisa interfaces configuradas, estado de enlace, permisos BPF y disponibilidad del dispositivo. |
+| Drops BPF aumentan | Se están perdiendo paquetes; las observaciones pueden estar incompletas. |
+| Gateway/ARP/IPv6 inesperado | Verifica topología, interfaz, dirección, MAC y cambios administrativos. |
 
-## 13. Reglas operativas recomendadas
+## 15. Referencias de implementación
 
-- Empieza por \`status\` y una auditoría de solo lectura.
-- Guarda la salida de auditoría y de \`integrity verify\` antes de cambiar nada.
-- No uses \`integrity update --confirm\` para hacer desaparecer un hallazgo sin investigarlo.
-- No añadas un gateway, router o dispositivo a la lista de confianza basándote únicamente en la alerta que estás intentando resolver.
-- Mantén la clave privada Ed25519 fuera del host monitorizado.
-- No actives el bloqueo automático hasta validar umbrales, exclusiones, tablas PF y recuperación.
-- Una alerta es evidencia para investigar, no prueba automática de compromiso.
+Para mantener este manual sincronizado con el código, las fuentes autoritativas de esta rama son:
+
+- `src/main.c`: sintaxis y validación de argumentos de la CLI.
+- `src/core.c`: comandos IPC, estado del daemon e inventarios.
+- `src/config.c` y `config/airbotz.conf`: claves, valores y validación de configuración.
+- `src/audit_engine.c` y `include/audit_engine.h`: catálogo y estados de auditoría.
+- `src/integrity_profile.c` y `include/integrity_baseline.h`: perfil y operaciones del baseline.
+- `tools/airbotz-integrity-sign.c`: sintaxis y comportamiento de firma Ed25519.
+- `Makefile`: objetivos de compilación, pruebas e instalación.
