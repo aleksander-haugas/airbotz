@@ -482,4 +482,4 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como comprobación de solo lectura de `/etc/master.passwd`, `/etc/passwd`, `/etc/group`, `/etc/login.conf` y, si existe, `/etc/ssh/sshd_config`. Verifica archivos regulares, propiedad root y ausencia de escritura por grupo/otros; para `master.passwd` exige además que grupo/otros no tengan ningún permiso.
 - Los cuatro archivos de identidad/política base se consideran requeridos; la configuración de sshd es opcional. No lee contenidos, hashes ni entradas de cuentas. Usa `path_open_file()`, requiere root y devuelve SKIP fuera de FreeBSD.
-- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: `files_checked=5`, `missing_required_files=0`, `missing_optional_files=0`, `unsafe_files=0`, `metadata_errors=0`; estado `PASS`. Prueba unitaria, compilación completa, instalación, reinicio e integración CLI/daemon completados. No lee contenidos, hashes ni entradas de cuentas; no modifica archivos.
