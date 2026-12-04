@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #if defined(__FreeBSD__)
 #include <sys/param.h>
 #include <sys/sysctl.h>
@@ -5074,6 +5075,136 @@ check_sensitive_file_acls(struct audit_check_result *result)
  * File contents and link destinations are never read or disclosed.
  */
 #if defined(__FreeBSD__)
+#if defined(__FreeBSD__)
+static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
+    "/var/run/airbotz.sock";
+
+int
+audit_engine_set_ipc_socket_path(const char *path)
+{
+    size_t length;
+
+    if (!path || path[0] != '/') {
+        audit_ipc_socket_path[0] = '\0';
+        errno = EINVAL;
+        return -1;
+    }
+    length = strlen(path);
+    if (length == 0 || length >= sizeof(audit_ipc_socket_path)) {
+        audit_ipc_socket_path[0] = '\0';
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(audit_ipc_socket_path, path, length + 1);
+    return 0;
+}
+
+/* Inspect configured IPC and lock metadata without connecting or mutating. */
+static int
+check_ipc_runtime_metadata(struct audit_check_result *result)
+{
+    char lock_path[sizeof(audit_ipc_socket_path) + sizeof(".lock")];
+    struct stat socket_st, lock_st;
+    size_t socket_checked = 0, lock_checked = 0;
+    size_t unsafe = 0, errors = 0, missing = 0;
+    int n;
+
+    if (!result)
+        return -1;
+    if (!audit_ipc_socket_path[0]) {
+        errors++;
+    } else {
+        n = snprintf(lock_path, sizeof(lock_path), "%s.lock",
+                     audit_ipc_socket_path);
+        if (n < 0 || (size_t)n >= sizeof(lock_path)) {
+            errors++;
+        } else {
+            if (path_lstat(audit_ipc_socket_path, &socket_st) != 0) {
+                if (errno == ENOENT)
+                    missing++;
+                else if (errno == EPERM || errno == ELOOP ||
+                         errno == EACCES || errno == ENOTDIR)
+                    unsafe++;
+                else
+                    errors++;
+            } else {
+                socket_checked++;
+                if (!S_ISSOCK(socket_st.st_mode) || socket_st.st_uid != 0 ||
+                    (socket_st.st_mode & 0077) != 0)
+                    unsafe++;
+            }
+
+            if (path_lstat(lock_path, &lock_st) != 0) {
+                if (errno == ENOENT)
+                    missing++;
+                else if (errno == EPERM || errno == ELOOP ||
+                         errno == EACCES || errno == ENOTDIR)
+                    unsafe++;
+                else
+                    errors++;
+            } else {
+                lock_checked++;
+                if (!S_ISREG(lock_st.st_mode) || lock_st.st_uid != 0 ||
+                    lock_st.st_nlink != 1 || (lock_st.st_mode & 0077) != 0)
+                    unsafe++;
+            }
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_ipc_metadata_inventory_incomplete");
+    } else if (missing || unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_ipc_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_ipc_metadata_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "socket_checked=%lu;lock_checked=%lu;missing_files=%lu;"
+             "unsafe_files=%lu;metadata_errors=%lu",
+             (unsigned long)socket_checked, (unsigned long)lock_checked,
+             (unsigned long)missing, (unsigned long)unsafe,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "configured_ipc_socket_and_lock_are_root_owned_private_objects");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (missing || unsafe || errors) ?
+             "review_configured_ipc_socket_and_lock_metadata" :
+             "review_airbotz_ipc_metadata_in_host_context");
+    snprintf(result->source, sizeof(result->source),
+             "path_lstat+fstatat:AT_SYMLINK_NOFOLLOW;configured_socket_path");
+    return errors ? -1 : 0;
+}
+#else
+int
+audit_engine_set_ipc_socket_path(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+static int
+check_ipc_runtime_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "airbotz_ipc_metadata_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 /*
  * Inventory conventional OpenSSH host-key file metadata only. Private key
  * files must be root-owned and inaccessible to group/other; public keys
@@ -5724,6 +5855,13 @@ static const struct audit_check_descriptor checks[] = {
         "SSH host key file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_host_key_metadata
+    },
+    {
+        "SYS-FILES-010",
+        "system",
+        "AirBotz IPC socket and lock metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ipc_runtime_metadata
     },
 };
 
