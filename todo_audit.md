@@ -422,4 +422,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como comprobación de solo lectura de las entradas `console` y `ttyv0` en `/etc/ttys`, diferenciando entradas habilitadas y el indicador `TTY_SECURE` que permite login de UID 0.
 - La evidencia es agregada; no muestra nombres de terminales ni comandos getty. El resultado es INFO para revisión contextual: habilitar login root en consola puede ser legítimo en equipos con acceso físico controlado o necesario para recuperación, por lo que no se aplica un criterio universal.
-- Requiere únicamente lectura de la base de terminales; en plataformas distintas de FreeBSD se marca SKIP. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: `console_entries=2`, `enabled_console_entries=1`, `root_login_enabled_console_entries=1`, `metadata_errors=0`; estado `INFO`. Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados.
+
+
+### SYS-KERNEL-013 — inventario de módulos KLD cargados
+
+- Implementado mediante las API nativas `kldnext(2)` y `kldstat(2)`. Cuenta el kernel y los KLD dinámicos cargados y agrega el número de referencias a módulos.
+- No expone nombres, rutas, direcciones ni tamaños; no carga ni descarga módulos y no requiere privilegios adicionales. El recorrido tiene un límite defensivo de 4096 entradas y los errores se informan como ERROR.
+- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
