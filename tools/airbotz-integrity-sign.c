@@ -48,7 +48,8 @@ read_key(const char *path, int private_key)
     FILE *stream;
     EVP_PKEY *key;
     if (fd < 0) return NULL;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        st.st_size <= 0 || st.st_size > 1024 * 1024 ||
         (private_key && (st.st_mode & 0077) != 0)) {
         close(fd); errno = EPERM; return NULL;
     }
@@ -77,9 +78,8 @@ write_exclusive(const char *path, const unsigned char *data, size_t length,
         if (n <= 0) { if (n == 0) errno = EIO; goto fail; }
         done += (size_t)n;
     }
-    if (fsync(fd) != 0 || close(fd) != 0) {
-        int e = errno; unlink(path); errno = e; return -1;
-    }
+    if (fsync(fd) != 0) goto fail;
+    if (close(fd) != 0) { int e = errno; unlink(path); errno = e; return -1; }
     return 0;
 fail:
     {
