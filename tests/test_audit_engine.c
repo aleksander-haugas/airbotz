@@ -132,7 +132,7 @@ main(void)
     assert(result.status == AUDIT_STATUS_PASS ||
            result.status == AUDIT_STATUS_WARN);
     assert(strstr(result.evidence, "accounts=") != NULL);
-    assert(strstr(result.evidence, "duplicate_uid_groups=") != NULL);
+    assert(strstr(result.evidence, "unexpected_duplicate_uid_groups=") != NULL);
     assert(strcmp(result.source, "getpwent") == 0);
     assert(result.duration_ms >= 0);
 
@@ -142,7 +142,7 @@ main(void)
            result.status == AUDIT_STATUS_WARN);
     assert(strstr(result.evidence, "root_uid_zero_entries=") != NULL);
     assert(strstr(result.evidence, "other_uid_zero_entries=") != NULL);
-    assert(strcmp(result.source, "getpwent") == 0);
+    assert(strcmp(result.source, "getpwent+getpwnam") == 0);
 
     assert(audit_engine_run_check(3, &result) == 0);
     assert(strcmp(result.check_id, "AUTH-ACCOUNTS-003") == 0);
