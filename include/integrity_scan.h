@@ -1,0 +1,26 @@
+#ifndef AIRBOTZ_INTEGRITY_SCAN_H
+#define AIRBOTZ_INTEGRITY_SCAN_H
+
+#include "integrity_db.h"
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define INTEGRITY_SCAN_MAX_BYTES (16ULL * 1024ULL * 1024ULL * 1024ULL)
+
+struct integrity_scan_stats {
+    size_t entries;
+    uint64_t regular_files;
+    uint64_t directories;
+    uint64_t symlinks;
+    uint64_t other_objects;
+    uint64_t bytes_hashed;
+};
+
+/* Physical, single-filesystem scan of one absolute directory. Paths are
+ * relative to root. Any traversal, race, read, or resource-limit error aborts
+ * the complete scan; partial results are never returned as success. */
+int integrity_scan_root(const char *root, struct integrity_entry **entries,
+                        size_t *count, struct integrity_scan_stats *stats);
+
+#endif
