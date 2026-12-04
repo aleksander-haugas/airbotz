@@ -545,3 +545,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario de metadatos de cinco directorios fijos: `/usr/local`, `/usr/local/sbin`, `/usr/local/etc`, `/usr/local/etc/airbotz` y `/usr/local/etc/rc.d`. Comprueba tipo directorio, propietario root y ausencia de escritura por grupo/otros.
 - Usa `path_open_file()` con `O_DIRECTORY` y `fstat()`; valida la cadena de directorios sin seguir symlinks inseguros. No enumera contenidos, lee archivos ni modifica permisos.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Ausencias o rutas inseguras generan WARN; errores de metadatos generan ERROR. Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `directories_checked=5`, `missing_directories=0`, `unsafe_directories=0`, `metadata_errors=0`; estado `INFO`, `recommendation=none`. Los cinco directorios examinados existen y cumplen los criterios de tipo, propietario y permisos; no se enumeraron contenidos, no se leyeron archivos ni se modificaron permisos.
+
+
+### SYS-FILES-012 — metadatos del archivo de log configurado de AirBotz
+
+- Implementado como inspección de solo lectura del archivo de log indicado por la configuración efectiva del daemon (`cfg.log_file`); no presupone la ruta predeterminada. El core entrega la ruta al motor de auditoría mediante un setter dedicado.
+- Usa `path_open_file()` y `fstat()` con apertura no bloqueante. Comprueba que el objeto sea un archivo regular, propiedad de root y sin permisos para grupo/otros. No lee ni muestra contenido del log, no sigue symlinks inseguros y no modifica el archivo.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Archivo ausente o metadatos inseguros generan WARN; errores de metadatos generan ERROR. Pendiente de pruebas unitarias, compilación e integración en FreeBSD 15.1.
