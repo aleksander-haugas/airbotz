@@ -998,6 +998,25 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-010") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    {
+        int rc = audit_engine_run_check(49, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-FILES-010") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "socket_checked=") != NULL);
+            assert(strstr(result.evidence, "lock_checked=") != NULL);
+            assert(strstr(result.evidence, "missing_files=") != NULL);
+            assert(strcmp(result.source,
+                "path_lstat+fstatat:AT_SYMLINK_NOFOLLOW;configured_socket_path") == 0);
+        }
+    }
 
     {
         int rc = audit_engine_run_check(48, &result);
