@@ -5069,12 +5069,6 @@ check_sensitive_file_acls(struct audit_check_result *result)
 
 
 #if defined(__FreeBSD__)
-/*
- * Inventory hard-link metadata on fixed sensitive files. A link count
- * above one is contextual evidence for review, not proof of compromise.
- * File contents and link destinations are never read or disclosed.
- */
-#if defined(__FreeBSD__)
 static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
     "/var/run/airbotz.sock";
 
@@ -5203,6 +5197,14 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
     return 0;
 }
 #endif
+
+
+#if defined(__FreeBSD__)
+/*
+ * Inventory hard-link metadata on fixed sensitive files. A link count
+ * above one is contextual evidence for review, not proof of compromise.
+ * File contents and link destinations are never read or disclosed.
+ */
 
 #if defined(__FreeBSD__)
 /*
