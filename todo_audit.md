@@ -110,6 +110,7 @@ Reglas:
 - `AUTH-ACCOUNTS-008`: resolución de clases efectivas y conteo agregado de límites `maxproc`, `openfiles`, `login-retries` y `sessionlimit`, sin exponer valores ni nombres (validado en FreeBSD 15.1: test unitario y compilación completa).
 - `AUTH-ACCOUNTS-009`: inventario agregado de cuentas bloqueadas, autenticación por contraseña deshabilitada, campos vacíos y campos con contraseña configurada; no expone hashes ni nombres (validado en FreeBSD 15.1: pruebas como usuario normal y root, más compilación completa).
 - `AUTH-ACCOUNTS-010`: inventario agregado de límites temporales efectivos de sesión (`daytime`, `idletime`, `monthtime`, `sessiontime`, `weektime`) mediante `login_getcaptime`; no expone valores ni nombres (validado en FreeBSD 15.1: pruebas normal/root y compilación completa).
+- `AUTH-ACCOUNTS-011`: inventario de metadatos de los archivos convencionales de política sudo/doas, con apertura resistente a symlinks y verificación de tipo, propietario y escritura por grupo/otros. Implementado; pendiente de pruebas e integración en FreeBSD 15.1. No interpreta todavía reglas ni includes.
 
 - `AUTH-SSH-001`: consulta de configuración efectiva OpenSSH mediante `sshd -T`; inventaría acceso root, autenticación por contraseña/clave pública, forwarding y límite de intentos. No muestra líneas completas ni modifica configuración. Validado con pruebas unitarias normal/root, compilación y ejecución integrada mediante daemon/CLI en FreeBSD 15.1.
 
@@ -130,10 +131,10 @@ Auditar:
   - `AUTH-SSH-003` implementado y validado en FreeBSD 15.1 mediante pruebas como usuario normal/root, compilación completa y ejecución integrada mediante daemon/CLI. Omite explícitamente cuentas con shell `nologin` o `false` (cuenta de servicio) y contabiliza esas exclusiones; conserva las verificaciones estrictas de rutas, `.ssh` y archivos para las demás cuentas. Resultado integrado: PASS, sin rutas inseguras ni errores de lectura. No cubre aún `AuthorizedKeysFile` personalizado.
   - `AUTH-SSH-004` implementado y validado en FreeBSD 15.1 mediante pruebas unitarias, compilación completa e integración daemon/CLI. Consulta `Ciphers`, `MACs` y `KexAlgorithms` efectivos mediante `sshd -T`; cuenta algoritmos débiles por coincidencia exacta sin exponer las listas completas.
   - `AUTH-SSH-005` implementado y validado en FreeBSD 15.1 mediante pruebas unitarias, compilación completa e integración daemon/CLI. Inventaría cantidades efectivas de `AllowUsers`, `AllowGroups`, `DenyUsers` y `DenyGroups`, sin exponer nombres ni patrones.
-  - `AUTH-SSH-006` implementado: consulta `UsePAM` efectiva mediante `sshd -T`; si está activo, valida que `/etc/pam.d/sshd` sea archivo regular, propiedad de root y no modificable por grupo/otros. No interpreta ni modifica la pila PAM. Pendiente de pruebas y validación integrada en FreeBSD 15.1.
+  - `AUTH-SSH-006` implementado y validado en FreeBSD 15.1: pruebas unitarias normal/root, compilación completa e integración daemon/CLI. El host devuelve PASS; `UsePAM` está activo y el archivo de servicio es regular, root-owned, no modificable por grupo/otros y no vacío. No interpreta la semántica ni el orden de módulos PAM.
 - [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
   - `AUTH-SSH-006` implementado; pendiente de validación operativa. Comprueba `UsePAM` efectivo y metadatos de `/etc/pam.d/sshd`, sin asumir módulos concretos ni leer/alterar la pila.
-- [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición.
+- [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición. `AUTH-ACCOUNTS-011` cubre únicamente metadatos de los archivos convencionales; interpretación de reglas, includes y validación semántica siguen pendientes.
 - [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
 
 **Aceptación:** detectar privilegios excesivos y configuraciones de autenticación débiles con evidencia precisa y sin revelar credenciales.
