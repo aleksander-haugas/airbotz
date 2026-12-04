@@ -89,6 +89,22 @@ open_absolute_directory_nofollow(const char *path, struct stat *st)
         memcpy(component, start, length);
         component[length] = '\0';
 
+        {
+            struct stat component_st;
+            if (fstatat(fd, component, &component_st,
+                        AT_SYMLINK_NOFOLLOW) != 0) {
+                saved_errno = errno;
+                close(fd);
+                errno = saved_errno;
+                return -1;
+            }
+            if (S_ISLNK(component_st.st_mode)) {
+                close(fd);
+                errno = ELOOP;
+                return -1;
+            }
+        }
+
         next_fd = openat(fd, component,
                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (next_fd < 0) {
