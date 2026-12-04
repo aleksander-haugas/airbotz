@@ -5,6 +5,8 @@
 #define _XOPEN_SOURCE 700
 
 #include "audit_engine.h"
+#include "integrity_baseline.h"
+#include "integrity_compare.h"
 
 #include <sys/types.h>
 #include <limits.h>
@@ -5072,6 +5074,7 @@ check_sensitive_file_acls(struct audit_check_result *result)
 static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
     "/var/run/airbotz.sock";
 static char audit_log_file_path[PATH_MAX] = "/var/log/airbotz.log";
+static char audit_storage_dir_path[PATH_MAX] = "/var/db/airbotz";
 
 int
 audit_engine_set_log_file_path(const char *path)
@@ -5090,6 +5093,139 @@ audit_engine_set_log_file_path(const char *path)
         return -1;
     }
     memcpy(audit_log_file_path, path, length + 1);
+    return 0;
+}
+
+int
+audit_engine_set_storage_dir_path(const char *path)
+{
+    size_t length;
+
+    if (!path || path[0] != '/') {
+        audit_storage_dir_path[0] = '\0';
+        errno = EINVAL;
+        return -1;
+    }
+    length = strlen(path);
+    if (length == 0 || length >= sizeof(audit_storage_dir_path)) {
+        audit_storage_dir_path[0] = '\0';
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(audit_storage_dir_path, path, length + 1);
+    return 0;
+}
+
+/* Verify the approved local integrity baseline; never modifies it. */
+static int
+check_integrity_baseline(struct audit_check_result *result)
+{
+    struct integrity_baseline_result baseline;
+    struct integrity_change *changes = NULL;
+    const struct integrity_root_candidate *candidates;
+    struct stat st;
+    size_t candidate_count = 0, change_count = 0;
+    int dirfd = -1, rc, saved_errno;
+
+    if (!result)
+        return -1;
+    if (!audit_storage_dir_path[0]) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "integrity_state_directory_not_configured");
+        snprintf(result->source, sizeof(result->source), "configuration");
+        return -1;
+    }
+    dirfd = path_open_file(audit_storage_dir_path, O_RDONLY | O_DIRECTORY, 0);
+    if (dirfd < 0 || fstat(dirfd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0077) != 0) {
+        saved_errno = errno ? errno : EPERM;
+        if (dirfd >= 0)
+            close(dirfd);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "integrity_state_directory_unavailable_or_untrusted");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "errno=%d", saved_errno);
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_root_owned_private_integrity_state_directory");
+        snprintf(result->source, sizeof(result->source),
+                 "path_open_file+fstat:storage_directory");
+        return -1;
+    }
+    candidates = integrity_profile_default_candidates(&candidate_count);
+    if (!candidates || candidate_count == 0) {
+        close(dirfd);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "integrity_profile_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "integrity_profile_default_candidates");
+        return -1;
+    }
+    rc = integrity_baseline_verify_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
+        0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
+        &changes, &change_count, &baseline);
+    saved_errno = errno;
+    close(dirfd);
+    if (rc != 0) {
+        if (saved_errno == ENOENT) {
+            result->status = AUDIT_STATUS_SKIP;
+            result->severity = AUDIT_SEVERITY_INFO;
+            snprintf(result->summary, sizeof(result->summary),
+                     "integrity_baseline_not_initialized");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "run_airbotz_integrity_init_after_reviewing_host_profile");
+            snprintf(result->source, sizeof(result->source),
+                     "integrity_baseline_verify_at");
+            return 0;
+        }
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 saved_errno == ESTALE ?
+                 "integrity_baseline_policy_mismatch" :
+                 "integrity_baseline_verification_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "errno=%d", saved_errno);
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 saved_errno == ESTALE ?
+                 "review_profile_change_before_explicit_baseline_update" :
+                 "investigate_integrity_manifest_or_scan_error");
+        snprintf(result->source, sizeof(result->source),
+                 "integrity_baseline_verify_at");
+        return -1;
+    }
+    result->status = (baseline.changes.added || baseline.changes.removed ||
+                      baseline.changes.modified) ?
+                     AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
+    result->severity = (result->status == AUDIT_STATUS_WARN) ?
+                       AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             result->status == AUDIT_STATUS_WARN ?
+             "integrity_baseline_changes_detected" :
+             "integrity_baseline_verified");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "entries=%zu;unchanged=%zu;added=%zu;removed=%zu;modified=%zu;"
+             "bytes_hashed=%llu;missing_optional_roots=%zu",
+             baseline.scan.entries, baseline.changes.unchanged,
+             baseline.changes.added, baseline.changes.removed,
+             baseline.changes.modified,
+             (unsigned long long)baseline.scan.bytes_hashed,
+             baseline.missing_optional_roots);
+    snprintf(result->expected, sizeof(result->expected),
+             "approved_system_files_match_the_local_integrity_baseline");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_WARN ?
+             "investigate_changes_and_update_baseline_only_after_explicit_review" :
+             "none");
+    snprintf(result->source, sizeof(result->source),
+             "integrity_baseline_verify_at+descriptor_relative_sha256_scan");
+    integrity_changes_free(changes);
+    (void)change_count;
     return 0;
 }
 
@@ -5209,6 +5345,26 @@ int
 audit_engine_set_ipc_socket_path(const char *path)
 {
     (void)path;
+    return 0;
+}
+
+int
+audit_engine_set_storage_dir_path(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+static int
+check_integrity_baseline(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "integrity_baseline_verification_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
 
@@ -6329,6 +6485,13 @@ static const struct audit_check_descriptor checks[] = {
         "Installed package checksum integrity",
         AUDIT_PRIVILEGE_ROOT,
         check_installed_package_integrity
+    },
+    {
+        "SYS-INTEGRITY-001",
+        "system",
+        "Local system integrity baseline verification",
+        AUDIT_PRIVILEGE_ROOT,
+        check_integrity_baseline
     },
 };
 
