@@ -206,7 +206,7 @@ Auditar:
 - [ ] Archivos de configuración sensibles y permisos de lectura/escritura.
 - [ ] Directorios temporales, sticky bit, permisos globales y rutas escribibles por usuarios no privilegiados.
 - [ ] Archivos SUID/SGID inesperados o fuera de inventario.
-- [x] Symlinks en rutas sensibles y posibles escapes de directorio. `SYS-FILES-007` implementado; pendiente de pruebas y validación en FreeBSD 15.1.
+- [ ] Symlinks en rutas sensibles y posibles escapes de directorio. `SYS-FILES-007` implementado; pendiente de pruebas y validación en FreeBSD 15.1.
 - [x] Flags de archivos y atributos de protección disponibles en FreeBSD. `SYS-FILES-005` implementado y validado en FreeBSD 15.1.
 - [ ] Integridad de archivos instalados mediante metadatos de paquetes cuando estén disponibles.
 - [ ] Archivos críticos modificados fuera de los mecanismos esperados de actualización.
