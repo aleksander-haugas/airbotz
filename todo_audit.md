@@ -82,7 +82,7 @@ Protecciones y límites:
 - Una base local no protege frente a un atacante con root que pueda modificar tanto el sistema como la referencia. La primera referencia debe crearse desde un estado conocido como limpio; para mayor garantía futura se estudiará exportar/firmar la referencia fuera del host.
 - No se hará un barrido ciego de todo `/`: las raíces iniciales se definirán por plataforma y política, excluyendo datos variables, pseudo-filesystems, caches y directorios de runtime.
 
-Estado: diseño planificado; todavía no implementado. Se desarrollará por etapas empezando por formato, almacenamiento seguro y pruebas con árboles temporales, antes de habilitar un escaneo del host.
+Estado: primera etapa implementada en `include/integrity_db.h` y `src/integrity_db.c`: manifiesto binario versionado, SHA-256 del payload, validación de rutas relativas, límites de tamaño/entradas, lectura con `O_NOFOLLOW`, verificación de propietario/modo/tipo/enlaces, y escritura temporal con `fsync` + `renameat` atómico. Prueba aislada `tests/test_integrity_db.c` cubre ida/vuelta, rechazo de traversal, preservación de la referencia anterior ante entrada inválida y detección de corrupción. Esta etapa solo implementa almacenamiento; todavía no recorre el sistema ni ofrece comandos CLI. Pendiente validar en FreeBSD 15.1. Próximas etapas: escáner descriptor-relative con exclusiones y límites; comparación; comandos explícitos init/verify/update; integración en auditoría.
 
 ## 3. Modelo de resultados y severidad
 
