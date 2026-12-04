@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 31);
+    assert(audit_engine_check_count() == 32);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -80,7 +80,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(31) == NULL);
+    assert(audit_engine_check_at(32) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -536,6 +536,26 @@ main(void)
         if (result.status != AUDIT_STATUS_SKIP) {
             assert(strstr(result.evidence, "files_checked=") != NULL ||
                    result.status == AUDIT_STATUS_ERROR);
+        }
+    }
+
+    {
+        int rc = audit_engine_run_check(31, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-BOOT-002") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP ||
+               result.status == AUDIT_STATUS_INFO);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "remote_terminals=") != NULL);
+            assert(strstr(result.evidence,
+                          "root_login_enabled_remote_terminals=") != NULL);
+            assert(strcmp(result.source, "getttyent:/etc/ttys") == 0);
         }
     }
 
