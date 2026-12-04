@@ -83,17 +83,32 @@ out:
 }
 
 static int
-hash_symlink(const char *path,
+hash_symlink(const char *path, const struct stat *expected,
              unsigned char digest[INTEGRITY_DB_DIGEST_SIZE])
 {
     char target[PATH_MAX + 1];
+    struct stat before, after;
     ssize_t n;
     unsigned int digest_len = 0;
+    if (lstat(path, &before) != 0)
+        return -1;
+    if (!S_ISLNK(before.st_mode) || before.st_dev != expected->st_dev ||
+        before.st_ino != expected->st_ino) {
+        errno = ESTALE;
+        return -1;
+    }
     n = readlink(path, target, sizeof(target));
     if (n < 0)
         return -1;
     if ((size_t)n >= sizeof(target)) {
         errno = ENAMETOOLONG;
+        return -1;
+    }
+    if (lstat(path, &after) != 0)
+        return -1;
+    if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
+        before.st_ctime != after.st_ctime) {
+        errno = ESTALE;
         return -1;
     }
     if (EVP_Digest(target, (size_t)n, digest, &digest_len,
@@ -214,7 +229,7 @@ integrity_scan_root(const char *root, struct integrity_entry **entries,
             local.regular_files++;
         } else if (node->fts_info == FTS_SL) {
             item.type = INTEGRITY_OBJECT_SYMLINK;
-            if (hash_symlink(node->fts_accpath, item.sha256) != 0)
+            if (hash_symlink(node->fts_accpath, node->fts_statp, item.sha256) != 0)
                 goto out;
             local.symlinks++;
         } else {
