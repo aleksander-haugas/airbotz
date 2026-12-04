@@ -330,6 +330,10 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
         } else if (lstat(roots[r].path, &before) != 0) {
             goto fail;
         }
+        if (S_ISLNK(before.st_mode)) {
+            errno = ELOOP;
+            goto fail;
+        }
         if (!S_ISDIR(before.st_mode)) {
             errno = ENOTDIR;
             goto fail;
