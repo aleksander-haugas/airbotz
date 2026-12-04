@@ -119,7 +119,7 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
     if (logger_init(cfg.log_file) == 0)
         logger_ok = 1;
     if (strcmp(operation, "verify") != 0 && !logger_ok) {
-        fprintf(stderr, "Cannot open AirBotz audit log; refusing baseline mutation\\n");
+        fprintf(stderr, "Cannot open AirBotz audit log; refusing baseline mutation\n");
         goto out;
     }
     if (strcmp(operation, "init") == 0) {
