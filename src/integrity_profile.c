@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int prefixes_overlap(const char *a, const char *b);
+
 int
 integrity_profile_resolve(const struct integrity_root_candidate *candidates,
                           size_t candidate_count,
