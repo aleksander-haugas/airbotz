@@ -5101,7 +5101,7 @@ check_sensitive_path_symlinks(struct audit_check_result *result)
             if (saved_errno == ENOENT)
                 missing++;
             else if (saved_errno == EPERM || saved_errno == ELOOP ||
-                     saved_errno == EACCES)
+                     saved_errno == EACCES || saved_errno == ENOTDIR)
                 unsafe++;
             else
                 errors++;
