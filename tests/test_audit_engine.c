@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 41);
+    assert(audit_engine_check_count() == 42);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -119,7 +119,12 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-001") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(41) == NULL);
+    check = audit_engine_check_at(41);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-FILES-002") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_check_at(42) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -728,6 +733,8 @@ main(void)
     assert(audit_engine_selection_matches(39, NULL, "SYS-STORAGE-005"));
     assert(audit_engine_selection_matches(40, "system", NULL));
     assert(audit_engine_selection_matches(40, NULL, "SYS-FILES-001"));
+    assert(audit_engine_selection_matches(41, "system", NULL));
+    assert(audit_engine_selection_matches(41, NULL, "SYS-FILES-002"));
     {
         int rc = audit_engine_run_check(39, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
@@ -760,6 +767,25 @@ main(void)
             result.status != AUDIT_STATUS_ERROR) {
             assert(strstr(result.evidence, "directories_checked=") != NULL);
             assert(strstr(result.evidence, "unsafe_directories=") != NULL);
+            assert(strcmp(result.source, "path_open_file+fstat") == 0);
+        }
+    }
+
+    {
+        int rc = audit_engine_run_check(41, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-FILES-002") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "files_checked=") != NULL);
+            assert(strstr(result.evidence, "unsafe_files=") != NULL);
             assert(strcmp(result.source, "path_open_file+fstat") == 0);
         }
     }
