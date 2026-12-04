@@ -7,6 +7,73 @@
 #include <stdlib.h>
 #include <string.h>
 
+int
+integrity_profile_resolve(const struct integrity_root_candidate *candidates,
+                          size_t candidate_count,
+                          struct integrity_scan_root **roots,
+                          struct integrity_profile_resolution *resolution)
+{
+    struct integrity_scan_root *selected;
+    struct integrity_profile_resolution result;
+    size_t i, used = 0, j;
+
+    if (!candidates || candidate_count == 0 ||
+        candidate_count > INTEGRITY_PROFILE_MAX_ROOTS || !roots || !resolution) {
+        errno = EINVAL;
+        return -1;
+    }
+    *roots = NULL;
+    memset(&result, 0, sizeof(result));
+    selected = calloc(candidate_count, sizeof(*selected));
+    if (!selected)
+        return -1;
+
+    for (i = 0; i < candidate_count; i++) {
+        struct stat st;
+        if (!candidates[i].path || candidates[i].path[0] != '/' ||
+            candidates[i].path[1] == '\0' ||
+            candidates[i].path[strlen(candidates[i].path) - 1] == '/' ||
+            !valid_prefix(candidates[i].prefix) ||
+            (candidates[i].required != 0 && candidates[i].required != 1)) {
+            errno = EINVAL;
+            goto resolve_fail;
+        }
+        for (j = 0; j < i; j++) {
+            if (prefixes_overlap(candidates[i].prefix, candidates[j].prefix)) {
+                errno = EEXIST;
+                goto resolve_fail;
+            }
+        }
+        if (lstat(candidates[i].path, &st) != 0) {
+            if (errno == ENOENT && !candidates[i].required) {
+                result.missing_optional_roots++;
+                continue;
+            }
+            goto resolve_fail;
+        }
+        if (!S_ISDIR(st.st_mode)) {
+            errno = S_ISLNK(st.st_mode) ? ELOOP : ENOTDIR;
+            goto resolve_fail;
+        }
+        selected[used].path = candidates[i].path;
+        selected[used].prefix = candidates[i].prefix;
+        used++;
+    }
+    if (used == 0) {
+        errno = ENOENT;
+        goto resolve_fail;
+    }
+    result.selected_roots = used;
+    *roots = selected;
+    *resolution = result;
+    return 0;
+
+resolve_fail:
+    free(selected);
+    return -1;
+}
+
+
 static int
 valid_prefix(const char *s)
 {
