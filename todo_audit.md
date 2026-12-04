@@ -453,4 +453,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como inventario de solo lectura que compara la identidad de filesystem de `/tmp`, `/var` y `/home` con la raíz `/` mediante `getmntinfo(MNT_NOWAIT)`. La evidencia solo indica si cada ruta está montada y si usa una identidad distinta; no revela rutas de otros montajes ni dispositivos.
 - Devuelve INFO porque separar estas rutas depende de capacidad, recuperación y función del host; la ausencia de particiones dedicadas no se considera fallo universal.
+- Validado en FreeBSD 15.1: `root_mount_found=1`, `tmp_mounted=1`, `tmp_separate=1`, `var_mounted=0`, `var_separate=0`, `home_mounted=1`, `home_separate=1`; estado `INFO`. Prueba del catálogo, compilación completa, instalación, reinicio e integración daemon/CLI completados.
+
+
+### SYS-STORAGE-004 — presión de capacidad de bloques e inodos
+
+- Implementado como inventario de solo lectura mediante `getmntinfo(MNT_NOWAIT)`. Cuenta sistemas de archivos con menos del 5% de bloques disponibles o inodos libres, sin revelar puntos de montaje ni identificadores.
+- El umbral del 5% es una heurística operativa de aviso, no una política universal; las métricas no disponibles se contabilizan por separado. Devuelve WARN si detecta presión bajo ese umbral e INFO en caso contrario.
 - Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
