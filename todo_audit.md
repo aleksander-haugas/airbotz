@@ -61,6 +61,29 @@ AirBotz toma rkhunter como referencia de familias de detección, no como una equ
 
 Regla de aceptación: no se marcará una familia de rkhunter como cubierta por una comprobación de metadatos o inventario si no ejecuta realmente la misma clase de verificación. La integridad de paquetes no demuestra que el host esté libre de rootkits; una base local de checksums también puede estar desactualizada o comprometida.
 
+## 2.2. Baseline local de integridad (referencia estilo propupd)
+
+Se planifica una base de referencia local para detectar cambios entre auditorías, separada del inventario de checksums de pkg. No se creará ni actualizará automáticamente durante una auditoría.
+
+Interfaz propuesta:
+- `airbotz integrity init`: crear la primera referencia, solo mediante acción explícita de administrador.
+- `airbotz integrity update`: actualizarla explícitamente después de revisar los cambios; nunca aceptar automáticamente el estado observado.
+- `airbotz integrity verify`: comparar el sistema con la referencia y reportar archivos añadidos, eliminados, modificados o con metadatos alterados.
+- Integración posterior con `airbotz audit` como comprobación de solo lectura; si no existe referencia válida, devolver SKIP y explicar cómo inicializarla.
+
+Contenido previsto por entrada: ruta relativa a una raíz aprobada, tipo de objeto, SHA-256 del contenido de archivos regulares, UID, GID, modo, tamaño, número de enlaces y metadatos relevantes. Para symlinks se registra el destino como dato, sin seguirlo; para dispositivos, sockets y FIFOs solo se guardan metadatos, nunca se abren como archivos normales. Se excluyen sistemas de archivos volátiles y puntos de montaje ajenos a las raíces aprobadas.
+
+Protecciones y límites:
+- Base en directorio de estado root-only, archivo regular, propietario root, modo restrictivo, sin symlinks ni hardlinks inesperados.
+- Escritura transaccional: archivo temporal seguro, fsync y rename atómico; conservar la referencia anterior si la actualización falla.
+- Versión de esquema, fecha, plataforma, versión de AirBotz, raíces y política de exclusión guardadas en la referencia.
+- Escaneo descriptor-relative, sin seguir symlinks, con límites de tiempo, cantidad de entradas y memoria; detectar errores/races de lectura y no convertir escaneos incompletos en referencias válidas.
+- La auditoría nunca modifica la referencia. Actualizarla exige una orden distinta y confirmación explícita.
+- Una base local no protege frente a un atacante con root que pueda modificar tanto el sistema como la referencia. La primera referencia debe crearse desde un estado conocido como limpio; para mayor garantía futura se estudiará exportar/firmar la referencia fuera del host.
+- No se hará un barrido ciego de todo `/`: las raíces iniciales se definirán por plataforma y política, excluyendo datos variables, pseudo-filesystems, caches y directorios de runtime.
+
+Estado: diseño planificado; todavía no implementado. Se desarrollará por etapas empezando por formato, almacenamiento seguro y pruebas con árboles temporales, antes de habilitar un escaneo del host.
+
 ## 3. Modelo de resultados y severidad
 
 Cada comprobación emitirá un resultado estructurado con, como mínimo:
@@ -577,4 +600,4 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como comprobación de solo lectura mediante el gestor nativo de paquetes: pkg check -s -a. Compara los archivos administrados por paquetes con los checksums guardados en la base local de pkg; no actualiza la base, no repara archivos y no consulta repositorios ni Internet.
 - Valida el ejecutable /usr/local/sbin/pkg con path_open_file() y fstat() y lo ejecuta mediante fexecve() sobre el descriptor ya abierto, con entorno mínimo, timeout de 8 segundos y umbral de 64 KiB para marcar salida extensa. La salida se descarta después de contar líneas/bytes; no se conservan ni muestran rutas de archivos.
 - Una discrepancia comunicada por pkg genera WARN; errores de ejecución generan ERROR; si pkg no está instalado o la plataforma no es FreeBSD, devuelve SKIP. La evidencia es agregada y no incluye nombres de paquetes ni rutas.
-- Pruebas unitarias del catálogo y compilación completa superadas en FreeBSD 15.1. Pendiente de validación integrada CLI/daemon en el host. El check no equivale a verificar el sistema base de FreeBSD, archivos no gestionados por paquetes ni una cadena de confianza comprometida.
+- Pruebas unitarias del catálogo y compilación completa superadas en FreeBSD 15.1. La primera validación integrada expiró a los 8 segundos (`package_integrity_check_timed_out`). El check tiene un deadline local de 8 s, mientras que el worker global de auditoría está limitado a 15 s; hay que rediseñar los presupuestos coordinadamente antes de volver a validar. No equivale a verificar el sistema base de FreeBSD, archivos no gestionados por paquetes ni una cadena de confianza comprometida.
