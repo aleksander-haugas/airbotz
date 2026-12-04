@@ -520,6 +520,12 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Usa `path_lstat()`, que abre y conserva los descriptores de los directorios padre validados y consulta el componente final mediante `fstatat(..., AT_SYMLINK_NOFOLLOW)`. No sigue enlaces, no lee destinos ni contenidos y no muestra nombres o rutas. Un enlace final o un directorio padre inseguro genera WARN; errores de metadatos generan ERROR.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de `path_lstat()` con un enlace simbólico temporal. Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `regular_files=9`, `missing_files=0`, `symlink_files=0`, `unsafe_paths=0`, `unexpected_types=0`, `metadata_errors=0`; estado `INFO`. Los nueve componentes finales examinados eran archivos regulares; no se siguieron enlaces ni se leyeron contenidos o destinos, y no se modificó el host.
 
+### SYS-FILES-010 — metadatos del socket IPC y bloqueo de instancia de AirBotz
+
+- Implementado como inspección de solo lectura del socket Unix IPC configurado efectivamente por el daemon y del archivo persistente de bloqueo `.lock` asociado. No asume que la ruta sea la predeterminada: recibe `socket_path` desde la configuración activa.
+- Usa `path_lstat()` para validar directorios padre y consultar el componente final sin seguir symlinks. Exige socket Unix y archivo de bloqueo regular, ambos propiedad de root y sin permisos para grupo/otros; el lock debe tener un único enlace duro. No conecta al socket, lee datos, elimina archivos ni altera permisos.
+- Requiere root y devuelve SKIP fuera de FreeBSD. La ausencia de cualquiera de los dos objetos genera WARN porque durante una auditoría servida por el daemon deberían estar presentes; los errores de metadatos generan ERROR. Pendiente de pruebas unitarias, compilación e integración CLI/daemon en FreeBSD 15.1.
+
 ### SYS-FILES-009 — metadatos de claves públicas y privadas del host SSH
 
 - Implementado como inventario de metadatos de los seis nombres convencionales de claves host RSA, ECDSA y Ed25519 bajo `/etc/ssh`. Verifica tipo regular y propietario root; exige que las claves privadas no concedan permisos a grupo/otros y que las claves públicas no sean modificables por grupo/otros.
