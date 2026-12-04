@@ -927,7 +927,7 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-007") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(51) == NULL);
+    assert(audit_engine_check_at(52) == NULL);
 
     {
         char template[] = "/tmp/airbotz-path-lstat.XXXXXX";
