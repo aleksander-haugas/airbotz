@@ -146,6 +146,10 @@ The command must print `signature=valid algorithm=Ed25519`. A modified manifest 
 - Nmap is not a core dependency and is not used to identify the source of a scan. It may be used separately for authorized active assessments.
 - Production authentication logs, credentials, private keys, manifests containing sensitive host details and signatures must not be committed to Git.
 
+## Command reference
+
+For the complete Spanish CLI guide, examples, exit codes and interpretation of audit, integrity, PF, ARP and IPv6 results, see [docs/COMMANDS.md](docs/COMMANDS.md).
+
 ## Build and test
 
 On FreeBSD:
