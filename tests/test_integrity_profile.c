@@ -43,7 +43,7 @@ main(void)
     for (di = 0; di < default_count; di++) {
         assert(defaults[di].required == 1);
         assert(defaults[di].path[0] == '/');
-        assert(defaults[di].prefix[0] != '\\0');
+        assert(defaults[di].prefix[0] != '\0');
     }
 
     assert(dir != NULL);
