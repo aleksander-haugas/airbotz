@@ -5230,6 +5230,245 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 /*
+ * Run the package manager's checksum verification without updating or
+ * repairing package metadata. Pin the executable descriptor before fexecve.
+ * Command output is discarded after bounded counting; file paths are not
+ * retained or exposed in audit evidence.
+ */
+static int
+check_installed_package_integrity(struct audit_check_result *result)
+{
+    static char *const argv[] = {
+        (char *)"pkg", (char *)"check", (char *)"-s",
+        (char *)"-a", (char *)"-q", NULL
+    };
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    int executable = -1, pipefd[2] = {-1, -1};
+    int status = 0, child_done = 0, eof = 0, timed_out = 0;
+    int io_error = 0, truncated = 0;
+    size_t output_bytes = 0, diagnostic_lines = 0;
+    pid_t child = -1;
+    struct timespec start, now;
+
+    if (!result)
+        return -1;
+    executable = path_open_file("/usr/local/sbin/pkg", O_RDONLY, 0);
+    if (executable < 0) {
+        if (errno == ENOENT) {
+            result->status = AUDIT_STATUS_SKIP;
+            result->severity = AUDIT_SEVERITY_INFO;
+            snprintf(result->summary, sizeof(result->summary),
+                     "package_manager_not_installed");
+            snprintf(result->source, sizeof(result->source),
+                     "path_open_file:/usr/local/sbin/pkg");
+            return 0;
+        }
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_manager_executable_validation_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "path_open_file:/usr/local/sbin/pkg");
+        return -1;
+    }
+    {
+        struct stat st;
+        if (fstat(executable, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+            (st.st_mode & 0111) == 0) {
+            close(executable);
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_HIGH;
+            snprintf(result->summary, sizeof(result->summary),
+                     "package_manager_executable_metadata_untrusted");
+            snprintf(result->source, sizeof(result->source),
+                     "path_open_file+fstat:/usr/local/sbin/pkg");
+            return -1;
+        }
+    }
+    if (pipe(pipefd) != 0) {
+        close(executable);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_integrity_output_pipe_failed");
+        snprintf(result->source, sizeof(result->source), "pipe+fexecve");
+        return -1;
+    }
+    if (fcntl(pipefd[0], F_SETFL,
+              fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK) < 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+        close(executable);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_integrity_setup_failed");
+        snprintf(result->source, sizeof(result->source), "fcntl+clock_gettime");
+        return -1;
+    }
+    child = fork();
+    if (child < 0) {
+        close(executable);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_integrity_worker_start_failed");
+        snprintf(result->source, sizeof(result->source), "fork+fexecve");
+        return -1;
+    }
+    if (child == 0) {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0)
+            _exit(126);
+        close(pipefd[1]);
+        fexecve(executable, argv, envp);
+        _exit(127);
+    }
+    close(executable);
+    close(pipefd[1]);
+    pipefd[1] = -1;
+
+    while (!eof || !child_done) {
+        struct pollfd pfd;
+        pid_t waited;
+
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+            io_error = 1;
+            break;
+        }
+        if ((now.tv_sec - start.tv_sec) * 1000LL +
+            (now.tv_nsec - start.tv_nsec) / 1000000LL >= 8000) {
+            timed_out = 1;
+            break;
+        }
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, 100) < 0 && errno != EINTR) {
+            io_error = 1;
+            break;
+        }
+        if (pfd.revents) {
+            for (;;) {
+                char buffer[1024];
+                ssize_t n = read(pipefd[0], buffer, sizeof(buffer));
+                if (n > 0) {
+                    size_t j;
+                    output_bytes += (size_t)n;
+                    if (output_bytes > 65536)
+                        truncated = 1;
+                    for (j = 0; j < (size_t)n; j++) {
+                        if (buffer[j] == '\n')
+                            diagnostic_lines++;
+                    }
+                } else if (n == 0) {
+                    eof = 1;
+                    break;
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK ||
+                           errno == EINTR) {
+                    break;
+                } else {
+                    io_error = 1;
+                    break;
+                }
+            }
+            if (io_error)
+                break;
+        }
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child)
+            child_done = 1;
+        else if (waited < 0 && errno != EINTR) {
+            io_error = 1;
+            break;
+        }
+    }
+    if (timed_out || io_error) {
+        (void)kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+            ;
+        close(pipefd[0]);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 timed_out ? "package_integrity_check_timed_out" :
+                 "package_integrity_check_io_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "diagnostic_lines=%lu;output_truncated=%d",
+                 (unsigned long)diagnostic_lines, truncated);
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_local_pkg_database_and_package_manager_health");
+        snprintf(result->source, sizeof(result->source),
+                 "fexecve:pkg_check_checksums");
+        return -1;
+    }
+    close(pipefd[0]);
+
+    if (!WIFEXITED(status)) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_integrity_check_abnormal_termination");
+    } else if (WEXITSTATUS(status) != 0) {
+        result->status = diagnostic_lines ?
+            AUDIT_STATUS_WARN : AUDIT_STATUS_ERROR;
+        result->severity = diagnostic_lines ?
+            AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 diagnostic_lines ?
+                 "installed_package_checksum_discrepancies_reported" :
+                 "package_integrity_check_failed_without_diagnostics");
+    } else if (truncated) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_integrity_check_output_limit_reached");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "installed_package_checksum_check_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "exit_code=%d;diagnostic_lines=%lu;output_bytes=%lu;output_truncated=%d",
+             WIFEXITED(status) ? WEXITSTATUS(status) : -1,
+             (unsigned long)diagnostic_lines, (unsigned long)output_bytes,
+             truncated);
+    snprintf(result->expected, sizeof(result->expected),
+             "installed_package_files_match_local_pkg_database_checksums");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_INFO ?
+             "none" : "review_pkg_checksum_diagnostics_and_verify_changes_against_trusted_package_sources");
+    snprintf(result->source, sizeof(result->source),
+             "fexecve:/usr/local/sbin/pkg check -s -a -q");
+    return (result->status == AUDIT_STATUS_ERROR) ? -1 : 0;
+}
+#else
+static int
+check_installed_package_integrity(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "installed_package_integrity_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
+/*
  * Inspect the configured AirBotz log file through a validated descriptor.
  * Only type, owner and mode metadata are read; log contents are never read.
  */
@@ -6083,6 +6322,13 @@ static const struct audit_check_descriptor checks[] = {
         "AirBotz configured log file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_airbotz_log_metadata
+    },
+    {
+        "SYS-PKG-001",
+        "system",
+        "Installed package checksum integrity",
+        AUDIT_PRIVILEGE_ROOT,
+        check_installed_package_integrity
     },
 };
 
