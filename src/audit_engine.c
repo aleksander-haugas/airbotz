@@ -366,7 +366,7 @@ check_kernel_security_sysctls(struct audit_check_result *result)
 
     if (!result)
         return -1;
-    evidence[0] = '\\0';
+    evidence[0] = '\0';
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         int value = 0;
         size_t length = sizeof(value);
