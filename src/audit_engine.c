@@ -27,6 +27,7 @@
 #if defined(__FreeBSD__)
 #include <login_cap.h>
 #include <sys/resource.h>
+#include <ttyent.h>
 #endif
 #include <time.h>
 #include <stdio.h>
@@ -1116,6 +1117,95 @@ check_kernel_tcp_udp_controls(struct audit_check_result *result)
     result->severity = AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary),
              "kernel_tcp_udp_control_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
+static int
+check_remote_tty_root_login_policy(struct audit_check_result *result)
+{
+    size_t remote = 0, enabled = 0, root_login = 0, errors = 0;
+    struct ttyent *entry;
+
+    if (!result)
+        return -1;
+    errno = 0;
+    if (!setttyent()) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "tty_policy_database_open_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "errno=%d", errno);
+        snprintf(result->source, sizeof(result->source),
+                 "getttyent:/etc/ttys");
+        return -1;
+    }
+    for (;;) {
+        entry = getttyent();
+        if (!entry)
+            break;
+        if ((entry->ty_status & (TTY_NETWORK | TTY_DIALUP)) == 0)
+            continue;
+        remote++;
+        if ((entry->ty_status & TTY_ON) != 0) {
+            enabled++;
+            if ((entry->ty_status & TTY_SECURE) != 0)
+                root_login++;
+        }
+    }
+    if (errno != 0)
+        errors++;
+    if (!endttyent())
+        errors++;
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "tty_policy_inventory_incomplete");
+    } else if (root_login != 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "root_login_allowed_on_enabled_remote_terminal");
+    } else if (remote == 0) {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_network_or_dialup_terminals_configured");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "remote_terminal_root_login_not_enabled");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "remote_terminals=%lu;enabled_remote_terminals=%lu;root_login_enabled_remote_terminals=%lu;metadata_errors=%lu",
+             (unsigned long)remote, (unsigned long)enabled,
+             (unsigned long)root_login, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "uid_zero_login_is_not_enabled_on_network_or_dialup_terminals");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             root_login ? "remove_secure_flag_from_enabled_network_or_dialup_terminals_and_use_controlled_administration" :
+             (errors ? "review_ttys_policy_database_access_and_parse_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "getttyent:/etc/ttys");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_remote_tty_root_login_policy(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "remote_terminal_policy_check_requires_freebsd");
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
@@ -3750,6 +3840,14 @@ static const struct audit_check_descriptor checks[] = {
         "Boot and rc configuration file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_boot_config_metadata
+    }
+    },
+    {
+        "SYS-BOOT-002",
+        "system",
+        "Network and dial-up terminal root login policy",
+        AUDIT_PRIVILEGE_NONE,
+        check_remote_tty_root_login_policy
     }
 };
 
