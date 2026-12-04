@@ -17,9 +17,11 @@ struct integrity_scan_stats {
     uint64_t bytes_hashed;
 };
 
-/* Physical, single-filesystem scan of one absolute directory. Paths are
- * relative to root. Any traversal, race, read, or resource-limit error aborts
- * the complete scan; partial results are never returned as success. */
+/*
+ * Physical, single-filesystem scan. Paths in results are relative to the root.
+ * Any traversal, race, read, or resource-limit error aborts the complete scan;
+ * partial results are never returned as success.
+ */
 /* Scan through a caller-owned, already-open directory descriptor. */
 int integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
                            size_t *count, struct integrity_scan_stats *stats);
