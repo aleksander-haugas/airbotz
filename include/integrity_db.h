@@ -28,14 +28,25 @@ struct integrity_entry {
 };
 
 /*
+ * Identifies the exact approved scan policy. policy_sha256 is computed from
+ * the complete ordered candidate list, including optional roots.
+ */
+struct integrity_db_profile {
+    uint32_t policy_version;
+    uint32_t root_count;
+    unsigned char policy_sha256[INTEGRITY_DB_DIGEST_SIZE];
+};
+
+/*
  * Store/load a versioned manifest beneath an already-open, trusted directory.
  * The directory must belong to owner and must not be group/other writable.
  * The manifest is atomically replaced, mode 0600, and never follows symlinks.
  */
 int integrity_db_write_at(int dirfd, const char *name, uid_t owner,
-                          const struct integrity_entry *entries,
-                          size_t count);
+                          const struct integrity_db_profile *profile,
+                          const struct integrity_entry *entries, size_t count);
 int integrity_db_read_at(int dirfd, const char *name, uid_t owner,
+                         struct integrity_db_profile *profile,
                          struct integrity_entry **entries, size_t *count);
 void integrity_db_free(struct integrity_entry *entries);
 
