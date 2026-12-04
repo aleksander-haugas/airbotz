@@ -112,22 +112,33 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
     if (!candidates || candidate_count == 0)
         goto out;
 
-    /* Mutating operations require a functioning audit log before proceeding. */
+    /*
+     * Mutations require a durable request record before touching the baseline.
+     * A successful open/fflush alone is not sufficient for this security event.
+     */
     if (logger_init(cfg.log_file) == 0)
         logger_ok = 1;
     if (strcmp(operation, "verify") != 0 && !logger_ok) {
-        fprintf(stderr, "Cannot open AirBotz audit log; refusing baseline mutation\n");
+        fprintf(stderr, "Cannot open AirBotz audit log; refusing baseline mutation\\n");
         goto out;
     }
     if (strcmp(operation, "init") == 0) {
-        logger_log("INFO", "INTEGRITY_BASELINE_INIT requested uid=%lu policy_version=%u",
-                   (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION);
+        if (logger_log_sync("INFO",
+            "INTEGRITY_BASELINE_INIT requested uid=%lu policy_version=%u",
+            (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION) != 0) {
+            perror("Cannot durably record baseline init request");
+            goto out;
+        }
         rc = integrity_baseline_init_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
             0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
             &result);
     } else if (strcmp(operation, "update") == 0) {
-        logger_log("WARN", "INTEGRITY_BASELINE_UPDATE requested uid=%lu policy_version=%u",
-                   (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION);
+        if (logger_log_sync("WARN",
+            "INTEGRITY_BASELINE_UPDATE requested uid=%lu policy_version=%u",
+            (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION) != 0) {
+            perror("Cannot durably record baseline update request");
+            goto out;
+        }
         rc = integrity_baseline_update_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
             0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
             &result);
@@ -138,9 +149,14 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
     }
     if (rc != 0) {
         int saved = errno;
-        if (logger_ok)
-            logger_log("ERROR", "INTEGRITY_BASELINE_%s failed errno=%d",
-                       operation, saved);
+        if (logger_ok) {
+            if (strcmp(operation, "verify") == 0)
+                logger_log("ERROR", "INTEGRITY_BASELINE_%s failed errno=%d",
+                           operation, saved);
+            else
+                (void)logger_log_sync("ERROR",
+                    "INTEGRITY_BASELINE_%s failed errno=%d", operation, saved);
+        }
         errno = saved;
         perror("AirBotz integrity operation");
         goto out;
@@ -188,10 +204,15 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
             (unsigned long long)result.scan.other_objects,
             (unsigned long long)result.scan.bytes_hashed,
             result.missing_optional_roots);
-        logger_log("INFO", "INTEGRITY_BASELINE_%s completed entries=%zu bytes_hashed=%llu",
+        if (logger_log_sync("INFO",
+            "INTEGRITY_BASELINE_%s completed entries=%zu bytes_hashed=%llu",
             operation, result.scan.entries,
-            (unsigned long long)result.scan.bytes_hashed);
-        exit_code = 0;
+            (unsigned long long)result.scan.bytes_hashed) != 0) {
+            perror("Baseline changed, but completion audit record was not durable");
+            exit_code = 1;
+        } else {
+            exit_code = 0;
+        }
     }
 out:
     integrity_changes_free(changes);
