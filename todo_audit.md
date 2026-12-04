@@ -611,3 +611,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Límites actuales del escáner: 100.000 entradas por manifiesto y 16 GiB de contenido leído por ejecución. Un error de recorrido, acceso, carrera, lectura o límite aborta la operación completa; no entrega resultados parciales como escaneo exitoso. No modifica archivos del sistema.
 - Estado: almacenamiento y escáner tienen pruebas unitarias y están conectados al build. La prueba local del almacenamiento y el build completo pasaron en FreeBSD 15.1; el nuevo escáner aún debe probarse allí. El escáner todavía no está conectado a comandos CLI/daemon ni a una política de raíces/exclusiones; por tanto, no debe inicializarse una baseline del sistema hasta completar esas etapas.
 - Próximas etapas: (1) validar pruebas del escáner en FreeBSD; (2) definir raíces y exclusiones explícitas por sistema de archivos/rol; (3) implementar comparación baseline vs. estado actual; (4) añadir comandos explícitos integrity init, verify y update con confirmación y auditoría de quién actualiza; (5) integrar hallazgos agregados en airbotz audit.
+
+
+### Comparación de manifiestos de integridad
+
+- Implementado `src/integrity_compare.c`: compara dos manifiestos completos por ruta relativa y clasifica cada entrada como UNCHANGED, ADDED, REMOVED o MODIFIED. MODIFIED incluye diferencias de tipo, propietario, grupo, modo, tamaño o SHA-256.
+- Ordena arrays de punteros, no duplica las estructuras completas; rechaza rutas inválidas y duplicados para evitar resultados ambiguos. La salida se ordena por ruta y ofrece contadores agregados.
+- Incluye `tests/test_integrity_compare.c` para los cuatro estados y comparación contra una baseline vacía. Conectado a `make test` y al binario.
+- Estado: código publicado, pendiente de compilación y ejecución de pruebas en FreeBSD 15.1. Aún no se integra con CLI ni carga/guarda automáticamente una baseline. La verificación no modifica el manifiesto.
