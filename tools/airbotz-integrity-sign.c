@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 #define INPUT_MAX (128U * 1024U * 1024U)
 #define ED25519_SIGNATURE_SIZE 64U
@@ -92,16 +93,20 @@ keygen(const char *private_path, const char *public_path)
     EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, NULL);
     EVP_PKEY *key = NULL;
     BIO *priv = NULL, *pub = NULL;
-    int pfd = -1, ufd = -1, rc = 1;
+    int pfd = -1, ufd = -1, rc = 1, private_created = 0, public_created = 0;
     if (!ctx || EVP_PKEY_keygen_init(ctx) <= 0 ||
         EVP_PKEY_keygen(ctx, &key) <= 0) goto out;
     pfd = open(private_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-    if (pfd < 0 || fchmod(pfd, 0600) != 0 || !(priv = BIO_new_fd(pfd, BIO_NOCLOSE)) ||
+    if (pfd < 0) goto out;
+    private_created = 1;
+    if (fchmod(pfd, 0600) != 0 || !(priv = BIO_new_fd(pfd, BIO_NOCLOSE)) ||
         PEM_write_bio_PrivateKey(priv, key, NULL, NULL, 0, NULL, NULL) != 1 ||
         BIO_flush(priv) != 1 || fsync(pfd) != 0) goto out;
     close(pfd); pfd = -1;
     ufd = open(public_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
-    if (ufd < 0 || fchmod(ufd, 0644) != 0 || !(pub = BIO_new_fd(ufd, BIO_NOCLOSE)) ||
+    if (ufd < 0) goto out;
+    public_created = 1;
+    if (fchmod(ufd, 0644) != 0 || !(pub = BIO_new_fd(ufd, BIO_NOCLOSE)) ||
         PEM_write_bio_PUBKEY(pub, key) != 1 || BIO_flush(pub) != 1 ||
         fsync(ufd) != 0) goto out;
     close(ufd); ufd = -1;
@@ -111,8 +116,8 @@ out:
     if (ufd >= 0) close(ufd);
     BIO_free(priv); BIO_free(pub); EVP_PKEY_free(key); EVP_PKEY_CTX_free(ctx);
     if (rc != 0) {
-        unlink(private_path);
-        unlink(public_path);
+        if (private_created) unlink(private_path);
+        if (public_created) unlink(public_path);
     }
     return rc;
 }
