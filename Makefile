@@ -6,7 +6,14 @@ LDFLAGS?=
 SRC=src/main.c src/integrity_db.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
 OBJ=$(SRC:.c=.o)
 
-all: airbotz
+all: airbotz airbotz-integrity-sign
+
+# Offline Ed25519 detached signatures for exported integrity manifests.
+airbotz-integrity-sign: tools/airbotz-integrity-sign.c
+	$(CC) $(CFLAGS) -o $@ tools/airbotz-integrity-sign.c -lcrypto
+
+test-integrity-sign: airbotz-integrity-sign
+	sh tests/test_integrity_signature.sh ./airbotz-integrity-sign
 
 airbotz: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) -lcrypto -lutil -lkvm
@@ -109,9 +116,9 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
+	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
-test: airbotz tests/test_ssh tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-rcd test-install
+test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
 	./tests/test_ssh
 	./tests/test_ssh_blocking
 	./tests/test_pf
@@ -136,17 +143,18 @@ test-rcd:
 	sh tests/test_rcd.sh
 
 # Exercises install layout and permissions under a disposable DESTDIR only.
-test-install: airbotz
+test-install: airbotz airbotz-integrity-sign
 	sh tests/test_install.sh
 
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
+.PHONY: all clean test test-integrity-sign test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
 
 install: airbotz
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
 	install -m 0555 airbotz $(DESTDIR)$(PREFIX)/sbin/airbotz
+	install -m 0555 airbotz-integrity-sign $(DESTDIR)$(PREFIX)/sbin/airbotz-integrity-sign
 	install -m 0640 config/airbotz.conf $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(RCDIR)/airbotz
 	chmod 0555 $(DESTDIR)$(RCDIR)/airbotz
@@ -155,6 +163,7 @@ install: airbotz
 # user data; remove directories only when empty.
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz
+	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz-integrity-sign
 	rm -f $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	rm -f $(DESTDIR)$(RCDIR)/airbotz
 	-rmdir $(DESTDIR)$(PREFIX)/sbin 2>/dev/null || true
