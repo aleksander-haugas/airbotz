@@ -409,3 +409,32 @@ El control no interpreta directivas `include`, no evalúa la semántica ni el
 orden de módulos y no declara que una pila PAM sea correcta para todos los
 roles. Esas comprobaciones requieren políticas específicas del host y se
 mantienen fuera de este control inicial. La auditoría es de solo lectura.
+
+
+## 29. AUTH-ACCOUNTS-011 — metadatos de políticas sudo/doas
+
+La comprobación requiere root y revisa los archivos convencionales
+`/usr/local/etc/sudoers`, `/etc/sudoers`,
+`/usr/local/etc/doas.conf` y `/etc/doas.conf`. Los abre mediante
+`path_open_file()`, que valida y fija los directorios padres y no sigue
+symlinks en el componente final. Mediante `fstat()` verifica que cada
+archivo existente sea regular, pertenezca a root y no permita escritura a
+grupo u otros. Un archivo vacío se marca para revisión. La evidencia solo
+contiene cantidades agregadas de candidatos, archivos encontrados,
+archivos por mecanismo, rutas/archivos no confiables, archivos vacíos y
+errores de metadatos.
+
+La comprobación devuelve WARN/HIGH ante rutas no confiables o metadatos
+inseguros, WARN/MEDIUM ante archivos vacíos, ERROR ante errores de
+metadatos y PASS cuando los archivos convencionales encontrados cumplen
+los criterios. Si no encuentra ninguno, devuelve INFO; no presupone que
+sudo o doas deban estar instalados.
+
+**Limitación importante:** esta primera versión no interpreta reglas,
+alias, includes/directorios `sudoers.d`, `NOPASSWD`, `persist`,
+`permit` ni el alcance real de los comandos autorizados. No valida la
+sintaxis con `visudo`/ `doas -C` y no demuestra que las políticas
+efectivas coincidan con los archivos convencionales. Por tanto, PASS
+significa únicamente que los archivos convencionales encontrados tienen
+metadatos confiables; no certifica que las reglas sean seguras. No lee ni
+muestra el contenido de las políticas y no modifica configuración.
