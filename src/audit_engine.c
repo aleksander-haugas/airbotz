@@ -4025,13 +4025,6 @@ static const struct audit_check_descriptor checks[] = {
         check_kernel_superuser_policy
     },
     {
-        "SYS-KERNEL-013",
-        "system",
-        "Loaded kernel module inventory",
-        AUDIT_PRIVILEGE_NONE,
-        check_kernel_loaded_modules
-    },
-    {
         "SYS-BOOT-001",
         "system",
         "Boot and rc configuration file metadata",
@@ -4051,7 +4044,14 @@ static const struct audit_check_descriptor checks[] = {
         "Console root login policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_console_root_login_policy
-    }
+    },
+    {
+        "SYS-KERNEL-013",
+        "system",
+        "Loaded kernel module inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_loaded_modules
+    },
 };
 
 size_t
