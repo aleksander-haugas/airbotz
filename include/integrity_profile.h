@@ -14,9 +14,10 @@ struct integrity_scan_root {
 
 /*
  * Scan multiple disjoint roots into one namespace. Every root must exist and
- * be a real directory; symlink roots are rejected by integrity_scan_root.
- * Roots must not overlap. The prefix is prepended to every descendant path.
- * Root directory metadata itself is not recorded.
+ * be a real directory, not a symlink. Prefixes must be unique and disjoint
+ * (neither may be an ancestor of another). Each root itself is recorded as a
+ * directory entry at exactly its prefix; descendants are prefixed below it.
+ * The caller supplies the approved roots and their exclusion policy.
  */
 int integrity_scan_roots(const struct integrity_scan_root *roots,
                          size_t root_count,
