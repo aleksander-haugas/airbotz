@@ -2,6 +2,7 @@
 #define AIRBOTZ_INTEGRITY_PROFILE_H
 
 #include "integrity_scan.h"
+#include "integrity_db.h"
 #include <stddef.h>
 
 #define INTEGRITY_PROFILE_MAX_ROOTS 32U
@@ -11,6 +12,11 @@ struct integrity_profile_resolution { size_t selected_roots; size_t missing_opti
 
 /* Fixed initial FreeBSD 15.1 profile; caller owns neither array nor strings. */
 const struct integrity_root_candidate *integrity_profile_default_candidates(size_t *count);
+
+/* Hashes policy version and the complete ordered candidate list canonically. */
+int integrity_profile_fingerprint(const struct integrity_root_candidate *candidates,
+    size_t candidate_count, uint32_t policy_version,
+    unsigned char digest[INTEGRITY_DB_DIGEST_SIZE]);
 
 /*
  * Resolve pins each selected root in an open descriptor. The returned array
