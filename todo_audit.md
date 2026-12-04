@@ -520,6 +520,12 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Usa `path_lstat()`, que abre y conserva los descriptores de los directorios padre validados y consulta el componente final mediante `fstatat(..., AT_SYMLINK_NOFOLLOW)`. No sigue enlaces, no lee destinos ni contenidos y no muestra nombres o rutas. Un enlace final o un directorio padre inseguro genera WARN; errores de metadatos generan ERROR.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de `path_lstat()` con un enlace simbólico temporal. Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `regular_files=9`, `missing_files=0`, `symlink_files=0`, `unsafe_paths=0`, `unexpected_types=0`, `metadata_errors=0`; estado `INFO`. Los nueve componentes finales examinados eran archivos regulares; no se siguieron enlaces ni se leyeron contenidos o destinos, y no se modificó el host.
 
+### SYS-FILES-009 — metadatos de claves públicas y privadas del host SSH
+
+- Implementado como inventario de metadatos de los seis nombres convencionales de claves host RSA, ECDSA y Ed25519 bajo `/etc/ssh`. Verifica tipo regular y propietario root; exige que las claves privadas no concedan permisos a grupo/otros y que las claves públicas no sean modificables por grupo/otros.
+- Usa `path_open_file()` y `fstat()`, sin seguir symlinks finales, leer material criptográfico, calcular fingerprints ni revelar rutas. Los nombres son candidatos convencionales: las ausencias se contabilizan, no se interpretan como fallo porque el host puede usar rutas o algoritmos personalizados.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de catálogo y evidencia/source; pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+
 ### SYS-FILES-008 — inventario de enlaces duros en archivos sensibles
 
 - Implementado como inventario de solo lectura de `st_nlink` para la misma lista fija de nueve archivos sensibles del sistema y de AirBotz. Abre cada archivo mediante `path_open_file()`, valida el descriptor con `fstat()` y exige tipo regular; no lee contenidos, enumera directorios ni revela rutas.
