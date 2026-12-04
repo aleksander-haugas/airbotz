@@ -20,7 +20,7 @@ struct integrity_scan_stats {
 /* Physical, single-filesystem scan of one absolute directory. Paths are
  * relative to root. Any traversal, race, read, or resource-limit error aborts
  * the complete scan; partial results are never returned as success. */
-int integrity_scan_root(const char *root, struct integrity_entry **entries,
+int integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,\n                           size_t *count, struct integrity_scan_stats *stats);\nint integrity_scan_root(const char *root, struct integrity_entry **entries,
                         size_t *count, struct integrity_scan_stats *stats);
 
 #endif
