@@ -210,7 +210,7 @@ Auditar:
 - [x] Flags de archivos y atributos de protección disponibles en FreeBSD. `SYS-FILES-005` implementado y validado en FreeBSD 15.1.
 - [ ] Integridad de archivos instalados mediante metadatos de paquetes cuando estén disponibles.
 - [ ] Archivos críticos modificados fuera de los mecanismos esperados de actualización.
-- [ ] Permisos, propietario, directorios padre, socket IPC y binario de AirBotz.
+- [ ] Permisos, propietario, directorios padre, socket IPC y binario de AirBotz. `SYS-FILES-011` implementado; pendiente de pruebas y validación en FreeBSD 15.1.
 - [ ] Integridad de configuración activa, sample, script rc.d y archivos de datos de AirBotz.
 - [ ] No calcular ni guardar hashes de archivos privados indiscriminadamente; limitar la comprobación a rutas y objetivos definidos.
 
@@ -538,3 +538,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Cuenta archivos con más de un enlace duro y el total agregado de enlaces adicionales. Los recuentos múltiples generan WARN para revisión contextual, no se consideran automáticamente vulnerabilidad; ausencias y rutas inseguras se contabilizan aparte, y los errores de metadatos generan ERROR.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de catálogo, comprobación de evidencia/source y prueba temporal de `st_nlink == 2` mediante un hard link.
 - Validado en FreeBSD 15.1: pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `files_checked=9`, `missing_files=0`, `unsafe_files=0`, `multiply_linked_files=0`, `extra_hard_links=0`, `metadata_errors=0`; estado `INFO`. Los nueve archivos examinados no tenían enlaces duros adicionales; el control solo consulta metadatos y no lee contenidos, enumera directorios ni modifica el host.
+
+
+### SYS-FILES-011 — metadatos de directorios de instalación de AirBotz
+
+- Implementado como inventario de metadatos de cinco directorios fijos: `/usr/local`, `/usr/local/sbin`, `/usr/local/etc`, `/usr/local/etc/airbotz` y `/usr/local/etc/rc.d`. Comprueba tipo directorio, propietario root y ausencia de escritura por grupo/otros.
+- Usa `path_open_file()` con `O_DIRECTORY` y `fstat()`; valida la cadena de directorios sin seguir symlinks inseguros. No enumera contenidos, lee archivos ni modifica permisos.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Ausencias o rutas inseguras generan WARN; errores de metadatos generan ERROR. Pendiente de pruebas unitarias, compilación e integración en FreeBSD 15.1.
