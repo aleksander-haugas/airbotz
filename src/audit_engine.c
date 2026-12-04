@@ -5138,9 +5138,17 @@ check_integrity_baseline(struct audit_check_result *result)
         return -1;
     }
     dirfd = path_open_file(audit_storage_dir_path, O_RDONLY | O_DIRECTORY, 0);
-    if (dirfd < 0 || fstat(dirfd, &st) != 0 ||
-        !S_ISDIR(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0077) != 0) {
-        saved_errno = errno ? errno : EPERM;
+    if (dirfd < 0) {
+        saved_errno = errno;
+    } else if (fstat(dirfd, &st) != 0) {
+        saved_errno = errno;
+    } else if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+               (st.st_mode & 0077) != 0) {
+        saved_errno = EPERM;
+    } else {
+        saved_errno = 0;
+    }
+    if (saved_errno != 0) {
         if (dirfd >= 0)
             close(dirfd);
         result->status = AUDIT_STATUS_ERROR;
