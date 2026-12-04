@@ -201,7 +201,7 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-007") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(48) == NULL);
+    assert(audit_engine_check_at(49) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -927,7 +927,7 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-007") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(48) == NULL);
+    assert(audit_engine_check_at(49) == NULL);
 
     {
         char template[] = "/tmp/airbotz-path-lstat.XXXXXX";
@@ -985,6 +985,30 @@ main(void)
             assert(strstr(result.evidence, "multiply_linked_files=") != NULL);
             assert(strstr(result.evidence, "extra_hard_links=") != NULL);
             assert(strcmp(result.source, "path_open_file+fstat:st_nlink") == 0);
+        }
+    }
+
+    check = audit_engine_check_at(48);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-FILES-009") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+
+    {
+        int rc = audit_engine_run_check(48, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-FILES-009") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "private_keys_checked=") != NULL);
+            assert(strstr(result.evidence, "public_keys_checked=") != NULL);
+            assert(strcmp(result.source, "path_open_file+fstat:uid_mode") == 0);
         }
     }
 
