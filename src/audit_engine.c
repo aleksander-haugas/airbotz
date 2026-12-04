@@ -1528,6 +1528,63 @@ check_storage_mount_inventory(struct audit_check_result *result)
              "getmntinfo:MNT_NOWAIT");
     return 0;
 }
+/*
+ * Summarize mount hardening flags. Counts are descriptive only: the correct
+ * policy depends on filesystem purpose and host role, so this check never
+ * labels the host insecure merely because a flag is absent.
+ */
+static int
+check_storage_mount_flags(struct audit_check_result *result)
+{
+    struct statfs *mounts = NULL;
+    int count, i;
+    unsigned long read_only = 0, noexec = 0, nosuid = 0;
+    unsigned long nosymfollow = 0;
+
+    if (!result)
+        return -1;
+    count = getmntinfo(&mounts, MNT_NOWAIT);
+    if (count < 0 || !mounts) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "storage_mount_flag_inventory_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "getmntinfo:MNT_NOWAIT");
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        if ((mounts[i].f_flags & MNT_RDONLY) != 0)
+            read_only++;
+#ifdef MNT_NOEXEC
+        if ((mounts[i].f_flags & MNT_NOEXEC) != 0)
+            noexec++;
+#endif
+#ifdef MNT_NOSUID
+        if ((mounts[i].f_flags & MNT_NOSUID) != 0)
+            nosuid++;
+#endif
+#ifdef MNT_NOSYMFOLLOW
+        if ((mounts[i].f_flags & MNT_NOSYMFOLLOW) != 0)
+            nosymfollow++;
+#endif
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_mount_flags_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "mounts_total=%d;mounts_read_only=%lu;mounts_noexec=%lu;"
+             "mounts_nosuid=%lu;mounts_nosymfollow=%lu",
+             count, read_only, noexec, nosuid, nosymfollow);
+    snprintf(result->expected, sizeof(result->expected),
+             "mount_security_flags_are_inventoried_without_universal_policy_assumptions");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_mount_flags_against_each_filesystem_role");
+    snprintf(result->source, sizeof(result->source),
+             "getmntinfo:MNT_NOWAIT");
+    return 0;
+}
 #else
 static int
 check_storage_mount_inventory(struct audit_check_result *result)
@@ -1538,6 +1595,19 @@ check_storage_mount_inventory(struct audit_check_result *result)
     result->severity = AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary),
              "storage_mount_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+
+static int
+check_storage_mount_flags(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_mount_flags_require_freebsd");
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
@@ -4221,6 +4291,13 @@ static const struct audit_check_descriptor checks[] = {
         "Live filesystem mount inventory",
         AUDIT_PRIVILEGE_NONE,
         check_storage_mount_inventory
+    },
+    {
+        "SYS-STORAGE-002",
+        "system",
+        "Live filesystem mount security flags",
+        AUDIT_PRIVILEGE_NONE,
+        check_storage_mount_flags
     }
 };
 
