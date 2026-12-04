@@ -465,7 +465,7 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 ### SYS-STORAGE-005 — capacidad y uso efectivo de swap
 
-- Implementado como inventario agregado mediante `kvm_getswapinfo(3)` de libkvm. Informa número de dispositivos, páginas totales/en uso/disponibles, tamaño de página y porcentaje utilizado; nunca expone nombres ni rutas de dispositivos.
+- Implementado como inventario agregado mediante `kvm_getswapinfo(3)` de libkvm. Informa páginas totales/en uso/disponibles, tamaño de página y porcentaje utilizado mediante el agregado global de libkvm; nunca expone nombres ni rutas de dispositivos.
 - Requiere root para consultar las estadísticas live del kernel. Es estrictamente de solo lectura y no activa, desactiva ni reconfigura swap.
 - El resultado es INFO: el porcentaje de swap utilizado debe interpretarse junto con presión de memoria, actividad de paginación y tendencia temporal; no se aplica un umbral universal.
 - Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
