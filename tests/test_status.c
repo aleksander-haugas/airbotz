@@ -30,7 +30,7 @@ static int
 contains_all_status_fields(const char *response)
 {
     static const char *const fields[] = {
-        "OK running permanent=0 temporary=0 pf=not-configured",
+        "OK running permanent=0 temporary=0 overlap=0 pf=not-configured",
         "ssh_auto_blocking=disabled",
         "pf_temp_entries=unavailable pf_perm_entries=unavailable",
         "ssh_source=available",
