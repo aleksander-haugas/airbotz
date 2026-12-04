@@ -448,3 +448,9 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario de solo lectura de los flags `MNT_RDONLY`, `MNT_NOEXEC`, `MNT_NOSUID` y, cuando la plataforma lo define, `MNT_NOSYMFOLLOW`.
 - La salida contiene únicamente contadores agregados; no expone nombres de montajes ni dispositivos. Devuelve INFO y no impone una política universal: los flags apropiados dependen de la función de cada sistema de archivos.
 - Validado en FreeBSD 15.1: `mounts_total=31`, `mounts_read_only=0`, `mounts_noexec=3`, `mounts_nosuid=6`, `mounts_nosymfollow=0`; estado `INFO`. Prueba del catálogo, compilación completa, instalación, reinicio e integración daemon/CLI completados. La evidencia es agregada y la recomendación es revisar los flags según la función de cada sistema de archivos; no se modificaron montajes.
+
+### SYS-STORAGE-003 — separación de rutas sensibles
+
+- Implementado como inventario de solo lectura que compara la identidad de filesystem de `/tmp`, `/var` y `/home` con la raíz `/` mediante `getmntinfo(MNT_NOWAIT)`. La evidencia solo indica si cada ruta está montada y si usa una identidad distinta; no revela rutas de otros montajes ni dispositivos.
+- Devuelve INFO porque separar estas rutas depende de capacidad, recuperación y función del host; la ausencia de particiones dedicadas no se considera fallo universal.
+- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
