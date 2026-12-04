@@ -5071,6 +5071,27 @@ check_sensitive_file_acls(struct audit_check_result *result)
 #if defined(__FreeBSD__)
 static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
     "/var/run/airbotz.sock";
+static char audit_log_file_path[PATH_MAX] = "/var/log/airbotz.log";
+
+int
+audit_engine_set_log_file_path(const char *path)
+{
+    size_t length;
+
+    if (!path || path[0] != '/') {
+        audit_log_file_path[0] = '\0';
+        errno = EINVAL;
+        return -1;
+    }
+    length = strlen(path);
+    if (length == 0 || length >= sizeof(audit_log_file_path)) {
+        audit_log_file_path[0] = '\0';
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(audit_log_file_path, path, length + 1);
+    return 0;
+}
 
 int
 audit_engine_set_ipc_socket_path(const char *path)
@@ -5193,6 +5214,92 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
     result->severity = AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary),
              "airbotz_ipc_metadata_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+
+#if defined(__FreeBSD__)
+/*
+ * Inspect the configured AirBotz log file through a validated descriptor.
+ * Only type, owner and mode metadata are read; log contents are never read.
+ */
+static int
+check_airbotz_log_metadata(struct audit_check_result *result)
+{
+    struct stat st;
+    size_t checked = 0, missing = 0, unsafe = 0, errors = 0;
+    int fd;
+
+    if (!result)
+        return -1;
+    if (!audit_log_file_path[0]) {
+        errors++;
+    } else {
+        fd = path_open_file(audit_log_file_path,
+                            O_RDONLY | O_NONBLOCK, 0);
+        if (fd < 0) {
+            if (errno == ENOENT)
+                missing++;
+            else if (errno == EPERM || errno == ELOOP ||
+                     errno == EACCES || errno == ENOTDIR)
+                unsafe++;
+            else
+                errors++;
+        } else {
+            checked++;
+            if (fstat(fd, &st) != 0)
+                errors++;
+            else if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+                     (st.st_mode & 0077) != 0)
+                unsafe++;
+            close(fd);
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_log_metadata_inventory_incomplete");
+    } else if (missing || unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_log_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_log_metadata_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "log_checked=%lu;missing_logs=%lu;unsafe_logs=%lu;"
+             "metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "configured_airbotz_log_is_root_owned_regular_file_with_no_group_or_other_permissions");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (missing || unsafe || errors) ?
+             "review_configured_airbotz_log_path_type_owner_and_permissions" :
+             "none");
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat:configured_log_path");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_airbotz_log_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "airbotz_log_metadata_check_requires_freebsd");
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
@@ -5962,6 +6069,13 @@ static const struct audit_check_descriptor checks[] = {
         "AirBotz installation directory metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_airbotz_directory_metadata
+    },
+    {
+        "SYS-FILES-012",
+        "system",
+        "AirBotz configured log file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_airbotz_log_metadata
     },
 };
 
