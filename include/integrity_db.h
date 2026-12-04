@@ -42,6 +42,9 @@ struct integrity_db_profile {
  * The directory must belong to owner and must not be group/other writable.
  * The manifest is atomically replaced, mode 0600, and never follows symlinks.
  */
+int integrity_db_create_at(int dirfd, const char *name, uid_t owner,
+                          const struct integrity_db_profile *profile,
+                          const struct integrity_entry *entries, size_t count);
 int integrity_db_write_at(int dirfd, const char *name, uid_t owner,
                           const struct integrity_db_profile *profile,
                           const struct integrity_entry *entries, size_t count);
