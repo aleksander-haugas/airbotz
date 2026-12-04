@@ -94,7 +94,12 @@ main(void)
     assert(strcmp(check->check_id, "SYS-STORAGE-001") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(36) == NULL);
+    check = audit_engine_check_at(36);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-STORAGE-002") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_NONE);
+    assert(audit_engine_check_at(37) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -642,6 +647,21 @@ main(void)
         if (result.status == AUDIT_STATUS_INFO) {
             assert(strstr(result.evidence, "mounts_total=") != NULL);
             assert(strstr(result.evidence, "network_filesystems=") != NULL);
+            assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
+        }
+    }
+    {
+        int rc = audit_engine_run_check(36, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-STORAGE-002") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO) {
+            assert(strstr(result.evidence, "mounts_noexec=") != NULL);
+            assert(strstr(result.evidence, "mounts_nosuid=") != NULL);
             assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
         }
     }
