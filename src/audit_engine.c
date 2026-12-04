@@ -5075,7 +5075,6 @@ check_sensitive_file_acls(struct audit_check_result *result)
  * File contents and link destinations are never read or disclosed.
  */
 #if defined(__FreeBSD__)
-#if defined(__FreeBSD__)
 static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
     "/var/run/airbotz.sock";
 
@@ -5205,6 +5204,7 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
 }
 #endif
 
+#if defined(__FreeBSD__)
 /*
  * Inventory conventional OpenSSH host-key file metadata only. Private key
  * files must be root-owned and inaccessible to group/other; public keys
