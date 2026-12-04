@@ -69,7 +69,24 @@ integrity_baseline_update_at(int dirfd, const char *name, uid_t owner,
     const struct integrity_root_candidate *candidates, size_t candidate_count,
     uint32_t policy_version, struct integrity_baseline_result *result)
 {
-    return store(dirfd, name, owner, candidates, candidate_count, policy_version, 1, result);
+    struct integrity_db_profile existing_profile;
+    struct integrity_entry *existing_entries = NULL;
+    size_t existing_count = 0;
+    int rc, saved;
+
+    /*
+     * "update" must never turn a missing or corrupt baseline into a trusted
+     * one. Require a readable, authenticated existing manifest first.
+     */
+    if (integrity_db_read_at(dirfd, name, owner, &existing_profile,
+                             &existing_entries, &existing_count) != 0)
+        return -1;
+    integrity_db_free(existing_entries);
+    rc = store(dirfd, name, owner, candidates, candidate_count,
+               policy_version, 1, result);
+    saved = errno;
+    errno = saved;
+    return rc;
 }
 
 int
