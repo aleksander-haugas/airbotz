@@ -2,36 +2,181 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <fcntl.h>
-#include <fts.h>
 #include <unistd.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <limits.h>
 #include <openssl/evp.h>
 
 #define SCAN_CHUNK (64U * 1024U)
+#define SCAN_MAX_DEPTH 256U
+
+struct scan_context {
+    struct integrity_entry *items;
+    size_t used;
+    size_t capacity;
+    uint64_t bytes_hashed;
+    dev_t root_device;
+    struct integrity_scan_stats stats;
+};
 
 static int
-hash_regular(const char *path, const struct stat *expected,
-             unsigned char digest[INTEGRITY_DB_DIGEST_SIZE], uint64_t *bytes)
+same_object_stat(const struct stat *a, const struct stat *b)
+{
+    return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
+           a->st_mode == b->st_mode && a->st_uid == b->st_uid &&
+           a->st_gid == b->st_gid && a->st_size == b->st_size &&
+           a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
+           a->st_ctim.tv_sec == b->st_ctim.tv_sec &&
+           a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
+}
+
+static int
+open_root_nofollow(const char *path, struct stat *st)
+{
+    int fd, next_fd, saved_errno;
+    const char *p;
+
+    if (!path || path[0] != '/' || path[1] == '\0' ||
+        path[strlen(path) - 1] == '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    p = path + 1;
+    while (*p) {
+        char component[NAME_MAX + 1];
+        const char *start = p;
+        size_t length;
+        struct stat component_st;
+
+        while (*p && *p != '/')
+            p++;
+        length = (size_t)(p - start);
+        if (!length || length > NAME_MAX ||
+            (length == 1 && start[0] == '.') ||
+            (length == 2 && start[0] == '.' && start[1] == '.')) {
+            close(fd);
+            errno = EINVAL;
+            return -1;
+        }
+        memcpy(component, start, length);
+        component[length] = '\0';
+        if (fstatat(fd, component, &component_st, AT_SYMLINK_NOFOLLOW) != 0) {
+            saved_errno = errno;
+            close(fd);
+            errno = saved_errno;
+            return -1;
+        }
+        if (S_ISLNK(component_st.st_mode)) {
+            close(fd);
+            errno = ELOOP;
+            return -1;
+        }
+        next_fd = openat(fd, component,
+                         O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next_fd < 0) {
+            saved_errno = errno;
+            close(fd);
+            errno = saved_errno;
+            return -1;
+        }
+        close(fd);
+        fd = next_fd;
+        if (*p == '/') {
+            p++;
+            if (!*p || *p == '/') {
+                close(fd);
+                errno = EINVAL;
+                return -1;
+            }
+        }
+    }
+    if (fstat(fd, st) != 0 || !S_ISDIR(st->st_mode)) {
+        saved_errno = errno ? errno : ENOTDIR;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+    return fd;
+}
+
+static int
+append_entry(struct scan_context *ctx, const char *path,
+             const struct stat *st, uint32_t type,
+             const unsigned char *digest)
+{
+    struct integrity_entry *grown;
+    struct integrity_entry *item;
+    size_t length = strlen(path);
+
+    if (!length || length >= INTEGRITY_DB_PATH_SIZE) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    if (ctx->used >= INTEGRITY_DB_MAX_ENTRIES) {
+        errno = E2BIG;
+        return -1;
+    }
+    if (ctx->used == ctx->capacity) {
+        size_t next = ctx->capacity ? ctx->capacity * 2 : 256;
+        if (next > INTEGRITY_DB_MAX_ENTRIES)
+            next = INTEGRITY_DB_MAX_ENTRIES;
+        grown = realloc(ctx->items, next * sizeof(*ctx->items));
+        if (!grown)
+            return -1;
+        ctx->items = grown;
+        ctx->capacity = next;
+    }
+    item = &ctx->items[ctx->used++];
+    memset(item, 0, sizeof(*item));
+    memcpy(item->path, path, length + 1);
+    item->type = type;
+    item->uid = (uint64_t)st->st_uid;
+    item->gid = (uint64_t)st->st_gid;
+    item->mode = (uint32_t)st->st_mode;
+    item->size = st->st_size < 0 ? 0 : (uint64_t)st->st_size;
+    if (digest)
+        memcpy(item->sha256, digest, INTEGRITY_DB_DIGEST_SIZE);
+
+    ctx->stats.entries++;
+    if (type == INTEGRITY_OBJECT_DIRECTORY)
+        ctx->stats.directories++;
+    else if (type == INTEGRITY_OBJECT_REGULAR)
+        ctx->stats.regular_files++;
+    else if (type == INTEGRITY_OBJECT_SYMLINK)
+        ctx->stats.symlinks++;
+    else
+        ctx->stats.other_objects++;
+    return 0;
+}
+
+static int
+hash_regular_fd(int fd, const struct stat *expected,
+                unsigned char digest[INTEGRITY_DB_DIGEST_SIZE],
+                uint64_t *bytes)
 {
     unsigned char buffer[SCAN_CHUNK];
     EVP_MD_CTX *ctx = NULL;
     unsigned int digest_len = 0;
     struct stat before, after;
     uint64_t total = 0;
-    int fd = -1, saved, rc = -1;
+    int saved, rc = -1;
 
-    fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0)
+    if (fstat(fd, &before) != 0)
         return -1;
-    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
-        before.st_dev != expected->st_dev || before.st_ino != expected->st_ino ||
-        before.st_size != expected->st_size) {
+    if (!S_ISREG(before.st_mode) || before.st_dev != expected->st_dev ||
+        before.st_ino != expected->st_ino ||
+        !same_object_stat(&before, expected)) {
         errno = ESTALE;
-        goto out;
+        return -1;
     }
     ctx = EVP_MD_CTX_new();
     if (!ctx || EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) != 1) {
@@ -59,12 +204,7 @@ hash_regular(const char *path, const struct stat *expected,
     }
     if (fstat(fd, &after) != 0)
         goto out;
-    if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
-        before.st_size != after.st_size ||
-        before.st_mtim.tv_sec != after.st_mtim.tv_sec ||
-        before.st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
-        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
-        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec ||
+    if (!same_object_stat(&before, &after) ||
         total != (uint64_t)after.st_size) {
         errno = ESTALE;
         goto out;
@@ -79,39 +219,35 @@ hash_regular(const char *path, const struct stat *expected,
 out:
     saved = errno;
     EVP_MD_CTX_free(ctx);
-    if (fd >= 0)
-        close(fd);
     errno = saved;
     return rc;
 }
 
 static int
-hash_symlink(const char *path, const struct stat *expected,
-             unsigned char digest[INTEGRITY_DB_DIGEST_SIZE])
+hash_symlink_at(int dirfd, const char *name, const struct stat *expected,
+                unsigned char digest[INTEGRITY_DB_DIGEST_SIZE])
 {
     char target[PATH_MAX + 1];
     struct stat before, after;
     ssize_t n;
     unsigned int digest_len = 0;
-    if (lstat(path, &before) != 0)
+
+    if (fstatat(dirfd, name, &before, AT_SYMLINK_NOFOLLOW) != 0)
         return -1;
-    if (!S_ISLNK(before.st_mode) || before.st_dev != expected->st_dev ||
-        before.st_ino != expected->st_ino) {
+    if (!S_ISLNK(before.st_mode) || !same_object_stat(&before, expected)) {
         errno = ESTALE;
         return -1;
     }
-    n = readlink(path, target, sizeof(target));
+    n = readlinkat(dirfd, name, target, sizeof(target));
     if (n < 0)
         return -1;
     if ((size_t)n >= sizeof(target)) {
         errno = ENAMETOOLONG;
         return -1;
     }
-    if (lstat(path, &after) != 0)
+    if (fstatat(dirfd, name, &after, AT_SYMLINK_NOFOLLOW) != 0)
         return -1;
-    if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
-        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
-        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
+    if (!same_object_stat(&before, &after)) {
         errno = ESTALE;
         return -1;
     }
@@ -124,153 +260,213 @@ hash_symlink(const char *path, const struct stat *expected,
     return 0;
 }
 
+static int
+scan_directory(struct scan_context *ctx, int dirfd,
+               const char *relative_parent, unsigned int depth)
+{
+    int duplicate_fd = -1, rc = -1, saved_errno = 0;
+    DIR *directory = NULL;
+    struct dirent *de;
+    struct stat directory_before, directory_after;
+
+    if (depth > SCAN_MAX_DEPTH) {
+        errno = ELOOP;
+        return -1;
+    }
+    if (fstat(dirfd, &directory_before) != 0)
+        return -1;
+    if (!S_ISDIR(directory_before.st_mode)) {
+        errno = ENOTDIR;
+        return -1;
+    }
+    duplicate_fd = dup(dirfd);
+    if (duplicate_fd < 0)
+        return -1;
+    directory = fdopendir(duplicate_fd);
+    if (!directory) {
+        saved_errno = errno;
+        close(duplicate_fd);
+        errno = saved_errno;
+        return -1;
+    }
+    duplicate_fd = -1;
+
+    for (;;) {
+        struct stat entry_st, after_st;
+        char relative[INTEGRITY_DB_PATH_SIZE];
+        size_t parent_len, name_len;
+        uint64_t file_bytes = 0;
+        uint32_t type;
+        unsigned char digest[INTEGRITY_DB_DIGEST_SIZE];
+        const unsigned char *digest_ptr = NULL;
+
+        errno = 0;
+        de = readdir(directory);
+        if (!de) {
+            if (errno != 0)
+                goto out;
+            break;
+        }
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
+            continue;
+
+        parent_len = strlen(relative_parent);
+        name_len = strlen(de->d_name);
+        if (parent_len + (parent_len ? 1 : 0) + name_len >= sizeof(relative)) {
+            errno = ENAMETOOLONG;
+            goto out;
+        }
+        if (parent_len) {
+            memcpy(relative, relative_parent, parent_len);
+            relative[parent_len] = '/';
+            memcpy(relative + parent_len + 1, de->d_name, name_len + 1);
+        } else {
+            memcpy(relative, de->d_name, name_len + 1);
+        }
+
+        if (fstatat(dirfd, de->d_name, &entry_st, AT_SYMLINK_NOFOLLOW) != 0)
+            goto out;
+
+        if (S_ISDIR(entry_st.st_mode)) {
+            int child_fd;
+            struct stat opened_st;
+
+            type = INTEGRITY_OBJECT_DIRECTORY;
+            if (append_entry(ctx, relative, &entry_st, type, NULL) != 0)
+                goto out;
+            /* FTS_XDEV records the mount point but does not descend into it. */
+            if (entry_st.st_dev != ctx->root_device)
+                continue;
+            child_fd = openat(dirfd, de->d_name,
+                              O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (child_fd < 0)
+                goto out;
+            if (fstat(child_fd, &opened_st) != 0 ||
+                !same_object_stat(&entry_st, &opened_st)) {
+                saved_errno = errno ? errno : ESTALE;
+                close(child_fd);
+                errno = saved_errno;
+                goto out;
+            }
+            if (scan_directory(ctx, child_fd, relative, depth + 1) != 0) {
+                saved_errno = errno;
+                close(child_fd);
+                errno = saved_errno;
+                goto out;
+            }
+            close(child_fd);
+            if (fstatat(dirfd, de->d_name, &after_st,
+                        AT_SYMLINK_NOFOLLOW) != 0)
+                goto out;
+            if (!same_object_stat(&entry_st, &after_st)) {
+                errno = ESTALE;
+                goto out;
+            }
+            continue;
+        }
+
+        if (S_ISREG(entry_st.st_mode)) {
+            int file_fd;
+            struct stat opened_st;
+
+            type = INTEGRITY_OBJECT_REGULAR;
+            file_fd = openat(dirfd, de->d_name,
+                             O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+            if (file_fd < 0)
+                goto out;
+            if (fstat(file_fd, &opened_st) != 0 ||
+                !same_object_stat(&entry_st, &opened_st) ||
+                hash_regular_fd(file_fd, &entry_st, digest, &file_bytes) != 0) {
+                saved_errno = errno ? errno : ESTALE;
+                close(file_fd);
+                errno = saved_errno;
+                goto out;
+            }
+            close(file_fd);
+            if (fstatat(dirfd, de->d_name, &after_st,
+                        AT_SYMLINK_NOFOLLOW) != 0)
+                goto out;
+            if (!same_object_stat(&entry_st, &after_st)) {
+                errno = ESTALE;
+                goto out;
+            }
+            if (ctx->bytes_hashed > INTEGRITY_SCAN_MAX_BYTES - file_bytes) {
+                errno = EFBIG;
+                goto out;
+            }
+            ctx->bytes_hashed += file_bytes;
+            digest_ptr = digest;
+        } else if (S_ISLNK(entry_st.st_mode)) {
+            type = INTEGRITY_OBJECT_SYMLINK;
+            if (hash_symlink_at(dirfd, de->d_name, &entry_st, digest) != 0)
+                goto out;
+            digest_ptr = digest;
+        } else {
+            type = INTEGRITY_OBJECT_OTHER;
+            if (fstatat(dirfd, de->d_name, &after_st,
+                        AT_SYMLINK_NOFOLLOW) != 0)
+                goto out;
+            if (!same_object_stat(&entry_st, &after_st)) {
+                errno = ESTALE;
+                goto out;
+            }
+        }
+
+        if (append_entry(ctx, relative, &entry_st, type, digest_ptr) != 0)
+            goto out;
+    }
+
+    if (fstat(dirfd, &directory_after) != 0)
+        goto out;
+    if (!same_object_stat(&directory_before, &directory_after)) {
+        errno = ESTALE;
+        goto out;
+    }
+    rc = 0;
+out:
+    saved_errno = errno;
+    if (directory && closedir(directory) != 0 && rc == 0) {
+        saved_errno = errno;
+        rc = -1;
+    }
+    errno = saved_errno;
+    return rc;
+}
+
 int
 integrity_scan_root(const char *root, struct integrity_entry **entries,
                     size_t *count, struct integrity_scan_stats *stats)
 {
-    FTS *tree = NULL;
-    FTSENT *node;
-    char *paths[2];
-    char *root_copy = NULL;
-    size_t root_len, used = 0, capacity = 0;
-    uint64_t total_bytes = 0;
-    struct integrity_entry *items = NULL;
-    struct integrity_scan_stats local;
-    int saved = 0, rc = -1;
+    struct scan_context ctx;
+    struct stat root_st;
+    int root_fd = -1, saved_errno, rc = -1;
 
-    if (!root || root[0] != '/' || !entries || !count || !stats) {
+    if (!root || !entries || !count || !stats) {
         errno = EINVAL;
         return -1;
     }
     *entries = NULL;
     *count = 0;
-    memset(&local, 0, sizeof(local));
-    root_copy = strdup(root);
-    if (!root_copy)
+    memset(stats, 0, sizeof(*stats));
+    memset(&ctx, 0, sizeof(ctx));
+
+    root_fd = open_root_nofollow(root, &root_st);
+    if (root_fd < 0)
         return -1;
-    root_len = strlen(root_copy);
-    while (root_len > 1 && root_copy[root_len - 1] == '/')
-        root_copy[--root_len] = '\0';
-    paths[0] = root_copy;
-    paths[1] = NULL;
-    tree = fts_open(paths, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, NULL);
-    if (!tree)
+    ctx.root_device = root_st.st_dev;
+
+    if (scan_directory(&ctx, root_fd, "", 0) != 0)
         goto out;
-
-    for (;;) {
-        struct integrity_entry item;
-        const char *relative;
-        size_t path_len;
-        uint64_t file_bytes = 0;
-
-        errno = 0;
-        node = fts_read(tree);
-        if (!node) {
-            if (errno != 0)
-                goto out;
-            break;
-        }
-        if (node->fts_info == FTS_DP)
-            continue;
-        if (node->fts_info == FTS_DNR || node->fts_info == FTS_ERR ||
-            node->fts_info == FTS_NS || node->fts_info == FTS_DC) {
-            errno = node->fts_errno ? node->fts_errno : EIO;
-            goto out;
-        }
-        if (node->fts_level == 0) {
-            if (node->fts_info != FTS_D) {
-                errno = ENOTDIR;
-                goto out;
-            }
-            continue;
-        }
-        if (node->fts_info != FTS_D && node->fts_info != FTS_F &&
-            node->fts_info != FTS_SL && node->fts_info != FTS_DEFAULT)
-            continue;
-        if (!node->fts_statp) {
-            errno = EIO;
-            goto out;
-        }
-        if (used >= INTEGRITY_DB_MAX_ENTRIES) {
-            errno = E2BIG;
-            goto out;
-        }
-        if (root_len == 1)
-            relative = node->fts_path + 1;
-        else {
-            if (strncmp(node->fts_path, root_copy, root_len) != 0 ||
-                node->fts_path[root_len] != '/') {
-                errno = EINVAL;
-                goto out;
-            }
-            relative = node->fts_path + root_len + 1;
-        }
-        path_len = strlen(relative);
-        if (!path_len || path_len >= INTEGRITY_DB_PATH_SIZE) {
-            errno = ENAMETOOLONG;
-            goto out;
-        }
-        memset(&item, 0, sizeof(item));
-        memcpy(item.path, relative, path_len + 1);
-        item.uid = (uint64_t)node->fts_statp->st_uid;
-        item.gid = (uint64_t)node->fts_statp->st_gid;
-        item.mode = (uint32_t)node->fts_statp->st_mode;
-        item.size = node->fts_statp->st_size < 0 ? 0 :
-                    (uint64_t)node->fts_statp->st_size;
-        if (node->fts_info == FTS_D) {
-            item.type = INTEGRITY_OBJECT_DIRECTORY;
-            local.directories++;
-        } else if (node->fts_info == FTS_F) {
-            item.type = INTEGRITY_OBJECT_REGULAR;
-            if (hash_regular(node->fts_accpath, node->fts_statp,
-                             item.sha256, &file_bytes) != 0)
-                goto out;
-            if (total_bytes > INTEGRITY_SCAN_MAX_BYTES - file_bytes) {
-                errno = EFBIG;
-                goto out;
-            }
-            total_bytes += file_bytes;
-            local.regular_files++;
-        } else if (node->fts_info == FTS_SL) {
-            item.type = INTEGRITY_OBJECT_SYMLINK;
-            if (hash_symlink(node->fts_accpath, node->fts_statp, item.sha256) != 0)
-                goto out;
-            local.symlinks++;
-        } else {
-            item.type = INTEGRITY_OBJECT_OTHER;
-            local.other_objects++;
-        }
-        if (used == capacity) {
-            size_t next = capacity ? capacity * 2 : 256;
-            struct integrity_entry *grown;
-            if (next > INTEGRITY_DB_MAX_ENTRIES)
-                next = INTEGRITY_DB_MAX_ENTRIES;
-            grown = realloc(items, next * sizeof(*items));
-            if (!grown)
-                goto out;
-            items = grown;
-            capacity = next;
-        }
-        items[used++] = item;
-    }
-    local.entries = used;
-    local.bytes_hashed = total_bytes;
-    *entries = items;
-    *count = used;
-    *stats = local;
-    items = NULL;
+    *entries = ctx.items;
+    *count = ctx.used;
+    *stats = ctx.stats;
+    ctx.items = NULL;
     rc = 0;
 out:
-    saved = errno;
-    if (tree && fts_close(tree) != 0 && rc == 0) {
-        saved = errno;
-        rc = -1;
-        free(*entries);
-        *entries = NULL;
-        *count = 0;
-    }
-    free(items);
-    free(root_copy);
-    errno = saved;
+    saved_errno = errno;
+    if (root_fd >= 0)
+        close(root_fd);
+    free(ctx.items);
+    errno = saved_errno;
     return rc;
 }
