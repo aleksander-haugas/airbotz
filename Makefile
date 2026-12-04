@@ -151,7 +151,7 @@ test-pf-live: tests/test_pf_live
 
 .PHONY: all clean test test-integrity-sign test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
 
-install: airbotz
+install: airbotz airbotz-integrity-sign
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
 	install -m 0555 airbotz $(DESTDIR)$(PREFIX)/sbin/airbotz
 	install -m 0555 airbotz-integrity-sign $(DESTDIR)$(PREFIX)/sbin/airbotz-integrity-sign
