@@ -475,4 +475,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como comprobación de solo lectura de los directorios fijos `/etc`, `/boot`, `/root`, `/usr`, `/var` y `/tmp`. Comprueba tipo de objeto, propietario root y escritura por grupo/otros; `/tmp` se trata de forma específica: debe conservar el sticky bit, por lo que su escritura global legítima no se considera por sí sola insegura.
 - Usa `path_open_file()` para validar los directorios padres y no seguir symlinks finales. No enumera contenidos ni revela rutas en la evidencia. Requiere root; en plataformas distintas de FreeBSD se marca SKIP.
-- El criterio es deliberadamente limitado: no impone modos exactos universales ni inspecciona subdirectorios/archivos. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: `directories_checked=6`, `missing_directories=0`, `unsafe_directories=0`, `metadata_errors=0`; estado `PASS`. Prueba unitaria, compilación completa, instalación, reinicio e integración CLI/daemon completados. El criterio no impone modos exactos universales ni inspecciona contenidos.
+
+
+### SYS-FILES-002 — metadatos de bases de identidad y autenticación
+
+- Implementado como comprobación de solo lectura de `/etc/master.passwd`, `/etc/passwd`, `/etc/group`, `/etc/login.conf` y, si existe, `/etc/ssh/sshd_config`. Verifica archivos regulares, propiedad root y ausencia de escritura por grupo/otros; para `master.passwd` exige además que grupo/otros no tengan ningún permiso.
+- Los cuatro archivos de identidad/política base se consideran requeridos; la configuración de sshd es opcional. No lee contenidos, hashes ni entradas de cuentas. Usa `path_open_file()`, requiere root y devuelve SKIP fuera de FreeBSD.
+- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
