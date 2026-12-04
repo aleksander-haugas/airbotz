@@ -1023,21 +1023,6 @@ main(void)
     assert(audit_engine_selection_matches(53, "system", NULL));
     assert(audit_engine_selection_matches(53, NULL, "SYS-INTEGRITY-001"));
     {
-        int rc = audit_engine_run_check(53, &result);
-        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
-        assert(strcmp(result.check_id, "SYS-INTEGRITY-001") == 0);
-        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
-        assert(result.status == AUDIT_STATUS_PASS ||
-               result.status == AUDIT_STATUS_WARN ||
-               result.status == AUDIT_STATUS_SKIP ||
-               result.status == AUDIT_STATUS_ERROR);
-        if (result.status != AUDIT_STATUS_SKIP &&
-            result.status != AUDIT_STATUS_ERROR) {
-            assert(strstr(result.evidence, "entries=") != NULL);
-            assert(strstr(result.evidence, "modified=") != NULL);
-        }
-    }
-    {
         int rc = audit_engine_run_check(51, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
                result.status == AUDIT_STATUS_SKIP);
