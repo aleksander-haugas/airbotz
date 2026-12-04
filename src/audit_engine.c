@@ -3252,7 +3252,7 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel core dump privacy policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_core_dump_policy
-    }
+    },
     {
         "SYS-KERNEL-008",
         "system",
