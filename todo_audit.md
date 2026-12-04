@@ -100,8 +100,8 @@ Reglas:
 ### Fase 2 — Identidad, cuentas y autenticación
 
 **Implementado y validado en FreeBSD 15.1:**
-- `AUTH-ACCOUNTS-001`: inventario agregado de UID duplicados, sin revelar nombres.
-- `AUTH-ACCOUNTS-002`: detección de cuentas adicionales con UID 0 y verificación de la entrada root, con evidencia agregada.
+- `AUTH-ACCOUNTS-001`: inventario agregado de UID duplicados, sin revelar nombres; excluye del aviso de duplicidad inesperada únicamente el par exacto `root`/`toor` con UID 0 en FreeBSD, manteniendo detectables otras cuentas o duplicados adicionales. Implementado; pendiente de compilación y validación en FreeBSD 15.1.
+- `AUTH-ACCOUNTS-002`: detección de cuentas UID 0 inesperadas; reconoce el alias tradicional `root`/`toor` de FreeBSD y comprueba metadatos agregados de `toor` (shell vacía y home coincidente con root), sin asumir que una shell vacía garantiza por sí sola el bloqueo de acceso. Implementado; pendiente de compilación y validación en FreeBSD 15.1.
 - `AUTH-ACCOUNTS-003`: inventario agregado de membresías explícitas y GID primario en `wheel` y `operator`, sin revelar nombres.
 - `AUTH-ACCOUNTS-004`: inventario agregado de cuentas cuyo shell figura en la lista del sistema (`getusershell`), sin revelar nombres ni rutas.
 - `AUTH-ACCOUNTS-005`: metadatos de la cuenta root (UID, home configurado y shell listado), sin revelar rutas ni credenciales.
