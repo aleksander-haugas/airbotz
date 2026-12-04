@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
+#include <errno.h>
 
 static struct integrity_entry *
 find_entry(struct integrity_entry *entries, size_t count, const char *path)
@@ -24,7 +25,7 @@ main(void)
 {
     char template[] = "/tmp/airbotz-integrity-scan.XXXXXX";
     char *dir = mkdtemp(template);
-    char sub[1024], file[1024], linkpath[1024];
+    char sub[1024], file[1024], linkpath[1024], aliasroot[1024], aliassub[1024];
     struct integrity_entry *entries = NULL, *entry;
     struct integrity_scan_stats stats;
     size_t count = 0;
@@ -53,6 +54,23 @@ main(void)
     integrity_db_free(entries);
 
     assert(unlink(linkpath) == 0);
+
+    /* The scanner must reject symlink roots and symlinked parent components. */
+    assert(snprintf(aliasroot, sizeof(aliasroot), "%s/root-link", dir) > 0);
+    assert(symlink(dir, aliasroot) == 0);
+    errno = 0;
+    assert(integrity_scan_root(aliasroot, &entries, &count, &stats) == -1);
+    assert(errno == ELOOP);
+    assert(unlink(aliasroot) == 0);
+
+    assert(snprintf(aliasroot, sizeof(aliasroot), "%s/parent-link", dir) > 0);
+    assert(symlink(dir, aliasroot) == 0);
+    assert(snprintf(aliassub, sizeof(aliassub), "%s/sub", aliasroot) > 0);
+    errno = 0;
+    assert(integrity_scan_root(aliassub, &entries, &count, &stats) == -1);
+    assert(errno == ELOOP);
+    assert(unlink(aliasroot) == 0);
+
     assert(unlink(file) == 0);
     assert(rmdir(sub) == 0);
     assert(rmdir(dir) == 0);
