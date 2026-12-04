@@ -1213,6 +1213,91 @@ check_remote_tty_root_login_policy(struct audit_check_result *result)
 
 
 #if defined(__FreeBSD__)
+/*
+ * Inventory console login state from ttys without exposing terminal names.
+ * TTY_SECURE means root login is permitted on that terminal.
+ */
+static int
+check_console_root_login_policy(struct audit_check_result *result)
+{
+    size_t consoles = 0, enabled = 0, root_login = 0, errors = 0;
+    struct ttyent *entry;
+
+    if (!result)
+        return -1;
+    errno = 0;
+    if (!setttyent()) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "console_tty_policy_database_open_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "errno=%d", errno);
+        snprintf(result->source, sizeof(result->source),
+                 "getttyent:/etc/ttys");
+        return -1;
+    }
+    for (;;) {
+        entry = getttyent();
+        if (!entry)
+            break;
+        if (strcmp(entry->ty_name, "console") != 0 &&
+            strcmp(entry->ty_name, "ttyv0") != 0)
+            continue;
+        consoles++;
+        if ((entry->ty_status & TTY_ON) != 0) {
+            enabled++;
+            if ((entry->ty_status & TTY_SECURE) != 0)
+                root_login++;
+        }
+    }
+    if (errno != 0)
+        errors++;
+    if (!endttyent())
+        errors++;
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "console_tty_policy_inventory_incomplete");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "console_root_login_policy_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "console_entries=%lu;enabled_console_entries=%lu;"
+             "root_login_enabled_console_entries=%lu;metadata_errors=%lu",
+             (unsigned long)consoles, (unsigned long)enabled,
+             (unsigned long)root_login, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "console_root_login_policy_reviewed_against_physical_access_and_recovery_requirements");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             errors ? "review_console_tty_policy_inventory_errors" :
+             "review_console_root_login_in_context_of_physical_access_controls");
+    snprintf(result->source, sizeof(result->source),
+             "getttyent:/etc/ttys");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_console_root_login_policy(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "console_root_login_policy_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
 static int
 check_boot_config_metadata(struct audit_check_result *result)
 {
@@ -3847,6 +3932,13 @@ static const struct audit_check_descriptor checks[] = {
         "Network and dial-up terminal root login policy",
         AUDIT_PRIVILEGE_NONE,
         check_remote_tty_root_login_policy
+    },
+    {
+        "SYS-BOOT-003",
+        "system",
+        "Console root login policy inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_console_root_login_policy
     }
 };
 
