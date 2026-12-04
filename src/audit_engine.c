@@ -132,6 +132,213 @@ check_kernel_securelevel(struct audit_check_result *result)
 #endif
 }
 
+
+#if defined(__FreeBSD__)
+/* Query rc.conf through sysrc; never source shell configuration in-process. */
+static int
+read_securelevel_boot_config(int *enabled, int *configured)
+{
+    static char *const argv[] = {
+        (char *)"sysrc", (char *)"kern_securelevel_enable",
+        (char *)"kern_securelevel", NULL
+    };
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    char output[1024];
+    size_t used = 0;
+    int pipefd[2] = {-1, -1}, status = 0, eof = 0, done = 0;
+    pid_t child;
+    struct timespec start, now;
+
+    if (!enabled || !configured)
+        return -1;
+    *enabled = -1;
+    *configured = 0;
+    if (pipe(pipefd) != 0)
+        return -1;
+    if (fcntl(pipefd[0], F_SETFL,
+              fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK) < 0)
+        goto fail;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0)
+        goto fail;
+    child = fork();
+    if (child < 0)
+        goto fail;
+    if (child == 0) {
+        (void)dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        execve("/usr/sbin/sysrc", argv, envp);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    pipefd[1] = -1;
+    while (!eof || !done) {
+        struct pollfd pfd;
+        pid_t waited;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+            goto terminate;
+        if ((now.tv_sec - start.tv_sec) * 1000LL +
+            (now.tv_nsec - start.tv_nsec) / 1000000LL >= 3000)
+            goto terminate;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, 100) < 0 && errno != EINTR)
+            goto terminate;
+        if (pfd.revents) {
+            for (;;) {
+                ssize_t n;
+                if (used + 1 >= sizeof(output))
+                    goto terminate;
+                n = read(pipefd[0], output + used,
+                         sizeof(output) - used - 1);
+                if (n > 0) {
+                    used += (size_t)n;
+                    output[used] = '\0';
+                } else if (n == 0) {
+                    eof = 1;
+                    break;
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK ||
+                           errno == EINTR) {
+                    break;
+                } else {
+                    goto terminate;
+                }
+            }
+        }
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child)
+            done = 1;
+        else if (waited < 0 && errno != EINTR)
+            goto terminate;
+    }
+    close(pipefd[0]);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    {
+        char *line = output;
+        int seen_enable = 0, seen_level = 0;
+        while (*line) {
+            char *end = strchr(line, '\n');
+            size_t length = end ? (size_t)(end - line) : strlen(line);
+            if (length >= 24 &&
+                strncmp(line, "kern_securelevel_enable: ", 25) == 0) {
+                const char *v = line + 25;
+                if (strcmp(v, "YES") == 0 || strcmp(v, "yes") == 0)
+                    *enabled = 1;
+                else if (strcmp(v, "NO") == 0 || strcmp(v, "no") == 0)
+                    *enabled = 0;
+                else
+                    return -1;
+                seen_enable = 1;
+            } else if (length >= 18 &&
+                       strncmp(line, "kern_securelevel: ", 18) == 0) {
+                char value[32], *tail;
+                size_t n = length - 18;
+                long parsed;
+                if (n == 0 || n >= sizeof(value))
+                    return -1;
+                memcpy(value, line + 18, n);
+                value[n] = '\0';
+                errno = 0;
+                parsed = strtol(value, &tail, 10);
+                if (errno || *tail || parsed < -1 || parsed > 3)
+                    return -1;
+                *configured = (int)parsed;
+                seen_level = 1;
+            }
+            if (!end)
+                break;
+            line = end + 1;
+        }
+        return (seen_enable && seen_level) ? 0 : 1;
+    }
+terminate:
+    (void)kill(child, SIGKILL);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+        ;
+fail:
+    if (pipefd[0] >= 0)
+        close(pipefd[0]);
+    if (pipefd[1] >= 0)
+        close(pipefd[1]);
+    return -1;
+}
+#endif
+
+static int
+check_kernel_securelevel_boot_consistency(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    int enabled, configured, runtime = 0;
+    size_t length = sizeof(runtime);
+    int config_rc, mismatch = 0;
+
+    if (!result)
+        return -1;
+    config_rc = read_securelevel_boot_config(&enabled, &configured);
+    if (sysctlbyname("kern.securelevel", &runtime, &length,
+                     NULL, 0) != 0 || length != sizeof(runtime)) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_securelevel_runtime_query_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "sysrc+/usr/sbin/sysctlbyname");
+        return -1;
+    }
+    if (config_rc < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_securelevel_boot_configuration_query_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "runtime_securelevel=%d;boot_configuration_available=0",
+                 runtime);
+        snprintf(result->source, sizeof(result->source),
+                 "/usr/sbin/sysrc+sysctlbyname");
+        return -1;
+    }
+    if (config_rc == 1) {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_securelevel_boot_configuration_incomplete");
+    } else {
+        mismatch = enabled && runtime < configured;
+        result->status = mismatch ? AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+        result->severity = mismatch ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 mismatch ? "kernel_securelevel_boot_runtime_mismatch" :
+                 "kernel_securelevel_boot_runtime_consistency_reviewed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "boot_enable=%d;boot_securelevel=%d;runtime_securelevel=%d;"
+             "boot_configuration_complete=%d;runtime_below_configured=%d",
+             enabled, configured, runtime, config_rc == 0, mismatch);
+    snprintf(result->expected, sizeof(result->expected),
+             "configured_boot_securelevel_enable_and_level_consistent_with_runtime_or_explained");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             mismatch ? "review_rc_conf_securelevel_and_boot_application_without_automatic_changes" :
+             "review_securelevel_policy_for_host_role_and_pf_operational_requirements");
+    snprintf(result->source, sizeof(result->source),
+             "/usr/sbin/sysrc+sysctlbyname:kern.securelevel");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_securelevel_boot_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+#endif
+}
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -2411,6 +2618,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel securelevel runtime inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_securelevel
+    },
+    {
+        "SYS-KERNEL-002",
+        "system",
+        "Kernel securelevel boot/runtime consistency",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_securelevel_boot_consistency
     }
 };
 
