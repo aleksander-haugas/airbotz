@@ -4611,7 +4611,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
         { "/usr/local/sbin", 0 }
     };
     size_t i, roots_checked = 0, missing_required = 0;
-    size_t missing_optional = 0, unsafe_roots = 0, errors = 0;
+    size_t missing_optional = 0, unsafe_directories = 0, errors = 0;
     size_t entries_scanned = 0, suid_files = 0, sgid_files = 0;
     size_t both_files = 0;
     int truncated = 0;
@@ -4651,10 +4651,18 @@ check_suid_sgid_inventory(struct audit_check_result *result)
             case FTS_D:
                 if (entry->fts_level == 0)
                     roots_checked++;
+                if (!entry->fts_statp ||
+                    !S_ISDIR(entry->fts_statp->st_mode) ||
+                    entry->fts_statp->st_uid != 0 ||
+                    (entry->fts_statp->st_mode & 0022) != 0) {
+                    unsafe_directories++;
+                    if (fts_set(tree, entry, FTS_SKIP) != 0)
+                        errors++;
+                }
                 break;
             case FTS_F:
                 if (entry->fts_level == 0) {
-                    unsafe_roots++;
+                    unsafe_directories++;
                     break;
                 }
                 if (!entry->fts_statp) {
@@ -4690,7 +4698,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
             case FTS_SL:
             case FTS_SLNONE:
                 if (entry->fts_level == 0)
-                    unsafe_roots++;
+                    unsafe_directories++;
                 break;
             default:
                 break;
@@ -4708,7 +4716,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
                  "suid_sgid_inventory_incomplete");
-    } else if (missing_required || unsafe_roots || truncated) {
+    } else if (missing_required || unsafe_directories || truncated) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -4723,20 +4731,20 @@ check_suid_sgid_inventory(struct audit_check_result *result)
              "roots_checked=%lu;missing_required_roots=%lu;"
              "missing_optional_roots=%lu;entries_scanned=%lu;"
              "suid_files=%lu;sgid_files=%lu;both_files=%lu;"
-             "unsafe_roots=%lu;metadata_errors=%lu;truncated=%d",
+             "unsafe_directories=%lu;metadata_errors=%lu;truncated=%d",
              (unsigned long)roots_checked,
              (unsigned long)missing_required,
              (unsigned long)missing_optional,
              (unsigned long)entries_scanned,
              (unsigned long)suid_files, (unsigned long)sgid_files,
-             (unsigned long)both_files, (unsigned long)unsafe_roots,
+             (unsigned long)both_files, (unsigned long)unsafe_directories,
              (unsigned long)errors, truncated);
     snprintf(result->expected, sizeof(result->expected),
              "fixed_system_executable_trees_scanned_without_following_symlinks_or_crossing_filesystems");
     snprintf(result->recommendation, sizeof(result->recommendation),
              (suid_files || sgid_files) ?
              "review_each_suid_sgid_binary_for_necessity_and_package_ownership" :
-             (errors || missing_required || unsafe_roots || truncated) ?
+             (errors || missing_required || unsafe_directories || truncated) ?
              "review_incomplete_suid_sgid_inventory" : "none");
     snprintf(result->source, sizeof(result->source),
              "fts_physical+fts_xdev+fts_stat");
