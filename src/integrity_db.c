@@ -162,14 +162,18 @@ integrity_db_write_at(int dirfd,const char *name,uid_t owner,
     size_t payload_len=0;
     char temp[128];
     int fd=-1,saved;
-    if(!valid_name(name)||!profile||profile->policy_version==0||
-       profile->root_count==0||profile->root_count>DB_MAX_ROOTS||
-       trusted_dir(dirfd,owner)!=0||valid_existing(dirfd,name,owner)!=0) {
-        if(profile && (profile->policy_version==0||profile->root_count==0||
-                       profile->root_count>DB_MAX_ROOTS))
-            errno=EINVAL;
+    if (!valid_name(name) || !profile) {
+        errno = EINVAL;
         return -1;
     }
+    if (profile->policy_version == 0 || profile->root_count == 0 ||
+        profile->root_count > DB_MAX_ROOTS) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (trusted_dir(dirfd, owner) != 0 ||
+        valid_existing(dirfd, name, owner) != 0)
+        return -1;
     if(make_payload(entries,count,&payload,&payload_len)!=0) return -1;
     if(EVP_Digest(payload,payload_len,digest,&digest_len,EVP_sha256(),NULL)!=1||
        digest_len!=32) { free(payload); errno=EIO; return -1; }
@@ -265,6 +269,7 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
     close(fd); free(payload); *entries=items; *count=nitems; return 0;
 fail:
     saved=errno; if(fd>=0) close(fd); free(payload); free(items);
+    memset(profile, 0, sizeof(*profile));
     errno=saved?saved:EINVAL; return -1;
 }
 
