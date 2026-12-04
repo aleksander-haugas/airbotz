@@ -124,7 +124,12 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-002") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(42) == NULL);
+    check = audit_engine_check_at(42);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-FILES-003") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_check_at(43) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
