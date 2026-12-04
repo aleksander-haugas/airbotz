@@ -1658,6 +1658,76 @@ check_storage_path_separation(struct audit_check_result *result)
              "getmntinfo:MNT_NOWAIT");
     return 0;
 }
+
+/*
+ * Count filesystems with critically low available blocks or inodes.
+ * A 5% threshold is an operational warning heuristic, not a universal
+ * security policy. No mount paths or filesystem identifiers are emitted.
+ */
+static int
+check_storage_capacity_pressure(struct audit_check_result *result)
+{
+    struct statfs *mounts = NULL;
+    int count, i;
+    unsigned long block_checked = 0, inode_checked = 0;
+    unsigned long low_blocks = 0, low_inodes = 0;
+    unsigned long block_unavailable = 0, inode_unavailable = 0;
+
+    if (!result)
+        return -1;
+    count = getmntinfo(&mounts, MNT_NOWAIT);
+    if (count < 0 || !mounts) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "storage_capacity_inventory_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "getmntinfo:MNT_NOWAIT");
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        if (mounts[i].f_blocks > 0 && mounts[i].f_bavail >= 0) {
+            block_checked++;
+            if ((long double)mounts[i].f_bavail * 100.0L <
+                (long double)mounts[i].f_blocks * 5.0L)
+                low_blocks++;
+        } else {
+            block_unavailable++;
+        }
+        if (mounts[i].f_files > 0 && mounts[i].f_ffree >= 0) {
+            inode_checked++;
+            if ((long double)mounts[i].f_ffree * 100.0L <
+                (long double)mounts[i].f_files * 5.0L)
+                low_inodes++;
+        } else {
+            inode_unavailable++;
+        }
+    }
+    result->status = (low_blocks || low_inodes) ?
+                     AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = (low_blocks || low_inodes) ?
+                       AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             (low_blocks || low_inodes) ?
+             "storage_capacity_pressure_detected" :
+             "storage_capacity_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "mounts_total=%d;block_metrics_checked=%lu;"
+             "block_metrics_unavailable=%lu;mounts_below_5pct_available_blocks=%lu;"
+             "inode_metrics_checked=%lu;inode_metrics_unavailable=%lu;"
+             "mounts_below_5pct_free_inodes=%lu",
+             count, block_checked, block_unavailable, low_blocks,
+             inode_checked, inode_unavailable, low_inodes);
+    snprintf(result->expected, sizeof(result->expected),
+             "mounted_filesystems_retain_operational_headroom_for_blocks_and_inodes");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (low_blocks || low_inodes) ?
+             "review_low_capacity_filesystems_and_growth_or_retention_requirements" :
+             "review_capacity_trends_and_treat_the_5pct_threshold_as_a_heuristic");
+    snprintf(result->source, sizeof(result->source),
+             "getmntinfo:MNT_NOWAIT");
+    return 0;
+}
 #else
 static int
 check_storage_mount_inventory(struct audit_check_result *result)
@@ -4378,6 +4448,13 @@ static const struct audit_check_descriptor checks[] = {
         "Sensitive path filesystem separation inventory",
         AUDIT_PRIVILEGE_NONE,
         check_storage_path_separation
+    },
+    {
+        "SYS-STORAGE-004",
+        "system",
+        "Filesystem block and inode capacity pressure",
+        AUDIT_PRIVILEGE_NONE,
+        check_storage_capacity_pressure
     }
 };
 
