@@ -26,6 +26,7 @@ main(void)
     char base[] = "/tmp/airbotz-profile.XXXXXX";
     char *dir = mkdtemp(base);
     char a[1024], b[1024], f[1024], linkpath[1024];
+    char moved[1024], replacement[1024];
     struct integrity_scan_root roots[2];
     struct integrity_scan_root *resolved = NULL;
     struct integrity_root_candidate candidates[2];
@@ -78,7 +79,26 @@ main(void)
     candidates[1].prefix = "var"; candidates[1].required = 0;
     assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == 0);
     assert(resolution.selected_roots == 1 && resolution.missing_optional_roots == 1);
-    assert(strcmp(resolved[0].path, a) == 0);
+    assert(strcmp(resolved[0].path, a) == 0 && resolved[0].fd >= 0);
+
+    /*
+     * Replacing the selected pathname must not redirect a resolved profile:
+     * its descriptor continues to reference the original directory object.
+     */
+    assert(snprintf(moved, sizeof(moved), "%s/a-original", dir) > 0);
+    assert(snprintf(replacement, sizeof(replacement), "%s/replacement", a) > 0);
+    assert(rename(a, moved) == 0);
+    assert(mkdir(a, 0700) == 0);
+    fd = open(replacement, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(fd >= 0 && write(fd, "new", 3) == 3 && close(fd) == 0);
+    assert(integrity_scan_roots(resolved, 1, &entries, &count, &stats) == 0);
+    assert(find_path(entries, count, "etc/file") != NULL);
+    assert(find_path(entries, count, "etc/replacement") == NULL);
+    integrity_db_free(entries);
+    entries = NULL;
+    assert(unlink(replacement) == 0 && rmdir(a) == 0);
+    assert(rename(moved, a) == 0);
+
     integrity_profile_roots_free(resolved, resolution.selected_roots);
     resolved = NULL;
     candidates[1].required = 1;
