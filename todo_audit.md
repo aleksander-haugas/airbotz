@@ -490,3 +490,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como comprobación de solo lectura del binario `/usr/local/sbin/airbotz`, script `/usr/local/etc/rc.d/airbotz` y configuraciones activa/de ejemplo de `/usr/local/etc/airbotz/`. Los dos primeros son obligatorios; las configuraciones son opcionales.
 - Verifica tipo regular, propiedad root, ausencia de escritura por grupo/otros y bits ejecutables en el binario y script de servicio. No lee contenidos ni calcula hashes; usa `path_open_file()` y requiere root.
 - Añadido al catálogo como `SYS-FILES-003` (43 comprobaciones). Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `files_checked=4`, `missing_required_files=0`, `missing_optional_files=0`, `unsafe_files=0`, `metadata_errors=0`; estado `PASS`. Se verificaron los metadatos de los cuatro archivos candidatos, sin leer contenidos ni calcular hashes; no se modificaron permisos ni configuraciones.
+
+
+### SYS-FILES-004 — inventario de archivos SUID/SGID
+
+- Implementado como inventario agregado de archivos regulares con bits SUID/SGID en `/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/local/bin` y `/usr/local/sbin`. Los tres primeros directorios son requeridos; los dos directorios locales son opcionales.
+- Recorre físicamente sin seguir enlaces simbólicos, no cruza límites de filesystem (`FTS_XDEV`) y limita el recorrido a 50.000 entradas. No lee contenidos ni muestra rutas o nombres; informa cantidades SUID, SGID y archivos que tienen ambos bits. Un recorrido truncado o una raíz requerida ausente genera WARN; errores de enumeración generan ERROR.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
