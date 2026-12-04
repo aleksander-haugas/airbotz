@@ -4825,41 +4825,48 @@ check_sensitive_file_flags(struct audit_check_result *result)
         }
         checked++;
         {
-            int has_security_flag = 0;
+            int has_immutable = 0, has_append_only = 0;
+            int has_no_unlink = 0, has_security_flag = 0;
 #ifdef UF_IMMUTABLE
-            if ((st.st_flags & UF_IMMUTABLE) != 0) {
-                immutable++;
-                has_security_flag = 1;
-            }
+            if ((st.st_flags & UF_IMMUTABLE) != 0)
+                has_immutable = 1;
 #endif
 #ifdef SF_IMMUTABLE
-            if ((st.st_flags & SF_IMMUTABLE) != 0) {
-                immutable++;
-                has_security_flag = 1;
-            }
+            if ((st.st_flags & SF_IMMUTABLE) != 0)
+                has_immutable = 1;
 #endif
 #ifdef UF_APPEND
-            if ((st.st_flags & UF_APPEND) != 0) {
-                append_only++;
-                has_security_flag = 1;
-            }
+            if ((st.st_flags & UF_APPEND) != 0)
+                has_append_only = 1;
 #endif
 #ifdef SF_APPEND
-            if ((st.st_flags & SF_APPEND) != 0) {
-                append_only++;
-                has_security_flag = 1;
-            }
+            if ((st.st_flags & SF_APPEND) != 0)
+                has_append_only = 1;
+#endif
+#ifdef UF_NOUNLINK
+            if ((st.st_flags & UF_NOUNLINK) != 0)
+                has_no_unlink = 1;
 #endif
 #ifdef SF_NOUNLINK
-            if ((st.st_flags & SF_NOUNLINK) != 0) {
-                no_unlink++;
-                has_security_flag = 1;
-            }
+            if ((st.st_flags & SF_NOUNLINK) != 0)
+                has_no_unlink = 1;
 #endif
 #ifdef UF_NODUMP
             if ((st.st_flags & UF_NODUMP) != 0)
                 nodump++;
 #endif
+            if (has_immutable) {
+                immutable++;
+                has_security_flag = 1;
+            }
+            if (has_append_only) {
+                append_only++;
+                has_security_flag = 1;
+            }
+            if (has_no_unlink) {
+                no_unlink++;
+                has_security_flag = 1;
+            }
             if (has_security_flag)
                 flagged_files++;
         }
