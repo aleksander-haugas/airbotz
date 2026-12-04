@@ -90,12 +90,17 @@ open_root_nofollow(const char *path, struct stat *st)
         }
         {
             struct stat opened_st;
-            if (fstat(next_fd, &opened_st) != 0 ||
-                !same_object_stat(&component_st, &opened_st)) {
-                saved_errno = errno ? errno : ESTALE;
+            if (fstat(next_fd, &opened_st) != 0) {
+                saved_errno = errno;
                 close(next_fd);
                 close(fd);
                 errno = saved_errno;
+                return -1;
+            }
+            if (!same_object_stat(&component_st, &opened_st)) {
+                close(next_fd);
+                close(fd);
+                errno = ESTALE;
                 return -1;
             }
         }
@@ -357,11 +362,15 @@ scan_directory(struct scan_context *ctx, int dirfd,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (child_fd < 0)
                 goto out;
-            if (fstat(child_fd, &opened_st) != 0 ||
-                !same_object_stat(&entry_st, &opened_st)) {
-                saved_errno = errno ? errno : ESTALE;
+            if (fstat(child_fd, &opened_st) != 0) {
+                saved_errno = errno;
                 close(child_fd);
                 errno = saved_errno;
+                goto out;
+            }
+            if (!same_object_stat(&entry_st, &opened_st)) {
+                close(child_fd);
+                errno = ESTALE;
                 goto out;
             }
             if (scan_directory(ctx, child_fd, relative, depth + 1) != 0) {
@@ -390,10 +399,19 @@ scan_directory(struct scan_context *ctx, int dirfd,
                              O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
             if (file_fd < 0)
                 goto out;
-            if (fstat(file_fd, &opened_st) != 0 ||
-                !same_object_stat(&entry_st, &opened_st) ||
-                hash_regular_fd(file_fd, &entry_st, digest, &file_bytes) != 0) {
-                saved_errno = errno ? errno : ESTALE;
+            if (fstat(file_fd, &opened_st) != 0) {
+                saved_errno = errno;
+                close(file_fd);
+                errno = saved_errno;
+                goto out;
+            }
+            if (!same_object_stat(&entry_st, &opened_st)) {
+                close(file_fd);
+                errno = ESTALE;
+                goto out;
+            }
+            if (hash_regular_fd(file_fd, &entry_st, digest, &file_bytes) != 0) {
+                saved_errno = errno;
                 close(file_fd);
                 errno = saved_errno;
                 goto out;
