@@ -87,7 +87,7 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
                          strcmp(argv[2], "verify") == 0)) ||
           (argc == 4 && strcmp(argv[2], "update") == 0 &&
            strcmp(argv[3], "--confirm") == 0))) {
-        fprintf(stderr, "Usage: %s [-c config] integrity init|verify|update\n",
+        fprintf(stderr, "Usage: %s [-c config] integrity init|verify|update --confirm\n",
                 argv[0]);
         return 2;
     }
@@ -152,17 +152,23 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
             result.missing_optional_roots,
             (unsigned long long)result.scan.bytes_hashed);
         {
-            size_t i, shown = change_count < 100 ? change_count : 100;
-            for (i = 0; i < shown; i++) {
-                const char *kind =
-                    changes[i].type == INTEGRITY_CHANGE_ADDED ? "added" :
-                    changes[i].type == INTEGRITY_CHANGE_REMOVED ? "removed" :
-                    changes[i].type == INTEGRITY_CHANGE_MODIFIED ? "modified" :
-                    "unchanged";
+            size_t i, shown = 0;
+            size_t total_changes = result.changes.added +
+                result.changes.removed + result.changes.modified;
+            for (i = 0; i < change_count; i++) {
+                const char *kind;
+                if (changes[i].type == INTEGRITY_CHANGE_UNCHANGED)
+                    continue;
+                if (shown == 100)
+                    break;
+                kind = changes[i].type == INTEGRITY_CHANGE_ADDED ? "added" :
+                       changes[i].type == INTEGRITY_CHANGE_REMOVED ? "removed" :
+                       "modified";
                 printf("change=%s path=%s\\n", kind, changes[i].path);
+                shown++;
             }
-            if (change_count > shown)
-                printf("changes_truncated=%zu\\n", change_count - shown);
+            if (total_changes > shown)
+                printf("changes_truncated=%zu\\n", total_changes - shown);
         }
         if (logger_ok)
             logger_log((result.changes.added || result.changes.removed ||
