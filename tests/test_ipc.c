@@ -806,7 +806,9 @@ test_unsafe_socket_parent_rejected(void)
 int
 main(void)
 {
+    char base[] = "/tmp/airbotz-ipc-main.XXXXXX";
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + sizeof(".lock")];
     char response[128];
     struct stat st;
     struct timespec pause = {0, 10000000L};
@@ -845,7 +847,13 @@ main(void)
         fprintf(stderr, "FAIL: IPC client did not reject oversized response\n");
         return 1;
     }
-    snprintf(path, sizeof(path), "/tmp/airbotz-ipc-%ld.sock", (long)getpid());
+    if (!mkdtemp(base) ||
+        snprintf(path, sizeof(path), "%s/socket", base) >= (int)sizeof(path) ||
+        snprintf(lock_path, sizeof(lock_path), "%s.lock", path) >=
+            (int)sizeof(lock_path)) {
+        fprintf(stderr, "FAIL: private IPC test directory setup\\n");
+        return 1;
+    }
     if (test_stale_recovery_and_instance_lock(path) != 0) {
         fprintf(stderr, "FAIL: stale socket recovery or single-instance lock\n");
         return 1;
@@ -1000,6 +1008,10 @@ main(void)
     ipc_shutdown();
     if (lstat(path, &st) == 0 || errno != ENOENT) {
         fprintf(stderr, "FAIL: IPC restart shutdown left its socket path\\n");
+        return 1;
+    }
+    if (unlink(lock_path) != 0 || rmdir(base) != 0) {
+        fprintf(stderr, "FAIL: IPC test directory cleanup\\n");
         return 1;
     }
     puts("PASS: IPC root-only socket permissions, client/server round trip and restart cleanup");
