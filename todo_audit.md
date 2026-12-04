@@ -416,3 +416,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - `SYS-KERNEL-012` validado en FreeBSD 15.1: consulta de solo lectura de `security.bsd.suser_enabled`. Resultado real: `suser_enabled=1` y `uid_zero_has_kernel_superuser_privilege=1`. Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. No se modificó la semántica de privilegios.
 - `SYS-BOOT-002` validado en FreeBSD 15.1: inventaría de forma agregada las terminales de red y dial-up declaradas en `/etc/ttys`, distinguiendo las habilitadas y aquellas que permiten login de UID 0 mediante `TTY_SECURE`. Resultado real: `remote_terminals=0`, `enabled_remote_terminals=0`, `root_login_enabled_remote_terminals=0`, `metadata_errors=0`; estado `INFO` (`no_network_or_dialup_terminals_configured`). Pruebas unitarias, compilación completa, instalación, reinicio e integración daemon/CLI completados. No muestra nombres de terminales ni comandos getty y no modifica configuración.
 - `SYS-BOOT-001` validado en FreeBSD 15.1: verifica metadatos de `/boot/loader.conf`, `/boot/loader.conf.local`, `/etc/rc.conf` y `/etc/rc.conf.local`. Resultado real: `files_checked=3`, `missing_candidates=1`, `unsafe_paths_or_files=0`, `metadata_errors=0`; estado `PASS`. Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. No lee contenido ni modifica archivos.
+
+
+### SYS-BOOT-003 — inventario de acceso root en consola
+
+- Implementado como comprobación de solo lectura de las entradas `console` y `ttyv0` en `/etc/ttys`, diferenciando entradas habilitadas y el indicador `TTY_SECURE` que permite login de UID 0.
+- La evidencia es agregada; no muestra nombres de terminales ni comandos getty. El resultado es INFO para revisión contextual: habilitar login root en consola puede ser legítimo en equipos con acceso físico controlado o necesario para recuperación, por lo que no se aplica un criterio universal.
+- Requiere únicamente lectura de la base de terminales; en plataformas distintas de FreeBSD se marca SKIP. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
