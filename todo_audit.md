@@ -206,8 +206,8 @@ Auditar:
 - [ ] Archivos de configuración sensibles y permisos de lectura/escritura.
 - [ ] Directorios temporales, sticky bit, permisos globales y rutas escribibles por usuarios no privilegiados.
 - [ ] Archivos SUID/SGID inesperados o fuera de inventario.
-- [ ] Symlinks en rutas sensibles y posibles escapes de directorio.
-- [ ] Flags de archivos y atributos de protección disponibles en FreeBSD. `SYS-FILES-005` implementado; pendiente de pruebas y validación en FreeBSD 15.1.
+- [ ] Symlinks en rutas sensibles y posibles escapes de directorio. Próximo control previsto: `SYS-FILES-007`.
+- [x] Flags de archivos y atributos de protección disponibles en FreeBSD. `SYS-FILES-005` implementado y validado en FreeBSD 15.1.
 - [ ] Integridad de archivos instalados mediante metadatos de paquetes cuando estén disponibles.
 - [ ] Archivos críticos modificados fuera de los mecanismos esperados de actualización.
 - [ ] Permisos, propietario, directorios padre, socket IPC y binario de AirBotz.
@@ -511,4 +511,4 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario de solo lectura de ACL POSIX.1e y NFSv4 en la misma lista fija de archivos sensibles del sistema y de AirBotz.
 - Abre cada objetivo mediante `path_open_file()`, valida el descriptor con `fstat()` y consulta ACL con `acl_get_fd_np()`; clasifica ACL trivial/no trivial con `acl_is_trivial_np()`. No muestra entradas ACL, identidades, permisos individuales, rutas ni contenidos. Distingue ACL no soportadas por el filesystem de errores reales.
 - La presencia de ACL extendidas se informa como INFO para revisión contextual; no se presupone que una ACL extendida sea insegura ni se modifica ninguna ACL. Requiere root y devuelve SKIP fuera de FreeBSD.
-- Pendiente de pruebas unitarias, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: prueba unitaria del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `files_checked=9`, `missing_files=0`, `unsafe_files=0`, `acl_supported_files=9`, `acl_unavailable_files=0`, `extended_acl_files=0`, `metadata_errors=0`; estado `INFO`. Los nueve archivos tienen ACL consultables y no se detectaron ACL extendidas; el inventario no revela entradas ni modifica ACL.
