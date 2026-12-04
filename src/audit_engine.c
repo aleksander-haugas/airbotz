@@ -16,6 +16,7 @@
 #include <sys/sysctl.h>
 #include <sys/linker.h>
 #include <sys/mount.h>
+#include <kvm.h>
 #endif
 #include <sys/wait.h>
 #include <signal.h>
@@ -1728,6 +1729,72 @@ check_storage_capacity_pressure(struct audit_check_result *result)
              "getmntinfo:MNT_NOWAIT");
     return 0;
 }
+
+/* Aggregate live swap statistics without exposing device names or paths. */
+#if defined(__FreeBSD__)
+static int
+check_storage_swap_usage(struct audit_check_result *result)
+{
+    kvm_t *kd;
+    struct kvm_swap swap;
+    char error_buffer[256];
+    int devices, page_size;
+
+    if (!result)
+        return -1;
+    memset(&swap, 0, sizeof(swap));
+    memset(error_buffer, 0, sizeof(error_buffer));
+    kd = kvm_openfiles(NULL, NULL, NULL, O_RDONLY, error_buffer);
+    if (!kd) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary), "storage_swap_kvm_open_failed");
+        snprintf(result->source, sizeof(result->source), "kvm_openfiles+kvm_getswapinfo");
+        return -1;
+    }
+    devices = kvm_getswapinfo(kd, &swap, 1, 0);
+    (void)kvm_close(kd);
+    if (devices < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_query_failed");
+        snprintf(result->source, sizeof(result->source), "kvm_getswapinfo");
+        return -1;
+    }
+    page_size = getpagesize();
+    if (page_size <= 0 || swap.ksw_used > swap.ksw_total) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_values_invalid");
+        snprintf(result->source, sizeof(result->source), "kvm_getswapinfo");
+        return -1;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "swap_devices=%d;swap_total_pages=%u;swap_used_pages=%u;swap_available_pages=%u;page_size_bytes=%d;swap_used_percent=%u",
+             devices, swap.ksw_total, swap.ksw_used, swap.ksw_total - swap.ksw_used,
+             page_size, swap.ksw_total ? (unsigned int)(((uint64_t)swap.ksw_used * 100U) / swap.ksw_total) : 0U);
+    snprintf(result->expected, sizeof(result->expected), "swap_capacity_and_current_usage_reviewed_in_host_context");
+    snprintf(result->recommendation, sizeof(result->recommendation), "review_swap_usage_trends_and_memory_pressure_before_capacity_changes");
+    snprintf(result->source, sizeof(result->source), "kvm_getswapinfo");
+    return 0;
+}
+#else
+static int
+check_storage_swap_usage(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 #else
 static int
 check_storage_mount_inventory(struct audit_check_result *result)
@@ -4481,6 +4548,13 @@ static const struct audit_check_descriptor checks[] = {
         "Filesystem block and inode capacity pressure",
         AUDIT_PRIVILEGE_NONE,
         check_storage_capacity_pressure
+    },
+    {
+        "SYS-STORAGE-005",
+        "system",
+        "Live swap capacity and usage inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_storage_swap_usage
     }
 };
 
