@@ -5073,6 +5073,114 @@ check_sensitive_file_acls(struct audit_check_result *result)
  * above one is contextual evidence for review, not proof of compromise.
  * File contents and link destinations are never read or disclosed.
  */
+#if defined(__FreeBSD__)
+/*
+ * Inventory conventional OpenSSH host-key file metadata only. Private key
+ * files must be root-owned and inaccessible to group/other; public keys
+ * must be root-owned and not writable by group/other. No key material read.
+ */
+static int
+check_ssh_host_key_metadata(struct audit_check_result *result)
+{
+    static const struct {
+        const char *path;
+        int private_key;
+    } files[] = {
+        { "/etc/ssh/ssh_host_rsa_key", 1 },
+        { "/etc/ssh/ssh_host_rsa_key.pub", 0 },
+        { "/etc/ssh/ssh_host_ecdsa_key", 1 },
+        { "/etc/ssh/ssh_host_ecdsa_key.pub", 0 },
+        { "/etc/ssh/ssh_host_ed25519_key", 1 },
+        { "/etc/ssh/ssh_host_ed25519_key.pub", 0 }
+    };
+    size_t i, private_checked = 0, public_checked = 0;
+    size_t missing = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(files[i].path, O_RDONLY | O_NONBLOCK, 0);
+        if (fd < 0) {
+            int saved_errno = errno;
+            if (saved_errno == ENOENT)
+                missing++;
+            else if (saved_errno == EPERM || saved_errno == ELOOP ||
+                     saved_errno == EACCES || saved_errno == ENOTDIR)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode) || st.st_uid != 0) {
+            unsafe++;
+            continue;
+        }
+        if (files[i].private_key) {
+            private_checked++;
+            if ((st.st_mode & 0077) != 0)
+                unsafe++;
+        } else {
+            public_checked++;
+            if ((st.st_mode & 0022) != 0)
+                unsafe++;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "ssh_host_key_metadata_inventory_incomplete");
+    } else if (unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "ssh_host_key_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "ssh_host_key_metadata_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "private_keys_checked=%lu;public_keys_checked=%lu;"
+             "missing_candidates=%lu;unsafe_files=%lu;metadata_errors=%lu",
+             (unsigned long)private_checked, (unsigned long)public_checked,
+             (unsigned long)missing, (unsigned long)unsafe,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "conventional_ssh_private_host_keys_are_root_owned_and_private_public_keys_are_root_owned_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || errors) ?
+             "review_ssh_host_key_ownership_permissions_and_path_safety" :
+             "review_ssh_host_key_metadata_inventory_in_host_context");
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat:uid_mode");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_ssh_host_key_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "ssh_host_key_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static int
 check_sensitive_file_hardlinks(struct audit_check_result *result)
 {
@@ -5609,6 +5717,13 @@ static const struct audit_check_descriptor checks[] = {
         "Sensitive file hard link inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_sensitive_file_hardlinks
+    },
+    {
+        "SYS-FILES-009",
+        "system",
+        "SSH host key file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_ssh_host_key_metadata
     },
 };
 
