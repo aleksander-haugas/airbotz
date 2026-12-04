@@ -868,7 +868,12 @@ main(void)
         }
     }
 
-    assert(audit_engine_check_at(44) == NULL);
+    check = audit_engine_check_at(44);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-FILES-005") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_check_at(45) == NULL);
 
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
