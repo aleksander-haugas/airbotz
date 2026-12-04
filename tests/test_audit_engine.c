@@ -103,9 +103,9 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-011") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(12, "accounts", NULL));
-    assert(audit_engine_selection_matches(12, NULL, "AUTH-ACCOUNTS-011"));
-    assert(audit_engine_selection_matches(13, "ssh", NULL));
+    assert(audit_engine_selection_matches(11, "accounts", NULL));
+    assert(audit_engine_selection_matches(11, NULL, "AUTH-ACCOUNTS-011"));
+    assert(audit_engine_selection_matches(12, "ssh", NULL));
     assert(audit_engine_selection_matches(12, NULL, "AUTH-SSH-001"));
     assert(audit_engine_selection_matches(13, "ssh", NULL));
     assert(audit_engine_selection_matches(13, NULL, "AUTH-SSH-002"));
