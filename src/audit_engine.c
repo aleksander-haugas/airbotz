@@ -5199,6 +5199,13 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
 }
 #else
 int
+audit_engine_set_log_file_path(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+int
 audit_engine_set_ipc_socket_path(const char *path)
 {
     (void)path;
