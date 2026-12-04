@@ -88,6 +88,17 @@ open_root_nofollow(const char *path, struct stat *st)
             errno = saved_errno;
             return -1;
         }
+        {
+            struct stat opened_st;
+            if (fstat(next_fd, &opened_st) != 0 ||
+                !same_object_stat(&component_st, &opened_st)) {
+                saved_errno = errno ? errno : ESTALE;
+                close(next_fd);
+                close(fd);
+                errno = saved_errno;
+                return -1;
+            }
+        }
         close(fd);
         fd = next_fd;
         if (*p == '/') {
@@ -99,10 +110,15 @@ open_root_nofollow(const char *path, struct stat *st)
             }
         }
     }
-    if (fstat(fd, st) != 0 || !S_ISDIR(st->st_mode)) {
-        saved_errno = errno ? errno : ENOTDIR;
+    if (fstat(fd, st) != 0) {
+        saved_errno = errno;
         close(fd);
         errno = saved_errno;
+        return -1;
+    }
+    if (!S_ISDIR(st->st_mode)) {
+        close(fd);
+        errno = ENOTDIR;
         return -1;
     }
     return fd;
@@ -457,6 +473,7 @@ integrity_scan_root(const char *root, struct integrity_entry **entries,
 
     if (scan_directory(&ctx, root_fd, "", 0) != 0)
         goto out;
+    ctx.stats.bytes_hashed = ctx.bytes_hashed;
     *entries = ctx.items;
     *count = ctx.used;
     *stats = ctx.stats;
