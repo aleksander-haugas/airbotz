@@ -57,8 +57,8 @@ main(void)
     fd = open(f, O_WRONLY | O_CREAT | O_EXCL, 0600);
     assert(fd >= 0 && write(fd, "two", 3) == 3 && close(fd) == 0);
 
-    roots[0].path = a; roots[0].prefix = "etc";
-    roots[1].path = b; roots[1].prefix = "usr/local/etc";
+    roots[0].path = a; roots[0].prefix = "etc"; roots[0].fd = -1;
+    roots[1].path = b; roots[1].prefix = "usr/local/etc"; roots[1].fd = -1;
     assert(integrity_scan_roots(roots, 2, &entries, &count, &stats) == 0);
     assert(count == 4 && stats.entries == 4 && stats.regular_files == 2);
     assert(stats.directories == 2);
@@ -79,7 +79,8 @@ main(void)
     assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == 0);
     assert(resolution.selected_roots == 1 && resolution.missing_optional_roots == 1);
     assert(strcmp(resolved[0].path, a) == 0);
-    free(resolved); resolved = NULL;
+    integrity_profile_roots_free(resolved, resolution.selected_roots);
+    resolved = NULL;
     candidates[1].required = 1;
     errno = 0;
     assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == -1);
