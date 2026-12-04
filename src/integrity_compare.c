@@ -47,7 +47,7 @@ valid_input(const struct integrity_entry *entries, size_t count)
                     return 0;
                 component = 0;
             } else {
-                if (ch < 0x20 || ch == 0x7f || ch == '\\\\')
+                if (ch < 0x20 || ch == 0x7f || ch == '\\')
                     return 0;
                 component++;
             }
