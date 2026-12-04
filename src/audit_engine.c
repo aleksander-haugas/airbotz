@@ -74,21 +74,28 @@ check_platform(struct audit_check_result *result)
     return 0;
 }
 
+struct uid_inventory_entry {
+    uid_t uid;
+    int is_root;
+    int is_toor;
+};
+
 static int
 compare_uids(const void *left, const void *right)
 {
-    uid_t a = *(const uid_t *)left;
-    uid_t b = *(const uid_t *)right;
+    const struct uid_inventory_entry *a = left;
+    const struct uid_inventory_entry *b = right;
 
-    return (a > b) - (a < b);
+    return (a->uid > b->uid) - (a->uid < b->uid);
 }
 
 static int
 check_duplicate_uids(struct audit_check_result *result)
 {
-    uid_t uids[AUDIT_ACCOUNT_LIMIT];
+    struct uid_inventory_entry entries[AUDIT_ACCOUNT_LIMIT];
     struct passwd *account;
     size_t count = 0, duplicate_groups = 0, duplicate_accounts = 0;
+    size_t expected_uid_zero_alias_groups = 0;
     size_t i;
 
     if (!result)
@@ -110,7 +117,12 @@ check_duplicate_uids(struct audit_check_result *result)
             snprintf(result->source, sizeof(result->source), "getpwent");
             return -1;
         }
-        uids[count++] = account->pw_uid;
+        entries[count].uid = account->pw_uid;
+        entries[count].is_root = account->pw_name &&
+            strcmp(account->pw_name, "root") == 0;
+        entries[count].is_toor = account->pw_name &&
+            strcmp(account->pw_name, "toor") == 0;
+        count++;
     }
     endpwent();
 
@@ -122,14 +134,24 @@ check_duplicate_uids(struct audit_check_result *result)
         return -1;
     }
 
-    qsort(uids, count, sizeof(uids[0]), compare_uids);
+    qsort(entries, count, sizeof(entries[0]), compare_uids);
     for (i = 0; i < count;) {
-        size_t end = i + 1;
-        while (end < count && uids[end] == uids[i])
+        size_t end = i + 1, root_entries = entries[i].is_root;
+        size_t toor_entries = entries[i].is_toor;
+
+        while (end < count && entries[end].uid == entries[i].uid) {
+            root_entries += entries[end].is_root;
+            toor_entries += entries[end].is_toor;
             end++;
+        }
         if (end - i > 1) {
-            duplicate_groups++;
-            duplicate_accounts += end - i;
+            if (entries[i].uid == 0 && end - i == 2 &&
+                root_entries == 1 && toor_entries == 1) {
+                expected_uid_zero_alias_groups++;
+            } else {
+                duplicate_groups++;
+                duplicate_accounts += end - i;
+            }
         }
         i = end;
     }
@@ -138,29 +160,42 @@ check_duplicate_uids(struct audit_check_result *result)
         AUDIT_SEVERITY_LOW;
     result->status = duplicate_groups ? AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
     snprintf(result->summary, sizeof(result->summary),
-             duplicate_groups ? "duplicate_account_uids_detected" :
-             "no_duplicate_account_uids_detected");
+             duplicate_groups ? "unexpected_duplicate_account_uids_detected" :
+             (expected_uid_zero_alias_groups ?
+              "only_known_freebsd_root_toor_uid_alias_detected" :
+              "no_duplicate_account_uids_detected"));
     snprintf(result->evidence, sizeof(result->evidence),
-             "accounts=%lu;duplicate_uid_groups=%lu;duplicate_uid_accounts=%lu",
+             "accounts=%lu;unexpected_duplicate_uid_groups=%lu;"
+             "unexpected_duplicate_uid_accounts=%lu;"
+             "known_root_toor_uid_zero_alias_groups=%lu",
              (unsigned long)count, (unsigned long)duplicate_groups,
-             (unsigned long)duplicate_accounts);
+             (unsigned long)duplicate_accounts,
+             (unsigned long)expected_uid_zero_alias_groups);
     snprintf(result->expected, sizeof(result->expected),
-             "each_local_account_has_a_unique_uid");
+             "no_unexpected_duplicate_uids;known_freebsd_root_toor_alias_reviewed_separately");
     snprintf(result->recommendation, sizeof(result->recommendation),
-             duplicate_groups ? "review_accounts_sharing_uids" : "none");
+             duplicate_groups ? "review_accounts_sharing_unexpected_uids" : "none");
     snprintf(result->source, sizeof(result->source), "getpwent");
     return 0;
 }
 
-
 static int
 check_uid_zero_accounts(struct audit_check_result *result)
 {
-    struct passwd *account;
-    size_t count = 0, root_accounts = 0, other_uid_zero = 0;
+    struct passwd *account, *root;
+    char root_home[PATH_MAX];
+    size_t count = 0, root_accounts = 0, toor_accounts = 0;
+    size_t other_uid_zero = 0;
+    int toor_shell_empty = 0, toor_home_matches_root = 0;
+    int toor_metadata_checked = 0, unexpected_toor_metadata = 0;
 
     if (!result)
         return -1;
+
+    root_home[0] = '\0';
+    root = getpwnam("root");
+    if (root && root->pw_dir)
+        snprintf(root_home, sizeof(root_home), "%s", root->pw_dir);
 
     setpwent();
     while ((account = getpwent()) != NULL) {
@@ -178,11 +213,23 @@ check_uid_zero_accounts(struct audit_check_result *result)
             snprintf(result->source, sizeof(result->source), "getpwent");
             return -1;
         }
-        if (account->pw_uid == 0) {
-            if (account->pw_name && strcmp(account->pw_name, "root") == 0)
-                root_accounts++;
-            else
-                other_uid_zero++;
+        if (account->pw_uid != 0)
+            continue;
+        if (account->pw_name && strcmp(account->pw_name, "root") == 0) {
+            root_accounts++;
+        } else if (account->pw_name &&
+                   strcmp(account->pw_name, "toor") == 0) {
+            toor_accounts++;
+            toor_shell_empty = !account->pw_shell ||
+                account->pw_shell[0] == '\0';
+            toor_home_matches_root = root_home[0] != '\0' &&
+                account->pw_dir &&
+                strcmp(account->pw_dir, root_home) == 0;
+            toor_metadata_checked = 1;
+            if (!toor_shell_empty || !toor_home_matches_root)
+                unexpected_toor_metadata = 1;
+        } else {
+            other_uid_zero++;
         }
     }
     endpwent();
@@ -195,27 +242,45 @@ check_uid_zero_accounts(struct audit_check_result *result)
         return -1;
     }
 
-    result->severity = (other_uid_zero || root_accounts != 1) ?
-        AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_LOW;
-    result->status = (other_uid_zero || root_accounts != 1) ?
-        AUDIT_STATUS_WARN : AUDIT_STATUS_PASS;
+    if (other_uid_zero || root_accounts != 1 || toor_accounts > 1) {
+        result->severity = AUDIT_SEVERITY_HIGH;
+        result->status = AUDIT_STATUS_WARN;
+    } else if (unexpected_toor_metadata) {
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        result->status = AUDIT_STATUS_WARN;
+    } else {
+        result->severity = AUDIT_SEVERITY_LOW;
+        result->status = AUDIT_STATUS_PASS;
+    }
+
     snprintf(result->summary, sizeof(result->summary),
-             other_uid_zero ? "additional_uid_zero_accounts_detected" :
+             other_uid_zero ? "unexpected_uid_zero_accounts_detected" :
              (root_accounts != 1 ? "root_account_inventory_unexpected" :
-              "only_expected_root_uid_zero_account_detected"));
+              (toor_accounts > 1 ? "duplicate_toor_uid_zero_entries" :
+               (unexpected_toor_metadata ?
+                "freebsd_toor_metadata_requires_review" :
+                (toor_accounts == 1 ?
+                 "expected_freebsd_root_toor_pair_detected" :
+                 "only_root_uid_zero_account_detected")))));
     snprintf(result->evidence, sizeof(result->evidence),
-             "accounts=%lu;root_uid_zero_entries=%lu;other_uid_zero_entries=%lu",
+             "accounts=%lu;root_uid_zero_entries=%lu;toor_uid_zero_entries=%lu;"
+             "other_uid_zero_entries=%lu;toor_metadata_checked=%d;"
+             "toor_shell_empty=%d;toor_home_matches_root=%d",
              (unsigned long)count, (unsigned long)root_accounts,
-             (unsigned long)other_uid_zero);
+             (unsigned long)toor_accounts, (unsigned long)other_uid_zero,
+             toor_metadata_checked, toor_shell_empty,
+             toor_home_matches_root);
     snprintf(result->expected, sizeof(result->expected),
-             "exactly_one_root_account_has_uid_zero");
+             "one_root_uid_zero_account;optional_freebsd_toor_alias_reviewed_separately");
     snprintf(result->recommendation, sizeof(result->recommendation),
-             (other_uid_zero || root_accounts != 1) ?
-             "review_uid_zero_accounts_and_root_identity" : "none");
-    snprintf(result->source, sizeof(result->source), "getpwent");
+             (other_uid_zero || root_accounts != 1 || toor_accounts > 1) ?
+             "review_uid_zero_accounts_and_root_identity" :
+             (unexpected_toor_metadata ?
+              "review_toor_login_shell_and_home_without_automatic_changes" :
+              "none"));
+    snprintf(result->source, sizeof(result->source), "getpwent+getpwnam");
     return 0;
 }
-
 
 struct group_snapshot {
     gid_t gid;
