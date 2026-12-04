@@ -90,7 +90,7 @@ open_absolute_directory_nofollow(const char *path, struct stat *st)
         component[length] = '\0';
 
         {
-            struct stat component_st;
+            struct stat component_st, opened_st;
             if (fstatat(fd, component, &component_st,
                         AT_SYMLINK_NOFOLLOW) != 0) {
                 saved_errno = errno;
@@ -103,15 +103,29 @@ open_absolute_directory_nofollow(const char *path, struct stat *st)
                 errno = ELOOP;
                 return -1;
             }
-        }
-
-        next_fd = openat(fd, component,
-                         O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        if (next_fd < 0) {
-            saved_errno = errno;
-            close(fd);
-            errno = saved_errno;
-            return -1;
+            next_fd = openat(fd, component,
+                             O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (next_fd < 0) {
+                saved_errno = errno;
+                close(fd);
+                errno = saved_errno;
+                return -1;
+            }
+            if (fstat(next_fd, &opened_st) != 0) {
+                saved_errno = errno;
+                close(next_fd);
+                close(fd);
+                errno = saved_errno;
+                return -1;
+            }
+            if (component_st.st_dev != opened_st.st_dev ||
+                component_st.st_ino != opened_st.st_ino ||
+                !S_ISDIR(opened_st.st_mode)) {
+                close(next_fd);
+                close(fd);
+                errno = ESTALE;
+                return -1;
+            }
         }
         close(fd);
         fd = next_fd;
@@ -181,9 +195,9 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
             }
             goto resolve_fail;
         }
-        close(root_fd);
         selected[used].path = candidates[i].path;
         selected[used].prefix = candidates[i].prefix;
+        selected[used].fd = root_fd;
         used++;
     }
     if (used == 0) {
@@ -196,8 +210,26 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
     return 0;
 
 resolve_fail:
+    for (j = 0; j < used; j++) {
+        if (selected[j].fd >= 0)
+            close(selected[j].fd);
+    }
     free(selected);
     return -1;
+}
+
+void
+integrity_profile_roots_free(struct integrity_scan_root *roots,
+                             size_t root_count)
+{
+    size_t i;
+    if (!roots)
+        return;
+    for (i = 0; i < root_count; i++) {
+        if (roots[i].fd >= 0)
+            close(roots[i].fd);
+    }
+    free(roots);
 }
 
 
@@ -292,18 +324,32 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
                 goto fail;
             }
         }
-        if (lstat(roots[r].path, &before) != 0)
+        if (roots[r].fd >= 0) {
+            if (fstat(roots[r].fd, &before) != 0)
+                goto fail;
+        } else if (lstat(roots[r].path, &before) != 0) {
             goto fail;
+        }
         if (!S_ISDIR(before.st_mode)) {
-            errno = ELOOP;
+            errno = ENOTDIR;
             goto fail;
         }
 
         prefix_len = strlen(roots[r].prefix);
-        if (integrity_scan_root(roots[r].path, &part, &part_count, &one) != 0)
+        if ((roots[r].fd >= 0 ?
+             integrity_scan_root_fd(roots[r].fd, &part, &part_count, &one) :
+             integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0)
             goto fail;
-        if (lstat(roots[r].path, &after) != 0 ||
-            !S_ISDIR(after.st_mode) || !same_root_stat(&before, &after)) {
+        if (roots[r].fd >= 0) {
+            if (fstat(roots[r].fd, &after) != 0 ||
+                !same_root_stat(&before, &after)) {
+                free(part);
+                errno = ESTALE;
+                goto fail;
+            }
+        } else if (lstat(roots[r].path, &after) != 0 ||
+                   !S_ISDIR(after.st_mode) ||
+                   !same_root_stat(&before, &after)) {
             free(part);
             errno = ESTALE;
             goto fail;
