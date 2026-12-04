@@ -427,14 +427,38 @@ static int
 test_nonroot_peer_rejected(const char *path)
 {
     pid_t child;
-    int status;
+    int status, rc = -1;
+    char parent[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    const char *slash;
+    size_t parent_length;
+    struct stat parent_st;
 
-    /* Widen only this disposable test socket to reach the peer-credential gate. */
-    if (chmod(path, 0666) != 0)
+    /*
+     * The test socket lives in a private mkdtemp directory. Permit traversal
+     * only (never directory listing or writes) while the unprivileged client
+     * reaches connect(2), then restore the original directory mode.
+     */
+    slash = strrchr(path, '/');
+    if (!slash || slash[1] == '\\0')
         return -1;
+    parent_length = slash == path ? 1U : (size_t)(slash - path);
+    if (parent_length >= sizeof(parent))
+        return -1;
+    memcpy(parent, path, parent_length);
+    parent[parent_length] = '\\0';
+    if (lstat(parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+        parent_st.st_uid != 0 || (parent_st.st_mode & 0022) != 0)
+        return -1;
+    if (chmod(parent, 0711) != 0)
+        return -1;
+    if (chmod(path, 0666) != 0) {
+        (void)chmod(parent, parent_st.st_mode & 07777);
+        return -1;
+    }
     child = fork();
     if (child < 0) {
         (void)chmod(path, 0600);
+        (void)chmod(parent, parent_st.st_mode & 07777);
         return -1;
     }
     if (child == 0) {
@@ -465,13 +489,14 @@ test_nonroot_peer_rejected(const char *path)
         _exit(n == 0 ? 0 : 5);
     }
 
-    if (waitpid(child, &status, 0) < 0) {
-        (void)chmod(path, 0600);
-        return -1;
-    }
+    if (waitpid(child, &status, 0) == 0 &&
+        WIFEXITED(status) && WEXITSTATUS(status) == 0)
+        rc = 0;
     if (chmod(path, 0600) != 0)
-        return -1;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+        rc = -1;
+    if (chmod(parent, parent_st.st_mode & 07777) != 0)
+        rc = -1;
+    return rc;
 }
 
 
