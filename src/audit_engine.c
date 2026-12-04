@@ -742,6 +742,102 @@ check_kernel_entropy_state(struct audit_check_result *result)
 }
 #endif
 
+
+#if defined(__FreeBSD__)
+static int
+check_kernel_core_dump_policy(struct audit_check_result *result)
+{
+    static const char *const names[] = {
+        "kern.coredump",
+        "kern.sugid_coredump",
+        "kern.compress_user_cores",
+        "kern.compress_user_cores_level"
+    };
+    static const char *const labels[] = {
+        "coredump_enabled", "sugid_coredump_enabled",
+        "user_core_compression", "user_core_compression_level"
+    };
+    char evidence[sizeof(result->evidence)];
+    size_t i, used = 0, available = 0, unavailable = 0;
+
+    if (!result)
+        return -1;
+    evidence[0] = '\0';
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int value = 0;
+        size_t length = sizeof(value);
+        int n;
+
+        errno = 0;
+        if (sysctlbyname(names[i], &value, &length, NULL, 0) == 0) {
+            if (length != sizeof(value)) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "kernel_core_dump_sysctl_unexpected_value_size");
+                snprintf(result->source, sizeof(result->source),
+                         "sysctlbyname:kern.core_dump");
+                return -1;
+            }
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=%d", used ? ";" : "", labels[i], value);
+            available++;
+        } else if (errno == ENOENT || errno == ENOTSUP) {
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=na", used ? ";" : "", labels[i]);
+            unavailable++;
+        } else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_core_dump_sysctl_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "sysctl=%s;errno=%d", labels[i], errno);
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kern.core_dump");
+            return -1;
+        }
+        if (n < 0 || (size_t)n >= sizeof(evidence) - used) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_core_dump_evidence_overflow");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kern.core_dump");
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_core_dump_privacy_policy_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "available=%u;unavailable=%u;%s",
+             (unsigned int)available, (unsigned int)unavailable, evidence);
+    snprintf(result->expected, sizeof(result->expected),
+             "review_core_dump_generation_and_compression_against_debugging_and_sensitive_memory_requirements");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_core_dump_exposure_retention_and_compression_policy");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:kern.core_dump");
+    return 0;
+}
+#else
+static int
+check_kernel_core_dump_policy(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_core_dump_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -3056,6 +3152,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel entropy initialization and health-test inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_entropy_state
+    },
+    {
+        "SYS-KERNEL-007",
+        "system",
+        "Kernel core dump privacy policy inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_core_dump_policy
     }
 };
 
