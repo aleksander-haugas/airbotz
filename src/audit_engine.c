@@ -1124,6 +1124,83 @@ check_kernel_tcp_udp_controls(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 static int
+check_kernel_superuser_policy(struct audit_check_result *result)
+{
+    int enabled = 0;
+    size_t length = sizeof(enabled);
+
+    if (!result)
+        return -1;
+    errno = 0;
+    if (sysctlbyname("security.bsd.suser_enabled", &enabled, &length,
+                     NULL, 0) != 0) {
+        if (errno == ENOENT || errno == ENOTSUP) {
+            result->status = AUDIT_STATUS_INFO;
+            result->severity = AUDIT_SEVERITY_INFO;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_superuser_policy_sysctl_unavailable");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "suser_enabled=na");
+            snprintf(result->expected, sizeof(result->expected),
+                     "superuser_privilege_policy_availability_reviewed");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "confirm_superuser_policy_through_kernel_and_jail_configuration");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:security.bsd.suser_enabled");
+            return 0;
+        }
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_superuser_policy_sysctl_query_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "errno=%d", errno);
+        snprintf(result->source, sizeof(result->source),
+                 "sysctlbyname:security.bsd.suser_enabled");
+        return -1;
+    }
+    if (length != sizeof(enabled) || (enabled != 0 && enabled != 1)) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_superuser_policy_invalid_value");
+        snprintf(result->source, sizeof(result->source),
+                 "sysctlbyname:security.bsd.suser_enabled");
+        return -1;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_superuser_privilege_policy_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "suser_enabled=%d;uid_zero_has_kernel_superuser_privilege=%d",
+             enabled, enabled);
+    snprintf(result->expected, sizeof(result->expected),
+             "kernel_uid_zero_privilege_semantics_reviewed_against_host_and_jail_requirements");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_superuser_privilege_semantics_before_any_policy_change");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:security.bsd.suser_enabled");
+    return 0;
+}
+#else
+static int
+check_kernel_superuser_policy(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_superuser_policy_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
+static int
 check_kernel_icmp_controls(struct audit_check_result *result)
 {
     static const char *const names[] = {
@@ -3571,6 +3648,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel ICMP redirect and reply policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_icmp_controls
+    },
+    {
+        "SYS-KERNEL-012",
+        "system",
+        "Kernel superuser privilege policy inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_superuser_policy
     }
 };
 
