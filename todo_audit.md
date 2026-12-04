@@ -427,6 +427,5 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 ### SYS-KERNEL-013 — inventario de módulos KLD cargados
 
-- Implementado mediante las API nativas `kldnext(2)` y `kldstat(2)`. Cuenta el kernel y los KLD dinámicos cargados y agrega el número de referencias a módulos.
-- No expone nombres, rutas, direcciones ni tamaños; no carga ni descarga módulos y no requiere privilegios adicionales. El recorrido tiene un límite defensivo de 4096 entradas y los errores se informan como ERROR.
-- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1 mediante las API nativas `kldnext(2)` y `kldstat(2)`. Resultado real: `loaded_kld_files=64`, `loaded_dynamic_kld_files=63`, `kld_module_references=321`; estado `INFO`.
+- Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. El inventario es agregado: no expone nombres, rutas, direcciones ni tamaños; no carga ni descarga módulos y no requiere privilegios adicionales. El recorrido tiene un límite defensivo de 4096 entradas.
