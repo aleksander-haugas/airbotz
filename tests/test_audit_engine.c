@@ -80,7 +80,10 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(32) == NULL);
+    check = audit_engine_check_at(32);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-BOOT-003") == 0);
+    assert(audit_engine_check_at(33) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
