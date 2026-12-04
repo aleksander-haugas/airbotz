@@ -483,3 +483,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como comprobación de solo lectura de `/etc/master.passwd`, `/etc/passwd`, `/etc/group`, `/etc/login.conf` y, si existe, `/etc/ssh/sshd_config`. Verifica archivos regulares, propiedad root y ausencia de escritura por grupo/otros; para `master.passwd` exige además que grupo/otros no tengan ningún permiso.
 - Los cuatro archivos de identidad/política base se consideran requeridos; la configuración de sshd es opcional. No lee contenidos, hashes ni entradas de cuentas. Usa `path_open_file()`, requiere root y devuelve SKIP fuera de FreeBSD.
 - Validado en FreeBSD 15.1: `files_checked=5`, `missing_required_files=0`, `missing_optional_files=0`, `unsafe_files=0`, `metadata_errors=0`; estado `PASS`. Prueba unitaria, compilación completa, instalación, reinicio e integración CLI/daemon completados. No lee contenidos, hashes ni entradas de cuentas; no modifica archivos.
+
+
+### SYS-FILES-003 — metadatos de instalación de AirBotz
+
+- Implementado como comprobación de solo lectura del binario `/usr/local/sbin/airbotz`, script `/usr/local/etc/rc.d/airbotz` y configuraciones activa/de ejemplo de `/usr/local/etc/airbotz/`. Los dos primeros son obligatorios; las configuraciones son opcionales.
+- Verifica tipo regular, propiedad root, ausencia de escritura por grupo/otros y bits ejecutables en el binario y script de servicio. No lee contenidos ni calcula hashes; usa `path_open_file()` y requiere root.
+- Añadido al catálogo como `SYS-FILES-003` (43 comprobaciones). Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
