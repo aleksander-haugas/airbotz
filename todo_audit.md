@@ -435,4 +435,16 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como comprobación de solo lectura de `/etc/sysctl.conf` y `/etc/sysctl.conf.local`, sin leer su contenido. Verifica que los archivos existentes sean regulares, propiedad de root y no modificables por grupo u otros; distingue ausencias, rutas inseguras y errores de metadatos.
 - Usa `path_open_file` para validar la ruta y evitar seguir symlinks finales. Requiere privilegio root; en plataformas distintas de FreeBSD se marca SKIP.
+- Validado en FreeBSD 15.1: `files_checked=1`, `missing_candidates=1`, `unsafe_paths_or_files=0`, `metadata_errors=0`; estado `PASS`. Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados.
+
+
+### SYS-STORAGE-001 — inventario de sistemas de archivos montados
+
+- Validado en FreeBSD 15.1: `mounts_total=31`, `mounts_read_only=0`, `network_filesystems=0`, `zfs_mounts=19`, `ufs_mounts=0`, `devfs_mounts=7`, `tmpfs_mounts=1`; estado `INFO`.
+- Pruebas unitarias, compilación completa, instalación, reinicio e integración daemon/CLI completados. La evidencia es agregada: no muestra puntos de montaje, dispositivos ni rutas.
+
+### SYS-STORAGE-002 — inventario de flags de seguridad de montajes
+
+- Implementado como inventario de solo lectura de los flags `MNT_RDONLY`, `MNT_NOEXEC`, `MNT_NOSUID` y, cuando la plataforma lo define, `MNT_NOSYMFOLLOW`.
+- La salida contiene únicamente contadores agregados; no expone nombres de montajes ni dispositivos. Devuelve INFO y no impone una política universal: los flags apropiados dependen de la función de cada sistema de archivos.
 - Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
