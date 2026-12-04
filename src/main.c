@@ -119,6 +119,8 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
         goto out;
     }
     if (strcmp(operation, "init") == 0) {
+        logger_log("INFO", "INTEGRITY_BASELINE_INIT requested uid=%lu policy_version=%u",
+                   (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION);
         rc = integrity_baseline_init_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
             0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
             &result);
