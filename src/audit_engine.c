@@ -4700,6 +4700,10 @@ check_suid_sgid_inventory(struct audit_check_result *result)
                 if (entry->fts_level == 0)
                     unsafe_directories++;
                 break;
+            case FTS_DEFAULT:
+                if (entry->fts_level == 0)
+                    unsafe_directories++;
+                break;
             default:
                 break;
             }
