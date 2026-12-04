@@ -439,13 +439,13 @@ test_nonroot_peer_rejected(const char *path)
      * reaches connect(2), then restore the original directory mode.
      */
     slash = strrchr(path, '/');
-    if (!slash || slash[1] == '\\0')
+    if (!slash || slash[1] == '\0')
         return -1;
     parent_length = slash == path ? 1U : (size_t)(slash - path);
     if (parent_length >= sizeof(parent))
         return -1;
     memcpy(parent, path, parent_length);
-    parent[parent_length] = '\\0';
+    parent[parent_length] = '\0';
     if (lstat(parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
         parent_st.st_uid != 0 || (parent_st.st_mode & 0022) != 0)
         return -1;
@@ -489,7 +489,7 @@ test_nonroot_peer_rejected(const char *path)
         _exit(n == 0 ? 0 : 5);
     }
 
-    if (waitpid(child, &status, 0) == 0 &&
+    if (waitpid(child, &status, 0) == child &&
         WIFEXITED(status) && WEXITSTATUS(status) == 0)
         rc = 0;
     if (chmod(path, 0600) != 0)
