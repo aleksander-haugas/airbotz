@@ -1754,6 +1754,32 @@ check_storage_mount_flags(struct audit_check_result *result)
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
+
+static int
+check_storage_path_separation(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_path_separation_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+
+static int
+check_storage_capacity_pressure(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_capacity_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
 #endif
 
 #if defined(__FreeBSD__)
