@@ -87,7 +87,7 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
                          strcmp(argv[2], "verify") == 0)) ||
           (argc == 4 && strcmp(argv[2], "update") == 0 &&
            strcmp(argv[3], "--confirm") == 0))) {
-        fprintf(stderr, "Usage: %s [-c config] integrity init|verify|update --confirm\n",
+        fprintf(stderr, "Usage: %s [-c config] integrity init|verify|update [--confirm for update]\n",
                 argv[0]);
         return 2;
     }
