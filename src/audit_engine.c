@@ -4616,7 +4616,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
     size_t missing_optional = 0, unsafe_directories = 0, errors = 0;
     size_t entries_scanned = 0, suid_files = 0, sgid_files = 0;
     size_t both_files = 0;
-    int truncated = 0;
+    int output_over_limit = 0;
 
     if (!result)
         return -1;
@@ -4644,7 +4644,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
                 break;
             }
             if (entries_scanned >= 50000U) {
-                truncated = 1;
+                output_over_limit = 1;
                 break;
             }
             entries_scanned++;
@@ -4713,7 +4713,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
 
         if (fts_close(tree) != 0)
             errors++;
-        if (truncated)
+        if (output_over_limit)
             break;
     }
 
@@ -4722,7 +4722,7 @@ check_suid_sgid_inventory(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
                  "suid_sgid_inventory_incomplete");
-    } else if (missing_required || unsafe_directories || truncated) {
+    } else if (missing_required || unsafe_directories || output_over_limit) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -4737,20 +4737,20 @@ check_suid_sgid_inventory(struct audit_check_result *result)
              "roots_checked=%lu;missing_required_roots=%lu;"
              "missing_optional_roots=%lu;entries_scanned=%lu;"
              "suid_files=%lu;sgid_files=%lu;both_files=%lu;"
-             "unsafe_directories=%lu;metadata_errors=%lu;truncated=%d",
+             "unsafe_directories=%lu;metadata_errors=%lu;output_over_limit=%d",
              (unsigned long)roots_checked,
              (unsigned long)missing_required,
              (unsigned long)missing_optional,
              (unsigned long)entries_scanned,
              (unsigned long)suid_files, (unsigned long)sgid_files,
              (unsigned long)both_files, (unsigned long)unsafe_directories,
-             (unsigned long)errors, truncated);
+             (unsigned long)errors, output_over_limit);
     snprintf(result->expected, sizeof(result->expected),
              "fixed_system_executable_trees_scanned_without_following_symlinks_or_crossing_filesystems");
     snprintf(result->recommendation, sizeof(result->recommendation),
              (suid_files || sgid_files) ?
              "review_each_suid_sgid_binary_for_necessity_and_package_ownership" :
-             (errors || missing_required || unsafe_directories || truncated) ?
+             (errors || missing_required || unsafe_directories || output_over_limit) ?
              "review_incomplete_suid_sgid_inventory" : "none");
     snprintf(result->source, sizeof(result->source),
              "fts_physical+fts_xdev+fts_stat");
@@ -5248,7 +5248,7 @@ check_installed_package_integrity(struct audit_check_result *result)
     };
     int executable = -1, pipefd[2] = {-1, -1};
     int status = 0, child_done = 0, eof = 0, timed_out = 0;
-    int io_error = 0, truncated = 0;
+    int io_error = 0, output_over_limit = 0;
     size_t output_bytes = 0, diagnostic_lines = 0;
     pid_t child = -1;
     struct timespec start, now;
@@ -5364,7 +5364,7 @@ check_installed_package_integrity(struct audit_check_result *result)
                     size_t j;
                     output_bytes += (size_t)n;
                     if (output_bytes > 65536)
-                        truncated = 1;
+                        output_over_limit = 1;
                     for (j = 0; j < (size_t)n; j++) {
                         if (buffer[j] == '\n')
                             diagnostic_lines++;
@@ -5402,8 +5402,8 @@ check_installed_package_integrity(struct audit_check_result *result)
                  timed_out ? "package_integrity_check_timed_out" :
                  "package_integrity_check_io_failed");
         snprintf(result->evidence, sizeof(result->evidence),
-                 "diagnostic_lines=%lu;output_truncated=%d",
-                 (unsigned long)diagnostic_lines, truncated);
+                 "diagnostic_lines=%lu;output_output_over_limit=%d",
+                 (unsigned long)diagnostic_lines, output_over_limit);
         snprintf(result->recommendation, sizeof(result->recommendation),
                  "review_local_pkg_database_and_package_manager_health");
         snprintf(result->source, sizeof(result->source),
@@ -5426,7 +5426,7 @@ check_installed_package_integrity(struct audit_check_result *result)
                  diagnostic_lines ?
                  "installed_package_checksum_discrepancies_reported" :
                  "package_integrity_check_failed_without_diagnostics");
-    } else if (truncated) {
+    } else if (output_over_limit) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5438,10 +5438,10 @@ check_installed_package_integrity(struct audit_check_result *result)
                  "installed_package_checksum_check_completed");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "exit_code=%d;diagnostic_lines=%lu;output_bytes=%lu;output_truncated=%d",
+             "exit_code=%d;diagnostic_lines=%lu;output_bytes=%lu;output_output_over_limit=%d",
              WIFEXITED(status) ? WEXITSTATUS(status) : -1,
              (unsigned long)diagnostic_lines, (unsigned long)output_bytes,
-             truncated);
+             output_over_limit);
     snprintf(result->expected, sizeof(result->expected),
              "installed_package_files_match_local_pkg_database_checksums");
     snprintf(result->recommendation, sizeof(result->recommendation),
