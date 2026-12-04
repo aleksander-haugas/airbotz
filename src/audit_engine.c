@@ -4487,6 +4487,108 @@ check_identity_file_metadata(struct audit_check_result *result)
 }
 #endif
 
+
+#if defined(__FreeBSD__)
+/*
+ * Verify the installed AirBotz executable, rc script and configuration
+ * templates by metadata only. The active configuration is optional.
+ */
+static int
+check_airbotz_installation_metadata(struct audit_check_result *result)
+{
+    static const struct {
+        const char *path;
+        int required;
+        int executable;
+    } files[] = {
+        { "/usr/local/sbin/airbotz", 1, 1 },
+        { "/usr/local/etc/rc.d/airbotz", 1, 1 },
+        { "/usr/local/etc/airbotz/airbotz.conf", 0, 0 },
+        { "/usr/local/etc/airbotz/airbotz.conf.sample", 0, 0 }
+    };
+    size_t i, checked = 0, missing_required = 0;
+    size_t missing_optional = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(files[i].path, O_RDONLY | O_NONBLOCK, 0);
+
+        if (fd < 0) {
+            if (errno == ENOENT) {
+                if (files[i].required)
+                    missing_required++;
+                else
+                    missing_optional++;
+            } else if (errno == EPERM || errno == ELOOP) {
+                unsafe++;
+            } else {
+                errors++;
+            }
+            continue;
+        }
+        checked++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+            (st.st_mode & 0022) != 0 ||
+            (files[i].executable && (st.st_mode & 0111) == 0))
+            unsafe++;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_installation_metadata_inventory_incomplete");
+    } else if (unsafe || missing_required) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_installation_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_installation_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_required_files=%lu;"
+             "missing_optional_files=%lu;unsafe_files=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing_required,
+             (unsigned long)missing_optional, (unsigned long)unsafe,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "airbotz_binary_and_service_script_are_root_owned_regular_executable_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || missing_required) ?
+             "review_airbotz_installation_file_ownership_and_permissions" :
+             (errors ? "review_airbotz_installation_metadata_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_airbotz_installation_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "airbotz_installation_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -4781,7 +4883,14 @@ static const struct audit_check_descriptor checks[] = {
         "Local identity and authentication file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_identity_file_metadata
-    }
+    },
+    {
+        "SYS-FILES-003",
+        "system",
+        "AirBotz installation file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_airbotz_installation_metadata
+    },
 };
 
 size_t
