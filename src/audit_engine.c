@@ -5240,7 +5240,7 @@ check_installed_package_integrity(struct audit_check_result *result)
 {
     static char *const argv[] = {
         (char *)"pkg", (char *)"check", (char *)"-s",
-        (char *)"-a", (char *)"-q", NULL
+        (char *)"-a", NULL
     };
     static char *const envp[] = {
         (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
@@ -5448,7 +5448,7 @@ check_installed_package_integrity(struct audit_check_result *result)
              result->status == AUDIT_STATUS_INFO ?
              "none" : "review_pkg_checksum_diagnostics_and_verify_changes_against_trusted_package_sources");
     snprintf(result->source, sizeof(result->source),
-             "fexecve:/usr/local/sbin/pkg check -s -a -q");
+             "fexecve:/usr/local/sbin/pkg check -s -a");
     return (result->status == AUDIT_STATUS_ERROR) ? -1 : 0;
 }
 #else
