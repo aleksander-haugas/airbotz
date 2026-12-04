@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 39);
+    assert(audit_engine_check_count() == 40);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -109,7 +109,12 @@ main(void)
     assert(strcmp(check->check_id, "SYS-STORAGE-004") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(39) == NULL);
+    check = audit_engine_check_at(39);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-STORAGE-005") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_check_at(40) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -711,6 +716,25 @@ main(void)
             assert(strstr(result.evidence, "block_metrics_checked=") != NULL);
             assert(strstr(result.evidence, "inode_metrics_checked=") != NULL);
             assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
+        }
+    }
+
+    assert(audit_engine_selection_matches(39, "system", NULL));
+    assert(audit_engine_selection_matches(39, NULL, "SYS-STORAGE-005"));
+    {
+        int rc = audit_engine_run_check(39, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-STORAGE-005") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO) {
+            assert(strstr(result.evidence, "swap_total_pages=") != NULL);
+            assert(strstr(result.evidence, "swap_used_pages=") != NULL);
+            assert(strstr(result.evidence, "swap_available_pages=") != NULL);
+            assert(strcmp(result.source, "kvm_getswapinfo") == 0);
         }
     }
 
