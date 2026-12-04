@@ -6,11 +6,11 @@
 #include <stdint.h>
 
 static int
-entry_cmp(const void *a, const void *b)
+entry_ptr_cmp(const void *a, const void *b)
 {
-    const struct integrity_entry *ea = a;
-    const struct integrity_entry *eb = b;
-    return strcmp(ea->path, eb->path);
+    const struct integrity_entry *const *ea = a;
+    const struct integrity_entry *const *eb = b;
+    return strcmp((*ea)->path, (*eb)->path);
 }
 
 static int
@@ -41,7 +41,7 @@ integrity_compare(const struct integrity_entry *baseline, size_t baseline_count,
                   struct integrity_change **changes, size_t *change_count,
                   struct integrity_compare_stats *stats)
 {
-    struct integrity_entry *old_sorted = NULL, *new_sorted = NULL;
+    struct integrity_entry const **old_sorted = NULL, **new_sorted = NULL;
     struct integrity_change *out = NULL;
     struct integrity_compare_stats totals = {0, 0, 0, 0};
     size_t i = 0, j = 0, used = 0, capacity;
@@ -61,23 +61,23 @@ integrity_compare(const struct integrity_entry *baseline, size_t baseline_count,
         old_sorted = malloc(baseline_count * sizeof(*old_sorted));
         if (!old_sorted)
             goto out;
-        memcpy(old_sorted, baseline, baseline_count * sizeof(*old_sorted));
-        qsort(old_sorted, baseline_count, sizeof(*old_sorted), entry_cmp);
+        for (i = 0; i < baseline_count; i++) old_sorted[i] = &baseline[i];
+        qsort(old_sorted, baseline_count, sizeof(*old_sorted), entry_ptr_cmp);
     }
     if (current_count) {
         new_sorted = malloc(current_count * sizeof(*new_sorted));
         if (!new_sorted)
             goto out;
-        memcpy(new_sorted, current, current_count * sizeof(*new_sorted));
-        qsort(new_sorted, current_count, sizeof(*new_sorted), entry_cmp);
+        for (j = 0; j < current_count; j++) new_sorted[j] = &current[j];
+        qsort(new_sorted, current_count, sizeof(*new_sorted), entry_ptr_cmp);
     }
     for (i = 1; i < baseline_count; i++)
-        if (strcmp(old_sorted[i-1].path, old_sorted[i].path) == 0) {
+        if (strcmp(old_sorted[i-1]->path, old_sorted[i]->path) == 0) {
             errno = EINVAL;
             goto out;
         }
     for (j = 1; j < current_count; j++)
-        if (strcmp(new_sorted[j-1].path, new_sorted[j].path) == 0) {
+        if (strcmp(new_sorted[j-1]->path, new_sorted[j]->path) == 0) {
             errno = EINVAL;
             goto out;
         }
@@ -91,22 +91,22 @@ integrity_compare(const struct integrity_entry *baseline, size_t baseline_count,
         enum integrity_change_type type;
         int cmp;
         if (i == baseline_count) {
-            source = &new_sorted[j++];
+            source = new_sorted[j++];
             type = INTEGRITY_CHANGE_ADDED;
         } else if (j == current_count) {
-            source = &old_sorted[i++];
+            source = old_sorted[i++];
             type = INTEGRITY_CHANGE_REMOVED;
         } else {
-            cmp = strcmp(old_sorted[i].path, new_sorted[j].path);
+            cmp = strcmp(old_sorted[i]->path, new_sorted[j]->path);
             if (cmp < 0) {
-                source = &old_sorted[i++];
+                source = old_sorted[i++];
                 type = INTEGRITY_CHANGE_REMOVED;
             } else if (cmp > 0) {
                 source = &new_sorted[j++];
                 type = INTEGRITY_CHANGE_ADDED;
             } else {
-                source = &new_sorted[j];
-                type = same_entry(&old_sorted[i], &new_sorted[j]) ?
+                source = new_sorted[j];
+                type = same_entry(old_sorted[i], new_sorted[j]) ?
                        INTEGRITY_CHANGE_UNCHANGED : INTEGRITY_CHANGE_MODIFIED;
                 i++;
                 j++;
