@@ -58,6 +58,7 @@ struct audit_check_descriptor {
     audit_check_fn run;
 };
 
+int audit_engine_set_ipc_socket_path(const char *path);
 size_t audit_engine_check_count(void);
 const struct audit_check_descriptor *audit_engine_check_at(size_t index);
 int audit_engine_run_check(size_t index, struct audit_check_result *result);
