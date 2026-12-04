@@ -495,5 +495,5 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 ### SYS-FILES-004 — inventario de archivos SUID/SGID
 
 - Implementado como inventario agregado de archivos regulares con bits SUID/SGID en `/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/local/bin` y `/usr/local/sbin`. Los tres primeros directorios son requeridos; los dos directorios locales son opcionales.
-- Recorre físicamente sin seguir enlaces simbólicos, no cruza límites de filesystem (`FTS_XDEV`) y limita el recorrido a 50.000 entradas. No lee contenidos ni muestra rutas o nombres; informa cantidades SUID, SGID y archivos que tienen ambos bits. Un recorrido truncado o una raíz requerida ausente genera WARN; errores de enumeración generan ERROR.
+- Recorre físicamente sin seguir enlaces simbólicos, no cruza límites de filesystem (`FTS_XDEV`), verifica que cada directorio recorrido sea de root y no permita escritura a grupo/otros (omite los directorios que no cumplen) y limita el recorrido a 50.000 entradas. No lee contenidos ni muestra rutas o nombres; informa cantidades SUID, SGID y archivos que tienen ambos bits. Un recorrido truncado o una raíz requerida ausente genera WARN; errores de enumeración generan ERROR.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
