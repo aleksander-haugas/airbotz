@@ -171,3 +171,32 @@ path_parent_is_trusted(const char *path)
     errno = saved;
     return parent_fd < 0 ? -1 : 0;
 }
+
+int
+path_lstat(const char *path, struct stat *st)
+{
+    char *copy;
+    char basename[NAME_MAX + 1];
+    int parent_fd, rc, saved;
+
+    if (!path || !st) {
+        errno = EINVAL;
+        return -1;
+    }
+    copy = strdup(path);
+    if (!copy)
+        return -1;
+    parent_fd = open_trusted_parent(copy, basename);
+    if (parent_fd < 0) {
+        saved = errno;
+        free(copy);
+        errno = saved;
+        return -1;
+    }
+    rc = fstatat(parent_fd, basename, st, AT_SYMLINK_NOFOLLOW);
+    saved = errno;
+    close(parent_fd);
+    free(copy);
+    errno = saved;
+    return rc;
+}
