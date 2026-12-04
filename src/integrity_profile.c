@@ -1,5 +1,7 @@
 #include "integrity_profile.h"
-#include "integrity_compare.h"
+
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #include <errno.h>
 #include <stdlib.h>
@@ -27,6 +29,28 @@ valid_prefix(const char *s)
         }
     }
     return 1;
+}
+
+static int
+prefixes_overlap(const char *a, const char *b)
+{
+    size_t alen = strlen(a), blen = strlen(b);
+    return (alen <= blen && memcmp(a, b, alen) == 0 &&
+            (alen == blen || b[alen] == '/')) ||
+           (blen <= alen && memcmp(a, b, blen) == 0 &&
+            (blen == alen || a[blen] == '/'));
+}
+
+static int
+same_root_stat(const struct stat *a, const struct stat *b)
+{
+    return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
+           a->st_uid == b->st_uid && a->st_gid == b->st_gid &&
+           a->st_mode == b->st_mode && a->st_size == b->st_size &&
+           a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
+           a->st_ctim.tv_sec == b->st_ctim.tv_sec &&
+           a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
 }
 
 static int
@@ -58,26 +82,49 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
     for (r = 0; r < root_count; r++) {
         struct integrity_entry *part = NULL;
         struct integrity_scan_stats one;
-        size_t part_count = 0, i, prefix_len;
+        struct stat before, after;
+        size_t part_count = 0, i, prefix_len, needed;
 
         if (!roots[r].path || roots[r].path[0] != '/' ||
+            roots[r].path[1] == '\0' ||
+            roots[r].path[strlen(roots[r].path) - 1] == '/' ||
             !valid_prefix(roots[r].prefix)) {
             errno = EINVAL;
             goto fail;
         }
+        for (i = 0; i < r; i++) {
+            if (prefixes_overlap(roots[i].prefix, roots[r].prefix)) {
+                errno = EEXIST;
+                goto fail;
+            }
+        }
+        if (lstat(roots[r].path, &before) != 0)
+            goto fail;
+        if (!S_ISDIR(before.st_mode)) {
+            errno = ELOOP;
+            goto fail;
+        }
+
         prefix_len = strlen(roots[r].prefix);
         if (integrity_scan_root(roots[r].path, &part, &part_count, &one) != 0)
             goto fail;
+        if (lstat(roots[r].path, &after) != 0 ||
+            !S_ISDIR(after.st_mode) || !same_root_stat(&before, &after)) {
+            free(part);
+            errno = ESTALE;
+            goto fail;
+        }
 
-        if (part_count > INTEGRITY_DB_MAX_ENTRIES - used) {
+        if (part_count >= INTEGRITY_DB_MAX_ENTRIES - used) {
             free(part);
             errno = E2BIG;
             goto fail;
         }
-        if (used + part_count > capacity) {
+        needed = used + part_count + 1;
+        if (needed > capacity) {
             size_t next = capacity ? capacity : 256;
             struct integrity_entry *grown;
-            while (next < used + part_count) {
+            while (next < needed) {
                 if (next > INTEGRITY_DB_MAX_ENTRIES / 2) {
                     next = INTEGRITY_DB_MAX_ENTRIES;
                     break;
@@ -92,6 +139,16 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
             all = grown;
             capacity = next;
         }
+
+        memset(&all[used], 0, sizeof(all[used]));
+        memcpy(all[used].path, roots[r].prefix, prefix_len + 1);
+        all[used].type = INTEGRITY_OBJECT_DIRECTORY;
+        all[used].uid = (uint64_t)before.st_uid;
+        all[used].gid = (uint64_t)before.st_gid;
+        all[used].mode = (uint32_t)before.st_mode;
+        all[used].size = (uint64_t)before.st_size;
+        used++;
+
         for (i = 0; i < part_count; i++) {
             size_t path_len = strlen(part[i].path);
             if (prefix_len + 1 + path_len >= sizeof(part[i].path)) {
@@ -106,9 +163,9 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
             all[used++] = part[i];
         }
         free(part);
-        total.entries += one.entries;
+        total.entries += one.entries + 1;
+        total.directories += one.directories + 1;
         total.regular_files += one.regular_files;
-        total.directories += one.directories;
         total.symlinks += one.symlinks;
         total.other_objects += one.other_objects;
         if (UINT64_MAX - total.bytes_hashed < one.bytes_hashed) {
