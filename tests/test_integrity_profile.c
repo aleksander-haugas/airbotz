@@ -38,6 +38,8 @@ main(void)
     int fd;
     const struct integrity_root_candidate *defaults;
     size_t default_count, di;
+    unsigned char policy_digest[INTEGRITY_DB_DIGEST_SIZE];
+    unsigned char policy_digest_again[INTEGRITY_DB_DIGEST_SIZE];
 
     defaults = integrity_profile_default_candidates(&default_count);
     assert(defaults != NULL && default_count == 16);
@@ -46,6 +48,16 @@ main(void)
         assert(defaults[di].path[0] == '/');
         assert(defaults[di].prefix[0] != '\0');
     }
+    assert(integrity_profile_fingerprint(defaults, default_count, 1,
+                                         policy_digest) == 0);
+    assert(integrity_profile_fingerprint(defaults, default_count, 1,
+                                         policy_digest_again) == 0);
+    assert(memcmp(policy_digest, policy_digest_again,
+                  sizeof(policy_digest)) == 0);
+    assert(integrity_profile_fingerprint(defaults, default_count, 2,
+                                         policy_digest_again) == 0);
+    assert(memcmp(policy_digest, policy_digest_again,
+                  sizeof(policy_digest)) != 0);
 
     assert(dir != NULL);
     assert(snprintf(a, sizeof(a), "%s/a", dir) > 0);
