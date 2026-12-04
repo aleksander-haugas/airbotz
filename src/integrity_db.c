@@ -11,8 +11,9 @@
 #include <stdint.h>
 #include <openssl/evp.h>
 
-#define DB_HEADER_SIZE 56U
+#define DB_HEADER_SIZE 96U
 #define DB_MAX_PAYLOAD (64U * 1024U * 1024U)
+#define DB_MAX_ROOTS 32U
 
 static const unsigned char db_magic[8] = {'A','B','I','N','T','G','0','1'};
 
@@ -152,6 +153,7 @@ make_payload(const struct integrity_entry *entries,size_t count,
 
 int
 integrity_db_write_at(int dirfd,const char *name,uid_t owner,
+                      const struct integrity_db_profile *profile,
                       const struct integrity_entry *entries,size_t count)
 {
     unsigned char header[DB_HEADER_SIZE],digest[EVP_MAX_MD_SIZE];
@@ -160,18 +162,26 @@ integrity_db_write_at(int dirfd,const char *name,uid_t owner,
     size_t payload_len=0;
     char temp[128];
     int fd=-1,saved;
-    if(!valid_name(name)||trusted_dir(dirfd,owner)!=0||
-       valid_existing(dirfd,name,owner)!=0)
+    if(!valid_name(name)||!profile||profile->policy_version==0||
+       profile->root_count==0||profile->root_count>DB_MAX_ROOTS||
+       trusted_dir(dirfd,owner)!=0||valid_existing(dirfd,name,owner)!=0) {
+        if(profile && (profile->policy_version==0||profile->root_count==0||
+                       profile->root_count>DB_MAX_ROOTS))
+            errno=EINVAL;
         return -1;
+    }
     if(make_payload(entries,count,&payload,&payload_len)!=0) return -1;
     if(EVP_Digest(payload,payload_len,digest,&digest_len,EVP_sha256(),NULL)!=1||
        digest_len!=32) { free(payload); errno=EIO; return -1; }
     memset(header,0,sizeof(header));
     memcpy(header,db_magic,sizeof(db_magic));
-    put32(header+8,1);
+    put32(header+8,2);
     put32(header+12,(uint32_t)count);
     put64(header+16,(uint64_t)payload_len);
     memcpy(header+24,digest,32);
+    put32(header+56,profile->policy_version);
+    put32(header+60,profile->root_count);
+    memcpy(header+64,profile->policy_sha256,32);
     if(snprintf(temp,sizeof(temp),".%s.tmp.%ld",name,(long)getpid())<0 ||
        strlen(temp)>=sizeof(temp)-1) { free(payload); errno=EINVAL; return -1; }
     fd=openat(dirfd,temp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -191,6 +201,7 @@ integrity_db_write_at(int dirfd,const char *name,uid_t owner,
 
 int
 integrity_db_read_at(int dirfd,const char *name,uid_t owner,
+                     struct integrity_db_profile *profile,
                      struct integrity_entry **entries,size_t *count)
 {
     unsigned char header[DB_HEADER_SIZE],actual[EVP_MAX_MD_SIZE];
@@ -203,8 +214,10 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
     size_t plen,off=0,i;
     int fd=-1,saved;
     unsigned char extra;
-    if(!entries||!count||!valid_name(name)||trusted_dir(dirfd,owner)!=0)
+    if(!profile||!entries||!count||!valid_name(name)||
+       trusted_dir(dirfd,owner)!=0)
         return -1;
+    memset(profile,0,sizeof(*profile));
     *entries=NULL; *count=0;
     fd=openat(dirfd,name,O_RDONLY|O_NOFOLLOW);
     if(fd<0) return -1;
@@ -212,10 +225,15 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
        st.st_nlink!=1||(st.st_mode & 0077)!=0||
        read_all(fd,header,sizeof(header))!=0) goto fail;
     nitems=get32(header+12); plen64=get64(header+16);
-    if(memcmp(header,db_magic,8)!=0||get32(header+8)!=1||
+    if(memcmp(header,db_magic,8)!=0||get32(header+8)!=2||
        nitems>INTEGRITY_DB_MAX_ENTRIES||plen64>DB_MAX_PAYLOAD||
        plen64>(uint64_t)SIZE_MAX||
+       get32(header+56)==0||get32(header+60)==0||
+       get32(header+60)>DB_MAX_ROOTS||
        st.st_size!=(off_t)(DB_HEADER_SIZE+(size_t)plen64)) { errno=EINVAL; goto fail; }
+    profile->policy_version=get32(header+56);
+    profile->root_count=get32(header+60);
+    memcpy(profile->policy_sha256,header+64,32);
     plen=(size_t)plen64;
     payload=malloc(plen?plen:1);
     if(!payload) goto fail;
