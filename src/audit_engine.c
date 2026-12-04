@@ -2946,8 +2946,8 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel ELF memory protection inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_elf_memory_controls
-    }
-    ,{
+    },
+    {
         "SYS-KERNEL-005",
         "system",
         "Kernel runtime mitigation inventory",
