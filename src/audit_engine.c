@@ -224,7 +224,7 @@ read_securelevel_boot_config(int *enabled, int *configured)
         while (*line) {
             char *end = strchr(line, '\n');
             size_t length = end ? (size_t)(end - line) : strlen(line);
-            if (length >= 24 &&
+            if (length >= 25 &&
                 strncmp(line, "kern_securelevel_enable: ", 25) == 0) {
                 const char *v = line + 25;
                 if (strcmp(v, "YES") == 0 || strcmp(v, "yes") == 0)
