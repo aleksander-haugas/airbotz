@@ -35,6 +35,16 @@ main(void)
     struct integrity_scan_stats stats;
     size_t count = 0;
     int fd;
+    const struct integrity_root_candidate *defaults;
+    size_t default_count, di;
+
+    defaults = integrity_profile_default_candidates(&default_count);
+    assert(defaults != NULL && default_count == 16);
+    for (di = 0; di < default_count; di++) {
+        assert(defaults[di].required == 1);
+        assert(defaults[di].path[0] == '/');
+        assert(defaults[di].prefix[0] != '\\0');
+    }
 
     assert(dir != NULL);
     assert(snprintf(a, sizeof(a), "%s/a", dir) > 0);
