@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <openssl/evp.h>
 
 static int valid_prefix(const char *s);
 static int prefixes_overlap(const char *a, const char *b);
@@ -47,6 +48,92 @@ integrity_profile_default_candidates(size_t *count)
     }
     *count = sizeof(default_candidates) / sizeof(default_candidates[0]);
     return default_candidates;
+}
+
+int
+integrity_profile_fingerprint(const struct integrity_root_candidate *candidates,
+                              size_t candidate_count, uint32_t policy_version,
+                              unsigned char digest[INTEGRITY_DB_DIGEST_SIZE])
+{
+    EVP_MD_CTX *ctx;
+    unsigned char version[8], required;
+    unsigned int digest_len = 0;
+    size_t i, j;
+
+    if (!candidates || candidate_count == 0 ||
+        candidate_count > INTEGRITY_PROFILE_MAX_ROOTS ||
+        policy_version == 0 || !digest) {
+        errno = EINVAL;
+        return -1;
+    }
+    version[0] = (unsigned char)(policy_version >> 24);
+    version[1] = (unsigned char)(policy_version >> 16);
+    version[2] = (unsigned char)(policy_version >> 8);
+    version[3] = (unsigned char)policy_version;
+    version[4] = (unsigned char)(candidate_count >> 24);
+    version[5] = (unsigned char)(candidate_count >> 16);
+    version[6] = (unsigned char)(candidate_count >> 8);
+    version[7] = (unsigned char)candidate_count;
+
+    ctx = EVP_MD_CTX_new();
+    if (!ctx) {
+        errno = ENOMEM;
+        return -1;
+    }
+    if (EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) != 1 ||
+        EVP_DigestUpdate(ctx, version, sizeof(version)) != 1)
+        goto crypto_fail;
+
+    for (i = 0; i < candidate_count; i++) {
+        size_t path_len, prefix_len;
+        if (!candidates[i].path || candidates[i].path[0] != '/' ||
+            !valid_prefix(candidates[i].prefix) ||
+            (candidates[i].required != 0 && candidates[i].required != 1)) {
+            errno = EINVAL;
+            EVP_MD_CTX_free(ctx);
+            return -1;
+        }
+        for (j = 0; j < i; j++) {
+            if (prefixes_overlap(candidates[i].prefix, candidates[j].prefix)) {
+                errno = EEXIST;
+                EVP_MD_CTX_free(ctx);
+                return -1;
+            }
+        }
+        path_len = strlen(candidates[i].path);
+        prefix_len = strlen(candidates[i].prefix);
+        if (path_len > UINT32_MAX || prefix_len > UINT32_MAX) {
+            errno = EOVERFLOW;
+            EVP_MD_CTX_free(ctx);
+            return -1;
+        }
+        {
+            unsigned char lengths[8];
+            lengths[0]=(unsigned char)(path_len>>24);
+            lengths[1]=(unsigned char)(path_len>>16);
+            lengths[2]=(unsigned char)(path_len>>8);
+            lengths[3]=(unsigned char)path_len;
+            lengths[4]=(unsigned char)(prefix_len>>24);
+            lengths[5]=(unsigned char)(prefix_len>>16);
+            lengths[6]=(unsigned char)(prefix_len>>8);
+            lengths[7]=(unsigned char)prefix_len;
+            required = (unsigned char)candidates[i].required;
+            if (EVP_DigestUpdate(ctx, lengths, sizeof(lengths)) != 1 ||
+                EVP_DigestUpdate(ctx, candidates[i].path, path_len) != 1 ||
+                EVP_DigestUpdate(ctx, candidates[i].prefix, prefix_len) != 1 ||
+                EVP_DigestUpdate(ctx, &required, sizeof(required)) != 1)
+                goto crypto_fail;
+        }
+    }
+    if (EVP_DigestFinal_ex(ctx, digest, &digest_len) != 1 || digest_len != 32)
+        goto crypto_fail;
+    EVP_MD_CTX_free(ctx);
+    return 0;
+
+crypto_fail:
+    EVP_MD_CTX_free(ctx);
+    errno = EIO;
+    return -1;
 }
 
 /*
