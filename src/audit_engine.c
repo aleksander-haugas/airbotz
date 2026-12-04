@@ -5402,7 +5402,7 @@ check_installed_package_integrity(struct audit_check_result *result)
                  timed_out ? "package_integrity_check_timed_out" :
                  "package_integrity_check_io_failed");
         snprintf(result->evidence, sizeof(result->evidence),
-                 "diagnostic_lines=%lu;output_output_over_limit=%d",
+                 "diagnostic_lines=%lu;output_over_limit=%d",
                  (unsigned long)diagnostic_lines, output_over_limit);
         snprintf(result->recommendation, sizeof(result->recommendation),
                  "review_local_pkg_database_and_package_manager_health");
@@ -5438,7 +5438,7 @@ check_installed_package_integrity(struct audit_check_result *result)
                  "installed_package_checksum_check_completed");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "exit_code=%d;diagnostic_lines=%lu;output_bytes=%lu;output_output_over_limit=%d",
+             "exit_code=%d;diagnostic_lines=%lu;output_bytes=%lu;output_over_limit=%d",
              WIFEXITED(status) ? WEXITSTATUS(status) : -1,
              (unsigned long)diagnostic_lines, (unsigned long)output_bytes,
              output_over_limit);
