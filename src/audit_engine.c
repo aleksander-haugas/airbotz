@@ -11,6 +11,9 @@
 #include <stdint.h>
 #include <strings.h>
 #include <sys/stat.h>
+#if defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#endif
 #include <sys/wait.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -72,6 +75,61 @@ check_platform(struct audit_check_result *result)
     snprintf(result->platform, sizeof(result->platform),
              "%s %s %s", info.sysname, info.release, info.machine);
     return 0;
+}
+
+
+/*
+ * Record the live kernel securelevel without imposing a universal target.
+ * The appropriate value depends on the host's operational role.
+ */
+static int
+check_kernel_securelevel(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    int securelevel = 0;
+    size_t length = sizeof(securelevel);
+
+    if (!result)
+        return -1;
+    if (sysctlbyname("kern.securelevel", &securelevel, &length,
+                     NULL, 0) != 0 || length != sizeof(securelevel)) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "kernel_securelevel_query_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "sysctlbyname:kern.securelevel");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "verify_kernel_securelevel_sysctl_availability");
+        return -1;
+    }
+
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_securelevel_runtime_value_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "securelevel_value=%d;securelevel_nonnegative=%d;"
+             "securelevel_positive=%d",
+             securelevel, securelevel >= 0, securelevel > 0);
+    snprintf(result->expected, sizeof(result->expected),
+             "kernel_securelevel_reviewed_against_host_role_and_operational_requirements");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_securelevel_policy_and_boot_runtime_consistency");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:kern.securelevel");
+    return 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_securelevel_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:kern.securelevel");
+    return 0;
+#endif
 }
 
 struct uid_inventory_entry {
@@ -497,8 +555,7 @@ check_account_expiry_metadata(struct audit_check_result *result)
         return -1;
     now = time(NULL);
     if (now == (time_t)-1) {
-        result->status = AUDIT_STATUS_ERROR;
-        snprintf(result->summary, sizeof(result->summary),
+        result->status = AUDIT_STATUS_ERROR;        snprintf(result->summary, sizeof(result->summary),
                  "account_expiry_clock_unavailable");
         snprintf(result->source, sizeof(result->source), "time+getpwent");
         return -1;
@@ -997,8 +1054,7 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
                     failed = 1;
                     break;
                 }
-            } else {
-                const char *last_slash = strrchr(path, '/');
+            } else {                const char *last_slash = strrchr(path, '/');
                 int written;
                 if (!last_slash) {
                     audit->read_errors++;
@@ -1497,8 +1553,7 @@ check_ssh_access_restrictions(struct audit_check_result *result)
         result->status = AUDIT_STATUS_SKIP;
         result->severity = AUDIT_SEVERITY_INFO;
         snprintf(result->summary, sizeof(result->summary),
-                 "openssh_server_or_default_configuration_unavailable");
-        snprintf(result->source, sizeof(result->source),
+                 "openssh_server_or_default_configuration_unavailable");        snprintf(result->source, sizeof(result->source),
                  "/usr/sbin/sshd+/etc/ssh/sshd_config");
         return 0;
     }
@@ -1997,8 +2052,7 @@ check_authorized_keys(struct audit_check_result *result)
             unsafe_home++;
             close(homefd);
             continue;
-        }
-        sshfd = openat(homefd, ".ssh",
+        }        sshfd = openat(homefd, ".ssh",
                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         close(homefd);
         if (sshfd < 0) {
@@ -2350,6 +2404,13 @@ static const struct audit_check_descriptor checks[] = {
         "OpenSSH PAM integration and service file",
         AUDIT_PRIVILEGE_ROOT,
         check_ssh_pam_configuration
+    },
+    {
+        "SYS-KERNEL-001",
+        "system",
+        "Kernel securelevel runtime inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_securelevel
     }
 };
 
