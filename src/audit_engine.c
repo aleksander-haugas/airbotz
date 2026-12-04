@@ -4288,6 +4288,100 @@ check_privilege_escalation_policy(struct audit_check_result *result)
 #endif
 }
 
+#if defined(__FreeBSD__)
+/*
+ * Check only the metadata of a small, fixed set of critical directories.
+ * /tmp is the sole exception to the no-group/other-write rule and must
+ * retain its sticky bit. No directory contents are enumerated.
+ */
+static int
+check_critical_directory_metadata(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/etc", "/boot", "/root", "/usr", "/var", "/tmp"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY | O_DIRECTORY, 0);
+
+        if (fd < 0) {
+            if (errno == ENOENT)
+                missing++;
+            else if (errno == EPERM || errno == ELOOP)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        checked++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISDIR(st.st_mode) || st.st_uid != 0) {
+            unsafe++;
+            continue;
+        }
+        if (strcmp(paths[i], "/tmp") == 0) {
+            if ((st.st_mode & S_ISVTX) == 0)
+                unsafe++;
+        } else if ((st.st_mode & 0022) != 0) {
+            unsafe++;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "critical_directory_metadata_inventory_incomplete");
+    } else if (unsafe || missing) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = unsafe ? AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "critical_directory_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "critical_directory_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "directories_checked=%lu;missing_directories=%lu;"
+             "unsafe_directories=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "critical_directories_are_root_owned_and_not_group_or_other_writable_except_sticky_tmp");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || missing) ?
+             "review_critical_directory_ownership_permissions_and_sticky_tmp" :
+             (errors ? "review_critical_directory_metadata_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_critical_directory_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "critical_directory_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -4568,6 +4662,13 @@ static const struct audit_check_descriptor checks[] = {
         "Live swap capacity and usage inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_storage_swap_usage
+    },
+    {
+        "SYS-FILES-001",
+        "system",
+        "Critical filesystem directory metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_critical_directory_metadata
     }
 };
 
