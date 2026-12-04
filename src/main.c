@@ -2,6 +2,16 @@
 #include "ipc.h"
 #include "config.h"
 #include "resource_limits.h"
+#include "integrity_baseline.h"
+#include "integrity_profile.h"
+#include "integrity_compare.h"
+#include "integrity_db.h"
+#include "logger.h"
+#include "path_security.h"
+
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +68,116 @@ audit_report_exit_code(const char *response)
     if (warning)
         return AUDIT_EXIT_WARNING;
     return AUDIT_EXIT_OK;
+}
+
+static int
+run_integrity_cli(int argc, char **argv, const char *config_path)
+{
+    struct ab_config cfg;
+    struct stat st;
+    struct integrity_baseline_result result;
+    struct integrity_change *changes = NULL;
+    const struct integrity_root_candidate *candidates;
+    size_t candidate_count = 0, change_count = 0;
+    int dirfd = -1, logger_ok = 0, rc = -1, exit_code = 1;
+    const char *operation;
+
+    if (argc != 3 || strcmp(argv[1], "integrity") != 0 ||
+        (strcmp(argv[2], "init") != 0 &&
+         strcmp(argv[2], "verify") != 0 &&
+         strcmp(argv[2], "update") != 0)) {
+        fprintf(stderr, "Usage: %s [-c config] integrity init|verify|update\n",
+                argv[0]);
+        return 2;
+    }
+    operation = argv[2];
+    if (getuid() != 0 || geteuid() != 0) {
+        fprintf(stderr, "Integrity baseline operations require real and effective UID 0\n");
+        return 1;
+    }
+    if (config_load(config_path, &cfg) != 0) {
+        fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
+        return 1;
+    }
+    dirfd = path_open_file(cfg.storage_dir, O_RDONLY | O_DIRECTORY, 0);
+    if (dirfd < 0 || fstat(dirfd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+        (st.st_mode & 0077) != 0) {
+        fprintf(stderr, "Integrity state directory is unavailable or not root-only: %s\n",
+                cfg.storage_dir);
+        goto out;
+    }
+    candidates = integrity_profile_default_candidates(&candidate_count);
+    if (!candidates || candidate_count == 0)
+        goto out;
+
+    /* Mutating operations require a functioning audit log before proceeding. */
+    if (logger_init(cfg.log_file) == 0)
+        logger_ok = 1;
+    if (strcmp(operation, "verify") != 0 && !logger_ok) {
+        fprintf(stderr, "Cannot open AirBotz audit log; refusing baseline mutation\n");
+        goto out;
+    }
+    if (strcmp(operation, "init") == 0) {
+        rc = integrity_baseline_init_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
+            0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
+            &result);
+    } else if (strcmp(operation, "update") == 0) {
+        logger_log("WARN", "INTEGRITY_BASELINE_UPDATE requested uid=%lu policy_version=%u",
+                   (unsigned long)getuid(), INTEGRITY_BASELINE_POLICY_VERSION);
+        rc = integrity_baseline_update_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
+            0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
+            &result);
+    } else {
+        rc = integrity_baseline_verify_at(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME,
+            0, candidates, candidate_count, INTEGRITY_BASELINE_POLICY_VERSION,
+            &changes, &change_count, &result);
+    }
+    if (rc != 0) {
+        int saved = errno;
+        if (logger_ok)
+            logger_log("ERROR", "INTEGRITY_BASELINE_%s failed errno=%d",
+                       operation, saved);
+        errno = saved;
+        perror("AirBotz integrity operation");
+        goto out;
+    }
+    if (strcmp(operation, "verify") == 0) {
+        printf("integrity=verified entries=%zu unchanged=%zu added=%zu removed=%zu modified=%zu missing_optional_roots=%zu bytes_hashed=%llu\n",
+            result.scan.entries, result.changes.unchanged, result.changes.added,
+            result.changes.removed, result.changes.modified,
+            result.missing_optional_roots,
+            (unsigned long long)result.scan.bytes_hashed);
+        if (logger_ok)
+            logger_log((result.changes.added || result.changes.removed ||
+                        result.changes.modified) ? "WARN" : "INFO",
+                "INTEGRITY_BASELINE_VERIFY entries=%zu unchanged=%zu added=%zu removed=%zu modified=%zu",
+                result.scan.entries, result.changes.unchanged,
+                result.changes.added, result.changes.removed,
+                result.changes.modified);
+        exit_code = (result.changes.added || result.changes.removed ||
+                     result.changes.modified) ? 10 : 0;
+    } else {
+        printf("integrity=%s entries=%zu regular_files=%llu directories=%llu symlinks=%llu other=%llu bytes_hashed=%llu missing_optional_roots=%zu\n",
+            operation, result.scan.entries,
+            (unsigned long long)result.scan.regular_files,
+            (unsigned long long)result.scan.directories,
+            (unsigned long long)result.scan.symlinks,
+            (unsigned long long)result.scan.other_objects,
+            (unsigned long long)result.scan.bytes_hashed,
+            result.missing_optional_roots);
+        logger_log("INFO", "INTEGRITY_BASELINE_%s completed entries=%zu bytes_hashed=%llu",
+            operation, result.scan.entries,
+            (unsigned long long)result.scan.bytes_hashed);
+        exit_code = 0;
+    }
+out:
+    integrity_changes_free(changes);
+    if (dirfd >= 0)
+        close(dirfd);
+    if (logger_ok)
+        logger_close();
+    return exit_code;
 }
 
 static int
@@ -407,6 +527,11 @@ int
 main(int argc, char **argv)
 {
     const char *config = "/usr/local/etc/airbotz/airbotz.conf";
+    if (argc > 1 && strcmp(argv[1], "integrity") == 0)
+        return run_integrity_cli(argc, argv, config);
+    if (argc >= 4 && strcmp(argv[1], "-c") == 0 &&
+        strcmp(argv[3], "integrity") == 0)
+        return run_integrity_cli(argc - 2, argv + 2, argv[2]);
     if (argc > 1 && argv[1][0] != '-')
         return run_client(argc, argv, config);
     if (argc >= 4 && strcmp(argv[1], "-c") == 0)
