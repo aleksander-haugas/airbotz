@@ -604,11 +604,47 @@ La fuente de verdad es `config/airbotz.conf` junto con el parser `src/config.c`.
 
 El parser rechaza claves desconocidas, claves repetidas, valores inválidos y configuraciones incoherentes. No inventes nombres de opciones: consulta el sample de la misma revisión antes de editar. Los valores permitidos y límites numéricos se validan en `src/config.c`.
 
-## 13. Interpretación de observaciones de red
+## 13. Patrones que puede observar el sniffer
 
-La captura BPF es pasiva: AirBotz no lanza un escaneo activo de la red. La captura está deshabilitada por defecto en el parser; para activarla se necesita `network_capture_enabled=true` y una lista de interfaces válida en `network_interfaces`. La detección de patrones de escaneo requiere además `network_scan_detection_enabled=true`.
+AirBotz utiliza captura pasiva mediante BPF: escucha el tráfico que atraviesa las interfaces configuradas y analiza las tramas recibidas. **No genera paquetes para explorar la red, no ejecuta Nmap ni realiza barridos activos.** Por tanto, solo puede observar actividad visible desde esas interfaces; el tráfico conmutado entre otros equipos puede no llegar a la interfaz monitorizada.
 
-Las alertas de escaneo, ARP y IPv6 describen patrones observados. No identifican con certeza una herramienta concreta ni prueban por sí solas un ataque. Los hallazgos de escaneo y de seguridad ARP/IPv6 son de observación/alerta; no bloquean automáticamente escáneres.
+La captura requiere `network_capture_enabled=true` y una lista válida en `network_interfaces`. La correlación de patrones de exploración requiere además `network_scan_detection_enabled=true`.
+
+### Patrones TCP
+
+1. **SYN vertical (varios puertos de un mismo equipo):** un origen envía conexiones TCP con SYN a distintos puertos de un mismo destino dentro de la ventana configurada. Ejemplo: una secuencia de SYN desde `192.0.2.10` hacia `192.0.2.20` en los puertos 22, 80, 443, 445 y 3389. AirBotz lo clasifica como compatible con un barrido vertical; no afirma qué herramienta lo produjo.
+2. **SYN horizontal IPv6 (un puerto en varios equipos):** un mismo origen envía SYN al mismo puerto de múltiples destinos IPv6. Ejemplo: varios destinos de una subred reciben SYN al puerto 22.
+3. **SYN distribuido IPv6 (varios orígenes hacia un destino):** diferentes direcciones IPv6 de origen envían SYN al mismo destino y puerto dentro de la ventana. Puede ser compatible con una exploración distribuida; también puede tener explicaciones legítimas.
+4. **Conexiones TCP completadas a varios puertos:** AirBotz correlaciona SYN, SYN/ACK y ACK para reconocer conexiones que completan el three-way handshake hacia varios puertos del mismo destino. Es una señal compatible con un escaneo TCP connect, no una identificación de herramienta.
+
+### Descubrimiento de equipos
+
+5. **Descubrimiento mediante ICMP Echo:** un origen envía solicitudes ping a varios destinos IPv4 dentro de la ventana configurada.
+6. **Descubrimiento mediante SYN:** un origen prueba el mismo patrón SYN contra varios destinos IPv4.
+7. **Descubrimiento mediante UDP:** un origen envía datagramas UDP a varios destinos IPv4. La respuesta ICMP de error que cita el paquete UDP original puede ayudar a interpretar el resultado; no se inspecciona el contenido de la aplicación.
+8. **Barrido ARP (ARP who-has):** una misma MAC consulta por múltiples direcciones IPv4 de destino en la red local. Es compatible con descubrimiento de vecinos/equipos mediante ARP.
+
+### Respuestas y señales relacionadas con servicios
+
+9. **Respuestas TCP a sondas observadas:** SYN/ACK y RST correlacionados con el flujo inverso permiten registrar indicios de puerto abierto o cerrado. La interpretación se basa en la tupla de red y las banderas TCP; AirBotz no inspecciona el payload para identificar el servicio.
+10. **Errores ICMP/ICMPv6 asociados a sondas UDP o TCP:** cuando el mensaje de error incluye la cabecera original suficiente, AirBotz correlaciona el destino y puerto consultados y registra la respuesta observada.
+
+### Anomalías ARP e IPv6
+
+11. **Cambio o conflicto de identidad ARP:** anuncios o respuestas que asocian una IP observada con una MAC distinta de la referencia conocida; incluye discrepancias de la IP/MAC del gateway cuando existe una referencia guardada.
+12. **Respuestas ARP no solicitadas y cambios repetidos de MAC:** se registran como señales que pueden ser compatibles con suplantación o cambios de vecino. No constituyen por sí solas prueba de envenenamiento ARP.
+13. **Conflictos de Neighbor Discovery y DAD en IPv6:** observaciones de varios equipos que reclaman una misma dirección IPv6, o respuestas/probes incompatibles durante la detección de direcciones duplicadas.
+14. **Router Advertisements IPv6 inesperados:** anuncios de router y prefijos, incluidos indicadores de router no confiable o discrepancias entre la MAC Ethernet de origen y la dirección de capa de enlace anunciada.
+15. **Mensajes ICMPv6 Redirect y cambios de vecinos:** AirBotz analiza los mensajes Neighbor Discovery relevantes y registra observaciones de destino, objetivo y direcciones de enlace para detectar incoherencias.
+16. **SEND (Secure Neighbor Discovery):** analiza opciones CGA, RSA Signature, Timestamp, Nonce, Trust Anchor y Certificate; puede verificar firmas y correlacionar nonces/timestamps cuando dispone de las claves y confianza necesarias. También procesa el descubrimiento de cadenas de certificados SEND (CPS/CPA). La presencia de opciones SEND no significa automáticamente que el vecino esté autenticado: el estado de firma y confianza debe ser válido.
+
+### Límites de interpretación
+
+- Son **patrones compatibles**, no una atribución a Nmap, Masscan, ZMap u otra herramienta.
+- Un umbral alcanzado genera una observación/alerta; no demuestra intención maliciosa. Inventarios, monitorización, servicios legítimos y cambios de red pueden producir patrones parecidos.
+- Las detecciones dependen de la visibilidad de la interfaz, la ventana y los umbrales configurados, y de que BPF no pierda paquetes. Consulta en `status` los contadores de paquetes, truncados, errores y drops.
+- Los hallazgos de escaneo y de seguridad ARP/IPv6 son de observación: **no bloquean automáticamente al origen**.
+- La captura no equivale a un IDS/IPS de inspección profunda: no analiza de forma general el payload de aplicaciones ni sustituye a herramientas como Suricata o Zeek.
 
 Ante una alerta:
 
