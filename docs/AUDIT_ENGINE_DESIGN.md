@@ -438,3 +438,8 @@ efectivas coincidan con los archivos convencionales. Por tanto, PASS
 significa únicamente que los archivos convencionales encontrados tienen
 metadatos confiables; no certifica que las reglas sean seguras. No lee ni
 muestra el contenido de las políticas y no modifica configuración.
+
+
+## 30. SYS-FILES-004 — inventario SUID/SGID
+
+El control requiere root y recorre únicamente los árboles de ejecutables del sistema /usr/bin, /usr/sbin, /usr/libexec, /usr/local/bin y /usr/local/sbin. Los tres primeros son raíces requeridas; las dos rutas de /usr/local son opcionales. Usa FTS_PHYSICAL para no seguir enlaces simbólicos, FTS_XDEV para no cruzar límites de sistemas de archivos y un máximo de 50.000 entradas por ejecución. Solo considera archivos regulares y consulta sus metadatos; nunca abre contenidos. La evidencia contiene cantidades agregadas de raíces, entradas, archivos SUID, SGID y archivos con ambos bits, sin nombres ni rutas. Un recorrido truncado, una raíz requerida ausente o una raíz insegura produce WARN; errores de enumeración producen ERROR. La presencia de bits SUID/SGID es inventario contextual, no una vulnerabilidad automática: los binarios legítimos pueden necesitarlos. No modifica permisos ni archivos.
