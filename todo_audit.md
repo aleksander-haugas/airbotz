@@ -524,7 +524,7 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como inspección de solo lectura del socket Unix IPC configurado efectivamente por el daemon y del archivo persistente de bloqueo `.lock` asociado. No asume que la ruta sea la predeterminada: recibe `socket_path` desde la configuración activa.
 - Usa `path_lstat()` para validar directorios padre y consultar el componente final sin seguir symlinks. Exige socket Unix y archivo de bloqueo regular, ambos propiedad de root y sin permisos para grupo/otros; el lock debe tener un único enlace duro. No conecta al socket, lee datos, elimina archivos ni altera permisos.
-- Requiere root y devuelve SKIP fuera de FreeBSD. La ausencia de cualquiera de los dos objetos genera WARN porque durante una auditoría servida por el daemon deberían estar presentes; los errores de metadatos generan ERROR. Pendiente de pruebas unitarias, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Requiere root y devuelve SKIP fuera de FreeBSD. La ausencia de cualquiera de los dos objetos genera WARN porque durante una auditoría servida por el daemon deberían estar presentes; los errores de metadatos generan ERROR. Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `socket_checked=1`, `lock_checked=1`, `missing_files=0`, `unsafe_files=0`, `metadata_errors=0`; estado `INFO`. El socket y el lock configurados existen y sus metadatos cumplen los criterios; no se conectó al socket, no se leyeron datos ni se modificó ningún archivo.
 
 ### SYS-FILES-009 — metadatos de claves públicas y privadas del host SSH
 
