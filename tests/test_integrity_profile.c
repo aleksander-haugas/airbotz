@@ -27,6 +27,9 @@ main(void)
     char *dir = mkdtemp(base);
     char a[1024], b[1024], f[1024], linkpath[1024];
     struct integrity_scan_root roots[2];
+    struct integrity_scan_root *resolved = NULL;
+    struct integrity_root_candidate candidates[2];
+    struct integrity_profile_resolution resolution;
     struct integrity_entry *entries = NULL;
     const struct integrity_entry *entry;
     struct integrity_scan_stats stats;
@@ -58,6 +61,24 @@ main(void)
     assert(find_path(entries, count, "usr/local/etc/file") != NULL);
     integrity_db_free(entries);
     entries = NULL;
+
+    candidates[0].path = a; candidates[0].prefix = "etc"; candidates[0].required = 1;
+    candidates[1].path = "/tmp/airbotz-profile-root-does-not-exist";
+    candidates[1].prefix = "var"; candidates[1].required = 0;
+    assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == 0);
+    assert(resolution.selected_roots == 1 && resolution.missing_optional_roots == 1);
+    assert(strcmp(resolved[0].path, a) == 0);
+    free(resolved); resolved = NULL;
+    candidates[1].required = 1;
+    errno = 0;
+    assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == -1);
+    assert(errno == ENOENT && resolved == NULL);
+    candidates[1].path = linkpath; candidates[1].prefix = "opt";
+    assert(symlink(a, linkpath) == 0);
+    errno = 0;
+    assert(integrity_profile_resolve(&candidates[1], 1, &resolved, &resolution) == -1);
+    assert(errno == ELOOP);
+    assert(unlink(linkpath) == 0);
 
     roots[1].prefix = "etc";
     errno = 0;
