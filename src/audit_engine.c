@@ -12,7 +12,9 @@
 #include <strings.h>
 #include <sys/stat.h>
 #if defined(__FreeBSD__)
+#include <sys/param.h>
 #include <sys/sysctl.h>
+#include <sys/linker.h>
 #endif
 #include <sys/wait.h>
 #include <signal.h>
@@ -1461,6 +1463,109 @@ check_kernel_superuser_policy(struct audit_check_result *result)
 }
 #endif
 
+
+#if defined(__FreeBSD__)
+/*
+ * Count loaded KLD files through the native linker API. Names, paths,
+ * addresses and sizes are intentionally not exposed in audit evidence.
+ */
+static int
+check_kernel_loaded_modules(struct audit_check_result *result)
+{
+    int fileid, first_id = 0, first = 1, saved_errno = 0;
+    size_t files = 0, dynamic_files = 0;
+    unsigned long long module_references = 0;
+
+    if (!result)
+        return -1;
+    fileid = kldnext(0);
+    if (fileid < 0) {
+        saved_errno = errno;
+        goto failed;
+    }
+    while (fileid != 0) {
+        struct kld_file_stat stat;
+        int next_id;
+
+        if (files >= 4096) {
+            saved_errno = EOVERFLOW;
+            goto failed;
+        }
+        memset(&stat, 0, sizeof(stat));
+        stat.version = sizeof(stat);
+        if (kldstat(fileid, &stat) != 0) {
+            saved_errno = errno;
+            goto failed;
+        }
+        if (stat.refs < 0) {
+            saved_errno = EINVAL;
+            goto failed;
+        }
+        if (first) {
+            first_id = fileid;
+            first = 0;
+        } else {
+            dynamic_files++;
+        }
+        files++;
+        module_references += (unsigned long long)stat.refs;
+
+        next_id = kldnext(fileid);
+        if (next_id < 0) {
+            saved_errno = errno;
+            goto failed;
+        }
+        if (next_id == fileid || (first_id != 0 && next_id == first_id)) {
+            saved_errno = ELOOP;
+            goto failed;
+        }
+        fileid = next_id;
+    }
+
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "loaded_kernel_module_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "loaded_kld_files=%lu;loaded_dynamic_kld_files=%lu;"
+             "kld_module_references=%llu",
+             (unsigned long)files, (unsigned long)dynamic_files,
+             module_references);
+    snprintf(result->expected, sizeof(result->expected),
+             "loaded_kernel_modules_reviewed_against_host_role_and_required_drivers");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_loaded_kernel_modules_and_their_origin_outside_this_aggregate_inventory");
+    snprintf(result->source, sizeof(result->source),
+             "kldnext+kldstat");
+    return 0;
+
+failed:
+    result->status = AUDIT_STATUS_ERROR;
+    result->severity = AUDIT_SEVERITY_MEDIUM;
+    snprintf(result->summary, sizeof(result->summary),
+             "loaded_kernel_module_inventory_failed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "loaded_kld_files=%lu;metadata_errors=1;errno=%d",
+             (unsigned long)files, saved_errno);
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_kernel_linker_inventory_access_and_runtime_changes");
+    snprintf(result->source, sizeof(result->source), "kldnext+kldstat");
+    return -1;
+}
+#else
+static int
+check_kernel_loaded_modules(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "loaded_kernel_module_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
 
 #if defined(__FreeBSD__)
 static int
@@ -3918,6 +4023,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel superuser privilege policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_superuser_policy
+    },
+    {
+        "SYS-KERNEL-013",
+        "system",
+        "Loaded kernel module inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_loaded_modules
     },
     {
         "SYS-BOOT-001",
