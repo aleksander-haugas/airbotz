@@ -195,7 +195,12 @@ main(void)
         }
     }
 
-    assert(audit_engine_check_at(46) == NULL);
+    check = audit_engine_check_at(46);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-FILES-007") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_check_at(47) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
