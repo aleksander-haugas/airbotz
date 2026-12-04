@@ -931,6 +931,101 @@ check_kernel_resource_limits(struct audit_check_result *result)
 }
 #endif
 
+#if defined(__FreeBSD__)
+static int
+check_kernel_network_controls(struct audit_check_result *result)
+{
+    static const char *const names[] = {
+        "net.inet.ip.forwarding",
+        "net.inet6.ip6.forwarding",
+        "net.inet.ip.redirect",
+        "net.inet6.ip6.redirect"
+    };
+    static const char *const labels[] = {
+        "ipv4_forwarding", "ipv6_forwarding",
+        "ipv4_send_redirects", "ipv6_send_redirects"
+    };
+    char evidence[sizeof(result->evidence)];
+    size_t i, used = 0, available = 0, unavailable = 0;
+
+    if (!result)
+        return -1;
+    evidence[0] = '\0';
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int value = 0;
+        size_t length = sizeof(value);
+        int n;
+
+        errno = 0;
+        if (sysctlbyname(names[i], &value, &length, NULL, 0) == 0) {
+            if (length != sizeof(value) || (value != 0 && value != 1)) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "kernel_network_control_invalid_value");
+                snprintf(result->source, sizeof(result->source),
+                         "sysctlbyname:net.inet");
+                return -1;
+            }
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=%d", used ? ";" : "", labels[i], value);
+            available++;
+        } else if (errno == ENOENT || errno == ENOTSUP) {
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=na", used ? ";" : "", labels[i]);
+            unavailable++;
+        } else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_network_control_sysctl_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "control=%s;errno=%d", labels[i], errno);
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:net.inet");
+            return -1;
+        }
+        if (n < 0 || (size_t)n >= sizeof(evidence) - used) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_network_control_evidence_overflow");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:net.inet");
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_ip_forwarding_and_redirect_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "available=%u;unavailable=%u;%s",
+             (unsigned int)available, (unsigned int)unavailable, evidence);
+    snprintf(result->expected, sizeof(result->expected),
+             "interpret_ip_forwarding_and_redirect_settings_against_router_role_and_network_design");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_forwarding_and_redirect_behavior_for_ipv4_and_ipv6_without_changing_live_network_policy");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:net.inet");
+    return 0;
+}
+#else
+static int
+check_kernel_network_controls(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_network_control_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -3259,6 +3354,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel process and file descriptor limit inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_resource_limits
+    },
+    {
+        "SYS-KERNEL-009",
+        "system",
+        "Kernel IPv4 and IPv6 forwarding and redirect inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_network_controls
     }
 };
 
