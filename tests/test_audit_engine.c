@@ -726,6 +726,8 @@ main(void)
 
     assert(audit_engine_selection_matches(39, "system", NULL));
     assert(audit_engine_selection_matches(39, NULL, "SYS-STORAGE-005"));
+    assert(audit_engine_selection_matches(40, "system", NULL));
+    assert(audit_engine_selection_matches(40, NULL, "SYS-FILES-001"));
     {
         int rc = audit_engine_run_check(39, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
@@ -765,6 +767,6 @@ main(void)
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata, account, SSH and kernel controls");
+    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem controls");
     return 0;
 }
