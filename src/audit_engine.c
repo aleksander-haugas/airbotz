@@ -16,6 +16,7 @@
 #include <sys/sysctl.h>
 #include <sys/linker.h>
 #include <sys/mount.h>
+#include <sys/acl.h>
 #include <kvm.h>
 #include <fts.h>
 #endif
@@ -4924,6 +4925,148 @@ check_sensitive_file_flags(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+/*
+ * Inventory non-trivial access ACLs on fixed sensitive files.
+ * ACLs are read through an already validated descriptor; no ACL text,
+ * principals, paths, or file contents are exposed.
+ */
+static int
+check_sensitive_file_acls(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/etc/master.passwd",
+        "/etc/passwd",
+        "/etc/group",
+        "/etc/rc.conf",
+        "/etc/ssh/sshd_config",
+        "/boot/loader.conf",
+        "/usr/local/sbin/airbotz",
+        "/usr/local/etc/rc.d/airbotz",
+        "/usr/local/etc/airbotz/airbotz.conf"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+    size_t acl_supported = 0, acl_unavailable = 0, extended = 0;
+
+    if (!result)
+        return -1;
+
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY | O_NONBLOCK, 0);
+        int saved_errno, access_ok = 0, nfs4_ok = 0;
+        int access_extended = 0, nfs4_extended = 0;
+        acl_t access_acl = NULL, nfs4_acl = NULL;
+
+        if (fd < 0) {
+            saved_errno = errno;
+            if (saved_errno == ENOENT)
+                missing++;
+            else if (saved_errno == EPERM || saved_errno == ELOOP ||
+                     saved_errno == EACCES)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        if (!S_ISREG(st.st_mode)) {
+            unsafe++;
+            close(fd);
+            continue;
+        }
+
+        access_acl = acl_get_fd_np(fd, ACL_TYPE_ACCESS);
+        if (access_acl != NULL) {
+            access_ok = 1;
+            if (acl_is_trivial_np(access_acl, &access_extended) != 0)
+                errors++;
+        } else if (errno != EOPNOTSUPP && errno != ENOTSUP &&
+                   errno != EINVAL) {
+            errors++;
+        }
+
+        nfs4_acl = acl_get_fd_np(fd, ACL_TYPE_NFS4);
+        if (nfs4_acl != NULL) {
+            nfs4_ok = 1;
+            if (acl_is_trivial_np(nfs4_acl, &nfs4_extended) != 0)
+                errors++;
+        } else if (errno != EOPNOTSUPP && errno != ENOTSUP &&
+                   errno != EINVAL) {
+            errors++;
+        }
+
+        if (access_acl != NULL)
+            acl_free(access_acl);
+        if (nfs4_acl != NULL)
+            acl_free(nfs4_acl);
+        close(fd);
+
+        checked++;
+        if (access_ok || nfs4_ok) {
+            acl_supported++;
+            if ((access_ok && access_extended == 0) ||
+                (nfs4_ok && nfs4_extended == 0))
+                extended++;
+        } else {
+            acl_unavailable++;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_acl_inventory_incomplete");
+    } else if (unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_acl_paths_require_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_acl_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_files=%lu;unsafe_files=%lu;"
+             "acl_supported_files=%lu;acl_unavailable_files=%lu;"
+             "extended_acl_files=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)acl_supported,
+             (unsigned long)acl_unavailable, (unsigned long)extended,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "sensitive_file_access_acls_inventoried_without_exposing_acl_entries");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (extended || unsafe || errors) ?
+             "review_extended_acls_and_sensitive_file_access_in_host_context" :
+             "review_sensitive_file_acl_support_and_access_policy");
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat+acl_get_fd_np+acl_is_trivial_np");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_sensitive_file_acls(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "sensitive_file_acl_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -5239,6 +5382,13 @@ static const struct audit_check_descriptor checks[] = {
         "Sensitive file protection flags inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_sensitive_file_flags
+    },
+    {
+        "SYS-FILES-006",
+        "system",
+        "Sensitive file access ACL inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_sensitive_file_acls
     },
 };
 
