@@ -4,11 +4,15 @@
 #include <sys/stat.h>
 
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int valid_prefix(const char *s);
 static int prefixes_overlap(const char *a, const char *b);
+static int open_absolute_directory_nofollow(const char *path, struct stat *st);
 
 /*
  * Initial host profile. All roots are mandatory so a missing directory cannot
@@ -45,6 +49,76 @@ integrity_profile_default_candidates(size_t *count)
     return default_candidates;
 }
 
+/*
+ * Resolve every path component from a pinned root descriptor. O_NOFOLLOW is
+ * applied to each component, not merely the final directory, so an
+ * intermediate symlink cannot redirect the selected root.
+ */
+static int
+open_absolute_directory_nofollow(const char *path, struct stat *st)
+{
+    int fd, next_fd, saved_errno;
+    const char *p;
+
+    if (!path || path[0] != '/' || path[1] == '\0' ||
+        path[strlen(path) - 1] == '/') {
+        errno = EINVAL;
+        return -1;
+    }
+
+    fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+
+    p = path + 1;
+    while (*p) {
+        const char *start = p;
+        size_t length;
+        char component[NAME_MAX + 1];
+
+        while (*p && *p != '/')
+            p++;
+        length = (size_t)(p - start);
+        if (length == 0 || length > NAME_MAX ||
+            (length == 1 && start[0] == '.') ||
+            (length == 2 && start[0] == '.' && start[1] == '.')) {
+            close(fd);
+            errno = EINVAL;
+            return -1;
+        }
+        memcpy(component, start, length);
+        component[length] = '\0';
+
+        next_fd = openat(fd, component,
+                         O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next_fd < 0) {
+            saved_errno = errno;
+            close(fd);
+            errno = saved_errno;
+            return -1;
+        }
+        close(fd);
+        fd = next_fd;
+
+        if (*p == '/') {
+            p++;
+            if (*p == '\0' || *p == '/') {
+                close(fd);
+                errno = EINVAL;
+                return -1;
+            }
+        }
+    }
+
+    if (fstat(fd, st) != 0 || !S_ISDIR(st->st_mode)) {
+        saved_errno = errno;
+        close(fd);
+        errno = saved_errno ? saved_errno : ENOTDIR;
+        return -1;
+    }
+    return fd;
+}
+
 int
 integrity_profile_resolve(const struct integrity_root_candidate *candidates,
                           size_t candidate_count,
@@ -68,6 +142,7 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
 
     for (i = 0; i < candidate_count; i++) {
         struct stat st;
+        int root_fd;
         if (!candidates[i].path || candidates[i].path[0] != '/' ||
             candidates[i].path[1] == '\0' ||
             candidates[i].path[strlen(candidates[i].path) - 1] == '/' ||
@@ -82,17 +157,15 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
                 goto resolve_fail;
             }
         }
-        if (lstat(candidates[i].path, &st) != 0) {
+        root_fd = open_absolute_directory_nofollow(candidates[i].path, &st);
+        if (root_fd < 0) {
             if (errno == ENOENT && !candidates[i].required) {
                 result.missing_optional_roots++;
                 continue;
             }
             goto resolve_fail;
         }
-        if (!S_ISDIR(st.st_mode)) {
-            errno = S_ISLNK(st.st_mode) ? ELOOP : ENOTDIR;
-            goto resolve_fail;
-        }
+        close(root_fd);
         selected[used].path = candidates[i].path;
         selected[used].prefix = candidates[i].prefix;
         used++;
