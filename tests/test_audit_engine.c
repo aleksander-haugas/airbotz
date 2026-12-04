@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 35);
+    assert(audit_engine_check_count() == 36);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -621,6 +621,24 @@ main(void)
         if (result.status != AUDIT_STATUS_SKIP &&
             result.status != AUDIT_STATUS_ERROR)
             assert(strstr(result.evidence, "files_checked=") != NULL);
+    }
+
+    assert(audit_engine_selection_matches(35, "system", NULL));
+    assert(audit_engine_selection_matches(35, NULL, "SYS-STORAGE-001"));
+    {
+        int rc = audit_engine_run_check(35, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-STORAGE-001") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO) {
+            assert(strstr(result.evidence, "mounts_total=") != NULL);
+            assert(strstr(result.evidence, "network_filesystems=") != NULL);
+            assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
+        }
     }
 
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
