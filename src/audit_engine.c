@@ -3840,7 +3840,6 @@ static const struct audit_check_descriptor checks[] = {
         "Boot and rc configuration file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_boot_config_metadata
-    }
     },
     {
         "SYS-BOOT-002",
