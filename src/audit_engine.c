@@ -4409,7 +4409,7 @@ check_identity_file_metadata(struct audit_check_result *result)
         return -1;
     for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
         struct stat st;
-        int fd = path_open_file(files[i].path, O_RDONLY, 0);
+        int fd = path_open_file(files[i].path, O_RDONLY | O_NONBLOCK, 0);
 
         if (fd < 0) {
             if (errno == ENOENT) {
