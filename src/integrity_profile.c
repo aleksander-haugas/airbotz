@@ -10,6 +10,41 @@
 static int valid_prefix(const char *s);
 static int prefixes_overlap(const char *a, const char *b);
 
+/*
+ * Initial host profile. All roots are mandatory so a missing directory cannot
+ * silently disappear from a persisted baseline. /boot/efi is separate because
+ * it is a distinct filesystem and FTS_XDEV intentionally does not cross it.
+ */
+static const struct integrity_root_candidate default_candidates[] = {
+    { "/etc", "etc", 1 },
+    { "/boot", "boot", 1 },
+    { "/boot/efi", "boot-efi", 1 },
+    { "/bin", "bin", 1 },
+    { "/sbin", "sbin", 1 },
+    { "/lib", "lib", 1 },
+    { "/libexec", "libexec", 1 },
+    { "/usr/bin", "usr/bin", 1 },
+    { "/usr/sbin", "usr/sbin", 1 },
+    { "/usr/lib", "usr/lib", 1 },
+    { "/usr/libexec", "usr/libexec", 1 },
+    { "/usr/local/bin", "usr/local/bin", 1 },
+    { "/usr/local/sbin", "usr/local/sbin", 1 },
+    { "/usr/local/etc", "usr/local/etc", 1 },
+    { "/usr/local/lib", "usr/local/lib", 1 },
+    { "/usr/local/libexec", "usr/local/libexec", 1 }
+};
+
+const struct integrity_root_candidate *
+integrity_profile_default_candidates(size_t *count)
+{
+    if (!count) {
+        errno = EINVAL;
+        return NULL;
+    }
+    *count = sizeof(default_candidates) / sizeof(default_candidates[0]);
+    return default_candidates;
+}
+
 int
 integrity_profile_resolve(const struct integrity_root_candidate *candidates,
                           size_t candidate_count,
