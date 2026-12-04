@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 36);
+    assert(audit_engine_check_count() == 37);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
