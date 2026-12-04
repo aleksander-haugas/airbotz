@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 43);
+    assert(audit_engine_check_count() == 44);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -742,6 +742,8 @@ main(void)
     assert(audit_engine_selection_matches(41, NULL, "SYS-FILES-002"));
     assert(audit_engine_selection_matches(42, "system", NULL));
     assert(audit_engine_selection_matches(42, NULL, "SYS-FILES-003"));
+    assert(audit_engine_selection_matches(43, "system", NULL));
+    assert(audit_engine_selection_matches(43, NULL, "SYS-FILES-004"));
     {
         int rc = audit_engine_run_check(39, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
@@ -815,6 +817,30 @@ main(void)
             assert(strcmp(result.source, "path_open_file+fstat") == 0);
         }
     }
+
+
+    {
+        int rc = audit_engine_run_check(43, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-FILES-004") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status != AUDIT_STATUS_SKIP &&
+            result.status != AUDIT_STATUS_ERROR) {
+            assert(strstr(result.evidence, "entries_scanned=") != NULL);
+            assert(strstr(result.evidence, "suid_files=") != NULL);
+            assert(strstr(result.evidence, "sgid_files=") != NULL);
+            assert(strcmp(result.source,
+                          "fts_physical+fts_xdev+fts_stat") == 0);
+        }
+    }
+
+    assert(audit_engine_check_at(44) == NULL);
 
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
