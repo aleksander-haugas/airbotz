@@ -207,7 +207,7 @@ Auditar:
 - [ ] Directorios temporales, sticky bit, permisos globales y rutas escribibles por usuarios no privilegiados.
 - [ ] Archivos SUID/SGID inesperados o fuera de inventario.
 - [ ] Symlinks en rutas sensibles y posibles escapes de directorio.
-- [ ] Flags de archivos y atributos de protección disponibles en FreeBSD.
+- [ ] Flags de archivos y atributos de protección disponibles en FreeBSD. `SYS-FILES-005` implementado; pendiente de pruebas y validación en FreeBSD 15.1.
 - [ ] Integridad de archivos instalados mediante metadatos de paquetes cuando estén disponibles.
 - [ ] Archivos críticos modificados fuera de los mecanismos esperados de actualización.
 - [ ] Permisos, propietario, directorios padre, socket IPC y binario de AirBotz.
@@ -497,3 +497,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario agregado de archivos regulares con bits SUID/SGID en `/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/local/bin` y `/usr/local/sbin`. Los tres primeros directorios son requeridos; los dos directorios locales son opcionales.
 - Recorre físicamente sin seguir enlaces simbólicos, no cruza límites de filesystem (`FTS_XDEV`), verifica que cada directorio recorrido sea de root y no permita escritura a grupo/otros (omite los directorios que no cumplen) y limita el recorrido a 50.000 entradas. No lee contenidos ni muestra rutas o nombres; informa cantidades SUID, SGID y archivos que tienen ambos bits. Un recorrido truncado o una raíz requerida ausente genera WARN; errores de enumeración generan ERROR.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Validado en FreeBSD 15.1: prueba unitaria del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `roots_checked=5`, `missing_required_roots=0`, `missing_optional_roots=0`, `entries_scanned=3776`, `suid_files=26`, `sgid_files=12`, `both_files=5`, `unsafe_directories=0`, `metadata_errors=0`, `truncated=0`; estado `INFO`. El inventario es agregado y no revela nombres ni rutas; la presencia de bits SUID/SGID requiere revisión contextual y no se clasifica automáticamente como vulnerabilidad.
+
+### SYS-FILES-005 — inventario de flags de protección en archivos sensibles
+
+- Implementado como inventario de solo lectura de los flags BSD de inmutabilidad, append-only, no-unlink y nodump en una lista fija de archivos sensibles del sistema y de AirBotz.
+- Usa `path_open_file()` y `fstat()`: no sigue symlinks finales, valida los directorios padre, comprueba que los objetivos sean archivos regulares y no lee contenidos. Las ausencias se contabilizan por separado; rutas inseguras generan WARN y errores de metadatos generan ERROR.
+- La presencia o ausencia de flags se informa como INFO y requiere interpretación contextual; no se modifican flags ni se presume que todos los archivos deban ser inmutables.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Pendiente de pruebas unitarias, compilación e integración CLI/daemon en FreeBSD 15.1.
