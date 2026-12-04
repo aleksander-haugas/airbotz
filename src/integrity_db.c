@@ -151,10 +151,11 @@ make_payload(const struct integrity_entry *entries,size_t count,
     return 0;
 }
 
-int
-integrity_db_write_at(int dirfd,const char *name,uid_t owner,
+static int
+integrity_db_store_at(int dirfd,const char *name,uid_t owner,
                       const struct integrity_db_profile *profile,
-                      const struct integrity_entry *entries,size_t count)
+                      const struct integrity_entry *entries,size_t count,
+                      int replace)
 {
     unsigned char header[DB_HEADER_SIZE],digest[EVP_MAX_MD_SIZE];
     unsigned int digest_len=0;
@@ -197,10 +198,35 @@ integrity_db_write_at(int dirfd,const char *name,uid_t owner,
     }
     free(payload);
     if(close(fd)!=0) { saved=errno; unlinkat(dirfd,temp,0); errno=saved; return -1; }
-    if(renameat(dirfd,temp,dirfd,name)!=0) {
-        saved=errno; unlinkat(dirfd,temp,0); errno=saved; return -1;
+    if (replace) {
+        if(renameat(dirfd,temp,dirfd,name)!=0) {
+            saved=errno; unlinkat(dirfd,temp,0); errno=saved; return -1;
+        }
+    } else {
+        /* Atomic no-replace publication: a racing init cannot clobber a baseline. */
+        if(linkat(dirfd,temp,dirfd,name,0)!=0) {
+            saved=errno; unlinkat(dirfd,temp,0); errno=saved; return -1;
+        }
+        if(unlinkat(dirfd,temp,0)!=0)
+            return -1;
     }
     return fsync(dirfd);
+}
+
+int
+integrity_db_create_at(int dirfd,const char *name,uid_t owner,
+                       const struct integrity_db_profile *profile,
+                       const struct integrity_entry *entries,size_t count)
+{
+    return integrity_db_store_at(dirfd,name,owner,profile,entries,count,0);
+}
+
+int
+integrity_db_write_at(int dirfd,const char *name,uid_t owner,
+                      const struct integrity_db_profile *profile,
+                      const struct integrity_entry *entries,size_t count)
+{
+    return integrity_db_store_at(dirfd,name,owner,profile,entries,count,1);
 }
 
 int
