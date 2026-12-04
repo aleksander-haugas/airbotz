@@ -468,4 +468,4 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario agregado mediante `kvm_getswapinfo(3)` de libkvm. Informa páginas totales/en uso/disponibles, tamaño de página y porcentaje utilizado mediante el agregado global de libkvm; nunca expone nombres ni rutas de dispositivos.
 - Requiere root para consultar las estadísticas live del kernel. Es estrictamente de solo lectura y no activa, desactiva ni reconfigura swap.
 - El resultado es INFO: el porcentaje de swap utilizado debe interpretarse junto con presión de memoria, actividad de paginación y tendencia temporal; no se aplica un umbral universal.
-- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: `swap_total_pages=4194272`, `swap_used_pages=0`, `swap_available_pages=4194272`, `page_size_bytes=4096`, `swap_used_percent=0`; estado `INFO`. Prueba unitaria, compilación completa, instalación, reinicio e integración daemon/CLI completados. El host dispone de 16 GiB de swap y no tenía páginas en uso durante la captura. No se modificó la configuración.
