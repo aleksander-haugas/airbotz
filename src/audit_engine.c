@@ -1585,6 +1585,79 @@ check_storage_mount_flags(struct audit_check_result *result)
              "getmntinfo:MNT_NOWAIT");
     return 0;
 }
+
+/*
+ * Inventory whether /tmp, /var and /home have a filesystem identity distinct
+ * from /. This is descriptive only: dedicated filesystems are not universally
+ * required, and no mount path is emitted in evidence.
+ */
+static int
+check_storage_path_separation(struct audit_check_result *result)
+{
+    static const char *const targets[] = { "/tmp", "/var", "/home" };
+    struct statfs *mounts = NULL;
+    fsid_t root_fsid;
+    int count, i, root_found = 0;
+    unsigned long found[3] = { 0, 0, 0 };
+    unsigned long separate[3] = { 0, 0, 0 };
+
+    if (!result)
+        return -1;
+    count = getmntinfo(&mounts, MNT_NOWAIT);
+    if (count < 0 || !mounts) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "storage_path_separation_inventory_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "getmntinfo:MNT_NOWAIT");
+        return -1;
+    }
+    memset(&root_fsid, 0, sizeof(root_fsid));
+    for (i = 0; i < count; i++) {
+        if (strcmp(mounts[i].f_mntonname, "/") == 0) {
+            root_fsid = mounts[i].f_fsid;
+            root_found = 1;
+            break;
+        }
+    }
+    if (!root_found) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "storage_root_mount_identity_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "getmntinfo:MNT_NOWAIT");
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        size_t j;
+        for (j = 0; j < sizeof(targets) / sizeof(targets[0]); j++) {
+            if (strcmp(mounts[i].f_mntonname, targets[j]) == 0) {
+                found[j] = 1;
+                if (mounts[i].f_fsid.val[0] != root_fsid.val[0] ||
+                    mounts[i].f_fsid.val[1] != root_fsid.val[1])
+                    separate[j] = 1;
+            }
+        }
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_sensitive_path_separation_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "root_mount_found=1;tmp_mounted=%lu;tmp_separate=%lu;"
+             "var_mounted=%lu;var_separate=%lu;home_mounted=%lu;home_separate=%lu",
+             found[0], separate[0], found[1], separate[1],
+             found[2], separate[2]);
+    snprintf(result->expected, sizeof(result->expected),
+             "separation_of_temporary_variable_and_home_paths_reviewed_for_host_role");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_sensitive_path_filesystem_separation_against_capacity_and_recovery_requirements");
+    snprintf(result->source, sizeof(result->source),
+             "getmntinfo:MNT_NOWAIT");
+    return 0;
+}
 #else
 static int
 check_storage_mount_inventory(struct audit_check_result *result)
@@ -4298,6 +4371,13 @@ static const struct audit_check_descriptor checks[] = {
         "Live filesystem mount security flags",
         AUDIT_PRIVILEGE_NONE,
         check_storage_mount_flags
+    },
+    {
+        "SYS-STORAGE-003",
+        "system",
+        "Sensitive path filesystem separation inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_storage_path_separation
     }
 };
 
