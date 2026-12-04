@@ -504,3 +504,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Usa `path_open_file()` y `fstat()`: no sigue symlinks finales, valida los directorios padre, comprueba que los objetivos sean archivos regulares y no lee contenidos. Las ausencias se contabilizan por separado; rutas inseguras generan WARN y errores de metadatos generan ERROR.
 - La presencia o ausencia de flags se informa como INFO y requiere interpretación contextual; no se modifican flags ni se presume que todos los archivos deban ser inmutables.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Validado en FreeBSD 15.1: prueba unitaria del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `files_checked=9`, `missing_files=0`, `unsafe_files=0`, `immutable_files=0`, `append_only_files=0`, `no_unlink_files=0`, `nodump_files=0`, `security_flagged_files=0`, `metadata_errors=0`; estado `INFO`. Los nueve archivos examinados no tenían flags de protección activos; se informa como inventario contextual, sin asumir que todos deban ser inmutables ni modificar flags.
+
+
+### SYS-FILES-006 — inventario de ACL de archivos sensibles
+
+- Implementado como inventario de solo lectura de ACL POSIX.1e y NFSv4 en la misma lista fija de archivos sensibles del sistema y de AirBotz.
+- Abre cada objetivo mediante `path_open_file()`, valida el descriptor con `fstat()` y consulta ACL con `acl_get_fd_np()`; clasifica ACL trivial/no trivial con `acl_is_trivial_np()`. No muestra entradas ACL, identidades, permisos individuales, rutas ni contenidos. Distingue ACL no soportadas por el filesystem de errores reales.
+- La presencia de ACL extendidas se informa como INFO para revisión contextual; no se presupone que una ACL extendida sea insegura ni se modifica ninguna ACL. Requiere root y devuelve SKIP fuera de FreeBSD.
+- Pendiente de pruebas unitarias, compilación e integración CLI/daemon en FreeBSD 15.1.
