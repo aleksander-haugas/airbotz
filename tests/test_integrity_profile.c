@@ -92,6 +92,16 @@ main(void)
     assert(errno == ELOOP);
     assert(unlink(linkpath) == 0);
 
+    /* A real final directory must also be rejected through a symlink parent. */
+    assert(snprintf(linkpath, sizeof(linkpath), "%s/alias", dir) > 0);
+    assert(symlink(dir, linkpath) == 0);
+    assert(snprintf(f, sizeof(f), "%s/alias/a", dir) > 0);
+    candidates[1].path = f;
+    errno = 0;
+    assert(integrity_profile_resolve(&candidates[1], 1, &resolved, &resolution) == -1);
+    assert(errno == ELOOP);
+    assert(unlink(linkpath) == 0);
+
     roots[1].prefix = "etc";
     errno = 0;
     assert(integrity_scan_roots(roots, 2, &entries, &count, &stats) == -1);
