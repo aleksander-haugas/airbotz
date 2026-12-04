@@ -460,4 +460,4 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como inventario de solo lectura mediante `getmntinfo(MNT_NOWAIT)`. Cuenta sistemas de archivos con menos del 5% de bloques disponibles o inodos libres, sin revelar puntos de montaje ni identificadores.
 - El umbral del 5% es una heurística operativa de aviso, no una política universal; las métricas no disponibles se contabilizan por separado. Devuelve WARN si detecta presión bajo ese umbral e INFO en caso contrario.
-- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Validado en FreeBSD 15.1: `mounts_total=31`, `block_metrics_checked=31`, `block_metrics_unavailable=0`, `mounts_below_5pct_available_blocks=0`, `inode_metrics_checked=21`, `inode_metrics_unavailable=10`, `mounts_below_5pct_free_inodes=0`; estado `INFO`. Prueba del catálogo, compilación completa, instalación, reinicio e integración daemon/CLI completados. Las 10 métricas de inodos no disponibles quedan diferenciadas y no se interpretan como capacidad ilimitada.
