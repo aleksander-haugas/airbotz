@@ -2,6 +2,7 @@
 #include "path_security.h"
 
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <stdlib.h>
 
@@ -947,6 +948,26 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-008") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+
+    {
+        char template[] = "/tmp/airbotz-hardlink.XXXXXX";
+        char link_path[512];
+        struct stat st;
+        int fd = mkstemp(template);
+        int check_fd;
+
+        assert(fd >= 0);
+        close(fd);
+        assert(snprintf(link_path, sizeof(link_path), "%s.link", template) > 0);
+        assert(link(template, link_path) == 0);
+        check_fd = path_open_file(template, O_RDONLY, 0);
+        assert(check_fd >= 0);
+        assert(fstat(check_fd, &st) == 0);
+        assert(st.st_nlink == 2);
+        close(check_fd);
+        assert(unlink(link_path) == 0);
+        assert(unlink(template) == 0);
+    }
 
     {
         int rc = audit_engine_run_check(47, &result);
