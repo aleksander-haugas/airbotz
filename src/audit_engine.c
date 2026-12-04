@@ -544,6 +544,108 @@ check_kernel_elf_memory_controls(struct audit_check_result *result)
 }
 #endif
 
+
+#if defined(__FreeBSD__)
+static int
+check_kernel_runtime_mitigations(struct audit_check_result *result)
+{
+    static const char *const names[] = {
+        "security.bsd.conservative_signals",
+        "vm.pmap.pti",
+        "machdep.mitigations.flush_rsb_ctxsw",
+        "hw.mds_disable",
+        "hw.spec_store_bypass_disable",
+        "hw.ibrs_disable",
+        "machdep.mitigations.rngds.enable",
+        "kern.elf32.aslr.honor_sbrk",
+        "kern.elf64.aslr.honor_sbrk"
+    };
+    static const char *const labels[] = {
+        "conservative_signals", "pmap_pti", "flush_rsb_ctxsw",
+        "mds_disable", "spec_store_bypass_disable", "ibrs_disable",
+        "rngds_enable", "elf32_honor_sbrk", "elf64_honor_sbrk"
+    };
+    char evidence[sizeof(result->evidence)];
+    size_t i, used = 0, available = 0, unavailable = 0;
+
+    if (!result)
+        return -1;
+    evidence[0] = '\0';
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int value = 0;
+        size_t length = sizeof(value);
+        int n;
+
+        errno = 0;
+        if (sysctlbyname(names[i], &value, &length, NULL, 0) == 0) {
+            if (length != sizeof(value)) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "kernel_mitigation_sysctl_unexpected_value_size");
+                snprintf(result->source, sizeof(result->source),
+                         "sysctlbyname:kernel_mitigations");
+                return -1;
+            }
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=%d", used ? ";" : "", labels[i], value);
+            available++;
+        } else if (errno == ENOENT || errno == ENOTSUP) {
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=na", used ? ";" : "", labels[i]);
+            unavailable++;
+        } else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_mitigation_sysctl_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "sysctl=%s;errno=%d", labels[i], errno);
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kernel_mitigations");
+            return -1;
+        }
+        if (n < 0 || (size_t)n >= sizeof(evidence) - used) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_mitigation_evidence_overflow");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kernel_mitigations");
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_runtime_mitigation_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "available=%u;unavailable=%u;%s",
+             (unsigned int)available, (unsigned int)unavailable, evidence);
+    snprintf(result->expected, sizeof(result->expected),
+             "review_runtime_mitigation_state_against_cpu_capabilities_and_host_role");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_effective_mitigation_controls_and_cpu_support_without_blind_tuning");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:kernel_mitigations");
+    return 0;
+}
+#else
+static int
+check_kernel_runtime_mitigations(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_runtime_mitigation_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -2844,6 +2946,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel ELF memory protection inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_elf_memory_controls
+    }
+    ,{
+        "SYS-KERNEL-005",
+        "system",
+        "Kernel runtime mitigation inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_runtime_mitigations
     }
 };
 
