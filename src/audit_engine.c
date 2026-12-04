@@ -1124,6 +1124,94 @@ check_kernel_tcp_udp_controls(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 static int
+check_boot_config_metadata(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/boot/loader.conf", "/boot/loader.conf.local",
+        "/etc/rc.conf", "/etc/rc.conf.local"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY, 0);
+
+        if (fd < 0) {
+            if (errno == ENOENT) {
+                missing++;
+            } else if (errno == EPERM || errno == ELOOP) {
+                unsafe++;
+            } else {
+                errors++;
+            }
+            continue;
+        }
+        checked++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+            (st.st_mode & 0022) != 0)
+            unsafe++;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "boot_config_metadata_inventory_incomplete");
+    } else if (unsafe) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "boot_config_path_or_metadata_risk_detected");
+    } else if (checked == 0) {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_conventional_boot_config_files_found");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "boot_config_file_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_candidates=%lu;unsafe_paths_or_files=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "loader_and_rc_configuration_files_are_root_owned_regular_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             unsafe ? "review_boot_config_file_ownership_permissions_and_paths" :
+             (errors ? "review_boot_config_metadata_inventory_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_boot_config_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "boot_config_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
+static int
 check_kernel_superuser_policy(struct audit_check_result *result)
 {
     int enabled = 0;
@@ -3655,6 +3743,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel superuser privilege policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_superuser_policy
+    },
+    {
+        "SYS-BOOT-001",
+        "system",
+        "Boot and rc configuration file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_boot_config_metadata
     }
 };
 
