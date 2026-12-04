@@ -429,3 +429,10 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Validado en FreeBSD 15.1 mediante las API nativas `kldnext(2)` y `kldstat(2)`. Resultado real: `loaded_kld_files=64`, `loaded_dynamic_kld_files=63`, `kld_module_references=321`; estado `INFO`.
 - Pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. El inventario es agregado: no expone nombres, rutas, direcciones ni tamaños; no carga ni descarga módulos y no requiere privilegios adicionales. El recorrido tiene un límite defensivo de 4096 entradas.
+
+
+### SYS-BOOT-004 — metadatos de configuración persistente del kernel
+
+- Implementado como comprobación de solo lectura de `/etc/sysctl.conf` y `/etc/sysctl.conf.local`, sin leer su contenido. Verifica que los archivos existentes sean regulares, propiedad de root y no modificables por grupo u otros; distingue ausencias, rutas inseguras y errores de metadatos.
+- Usa `path_open_file` para validar la ruta y evitar seguir symlinks finales. Requiere privilegio root; en plataformas distintas de FreeBSD se marca SKIP.
+- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
