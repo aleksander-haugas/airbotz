@@ -646,6 +646,102 @@ check_kernel_runtime_mitigations(struct audit_check_result *result)
 }
 #endif
 
+
+#if defined(__FreeBSD__)
+static int
+check_kernel_entropy_state(struct audit_check_result *result)
+{
+    static const char *const names[] = {
+        "kern.random.block_seeded_status",
+        "kern.random.initial_seeding.read_random_bypassed_before_seeding",
+        "kern.random.initial_seeding.arc4random_bypassed_before_seeding",
+        "kern.random.nist_healthtest_enabled"
+    };
+    static const char *const labels[] = {
+        "block_seeded_status", "read_random_bypassed_before_seeding",
+        "arc4random_bypassed_before_seeding", "nist_healthtest_enabled"
+    };
+    char evidence[sizeof(result->evidence)];
+    size_t i, used = 0, available = 0, unavailable = 0;
+
+    if (!result)
+        return -1;
+    evidence[0] = '\0';
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int value = 0;
+        size_t length = sizeof(value);
+        int n;
+
+        errno = 0;
+        if (sysctlbyname(names[i], &value, &length, NULL, 0) == 0) {
+            if (length != sizeof(value)) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "kernel_entropy_sysctl_unexpected_value_size");
+                snprintf(result->source, sizeof(result->source),
+                         "sysctlbyname:kern.random");
+                return -1;
+            }
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=%d", used ? ";" : "", labels[i], value);
+            available++;
+        } else if (errno == ENOENT || errno == ENOTSUP) {
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=na", used ? ";" : "", labels[i]);
+            unavailable++;
+        } else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_entropy_sysctl_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "sysctl=%s;errno=%d", labels[i], errno);
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kern.random");
+            return -1;
+        }
+        if (n < 0 || (size_t)n >= sizeof(evidence) - used) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_entropy_evidence_overflow");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:kern.random");
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_entropy_initialization_and_healthtest_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "available=%u;unavailable=%u;%s",
+             (unsigned int)available, (unsigned int)unavailable, evidence);
+    snprintf(result->expected, sizeof(result->expected),
+             "review_random_device_initialization_and_entropy_healthtest_state_without_changing_kernel_settings");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_entropy_initialization_diagnostics_and_healthtest_policy");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:kern.random");
+    return 0;
+}
+#else
+static int
+check_kernel_entropy_state(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_entropy_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -2953,6 +3049,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel runtime mitigation inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_runtime_mitigations
+    },
+    {
+        "SYS-KERNEL-006",
+        "system",
+        "Kernel entropy initialization and health-test inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_entropy_state
     }
 };
 
