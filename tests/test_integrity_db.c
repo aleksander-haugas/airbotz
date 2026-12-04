@@ -18,7 +18,7 @@ main(void)
     size_t count=0;
     int dfd,fd;
     assert(dir!=NULL);
-    dfd=open(dir,O_RDONLY|O_DIRECTORY);
+    dfd=open(dir,O_RDONLY);
     assert(dfd>=0);
     memset(input,0,sizeof(input));
     strcpy(input[0].path,"usr/local/bin/airbotz");
@@ -50,13 +50,9 @@ main(void)
     close(fd);
     assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output,&count)!=0);
     close(dfd);
-    unlinkat(AT_FDCWD,dir,AT_REMOVEDIR);
-    {
-        char path[256];
-        snprintf(path,sizeof(path),"%s/baseline.db",dir);
-        unlink(path);
-        rmdir(dir);
-    }
+    unlinkat(dfd,"baseline.db",0);
+    close(dfd);
+    rmdir(dir);
     puts("PASS: integrity manifest storage, atomic replacement and validation");
     return 0;
 }
