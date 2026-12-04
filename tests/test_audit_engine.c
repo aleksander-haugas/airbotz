@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 16);
+    assert(audit_engine_check_count() == 17);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -80,7 +80,7 @@ main(void)
     assert(strcmp(check->check_id, "AUTH-ACCOUNTS-006") == 0);
     assert(strcmp(check->category, "accounts") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(16) == NULL);
+    assert(audit_engine_check_at(17) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -310,7 +310,7 @@ main(void)
             result.status != AUDIT_STATUS_ERROR) {
             assert(strstr(result.evidence, "use_pam=") != NULL ||
                    strstr(result.evidence, "pam_service_file") != NULL);
-            assert(result.source[0] != '\\0');
+            assert(result.source[0] != '\0');
         }
     }
     assert(audit_engine_run_check(17, &result) != 0);
