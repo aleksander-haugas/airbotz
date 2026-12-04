@@ -5201,6 +5201,97 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 /*
+ * Verify AirBotz installation directory trust separately from file metadata.
+ * Parent directories must be root-owned directories and not writable by
+ * group or other users. No directory contents are enumerated.
+ */
+static int
+check_airbotz_directory_metadata(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/usr/local",
+        "/usr/local/sbin",
+        "/usr/local/etc",
+        "/usr/local/etc/airbotz",
+        "/usr/local/etc/rc.d"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY | O_DIRECTORY, 0);
+
+        if (fd < 0) {
+            if (errno == ENOENT)
+                missing++;
+            else if (errno == EPERM || errno == ELOOP)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        checked++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+            (st.st_mode & 0022) != 0)
+            unsafe++;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_directory_metadata_inventory_incomplete");
+    } else if (unsafe || missing) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = unsafe ? AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_directory_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "airbotz_directory_metadata_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "directories_checked=%lu;missing_directories=%lu;"
+             "unsafe_directories=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "airbotz_installation_directories_are_root_owned_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || missing) ?
+             "review_airbotz_installation_directory_ownership_permissions_and_paths" :
+             (errors ? "review_airbotz_directory_metadata_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat:installation_directories");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_airbotz_directory_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "airbotz_directory_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+#if defined(__FreeBSD__)
+/*
  * Inventory hard-link metadata on fixed sensitive files. A link count
  * above one is contextual evidence for review, not proof of compromise.
  * File contents and link destinations are never read or disclosed.
@@ -5864,6 +5955,13 @@ static const struct audit_check_descriptor checks[] = {
         "AirBotz IPC socket and lock metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_ipc_runtime_metadata
+    },
+    {
+        "SYS-FILES-011",
+        "system",
+        "AirBotz installation directory metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_airbotz_directory_metadata
     },
 };
 
