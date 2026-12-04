@@ -7577,6 +7577,7 @@ handle_audit_request(char *response, size_t response_size,
 {
     (void)audit_engine_set_ipc_socket_path(cfg.socket_path);
     (void)audit_engine_set_log_file_path(cfg.log_file);
+    (void)audit_engine_set_storage_dir_path(cfg.storage_dir);
     struct stat st;
     size_t used = 0, active = 0, i;
     int pf_enabled = 0;
@@ -7766,6 +7767,7 @@ static int audit_worker_timed_out;
 static struct timespec audit_worker_started;
 static char audit_worker_category[64];
 static char audit_worker_check[128];
+static unsigned int audit_worker_timeout_seconds = 15;
 static size_t audit_worker_used;
 static char audit_worker_report[IPC_RESPONSE_SIZE];
 
@@ -7788,6 +7790,10 @@ audit_worker_start(const char *category_filter, const char *check_filter)
         if (n < 0 || (size_t)n >= sizeof(audit_worker_check))
             return -1;
     }
+    audit_worker_timeout_seconds =
+        (check_filter && strcmp(check_filter, "SYS-INTEGRITY-001") == 0) ||
+        (category_filter && strcmp(category_filter, "system") == 0) ||
+        (!category_filter && !check_filter) ? 300U : 15U;
     audit_worker_pending = 1;
     return 0;
 }
@@ -7882,8 +7888,8 @@ audit_worker_poll(void)
     if (audit_worker_pid > 0 && !audit_worker_timed_out) {
         struct timespec now;
         if (clock_gettime(CLOCK_MONOTONIC, &now) == 0 &&
-            (now.tv_sec - audit_worker_started.tv_sec > 15 ||
-             (now.tv_sec - audit_worker_started.tv_sec == 15 &&
+            (now.tv_sec - audit_worker_started.tv_sec > audit_worker_timeout_seconds ||
+             (now.tv_sec - audit_worker_started.tv_sec == audit_worker_timeout_seconds &&
               now.tv_nsec >= audit_worker_started.tv_nsec))) {
             audit_worker_timed_out = 1;
             (void)kill(audit_worker_pid, SIGKILL);
@@ -7922,7 +7928,8 @@ audit_worker_poll(void)
             if (audit_worker_timed_out) {
                 (void)snprintf(audit_worker_report,
                     sizeof(audit_worker_report),
-                    "ERROR audit worker exceeded the 15-second deadline\n");
+                    "ERROR audit worker exceeded the %u-second deadline\n",
+                    audit_worker_timeout_seconds);
                 audit_worker_used = strlen(audit_worker_report);
             } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                 (void)snprintf(audit_worker_report,
