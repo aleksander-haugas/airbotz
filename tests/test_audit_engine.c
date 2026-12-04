@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 33);
+    assert(audit_engine_check_count() == 34);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -83,7 +83,10 @@ main(void)
     check = audit_engine_check_at(32);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-BOOT-003") == 0);
-    assert(audit_engine_check_at(33) == NULL);
+    check = audit_engine_check_at(33);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-KERNEL-013") == 0);
+    assert(audit_engine_check_at(34) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -576,6 +579,25 @@ main(void)
             assert(strstr(result.evidence,
                           "root_login_enabled_console_entries=") != NULL);
             assert(strcmp(result.source, "getttyent:/etc/ttys") == 0);
+        }
+    }
+
+    assert(audit_engine_selection_matches(33, "system", NULL));
+    assert(audit_engine_selection_matches(33, NULL, "SYS-KERNEL-013"));
+    {
+        int rc = audit_engine_run_check(33, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-KERNEL-013") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO) {
+            assert(strstr(result.evidence, "loaded_kld_files=") != NULL);
+            assert(strstr(result.evidence, "loaded_dynamic_kld_files=") != NULL);
+            assert(strstr(result.evidence, "kld_module_references=") != NULL);
+            assert(strcmp(result.source, "kldnext+kldstat") == 0);
         }
     }
 
