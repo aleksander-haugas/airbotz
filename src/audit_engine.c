@@ -2054,6 +2054,111 @@ check_authorized_keys(struct audit_check_result *result)
 #endif
 
 
+
+/*
+ * Inventory the trust metadata of the conventional sudo/doas policy files.
+ * This deliberately does not parse or disclose policy rules.
+ */
+static int
+check_privilege_escalation_policy(struct audit_check_result *result)
+{
+#if defined(__FreeBSD__)
+    static const char *const paths[] = {
+        "/usr/local/etc/sudoers",
+        "/etc/sudoers",
+        "/usr/local/etc/doas.conf",
+        "/etc/doas.conf"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, empty = 0;
+    size_t sudo_files = 0, doas_files = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY, 0);
+        if (fd < 0) {
+            if (errno == ENOENT) {
+                missing++;
+                continue;
+            }
+            if (errno == EPERM || errno == ELOOP) {
+                unsafe++;
+                continue;
+            }
+            errors++;
+            continue;
+        }
+        checked++;
+        if (strncmp(paths[i], "/usr/local/etc/sudoers", 23) == 0 ||
+            strcmp(paths[i], "/etc/sudoers") == 0)
+            sudo_files++;
+        else
+            doas_files++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+            (st.st_mode & 0022) != 0)
+            unsafe++;
+        if (st.st_size == 0)
+            empty++;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "privilege_policy_metadata_inventory_incomplete");
+    } else if (unsafe || empty) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = unsafe ? AUDIT_SEVERITY_HIGH : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "privilege_policy_file_metadata_needs_review");
+    } else if (checked == 0) {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_conventional_sudo_or_doas_policy_file_found");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "privilege_policy_file_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "policy_files_checked=%lu;sudo_policy_files=%lu;doas_policy_files=%lu;"
+             "missing_candidates=%lu;untrusted_paths_or_files=%lu;empty_files=%lu;"
+             "metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)sudo_files,
+             (unsigned long)doas_files, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)empty,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "conventional_sudo_and_doas_policy_files_are_root_owned_regular_and_not_group_or_other_writable");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || empty || errors) ?
+             "review_sudo_and_doas_policy_file_paths_and_metadata" :
+             (checked ? "review_policy_rules_separately_for_scope_and_nopasswd" :
+              "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat");
+    return errors ? -1 : 0;
+#else
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "sudo_doas_policy_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+#endif
+}
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -2131,6 +2236,13 @@ static const struct audit_check_descriptor checks[] = {
         "Login session time policy inventory",
         AUDIT_PRIVILEGE_NONE,
         check_login_session_policy
+    },
+    {
+        "AUTH-ACCOUNTS-011",
+        "accounts",
+        "Sudo and doas policy file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_privilege_escalation_policy
     },
     {
         "AUTH-SSH-001",
