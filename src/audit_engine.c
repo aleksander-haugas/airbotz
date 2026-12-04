@@ -15,6 +15,7 @@
 #include <sys/param.h>
 #include <sys/sysctl.h>
 #include <sys/linker.h>
+#include <sys/mount.h>
 #endif
 #include <sys/wait.h>
 #include <signal.h>
@@ -1470,6 +1471,78 @@ check_sysctl_config_metadata(struct audit_check_result *result)
     return 0;
 }
 #endif
+#if defined(__FreeBSD__)
+/*
+ * Aggregate the live mount table without exposing mount points, device names,
+ * source paths or per-user filesystem locations.
+ */
+static int
+check_storage_mount_inventory(struct audit_check_result *result)
+{
+    struct statfs *mounts = NULL;
+    int count, i;
+    unsigned long read_only = 0, network = 0, zfs = 0, ufs = 0;
+    unsigned long devfs = 0, tmpfs = 0;
+
+    if (!result)
+        return -1;
+    count = getmntinfo(&mounts, MNT_NOWAIT);
+    if (count < 0 || !mounts) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "storage_mount_inventory_failed");
+        snprintf(result->source, sizeof(result->source),
+                 "getmntinfo:MNT_NOWAIT");
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        const char *type = mounts[i].f_fstypename;
+
+        if ((mounts[i].f_flags & MNT_RDONLY) != 0)
+            read_only++;
+        if (strcmp(type, "nfs") == 0 || strcmp(type, "nfs4") == 0 ||
+            strcmp(type, "smbfs") == 0)
+            network++;
+        else if (strcmp(type, "zfs") == 0)
+            zfs++;
+        else if (strcmp(type, "ufs") == 0)
+            ufs++;
+        else if (strcmp(type, "devfs") == 0)
+            devfs++;
+        else if (strcmp(type, "tmpfs") == 0)
+            tmpfs++;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_mount_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "mounts_total=%d;mounts_read_only=%lu;network_filesystems=%lu;"
+             "zfs_mounts=%lu;ufs_mounts=%lu;devfs_mounts=%lu;tmpfs_mounts=%lu",
+             count, read_only, network, zfs, ufs, devfs, tmpfs);
+    snprintf(result->expected, sizeof(result->expected),
+             "live_mount_table_is_readable_and_filesystem_types_are_inventoried");
+    snprintf(result->recommendation, sizeof(result->recommendation), "none");
+    snprintf(result->source, sizeof(result->source),
+             "getmntinfo:MNT_NOWAIT");
+    return 0;
+}
+#else
+static int
+check_storage_mount_inventory(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "storage_mount_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 #if defined(__FreeBSD__)
 static int
 check_kernel_superuser_policy(struct audit_check_result *result)
@@ -4141,6 +4214,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel sysctl configuration file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_sysctl_config_metadata
+    },
+    {
+        "SYS-STORAGE-001",
+        "system",
+        "Live filesystem mount inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_storage_mount_inventory
     }
 };
 
