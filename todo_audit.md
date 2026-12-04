@@ -242,7 +242,7 @@ Auditar:
 - [ ] Actualizaciones pendientes de FreeBSD base y paquetes, diferenciando ambos sistemas.
 - [ ] Versión de kernel y userland, y discrepancias tras actualizaciones que requieran reinicio.
 - [ ] Paquetes huérfanos, duplicados o instalados desde repositorios inesperados cuando sea verificable.
-- [ ] Integridad de archivos administrados por paquetes.
+- [ ] Integridad de archivos administrados por paquetes. SYS-PKG-001 implementado: ejecuta pkg check -s -a -q sin reparar ni recalcular metadatos; pendiente de pruebas, compilación e integración FreeBSD 15.1.
 - [ ] Puertos compilados localmente y límites de la información disponible.
 - [ ] Antigüedad de bases de vulnerabilidades; nunca presentar una base desactualizada como evaluación actual.
 - [ ] Opción futura de consulta de avisos oficiales, separada del modo offline y con fuentes/fecha claramente indicadas.
@@ -552,3 +552,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inspección de solo lectura del archivo de log indicado por la configuración efectiva del daemon (`cfg.log_file`); no presupone la ruta predeterminada. El core entrega la ruta al motor de auditoría mediante un setter dedicado.
 - Usa `path_open_file()` y `fstat()` con apertura no bloqueante. Comprueba que el objeto sea un archivo regular, propiedad de root y sin permisos para grupo/otros. No lee ni muestra contenido del log, no sigue symlinks inseguros y no modifica el archivo.
 - Requiere root y devuelve SKIP fuera de FreeBSD. Archivo ausente o metadatos inseguros generan WARN; errores de metadatos generan ERROR. Validado en FreeBSD 15.1: pruebas unitarias del catálogo, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `log_checked=1`, `missing_logs=0`, `unsafe_logs=0`, `metadata_errors=0`; estado `INFO`, `recommendation=none`. El archivo de log configurado existe y cumple los criterios de tipo, propietario y permisos; no se leyó ni modificó su contenido.
+
+
+### SYS-PKG-001 — integridad de checksums de paquetes instalados
+
+- Implementado como comprobación de solo lectura mediante el gestor nativo de paquetes: pkg check -s -a -q. Compara los archivos administrados por paquetes con los checksums guardados en la base local de pkg; no actualiza la base, no repara archivos y no consulta repositorios ni Internet.
+- Valida el ejecutable /usr/local/sbin/pkg con path_open_file() y fstat() y lo ejecuta mediante fexecve() sobre el descriptor ya abierto, con entorno mínimo, timeout de 8 segundos y límite de salida de 64 KiB. La salida se descarta después de contar líneas/bytes; no se conservan ni muestran rutas de archivos.
+- Una discrepancia comunicada por pkg genera WARN; errores de ejecución generan ERROR; si pkg no está instalado o la plataforma no es FreeBSD, devuelve SKIP. La evidencia es agregada y no incluye nombres de paquetes ni rutas.
+- Pendiente de pruebas unitarias, compilación completa e integración CLI/daemon en FreeBSD 15.1. El check no equivale a verificar el sistema base de FreeBSD, archivos no gestionados por paquetes ni una cadena de confianza comprometida.
