@@ -87,6 +87,8 @@ integrity_profile_fingerprint(const struct integrity_root_candidate *candidates,
     for (i = 0; i < candidate_count; i++) {
         size_t path_len, prefix_len;
         if (!candidates[i].path || candidates[i].path[0] != '/' ||
+            candidates[i].path[1] == '\0' ||
+            candidates[i].path[strlen(candidates[i].path) - 1] == '/' ||
             !valid_prefix(candidates[i].prefix) ||
             (candidates[i].required != 0 && candidates[i].required != 1)) {
             errno = EINVAL;
