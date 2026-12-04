@@ -4382,6 +4382,111 @@ check_critical_directory_metadata(struct audit_check_result *result)
 }
 #endif
 
+#if defined(__FreeBSD__)
+/*
+ * Verify ownership and write/read exposure of core local identity and
+ * authentication policy files. The SSH daemon configuration is optional.
+ * File contents and account hashes are never read.
+ */
+static int
+check_identity_file_metadata(struct audit_check_result *result)
+{
+    static const struct {
+        const char *path;
+        int required;
+        int private_file;
+    } files[] = {
+        { "/etc/master.passwd", 1, 1 },
+        { "/etc/passwd", 1, 0 },
+        { "/etc/group", 1, 0 },
+        { "/etc/login.conf", 1, 0 },
+        { "/etc/ssh/sshd_config", 0, 0 }
+    };
+    size_t i, checked = 0, missing_required = 0;
+    size_t missing_optional = 0, unsafe = 0, errors = 0;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(files[i].path, O_RDONLY, 0);
+
+        if (fd < 0) {
+            if (errno == ENOENT) {
+                if (files[i].required)
+                    missing_required++;
+                else
+                    missing_optional++;
+            } else if (errno == EPERM || errno == ELOOP) {
+                unsafe++;
+            } else {
+                errors++;
+            }
+            continue;
+        }
+        checked++;
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode) || st.st_uid != 0) {
+            unsafe++;
+            continue;
+        }
+        if ((st.st_mode & 0022) != 0 ||
+            (files[i].private_file && (st.st_mode & 0077) != 0))
+            unsafe++;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "identity_file_metadata_inventory_incomplete");
+    } else if (unsafe || missing_required) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "identity_file_metadata_review_required");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "identity_file_metadata_trusted");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_required_files=%lu;"
+             "missing_optional_files=%lu;unsafe_files=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing_required,
+             (unsigned long)missing_optional, (unsigned long)unsafe,
+             (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "identity_files_are_root_owned_non_writable_by_group_or_others_and_master_passwd_is_private");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (unsafe || missing_required) ?
+             "review_identity_database_and_authentication_file_ownership_and_permissions" :
+             (errors ? "review_identity_file_metadata_errors" : "none"));
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_identity_file_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "identity_file_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -4669,6 +4774,13 @@ static const struct audit_check_descriptor checks[] = {
         "Critical filesystem directory metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_critical_directory_metadata
+    },
+    {
+        "SYS-FILES-002",
+        "system",
+        "Local identity and authentication file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_identity_file_metadata
     }
 };
 
