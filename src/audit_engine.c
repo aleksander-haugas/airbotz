@@ -1026,6 +1026,101 @@ check_kernel_network_controls(struct audit_check_result *result)
 }
 #endif
 
+#if defined(__FreeBSD__)
+static int
+check_kernel_tcp_udp_controls(struct audit_check_result *result)
+{
+    static const char *const names[] = {
+        "net.inet.tcp.syncookies",
+        "net.inet.tcp.syncookies_only",
+        "net.inet.tcp.blackhole",
+        "net.inet.udp.blackhole"
+    };
+    static const char *const labels[] = {
+        "tcp_syncookies", "tcp_syncookies_only",
+        "tcp_blackhole", "udp_blackhole"
+    };
+    char evidence[sizeof(result->evidence)];
+    size_t i, used = 0, available = 0, unavailable = 0;
+
+    if (!result)
+        return -1;
+    evidence[0] = '\0';
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int value = 0;
+        size_t length = sizeof(value);
+        int n;
+
+        errno = 0;
+        if (sysctlbyname(names[i], &value, &length, NULL, 0) == 0) {
+            if (length != sizeof(value) || value < 0) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "kernel_tcp_udp_control_invalid_value");
+                snprintf(result->source, sizeof(result->source),
+                         "sysctlbyname:net.inet.tcp_udp");
+                return -1;
+            }
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=%d", used ? ";" : "", labels[i], value);
+            available++;
+        } else if (errno == ENOENT || errno == ENOTSUP) {
+            n = snprintf(evidence + used, sizeof(evidence) - used,
+                         "%s%s=na", used ? ";" : "", labels[i]);
+            unavailable++;
+        } else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_tcp_udp_control_sysctl_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "control=%s;errno=%d", labels[i], errno);
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:net.inet.tcp_udp");
+            return -1;
+        }
+        if (n < 0 || (size_t)n >= sizeof(evidence) - used) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "kernel_tcp_udp_control_evidence_overflow");
+            snprintf(result->source, sizeof(result->source),
+                     "sysctlbyname:net.inet.tcp_udp");
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_tcp_udp_syn_and_blackhole_policy_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "available=%u;unavailable=%u;%s",
+             (unsigned int)available, (unsigned int)unavailable, evidence);
+    snprintf(result->expected, sizeof(result->expected),
+             "review_syn_cookie_and_blackhole_settings_against_exposure_and_network_compatibility");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_tcp_syn_protection_and_refused_packet_behavior_without_blind_tuning");
+    snprintf(result->source, sizeof(result->source),
+             "sysctlbyname:net.inet.tcp_udp");
+    return 0;
+}
+#else
+static int
+check_kernel_tcp_udp_controls(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "kernel_tcp_udp_control_audit_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 struct uid_inventory_entry {
     uid_t uid;
     int is_root;
@@ -3361,6 +3456,13 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel IPv4 and IPv6 forwarding and redirect inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_network_controls
+    },
+    {
+        "SYS-KERNEL-010",
+        "system",
+        "Kernel TCP SYN and TCP/UDP blackhole policy inventory",
+        AUDIT_PRIVILEGE_NONE,
+        check_kernel_tcp_udp_controls
     }
 };
 
