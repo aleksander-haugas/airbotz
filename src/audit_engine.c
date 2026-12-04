@@ -224,9 +224,16 @@ read_securelevel_boot_config(int *enabled, int *configured)
         while (*line) {
             char *end = strchr(line, '\n');
             size_t length = end ? (size_t)(end - line) : strlen(line);
+            char entry[128];
+
+            if (length >= sizeof(entry))
+                return -1;
+            memcpy(entry, line, length);
+            entry[length] = '\0';
+
             if (length >= 25 &&
-                strncmp(line, "kern_securelevel_enable: ", 25) == 0) {
-                const char *v = line + 25;
+                strncmp(entry, "kern_securelevel_enable: ", 25) == 0) {
+                const char *v = entry + 25;
                 if (strcmp(v, "YES") == 0 || strcmp(v, "yes") == 0)
                     *enabled = 1;
                 else if (strcmp(v, "NO") == 0 || strcmp(v, "no") == 0)
@@ -235,16 +242,14 @@ read_securelevel_boot_config(int *enabled, int *configured)
                     return -1;
                 seen_enable = 1;
             } else if (length >= 18 &&
-                       strncmp(line, "kern_securelevel: ", 18) == 0) {
-                char value[32], *tail;
-                size_t n = length - 18;
+                       strncmp(entry, "kern_securelevel: ", 18) == 0) {
+                char *tail;
                 long parsed;
-                if (n == 0 || n >= sizeof(value))
+                const char *v = entry + 18;
+                if (*v == '\0')
                     return -1;
-                memcpy(value, line + 18, n);
-                value[n] = '\0';
                 errno = 0;
-                parsed = strtol(value, &tail, 10);
+                parsed = strtol(v, &tail, 10);
                 if (errno || *tail || parsed < -1 || parsed > 3)
                     return -1;
                 *configured = (int)parsed;
