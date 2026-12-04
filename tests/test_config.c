@@ -105,7 +105,7 @@ main(void)
         "ssh_block_permanent_after=4\nssh_block_permanent_after=5\n"
     };
     struct ab_config cfg;
-    char oversized[1100];
+    char oversized[2100];
     size_t i;
 
     /*
