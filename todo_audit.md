@@ -110,7 +110,7 @@ Reglas:
 - `AUTH-ACCOUNTS-008`: resolución de clases efectivas y conteo agregado de límites `maxproc`, `openfiles`, `login-retries` y `sessionlimit`, sin exponer valores ni nombres (validado en FreeBSD 15.1: test unitario y compilación completa).
 - `AUTH-ACCOUNTS-009`: inventario agregado de cuentas bloqueadas, autenticación por contraseña deshabilitada, campos vacíos y campos con contraseña configurada; no expone hashes ni nombres (validado en FreeBSD 15.1: pruebas como usuario normal y root, más compilación completa).
 - `AUTH-ACCOUNTS-010`: inventario agregado de límites temporales efectivos de sesión (`daytime`, `idletime`, `monthtime`, `sessiontime`, `weektime`) mediante `login_getcaptime`; no expone valores ni nombres (validado en FreeBSD 15.1: pruebas normal/root y compilación completa).
-- `AUTH-ACCOUNTS-011`: inventario de metadatos de los archivos convencionales de política sudo/doas, con apertura resistente a symlinks y verificación de tipo, propietario y escritura por grupo/otros. Implementado; pendiente de pruebas e integración en FreeBSD 15.1. No interpreta todavía reglas ni includes.
+- `AUTH-ACCOUNTS-011`: inventario de metadatos de los archivos convencionales de política sudo/doas, con apertura resistente a symlinks y verificación de tipo, propietario y escritura por grupo/otros. Validado en FreeBSD 15.1 mediante pruebas unitarias, compilación completa e integración daemon/CLI. En el host se encontró un archivo sudoers con metadatos confiables; no se encontraron archivos convencionales adicionales. No interpreta todavía reglas ni includes.
 
 - `AUTH-SSH-001`: consulta de configuración efectiva OpenSSH mediante `sshd -T`; inventaría acceso root, autenticación por contraseña/clave pública, forwarding y límite de intentos. No muestra líneas completas ni modifica configuración. Validado con pruebas unitarias normal/root, compilación y ejecución integrada mediante daemon/CLI en FreeBSD 15.1.
 
@@ -133,7 +133,7 @@ Auditar:
   - `AUTH-SSH-005` implementado y validado en FreeBSD 15.1 mediante pruebas unitarias, compilación completa e integración daemon/CLI. Inventaría cantidades efectivas de `AllowUsers`, `AllowGroups`, `DenyUsers` y `DenyGroups`, sin exponer nombres ni patrones.
   - `AUTH-SSH-006` implementado y validado en FreeBSD 15.1: pruebas unitarias normal/root, compilación completa e integración daemon/CLI. El host devuelve PASS; `UsePAM` está activo y el archivo de servicio es regular, root-owned, no modificable por grupo/otros y no vacío. No interpreta la semántica ni el orden de módulos PAM.
 - [ ] PAM y mecanismos de autenticación configurados, evitando asumir módulos no instalados.
-  - `AUTH-SSH-006` implementado; pendiente de validación operativa. Comprueba `UsePAM` efectivo y metadatos de `/etc/pam.d/sshd`, sin asumir módulos concretos ni leer/alterar la pila.
+  - `AUTH-SSH-006` implementado y validado en FreeBSD 15.1 mediante pruebas unitarias normal/root, compilación completa e integración daemon/CLI. El host devolvió PASS con `UsePAM` activo y metadatos confiables de `/etc/pam.d/sshd`. No interpreta la semántica ni el orden de módulos.
 - [ ] Uso y configuración de sudo/doas si existen; reglas demasiado amplias, NOPASSWD y permisos de edición. `AUTH-ACCOUNTS-011` cubre únicamente metadatos de los archivos convencionales; interpretación de reglas, includes y validación semántica siguen pendientes.
 - [ ] Sesiones activas y procesos de login, con información limitada y sin volcar datos personales innecesarios.
 
