@@ -33,6 +33,7 @@ main(void)
     assert((st.st_mode & 0777) == 0600);
     assert(st.st_uid == geteuid());
     logger_log("TEST", "logger hardening regression");
+    assert(logger_log_sync("TEST", "durable logger regression") == 0);
     logger_close();
 
     fd = open(regular, O_RDONLY);
@@ -41,6 +42,7 @@ main(void)
     assert(n > 0);
     buffer[n] = '\0';
     assert(strstr(buffer, "logger hardening regression") != NULL);
+    assert(strstr(buffer, "durable logger regression") != NULL);
     assert(close(fd) == 0);
     assert(unlink(regular) == 0);
 
@@ -124,6 +126,11 @@ main(void)
     logger_close();
     assert(rmdir(directory) == 0);
 
-    puts("PASS: logger append, rename/copy-truncate rotation, symlink rejection and non-regular-file rejection");
+    /* A stderr fallback is not an acceptable durable audit destination. */
+    assert(logger_init(NULL) == 0);
+    assert(logger_log_sync("TEST", "must not use stderr") == -1);
+    logger_close();
+
+    puts("PASS: logger append, durable fsync, rotation, symlink and non-regular-file rejection");
     return 0;
 }
