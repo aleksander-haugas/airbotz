@@ -524,7 +524,7 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 
 - Implementado como inventario de metadatos de los seis nombres convencionales de claves host RSA, ECDSA y Ed25519 bajo `/etc/ssh`. Verifica tipo regular y propietario root; exige que las claves privadas no concedan permisos a grupo/otros y que las claves públicas no sean modificables por grupo/otros.
 - Usa `path_open_file()` y `fstat()`, sin seguir symlinks finales, leer material criptográfico, calcular fingerprints ni revelar rutas. Los nombres son candidatos convencionales: las ausencias se contabilizan, no se interpretan como fallo porque el host puede usar rutas o algoritmos personalizados.
-- Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de catálogo y evidencia/source; pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
+- Requiere root y devuelve SKIP fuera de FreeBSD. Incluye prueba unitaria de catálogo y evidencia/source. Validado en FreeBSD 15.1: pruebas unitarias, compilación completa, instalación, reinicio e integración CLI/daemon completados. Resultado real: `private_keys_checked=3`, `public_keys_checked=3`, `missing_candidates=0`, `unsafe_files=0`, `metadata_errors=0`; estado `INFO`. Los seis archivos convencionales examinados tenían metadatos aceptables; no se leyó material criptográfico ni se calcularon fingerprints.
 
 ### SYS-FILES-008 — inventario de enlaces duros en archivos sensibles
 
