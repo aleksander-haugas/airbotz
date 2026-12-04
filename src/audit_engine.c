@@ -5069,6 +5069,115 @@ check_sensitive_file_acls(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 /*
+ * Inventory hard-link metadata on fixed sensitive files. A link count
+ * above one is contextual evidence for review, not proof of compromise.
+ * File contents and link destinations are never read or disclosed.
+ */
+static int
+check_sensitive_file_hardlinks(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/etc/master.passwd",
+        "/etc/passwd",
+        "/etc/group",
+        "/etc/rc.conf",
+        "/etc/ssh/sshd_config",
+        "/boot/loader.conf",
+        "/usr/local/sbin/airbotz",
+        "/usr/local/etc/rc.d/airbotz",
+        "/usr/local/etc/airbotz/airbotz.conf"
+    };
+    size_t i, checked = 0, missing = 0, unsafe = 0, errors = 0;
+    size_t multiply_linked = 0;
+    unsigned long long extra_links = 0;
+
+    if (!result)
+        return -1;
+
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+        int fd = path_open_file(paths[i], O_RDONLY | O_NONBLOCK, 0);
+        int saved_errno;
+
+        if (fd < 0) {
+            saved_errno = errno;
+            if (saved_errno == ENOENT)
+                missing++;
+            else if (saved_errno == EPERM || saved_errno == ELOOP ||
+                     saved_errno == EACCES || saved_errno == ENOTDIR)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        if (fstat(fd, &st) != 0) {
+            errors++;
+            close(fd);
+            continue;
+        }
+        close(fd);
+        if (!S_ISREG(st.st_mode)) {
+            unsafe++;
+            continue;
+        }
+        checked++;
+        if (st.st_nlink > 1) {
+            multiply_linked++;
+            extra_links += (unsigned long long)st.st_nlink - 1ULL;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_hardlink_inventory_incomplete");
+    } else if (unsafe || multiply_linked) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_hardlinks_require_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_file_hardlink_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "files_checked=%lu;missing_files=%lu;unsafe_files=%lu;"
+             "multiply_linked_files=%lu;extra_hard_links=%llu;"
+             "metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)unsafe, (unsigned long)multiply_linked,
+             extra_links, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "sensitive_regular_files_have_reviewed_hard_link_counts");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (multiply_linked || unsafe || errors) ?
+             "review_sensitive_file_hard_link_counts_and_paths_in_host_context" :
+             "review_sensitive_file_hard_link_inventory_in_host_context");
+    snprintf(result->source, sizeof(result->source),
+             "path_open_file+fstat:st_nlink");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_sensitive_file_hardlinks(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "sensitive_file_hardlink_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
+#if defined(__FreeBSD__)
+/*
  * Inspect final components of fixed sensitive paths without following
  * symbolic links. Parent directories are opened and pinned by path_lstat().
  * No link targets, path names, or file contents are disclosed.
@@ -5493,6 +5602,13 @@ static const struct audit_check_descriptor checks[] = {
         "Sensitive path symbolic link inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_sensitive_path_symlinks
+    },
+    {
+        "SYS-FILES-008",
+        "system",
+        "Sensitive file hard link inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_sensitive_file_hardlinks
     },
 };
 
