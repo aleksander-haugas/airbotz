@@ -2837,8 +2837,8 @@ static const struct audit_check_descriptor checks[] = {
         "Kernel process security sysctl inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_security_sysctls
-    }
-    ,{
+    },
+    {
         "SYS-KERNEL-004",
         "system",
         "Kernel ELF memory protection inventory",
