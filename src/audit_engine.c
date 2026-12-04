@@ -17,6 +17,7 @@
 #include <sys/linker.h>
 #include <sys/mount.h>
 #include <kvm.h>
+#include <fts.h>
 #endif
 #include <sys/wait.h>
 #include <signal.h>
@@ -4589,6 +4590,174 @@ check_airbotz_installation_metadata(struct audit_check_result *result)
 #endif
 
 
+
+#if defined(__FreeBSD__)
+/*
+ * Inventory SUID/SGID regular files in fixed system executable trees.
+ * Traversal is physical, does not cross filesystem boundaries, is bounded,
+ * and never reads file contents or emits paths/names.
+ */
+static int
+check_suid_sgid_inventory(struct audit_check_result *result)
+{
+    static const struct {
+        const char *path;
+        int required;
+    } roots[] = {
+        { "/usr/bin", 1 },
+        { "/usr/sbin", 1 },
+        { "/usr/libexec", 1 },
+        { "/usr/local/bin", 0 },
+        { "/usr/local/sbin", 0 }
+    };
+    size_t i, roots_checked = 0, missing_required = 0;
+    size_t missing_optional = 0, unsafe_roots = 0, errors = 0;
+    size_t entries_scanned = 0, suid_files = 0, sgid_files = 0;
+    size_t both_files = 0;
+    int truncated = 0;
+
+    if (!result)
+        return -1;
+
+    for (i = 0; i < sizeof(roots) / sizeof(roots[0]); i++) {
+        char *root_paths[2];
+        FTS *tree;
+        FTSENT *entry;
+
+        root_paths[0] = (char *)roots[i].path;
+        root_paths[1] = NULL;
+        tree = fts_open(root_paths,
+                        FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
+        if (!tree) {
+            errors++;
+            continue;
+        }
+
+        for (;;) {
+            errno = 0;
+            entry = fts_read(tree);
+            if (!entry) {
+                if (errno != 0)
+                    errors++;
+                break;
+            }
+            if (entries_scanned >= 50000U) {
+                truncated = 1;
+                break;
+            }
+            entries_scanned++;
+
+            switch (entry->fts_info) {
+            case FTS_D:
+                if (entry->fts_level == 0)
+                    roots_checked++;
+                break;
+            case FTS_F:
+                if (entry->fts_level == 0) {
+                    unsafe_roots++;
+                    break;
+                }
+                if (!entry->fts_statp) {
+                    errors++;
+                    break;
+                }
+                {
+                    int has_suid =
+                        (entry->fts_statp->st_mode & S_ISUID) != 0;
+                    int has_sgid =
+                        (entry->fts_statp->st_mode & S_ISGID) != 0;
+                    if (has_suid)
+                        suid_files++;
+                    if (has_sgid)
+                        sgid_files++;
+                    if (has_suid && has_sgid)
+                        both_files++;
+                }
+                break;
+            case FTS_NS:
+            case FTS_ERR:
+            case FTS_DNR:
+                if (entry->fts_level == 0 &&
+                    entry->fts_errno == ENOENT) {
+                    if (roots[i].required)
+                        missing_required++;
+                    else
+                        missing_optional++;
+                } else {
+                    errors++;
+                }
+                break;
+            case FTS_SL:
+            case FTS_SLNONE:
+                if (entry->fts_level == 0)
+                    unsafe_roots++;
+                break;
+            default:
+                break;
+            }
+        }
+
+        if (fts_close(tree) != 0)
+            errors++;
+        if (truncated)
+            break;
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "suid_sgid_inventory_incomplete");
+    } else if (missing_required || unsafe_roots || truncated) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "suid_sgid_inventory_requires_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "suid_sgid_file_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "roots_checked=%lu;missing_required_roots=%lu;"
+             "missing_optional_roots=%lu;entries_scanned=%lu;"
+             "suid_files=%lu;sgid_files=%lu;both_files=%lu;"
+             "unsafe_roots=%lu;metadata_errors=%lu;truncated=%d",
+             (unsigned long)roots_checked,
+             (unsigned long)missing_required,
+             (unsigned long)missing_optional,
+             (unsigned long)entries_scanned,
+             (unsigned long)suid_files, (unsigned long)sgid_files,
+             (unsigned long)both_files, (unsigned long)unsafe_roots,
+             (unsigned long)errors, truncated);
+    snprintf(result->expected, sizeof(result->expected),
+             "fixed_system_executable_trees_scanned_without_following_symlinks_or_crossing_filesystems");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (suid_files || sgid_files) ?
+             "review_each_suid_sgid_binary_for_necessity_and_package_ownership" :
+             (errors || missing_required || unsafe_roots || truncated) ?
+             "review_incomplete_suid_sgid_inventory" : "none");
+    snprintf(result->source, sizeof(result->source),
+             "fts_physical+fts_xdev+fts_stat");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_suid_sgid_inventory(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "suid_sgid_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -4890,6 +5059,13 @@ static const struct audit_check_descriptor checks[] = {
         "AirBotz installation file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_airbotz_installation_metadata
+    },
+    {
+        "SYS-FILES-004",
+        "system",
+        "SUID and SGID executable inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_suid_sgid_inventory
     },
 };
 
