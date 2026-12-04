@@ -5067,6 +5067,103 @@ check_sensitive_file_acls(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+/*
+ * Inspect final components of fixed sensitive paths without following
+ * symbolic links. Parent directories are opened and pinned by path_lstat().
+ * No link targets, path names, or file contents are disclosed.
+ */
+static int
+check_sensitive_path_symlinks(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/etc/master.passwd",
+        "/etc/passwd",
+        "/etc/group",
+        "/etc/rc.conf",
+        "/etc/ssh/sshd_config",
+        "/boot/loader.conf",
+        "/usr/local/sbin/airbotz",
+        "/usr/local/etc/rc.d/airbotz",
+        "/usr/local/etc/airbotz/airbotz.conf"
+    };
+    size_t i, checked = 0, missing = 0, symlinks = 0;
+    size_t unsafe = 0, other_types = 0, errors = 0;
+
+    if (!result)
+        return -1;
+
+    for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat st;
+
+        if (path_lstat(paths[i], &st) != 0) {
+            int saved_errno = errno;
+            if (saved_errno == ENOENT)
+                missing++;
+            else if (saved_errno == EPERM || saved_errno == ELOOP ||
+                     saved_errno == EACCES)
+                unsafe++;
+            else
+                errors++;
+            continue;
+        }
+        if (S_ISLNK(st.st_mode)) {
+            symlinks++;
+        } else if (S_ISREG(st.st_mode)) {
+            checked++;
+        } else {
+            other_types++;
+        }
+    }
+
+    if (errors) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_path_symlink_inventory_incomplete");
+    } else if (symlinks || unsafe || other_types) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_path_indirection_requires_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "sensitive_path_symlink_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "regular_files=%lu;missing_files=%lu;symlink_files=%lu;"
+             "unsafe_paths=%lu;unexpected_types=%lu;metadata_errors=%lu",
+             (unsigned long)checked, (unsigned long)missing,
+             (unsigned long)symlinks, (unsigned long)unsafe,
+             (unsigned long)other_types, (unsigned long)errors);
+    snprintf(result->expected, sizeof(result->expected),
+             "sensitive_path_final_components_are_regular_files_without_following_symlinks");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (symlinks || unsafe || other_types || errors) ?
+             "review_sensitive_path_indirection_and_object_types" :
+             "review_sensitive_path_symlink_inventory_in_host_context");
+    snprintf(result->source, sizeof(result->source),
+             "path_lstat+fstatat:AT_SYMLINK_NOFOLLOW");
+    return errors ? -1 : 0;
+}
+#else
+static int
+check_sensitive_path_symlinks(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "sensitive_path_symlink_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -5389,6 +5486,13 @@ static const struct audit_check_descriptor checks[] = {
         "Sensitive file access ACL inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_sensitive_file_acls
+    },
+    {
+        "SYS-FILES-007",
+        "system",
+        "Sensitive path symbolic link inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_sensitive_path_symlinks
     },
 };
 
