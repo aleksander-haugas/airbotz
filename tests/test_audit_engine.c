@@ -45,7 +45,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 38);
+    assert(audit_engine_check_count() == 39);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -104,7 +104,12 @@ main(void)
     assert(strcmp(check->check_id, "SYS-STORAGE-003") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_NONE);
-    assert(audit_engine_check_at(38) == NULL);
+    check = audit_engine_check_at(38);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-STORAGE-004") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_NONE);
+    assert(audit_engine_check_at(39) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -685,6 +690,26 @@ main(void)
             assert(strstr(result.evidence, "tmp_mounted=") != NULL);
             assert(strstr(result.evidence, "var_separate=") != NULL);
             assert(strstr(result.evidence, "home_separate=") != NULL);
+            assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
+        }
+    }
+
+    assert(audit_engine_selection_matches(38, "system", NULL));
+    assert(audit_engine_selection_matches(38, NULL, "SYS-STORAGE-004"));
+    {
+        int rc = audit_engine_run_check(38, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SYS-STORAGE-004") == 0);
+        assert(strcmp(result.category, "system") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_NONE);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO ||
+            result.status == AUDIT_STATUS_WARN) {
+            assert(strstr(result.evidence, "block_metrics_checked=") != NULL);
+            assert(strstr(result.evidence, "inode_metrics_checked=") != NULL);
             assert(strcmp(result.source, "getmntinfo:MNT_NOWAIT") == 0);
         }
     }
