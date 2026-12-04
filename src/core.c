@@ -7575,6 +7575,7 @@ static int
 handle_audit_request(char *response, size_t response_size,
                      const char *category_filter, const char *check_filter)
 {
+    (void)audit_engine_set_ipc_socket_path(cfg.socket_path);
     struct stat st;
     size_t used = 0, active = 0, i;
     int pf_enabled = 0;
