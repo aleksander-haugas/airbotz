@@ -63,7 +63,8 @@ main(void)
     entries = NULL;
 
     candidates[0].path = a; candidates[0].prefix = "etc"; candidates[0].required = 1;
-    candidates[1].path = "/tmp/airbotz-profile-root-does-not-exist";
+    assert(snprintf(linkpath, sizeof(linkpath), "%s/absent", dir) > 0);
+    candidates[1].path = linkpath;
     candidates[1].prefix = "var"; candidates[1].required = 0;
     assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == 0);
     assert(resolution.selected_roots == 1 && resolution.missing_optional_roots == 1);
@@ -73,6 +74,7 @@ main(void)
     errno = 0;
     assert(integrity_profile_resolve(candidates, 2, &resolved, &resolution) == -1);
     assert(errno == ENOENT && resolved == NULL);
+    assert(snprintf(linkpath, sizeof(linkpath), "%s/link", dir) > 0);
     candidates[1].path = linkpath; candidates[1].prefix = "opt";
     assert(symlink(a, linkpath) == 0);
     errno = 0;
