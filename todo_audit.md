@@ -461,3 +461,11 @@ La prueba `make tests/test_core_lifecycle && ./tests/test_core_lifecycle` termin
 - Implementado como inventario de solo lectura mediante `getmntinfo(MNT_NOWAIT)`. Cuenta sistemas de archivos con menos del 5% de bloques disponibles o inodos libres, sin revelar puntos de montaje ni identificadores.
 - El umbral del 5% es una heurística operativa de aviso, no una política universal; las métricas no disponibles se contabilizan por separado. Devuelve WARN si detecta presión bajo ese umbral e INFO en caso contrario.
 - Validado en FreeBSD 15.1: `mounts_total=31`, `block_metrics_checked=31`, `block_metrics_unavailable=0`, `mounts_below_5pct_available_blocks=0`, `inode_metrics_checked=21`, `inode_metrics_unavailable=10`, `mounts_below_5pct_free_inodes=0`; estado `INFO`. Prueba del catálogo, compilación completa, instalación, reinicio e integración daemon/CLI completados. Las 10 métricas de inodos no disponibles quedan diferenciadas y no se interpretan como capacidad ilimitada.
+
+
+### SYS-STORAGE-005 — capacidad y uso efectivo de swap
+
+- Implementado como inventario agregado mediante `kvm_getswapinfo(3)` de libkvm. Informa número de dispositivos, páginas totales/en uso/disponibles, tamaño de página y porcentaje utilizado; nunca expone nombres ni rutas de dispositivos.
+- Requiere root para consultar las estadísticas live del kernel. Es estrictamente de solo lectura y no activa, desactiva ni reconfigura swap.
+- El resultado es INFO: el porcentaje de swap utilizado debe interpretarse junto con presión de memoria, actividad de paginación y tendencia temporal; no se aplica un umbral universal.
+- Pendiente de pruebas, compilación e integración CLI/daemon en FreeBSD 15.1.
