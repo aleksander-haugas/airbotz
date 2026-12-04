@@ -56,7 +56,7 @@ main(void)
     assert(fd>=0);
     assert(pwrite(fd,"X",1,0)==1);
     close(fd);
-    assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output,&count)!=0);
+    assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output_profile,&output,&count)!=0);
     unlinkat(dfd,"baseline.db",0);
     close(dfd);
     rmdir(dir);
