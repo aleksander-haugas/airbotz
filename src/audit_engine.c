@@ -2090,7 +2090,7 @@ check_privilege_escalation_policy(struct audit_check_result *result)
             continue;
         }
         checked++;
-        if (strncmp(paths[i], "/usr/local/etc/sudoers", 23) == 0 ||
+        if (strcmp(paths[i], "/usr/local/etc/sudoers") == 0 ||
             strcmp(paths[i], "/etc/sudoers") == 0)
             sudo_files++;
         else
