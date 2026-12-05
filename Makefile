@@ -12,8 +12,8 @@ all: airbotz airbotz-integrity-sign
 airbotz-integrity-sign: tools/airbotz-integrity-sign.c
 	$(CC) $(CFLAGS) -o $@ tools/airbotz-integrity-sign.c -lcrypto
 
-tests/test_integrity_signature_verify: tests/test_integrity_signature_verify.c src/integrity_signature.c include/integrity_signature.h
-	$(CC) $(CFLAGS) -o $@ tests/test_integrity_signature_verify.c src/integrity_signature.c -lcrypto
+tests/test_integrity_signature_verify: tests/test_integrity_signature_verify.c src/integrity_signature.c src/path_security.c include/integrity_signature.h include/path_security.h
+	$(CC) $(CFLAGS) -o $@ tests/test_integrity_signature_verify.c src/integrity_signature.c src/path_security.c -lcrypto
 
 test-integrity-sign: airbotz-integrity-sign tests/test_integrity_signature_verify
 	sh tests/test_integrity_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_signature_verify
