@@ -290,6 +290,10 @@ scan_directory(struct scan_context *ctx, int dirfd,
     DIR *directory = NULL;
     struct dirent *de;
     struct stat directory_before, directory_after;
+    char failure_path[INTEGRITY_DB_PATH_SIZE];
+
+    (void)snprintf(failure_path, sizeof(failure_path), "%s",
+                   relative_parent[0] ? relative_parent : ".");
 
     if (depth > SCAN_MAX_DEPTH) {
         errno = ELOOP;
@@ -345,6 +349,7 @@ scan_directory(struct scan_context *ctx, int dirfd,
         } else {
             memcpy(relative, de->d_name, name_len + 1);
         }
+        (void)snprintf(failure_path, sizeof(failure_path), "%s", relative);
 
         /* Exclusions apply only to an exact direct child of this root. */
         if (excluded_root_entry && relative_parent[0] == '\0' &&
@@ -465,9 +470,14 @@ scan_directory(struct scan_context *ctx, int dirfd,
     rc = 0;
 out:
     saved_errno = errno;
+    if (rc != 0)
+        (void)fprintf(stderr, "AirBotz integrity scan failed at '%s': %s\\n",
+                      failure_path, strerror(saved_errno));
     if (directory && closedir(directory) != 0 && rc == 0) {
         saved_errno = errno;
         rc = -1;
+        (void)fprintf(stderr, "AirBotz integrity scan: closedir '%s': %s\\n",
+                      failure_path, strerror(saved_errno));
     }
     errno = saved_errno;
     return rc;
