@@ -183,6 +183,7 @@ int
 integrity_signature_verify_at(int dirfd, const char *manifest_name,
     const char *signature_name, const char *public_key_path, uid_t owner)
 {
+    struct stat dir_st;
     unsigned char *manifest = NULL, *signature = NULL;
     size_t manifest_length = 0, signature_length = 0;
     EVP_PKEY *key = NULL;
@@ -191,6 +192,13 @@ integrity_signature_verify_at(int dirfd, const char *manifest_name,
 
     if (dirfd < 0 || !manifest_name || !signature_name || !public_key_path) {
         errno = EINVAL;
+        return -1;
+    }
+    if (fstat(dirfd, &dir_st) != 0)
+        return -1;
+    if (!S_ISDIR(dir_st.st_mode) || dir_st.st_uid != owner ||
+        (dir_st.st_mode & 0077) != 0) {
+        errno = EPERM;
         return -1;
     }
     if (read_state_file(dirfd, manifest_name, owner, MANIFEST_MAX_SIZE, 0,
