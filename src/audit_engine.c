@@ -5595,7 +5595,7 @@ check_installed_package_integrity(struct audit_check_result *result)
             break;
         }
         if ((now.tv_sec - start.tv_sec) * 1000LL +
-            (now.tv_nsec - start.tv_nsec) / 1000000LL >= 8000) {
+            (now.tv_nsec - start.tv_nsec) / 1000000LL >= 60000) {
             timed_out = 1;
             break;
         }
