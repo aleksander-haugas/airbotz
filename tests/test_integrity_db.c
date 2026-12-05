@@ -25,6 +25,7 @@ main(void)
     memset(&input_profile,0,sizeof(input_profile));
     input_profile.policy_version=1;
     input_profile.root_count=16;
+    input_profile.generation=7;
     memset(input_profile.policy_sha256,0xa5,sizeof(input_profile.policy_sha256));
     strcpy(input[0].path,"usr/local/bin/airbotz");
     input[0].type=INTEGRITY_OBJECT_REGULAR;
@@ -39,6 +40,7 @@ main(void)
     assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output_profile,&output,&count)==0);
     assert(output_profile.policy_version==input_profile.policy_version);
     assert(output_profile.root_count==input_profile.root_count);
+    assert(output_profile.generation==input_profile.generation);
     assert(memcmp(output_profile.policy_sha256,input_profile.policy_sha256,32)==0);
     assert(count==2);
     assert(strcmp(output[0].path,input[0].path)==0);

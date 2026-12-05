@@ -11,7 +11,8 @@
 #include <stdint.h>
 #include <openssl/evp.h>
 
-#define DB_HEADER_SIZE 96U
+#define DB_HEADER_V2_SIZE 96U
+#define DB_HEADER_SIZE 104U
 #define DB_MAX_PAYLOAD (64U * 1024U * 1024U)
 #define DB_MAX_ROOTS 32U
 
@@ -180,13 +181,15 @@ integrity_db_store_at(int dirfd,const char *name,uid_t owner,
        digest_len!=32) { free(payload); errno=EIO; return -1; }
     memset(header,0,sizeof(header));
     memcpy(header,db_magic,sizeof(db_magic));
-    put32(header+8,2);
+    if (profile->generation == 0) { free(payload); errno=EINVAL; return -1; }
+    put32(header+8,3);
     put32(header+12,(uint32_t)count);
     put64(header+16,(uint64_t)payload_len);
     memcpy(header+24,digest,32);
     put32(header+56,profile->policy_version);
     put32(header+60,profile->root_count);
     memcpy(header+64,profile->policy_sha256,32);
+    put64(header+96,profile->generation);
     if(snprintf(temp,sizeof(temp),".%s.tmp.%ld",name,(long)getpid())<0 ||
        strlen(temp)>=sizeof(temp)-1) { free(payload); errno=EINVAL; return -1; }
     fd=openat(dirfd,temp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -241,7 +244,8 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
     struct stat st;
     uint32_t nitems;
     uint64_t plen64;
-    size_t plen,off=0,i;
+    size_t plen,off=0,i,header_size;
+    uint32_t format_version;
     int fd=-1,saved;
     unsigned char extra;
     if(!profile||!entries||!count||!valid_name(name)||
@@ -253,16 +257,22 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
     if(fd<0) return -1;
     if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=owner||
        st.st_nlink!=1||(st.st_mode & 0077)!=0||
-       read_all(fd,header,sizeof(header))!=0) goto fail;
+       read_all(fd,header,DB_HEADER_V2_SIZE)!=0) goto fail;
+    format_version=get32(header+8);
+    header_size = format_version == 2 ? DB_HEADER_V2_SIZE : DB_HEADER_SIZE;
+    if (format_version == 3 && read_all(fd,header+DB_HEADER_V2_SIZE,
+            DB_HEADER_SIZE-DB_HEADER_V2_SIZE)!=0) goto fail;
     nitems=get32(header+12); plen64=get64(header+16);
-    if(memcmp(header,db_magic,8)!=0||get32(header+8)!=2||
+    if(memcmp(header,db_magic,8)!=0||(format_version!=2&&format_version!=3)||
        nitems>INTEGRITY_DB_MAX_ENTRIES||plen64>DB_MAX_PAYLOAD||
        plen64>(uint64_t)SIZE_MAX||
        get32(header+56)==0||get32(header+60)==0||
        get32(header+60)>DB_MAX_ROOTS||
-       st.st_size!=(off_t)(DB_HEADER_SIZE+(size_t)plen64)) { errno=EINVAL; goto fail; }
+       st.st_size!=(off_t)(header_size+(size_t)plen64) ||
+       (format_version==3 && get64(header+96)==0)) { errno=EINVAL; goto fail; }
     profile->policy_version=get32(header+56);
     profile->root_count=get32(header+60);
+    profile->generation=format_version==2 ? 0 : get64(header+96);
     memcpy(profile->policy_sha256,header+64,32);
     plen=(size_t)plen64;
     payload=malloc(plen?plen:1);
