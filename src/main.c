@@ -548,8 +548,8 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
         }
         while (audit_request && strncmp(response, "RUNNING", 7) == 0) {
             struct timespec pause = { 0, 100000000L };
-            if (poll_count++ >= 200) {
-                fprintf(stderr, "Audit worker exceeded the 20-second client wait limit\n");
+            if (poll_count++ >= 1200) {
+                fprintf(stderr, "Audit worker exceeded the 120-second client wait limit\n");
                 return AUDIT_EXIT_EXECUTION_ERROR;
             }
             (void)nanosleep(&pause, NULL);
