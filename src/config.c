@@ -340,6 +340,8 @@ int config_load(const char *path, struct ab_config *c) {
     c->network_scan_unique_sources_threshold = 5;
     c->network_device_active_seconds = 86400;
     c->network_risk_decay_half_life_seconds = 604800;
+    c->integrity_signature_required = 0;
+    c->integrity_public_key[0] = '\0';
     c->ssh_block_threshold = 8;
     c->ssh_block_window_seconds = 300;
     c->ssh_block_temp_seconds = 600;
@@ -737,6 +739,23 @@ int config_load(const char *path, struct ab_config *c) {
             }
             if (x < 4096 || x > 1048576) { fclose(f); return -1; }
             c->network_capture_buffer_bytes = (unsigned)x;
+        } else if (!strcmp(k, "integrity_signature_required")) {
+            bit = UINT64_C(1) << 55;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (!strcmp(v, "true")) c->integrity_signature_required = 1;
+            else if (!strcmp(v, "false")) c->integrity_signature_required = 0;
+            else { fclose(f); return -1; }
+        } else if (!strcmp(k, "integrity_public_key")) {
+            bit = UINT64_C(1) << 56;
+            if ((seen & bit) || !*v || v[0] != '/' ||
+                strlen(v) >= sizeof(c->integrity_public_key)) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
+            snprintf(c->integrity_public_key, sizeof(c->integrity_public_key),
+                     "%s", v);
         } else {
             fclose(f);
             return -1;
@@ -766,6 +785,10 @@ int config_load(const char *path, struct ab_config *c) {
     if (c->network_capture_enabled &&
         (!(seen & (UINT64_C(1) << 41)) || !c->network_interfaces[0] ||
          !(seen & (UINT64_C(1) << 42))))
+        return -1;
+
+    if (c->integrity_signature_required &&
+        (!(seen & (UINT64_C(1) << 56)) || !c->integrity_public_key[0]))
         return -1;
 
     /* These operational switches must come from the active config file. */
