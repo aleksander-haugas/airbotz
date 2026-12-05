@@ -430,7 +430,9 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
 
         prefix_len = strlen(roots[r].prefix);
         if ((roots[r].fd >= 0 ?
-             integrity_scan_root_fd(roots[r].fd, &part, &part_count, &one) :
+             integrity_scan_root_fd_excluding_root_entry(roots[r].fd,
+                 strcmp(roots[r].path, "/boot") == 0 ? "entropy" : NULL,
+                 &part, &part_count, &one) :
              integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0)
             goto fail;
         if (roots[r].fd >= 0) {
