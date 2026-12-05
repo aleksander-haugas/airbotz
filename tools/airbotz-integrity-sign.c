@@ -137,7 +137,7 @@ sign_manifest(const char *manifest, const char *private_path,
         EVP_DigestSignInit(ctx, NULL, NULL, NULL, key) != 1 ||
         EVP_DigestSign(ctx, signature, &signature_length, data, length) != 1 ||
         signature_length != sizeof(signature) ||
-        write_exclusive(signature_path, signature, signature_length, 0644) != 0)
+        write_exclusive(signature_path, signature, signature_length, 0600) != 0)
         goto out;
     rc = 0;
 out:
