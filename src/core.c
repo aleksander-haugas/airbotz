@@ -7578,6 +7578,8 @@ handle_audit_request(char *response, size_t response_size,
     (void)audit_engine_set_ipc_socket_path(cfg.socket_path);
     (void)audit_engine_set_log_file_path(cfg.log_file);
     (void)audit_engine_set_storage_dir_path(cfg.storage_dir);
+    (void)audit_engine_set_integrity_signature(cfg.integrity_signature_required,
+        cfg.integrity_signature_required ? cfg.integrity_public_key : NULL);
     struct stat st;
     size_t used = 0, active = 0, i;
     int pf_enabled = 0;
