@@ -283,7 +283,8 @@ hash_symlink_at(int dirfd, const char *name, const struct stat *expected,
 
 static int
 scan_directory(struct scan_context *ctx, int dirfd,
-               const char *relative_parent, unsigned int depth)
+               const char *relative_parent, unsigned int depth,
+               const char *excluded_root_entry)
 {
     int duplicate_fd = -1, rc = -1, saved_errno = 0;
     DIR *directory = NULL;
@@ -345,6 +346,11 @@ scan_directory(struct scan_context *ctx, int dirfd,
             memcpy(relative, de->d_name, name_len + 1);
         }
 
+        /* Exclusions apply only to an exact direct child of this root. */
+        if (excluded_root_entry && relative_parent[0] == '\0' &&
+            strcmp(de->d_name, excluded_root_entry) == 0)
+            continue;
+
         if (fstatat(dirfd, de->d_name, &entry_st, AT_SYMLINK_NOFOLLOW) != 0)
             goto out;
 
@@ -373,7 +379,7 @@ scan_directory(struct scan_context *ctx, int dirfd,
                 errno = ESTALE;
                 goto out;
             }
-            if (scan_directory(ctx, child_fd, relative, depth + 1) != 0) {
+            if (scan_directory(ctx, child_fd, relative, depth + 1, excluded_root_entry) != 0) {
                 saved_errno = errno;
                 close(child_fd);
                 errno = saved_errno;
@@ -468,14 +474,18 @@ out:
 }
 
 int
-integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
-                       size_t *count, struct integrity_scan_stats *stats)
+integrity_scan_root_fd_excluding_root_entry(int root_fd, const char *entry_name,
+                       struct integrity_entry **entries, size_t *count,
+                       struct integrity_scan_stats *stats)
 {
     struct scan_context ctx;
     struct stat root_before, root_after;
     int saved_errno, rc = -1;
 
-    if (root_fd < 0 || !entries || !count || !stats) {
+    if (root_fd < 0 || !entries || !count || !stats ||
+        (entry_name && (!entry_name[0] || strchr(entry_name, '/') ||
+         strcmp(entry_name, ".") == 0 || strcmp(entry_name, "..") == 0 ||
+         strlen(entry_name) >= INTEGRITY_DB_PATH_SIZE))) {
         errno = EINVAL;
         return -1;
     }
@@ -491,7 +501,7 @@ integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
         return -1;
     }
     ctx.root_device = root_before.st_dev;
-    if (scan_directory(&ctx, root_fd, "", 0) != 0)
+    if (scan_directory(&ctx, root_fd, "", 0, entry_name) != 0)
         goto out;
     if (fstat(root_fd, &root_after) != 0)
         goto out;
@@ -510,6 +520,14 @@ out:
     free(ctx.items);
     errno = saved_errno;
     return rc;
+}
+
+int
+integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
+                       size_t *count, struct integrity_scan_stats *stats)
+{
+    return integrity_scan_root_fd_excluding_root_entry(root_fd, NULL,
+                                                        entries, count, stats);
 }
 
 int

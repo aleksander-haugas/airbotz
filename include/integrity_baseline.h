@@ -5,7 +5,7 @@
 #include <sys/types.h>
 #include <stddef.h>
 #include <stdint.h>
-#define INTEGRITY_BASELINE_POLICY_VERSION 1U
+#define INTEGRITY_BASELINE_POLICY_VERSION 2U
 #define INTEGRITY_BASELINE_DEFAULT_NAME "system-baseline.db"
 struct integrity_baseline_result {
     struct integrity_scan_stats scan;

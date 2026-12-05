@@ -25,6 +25,10 @@ struct integrity_scan_stats {
 /* Scan through a caller-owned, already-open directory descriptor. */
 int integrity_scan_root_fd(int root_fd, struct integrity_entry **entries,
                            size_t *count, struct integrity_scan_stats *stats);
+/* Exclude one exact direct child name of the scan root; nested names remain scanned. */
+int integrity_scan_root_fd_excluding_root_entry(int root_fd, const char *entry_name,
+                           struct integrity_entry **entries, size_t *count,
+                           struct integrity_scan_stats *stats);
 int integrity_scan_root(const char *root, struct integrity_entry **entries,
                         size_t *count, struct integrity_scan_stats *stats);
 
