@@ -7,6 +7,7 @@
 #include "audit_engine.h"
 #include "integrity_baseline.h"
 #include "integrity_compare.h"
+#include "integrity_signature.h"
 
 #include <sys/types.h>
 #include <limits.h>
@@ -5075,6 +5076,8 @@ static char audit_ipc_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)] =
     "/var/run/airbotz.sock";
 static char audit_log_file_path[PATH_MAX] = "/var/log/airbotz.log";
 static char audit_storage_dir_path[PATH_MAX] = "/var/db/airbotz";
+static int audit_integrity_signature_required;
+static char audit_integrity_public_key_path[PATH_MAX];
 
 int
 audit_engine_set_log_file_path(const char *path)
@@ -5113,6 +5116,34 @@ audit_engine_set_storage_dir_path(const char *path)
         return -1;
     }
     memcpy(audit_storage_dir_path, path, length + 1);
+    return 0;
+}
+
+int
+audit_engine_set_integrity_signature(int required, const char *public_key_path)
+{
+    size_t length;
+
+    if (required != 0 && required != 1) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (!required) {
+        audit_integrity_signature_required = 0;
+        audit_integrity_public_key_path[0] = '\\0';
+        return 0;
+    }
+    if (!public_key_path || public_key_path[0] != '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    length = strlen(public_key_path);
+    if (length == 0 || length >= sizeof(audit_integrity_public_key_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(audit_integrity_public_key_path, public_key_path, length + 1);
+    audit_integrity_signature_required = 1;
     return 0;
 }
 
@@ -5162,6 +5193,52 @@ check_integrity_baseline(struct audit_check_result *result)
         snprintf(result->source, sizeof(result->source),
                  "path_open_file+fstat:storage_directory");
         return -1;
+    }
+    if (audit_integrity_signature_required) {
+        struct stat manifest_st;
+        if (fstatat(dirfd, INTEGRITY_BASELINE_DEFAULT_NAME, &manifest_st,
+                    AT_SYMLINK_NOFOLLOW) != 0) {
+            saved_errno = errno;
+            close(dirfd);
+            if (saved_errno == ENOENT) {
+                result->status = AUDIT_STATUS_SKIP;
+                result->severity = AUDIT_SEVERITY_INFO;
+                snprintf(result->summary, sizeof(result->summary),
+                         "integrity_baseline_not_initialized");
+                snprintf(result->recommendation, sizeof(result->recommendation),
+                         "run_airbotz_integrity_init_then_sign_baseline_offline");
+                snprintf(result->source, sizeof(result->source),
+                         "fstatat:integrity_manifest");
+                return 0;
+            }
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_HIGH;
+            snprintf(result->summary, sizeof(result->summary),
+                     "integrity_manifest_metadata_check_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "errno=%d", saved_errno);
+            snprintf(result->source, sizeof(result->source),
+                     "fstatat:integrity_manifest");
+            return -1;
+        }
+        if (integrity_signature_verify_at(dirfd,
+                INTEGRITY_BASELINE_DEFAULT_NAME,
+                INTEGRITY_BASELINE_DEFAULT_NAME ".sig",
+                audit_integrity_public_key_path, 0) != 0) {
+            saved_errno = errno;
+            close(dirfd);
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_HIGH;
+            snprintf(result->summary, sizeof(result->summary),
+                     "integrity_baseline_signature_invalid_or_unavailable");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "errno=%d", saved_errno);
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "verify_manifest_signature_and_root_owned_public_key_before_audit");
+            snprintf(result->source, sizeof(result->source),
+                     "integrity_signature_verify_at:Ed25519");
+            return -1;
+        }
     }
     candidates = integrity_profile_default_candidates(&candidate_count);
     if (!candidates || candidate_count == 0) {
@@ -5360,6 +5437,14 @@ int
 audit_engine_set_storage_dir_path(const char *path)
 {
     (void)path;
+    return 0;
+}
+
+int
+audit_engine_set_integrity_signature(int required, const char *public_key_path)
+{
+    (void)required;
+    (void)public_key_path;
     return 0;
 }
 
