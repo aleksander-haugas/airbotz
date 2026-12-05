@@ -378,7 +378,7 @@ Reemplaza deliberadamente el baseline por el estado actual. La CLI exige el argu
 
 **No uses update para borrar una alerta.** Primero verifica y revisa las rutas cambiadas; actualiza solo después de aprobar los cambios y confirmar que el host es confiable. Después de actualizar, vuelve a ejecutar `verify`.
 
-El baseline local no es una instantánea atómica ni protege frente a un atacante privilegiado que pueda alterar el sistema y el propio manifiesto. La firma Ed25519 descrita más abajo permite firmar una copia exportada, pero no está integrada automáticamente en `SYS-INTEGRITY-001`.
+El baseline local no es una instantánea atómica ni protege frente a un atacante privilegiado que pueda alterar el sistema y el propio manifiesto. La firma Ed25519 puede exigirse en `SYS-INTEGRITY-001` mediante `integrity_signature_required=true` e `integrity_public_key=/ruta/absoluta/clave-publica.pem`. El daemon verifica `system-baseline.db.sig` antes de comparar el baseline. La firma debe generarse fuera del daemon y copiarse al directorio `storage_dir` con propietario root y modo `0600`. Si está habilitada y falta/no valida, el control devuelve `ERROR`. La protección anti-rollback sigue pendiente.
 
 ## 8. Direcciones gestionadas por AirBotz / PF
 
@@ -600,6 +600,7 @@ La fuente de verdad es `config/airbotz.conf` junto con el parser `src/config.c`.
 - PF y bloqueo SSH: `enable_pf`, `automatic_blocking`, `pf_temp_table`, `pf_perm_table`, `ssh_block_threshold`, `ssh_block_window_seconds`, `ssh_block_temp_seconds`, `ssh_block_temp_level2_seconds`, `ssh_block_temp_level3_seconds`, `ssh_block_promotion_window_seconds`, `ssh_block_permanent_after`, `ssh_block_exempt_addresses`.
 - Correlación SSH: `ssh_detection_window_seconds`, `ssh_bruteforce_window_seconds`, `ssh_spray_window_seconds`, `ssh_distributed_bruteforce_window_seconds`, `ssh_distributed_spray_window_seconds`, `ssh_invalid_account_window_seconds`, `ssh_success_after_failures_window_seconds`, y sus opciones `*_threshold`, `*_account_threshold`, `*_source_threshold`, `*_per_account_max` y `*_per_source_max` definidas en el sample.
 - Captura y red: `network_capture_enabled`, `network_interfaces`, `network_capture_buffer_bytes`, `network_scan_detection_enabled`, `network_scan_window_seconds`, `network_scan_unique_ports_threshold`, `network_scan_unique_hosts_threshold`, `network_scan_unique_sources_threshold`, `network_slow_scan_window_seconds`, `network_slow_scan_unique_ports_threshold`, `network_device_active_seconds`, `network_risk_decay_half_life_seconds`.
+- Integridad: `integrity_signature_required`, `integrity_public_key`.
 - ARP/IPv6: `arp_gateway_monitor_enabled`, `arp_trusted_mappings`, `ipv6_trusted_routers`, `ipv6_send_trusted_keys`, `ipv6_send_trust_store`.
 
 El parser rechaza claves desconocidas, claves repetidas, valores inválidos y configuraciones incoherentes. No inventes nombres de opciones: consulta el sample de la misma revisión antes de editar. Los valores permitidos y límites numéricos se validan en `src/config.c`.
