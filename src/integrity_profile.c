@@ -438,8 +438,13 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
              integrity_scan_root_fd_excluding_root_entry(roots[r].fd,
                  strcmp(roots[r].path, "/boot") == 0 ? "entropy" : NULL,
                  &part, &part_count, &one) :
-             integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0)
+             integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0) {
+            int scan_errno = errno;
+            (void)fprintf(stderr, "AirBotz integrity scan root '%s' failed: %s\n",
+                          roots[r].path, strerror(scan_errno));
+            errno = scan_errno;
             goto fail;
+        }
         if (roots[r].fd >= 0) {
             if (fstat(roots[r].fd, &after) != 0 ||
                 !same_root_stat(&before, &after)) {
