@@ -8,6 +8,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <openssl/evp.h>
 
@@ -278,6 +279,10 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
         }
         root_fd = open_absolute_directory_nofollow(candidates[i].path, &st);
         if (root_fd < 0) {
+            int root_errno = errno;
+            (void)fprintf(stderr, "AirBotz integrity root '%s' could not be opened: %s\\n",
+                          candidates[i].path, strerror(root_errno));
+            errno = root_errno;
             if (errno == ENOENT && !candidates[i].required) {
                 result.missing_optional_roots++;
                 continue;
