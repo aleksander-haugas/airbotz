@@ -2,6 +2,7 @@
 #include "integrity_db.h"
 #include <errno.h>
 #include <string.h>
+#include <stdio.h>
 
 static int
 capture(const struct integrity_root_candidate *candidates, size_t candidate_count,
@@ -104,29 +105,65 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     if (!changes || !change_count || !result) { errno = EINVAL; return -1; }
     *changes = NULL; *change_count = 0;
     memset(result, 0, sizeof(*result));
-    if (integrity_db_read_at(dirfd, name, owner, &stored, &baseline, &baseline_count) != 0)
+    if (integrity_db_read_at(dirfd, name, owner, &stored, &baseline, &baseline_count) != 0) {
+        int db_errno = errno;
+        (void)fprintf(stderr, "AirBotz integrity baseline read failed: %s\\n",
+                      strerror(db_errno));
+        errno = db_errno;
         return -1;
+    }
     memset(&expected, 0, sizeof(expected));
     if (integrity_profile_fingerprint(candidates, candidate_count, policy_version,
-                                      expected.policy_sha256) != 0)
+                                      expected.policy_sha256) != 0) {
+        int fingerprint_errno = errno;
+        (void)fprintf(stderr, "AirBotz integrity policy fingerprint failed: %s\\n",
+                      strerror(fingerprint_errno));
+        errno = fingerprint_errno;
         goto fail;
+    }
     expected.policy_version = policy_version;
     expected.root_count = (uint32_t)candidate_count;
     if (stored.policy_version != expected.policy_version ||
         stored.root_count != expected.root_count ||
         memcmp(stored.policy_sha256, expected.policy_sha256, 32) != 0) {
+        size_t i;
+        (void)fprintf(stderr,
+            "AirBotz integrity policy mismatch: stored_version=%u expected_version=%u stored_roots=%u expected_roots=%u stored_sha256=",
+            stored.policy_version, expected.policy_version,
+            stored.root_count, expected.root_count);
+        for (i = 0; i < 32; i++)
+            (void)fprintf(stderr, "%02x", stored.policy_sha256[i]);
+        (void)fprintf(stderr, " expected_sha256=");
+        for (i = 0; i < 32; i++)
+            (void)fprintf(stderr, "%02x", expected.policy_sha256[i]);
+        (void)fprintf(stderr, "\\n");
         errno = ESTALE;
         goto fail;
     }
-    if (integrity_profile_resolve(candidates, candidate_count, &roots, &resolution) != 0)
+    if (integrity_profile_resolve(candidates, candidate_count, &roots, &resolution) != 0) {
+        int resolve_errno = errno;
+        (void)fprintf(stderr, "AirBotz integrity profile resolution failed: %s\\n",
+                      strerror(resolve_errno));
+        errno = resolve_errno;
         goto fail;
+    }
     if (integrity_scan_roots(roots, resolution.selected_roots,
-                             &current, &current_count, &result->scan) != 0)
+                             &current, &current_count, &result->scan) != 0) {
+        int scan_errno = errno;
+        (void)fprintf(stderr, "AirBotz integrity profile scan failed: %s\\n",
+                      strerror(scan_errno));
+        errno = scan_errno;
         goto fail;
+    }
     result->missing_optional_roots = resolution.missing_optional_roots;
     if (integrity_compare(baseline, baseline_count, current, current_count,
-                          changes, change_count, &result->changes) != 0)
+                          changes, change_count, &result->changes) != 0) {
+        int compare_errno = errno;
+        (void)fprintf(stderr, "AirBotz integrity comparison failed: %s\\n",
+                      strerror(compare_errno));
+        errno = compare_errno;
         goto fail;
+    }
     integrity_profile_roots_free(roots, resolution.selected_roots);
     integrity_db_free(baseline); integrity_db_free(current);
     return 0;
