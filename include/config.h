@@ -4,6 +4,8 @@ struct ab_config {
     char ssh_log[512];
     char log_file[512];
     char storage_dir[512];
+    char integrity_public_key[512];
+    int integrity_signature_required;
     char socket_path[104];
     char pf_temp_table[64];
     char pf_perm_table[64];
