@@ -187,6 +187,23 @@ main(void)
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
     assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
+    assert(cfg.integrity_signature_required == 0 &&
+           cfg.integrity_public_key[0] == '\\0');
+    assert(load_text("integrity_signature_required=true\\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\\n",
+                     sizeof("integrity_signature_required=true\\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.integrity_signature_required == 1 &&
+           strcmp(cfg.integrity_public_key,
+                  "/usr/local/etc/airbotz/integrity-public.pem") == 0);
+    assert(load_text("integrity_signature_required=true\\n",
+                     sizeof("integrity_signature_required=true\\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("integrity_signature_required=yes\\n",
+                     sizeof("integrity_signature_required=yes\\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("integrity_public_key=relative.pem\\n",
+                     sizeof("integrity_public_key=relative.pem\\n") - 1,
+                     &cfg) == -1);
     assert(cfg.ssh_detection_window_seconds==300 && cfg.ssh_bruteforce_window_seconds==300 &&
            cfg.ssh_spray_window_seconds==600 && cfg.ssh_distributed_bruteforce_window_seconds==900 &&
            cfg.ssh_distributed_spray_window_seconds==1800 && cfg.ssh_invalid_account_window_seconds==600 &&
