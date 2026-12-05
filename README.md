@@ -134,7 +134,7 @@ airbotz-integrity-sign verify system-baseline.db airbotz-integrity-public.pem sy
 
 The command must print `signature=valid algorithm=Ed25519`. A modified manifest must fail verification. The tool refuses symlink inputs, requires a regular private-key file without group/other permissions, creates outputs without overwriting existing files, and limits manifest inputs to 128 MiB.
 
-**Trust boundary:** signature verification proves that the exact manifest bytes were signed by the corresponding private key. It does not prove that the baseline was clean when signed, nor does it prevent rollback to an older correctly signed baseline. Keep the public key and trusted generation/approval record outside the attacker's control. Review the baseline before signing each intentional update. Automatic signature enforcement inside the daemon/audit worker and anti-rollback generation tracking remain future integration work.
+**Trust boundary:** signature verification proves that the exact manifest bytes were signed by the corresponding private key. It does not prove that the baseline was clean when signed, nor does it prevent rollback to an older correctly signed baseline. Keep the public key and trusted generation/approval record outside the attacker's control. Review the baseline before signing each intentional update. Optional Ed25519 verification is now enforced by `SYS-INTEGRITY-001` when `integrity_signature_required=true`. Configure `integrity_public_key` to an independently trusted, root-owned public key. The daemon verifies `system-baseline.db.sig` before comparing the baseline; signing remains an offline administrative step. Anti-rollback generation tracking remains future work.
 
 ## Configuration and operational safety
 
