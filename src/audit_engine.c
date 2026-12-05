@@ -5294,8 +5294,9 @@ check_integrity_baseline(struct audit_check_result *result)
              "integrity_baseline_changes_detected" :
              "integrity_baseline_verified");
     snprintf(result->evidence, sizeof(result->evidence),
-             "entries=%zu;unchanged=%zu;added=%zu;removed=%zu;modified=%zu;"
+             "signature=%s;entries=%zu;unchanged=%zu;added=%zu;removed=%zu;modified=%zu;"
              "bytes_hashed=%llu;missing_optional_roots=%zu",
+             audit_integrity_signature_required ? "valid" : "not_required",
              baseline.scan.entries, baseline.changes.unchanged,
              baseline.changes.added, baseline.changes.removed,
              baseline.changes.modified,
