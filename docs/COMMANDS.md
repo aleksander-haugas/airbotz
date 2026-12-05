@@ -590,7 +590,7 @@ Una firma incorrecta o un manifiesto alterado produce `signature=INVALID algorit
 
 La utilidad rechaza entradas que sean symlinks, requiere ficheros regulares, limita el tamaño de las entradas a 128 MiB y exige que la clave privada no tenga permisos de grupo/otros. Los ficheros de salida se crean en exclusiva.
 
-**Límite importante:** una firma válida demuestra que esos bytes fueron firmados por la clave privada correspondiente. No demuestra que el baseline estuviera limpio al firmarlo y no impide restaurar un manifiesto antiguo correctamente firmado. La verificación de firmas no está conectada automáticamente al daemon ni a `SYS-INTEGRITY-001`.
+**Límite importante:** una firma válida demuestra que esos bytes fueron firmados por la clave privada correspondiente. No demuestra que el baseline estuviera limpio al firmarlo y no impide restaurar un manifiesto antiguo correctamente firmado. Cuando `integrity_signature_required=true`, `SYS-INTEGRITY-001` verifica `system-baseline.db.sig` antes de comparar el manifiesto. La protección anti-rollback aún no está implementada; un manifiesto antiguo firmado puede seguir siendo aceptado.
 
 ## 12. Opciones de configuración reconocidas
 
