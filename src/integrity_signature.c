@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "integrity_signature.h"
+#include "path_security.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -128,6 +129,8 @@ load_public_key(const char *path, uid_t owner)
     struct stat st;
     unsigned char *contents = NULL;
     size_t length;
+    unsigned char extra;
+    ssize_t extra_read;
     BIO *bio = NULL;
     EVP_PKEY *key = NULL;
     int fd = -1, saved;
@@ -136,7 +139,8 @@ load_public_key(const char *path, uid_t owner)
         errno = EINVAL;
         return NULL;
     }
-    fd = open(path, O_RDONLY | O_NOFOLLOW);
+    /* Walk every parent component without following symlinks. */
+    fd = path_open_file(path, O_RDONLY, 0);
     if (fd < 0)
         return NULL;
     if (fstat(fd, &st) != 0)
@@ -153,6 +157,14 @@ load_public_key(const char *path, uid_t owner)
         goto fail;
     if (read_fd(fd, contents, length) != 0)
         goto fail;
+    do {
+        extra_read = read(fd, &extra, 1);
+    } while (extra_read < 0 && errno == EINTR);
+    if (extra_read != 0) {
+        if (extra_read > 0)
+            errno = EIO;
+        goto fail;
+    }
     if (close(fd) != 0) {
         fd = -1;
         goto fail;
