@@ -11,7 +11,6 @@ struct integrity_baseline_result {
     struct integrity_scan_stats scan;
     struct integrity_compare_stats changes;
     size_t missing_optional_roots;
-    uint64_t generation;
 };
 /* dirfd must refer to an already-open trusted state directory. Init never
  * overwrites; update is the explicit replacement; verify is read-only. */

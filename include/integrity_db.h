@@ -34,7 +34,6 @@ struct integrity_entry {
 struct integrity_db_profile {
     uint32_t policy_version;
     uint32_t root_count;
-    uint64_t generation;
     unsigned char policy_sha256[INTEGRITY_DB_DIGEST_SIZE];
 };
 

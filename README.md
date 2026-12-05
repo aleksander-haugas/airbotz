@@ -91,7 +91,7 @@ An inventory of kernel modules or filesystem metadata is not equivalent to detec
 - Root-only `airbotz integrity init`, `verify` and explicit `update --confirm`.
 - SHA-256 content hashes and filesystem metadata for the fixed FreeBSD system profile. The volatile `/boot/entropy` seed file is deliberately excluded because FreeBSD regenerates it during boot; the rest of `/boot` remains covered.
 - Detection of added, removed and modified entries, manifest corruption and policy drift. The exclusion is part of policy version 2, so manifests created under the earlier policy must be explicitly reinitialized or updated after review.
-- Version-3 manifests carry a monotonically increasing generation (legacy version-2 manifests are read as generation 0); no-clobber initialization, atomic replacement, fsync, restrictive state-directory/file permissions and durable audit logging.
+- No-clobber initialization, atomic manifest replacement, fsync, restrictive state-directory/file permissions and durable audit logging.
 - Read-only verification integrated into `SYS-INTEGRITY-001`.
 
 The baseline is local and is not an atomic filesystem snapshot. A privileged attacker who can alter both the host and local state may attack both sides of the comparison. Detached Ed25519 signatures for exported manifests are provided by the separate offline utility described below; the signing private key must remain off the monitored server.
@@ -134,7 +134,7 @@ airbotz-integrity-sign verify system-baseline.db airbotz-integrity-public.pem sy
 
 The command must print `signature=valid algorithm=Ed25519`. A modified manifest must fail verification. The tool refuses symlink inputs, requires a regular private-key file without group/other permissions, creates outputs without overwriting existing files, and limits manifest inputs to 128 MiB.
 
-**Trust boundary:** signature verification proves that the exact manifest bytes were signed by the corresponding private key. It does not prove that the baseline was clean when signed, nor does it prevent rollback to an older correctly signed baseline. Keep the public key and trusted generation/approval record outside the attacker's control. Review the baseline before signing each intentional update. Optional Ed25519 verification is now enforced by `SYS-INTEGRITY-001` when `integrity_signature_required=true`. Configure `integrity_public_key` to an independently trusted, root-owned public key. The daemon verifies `system-baseline.db.sig` before comparing the baseline; signing remains an offline administrative step. Generation metadata is now present in the signed manifest, but enforcement against a previously signed older manifest is not yet implemented. Do not treat the generation field alone as anti-rollback protection.
+**Trust boundary:** signature verification proves that the exact manifest bytes were signed by the corresponding private key. It does not prove that the baseline was clean when signed, nor does it prevent rollback to an older correctly signed baseline. Keep the public key and trusted generation/approval record outside the attacker's control. Review the baseline before signing each intentional update. Optional Ed25519 verification is now enforced by `SYS-INTEGRITY-001` when `integrity_signature_required=true`. Configure `integrity_public_key` to an independently trusted, root-owned public key. The daemon verifies `system-baseline.db.sig` before comparing the baseline; signing remains an offline administrative step. Anti-rollback generation tracking remains future work.
 
 ## Configuration and operational safety
 
@@ -183,7 +183,7 @@ Installs `airbotz`, `airbotz-integrity-sign`, the sample configuration and the F
 
 ## Known limitations and roadmap
 
-- Persistent anti-rollback enforcement for signed manifest generations, including a protected high-water record and rollback-specific tests.
+- Automated signature enforcement by `SYS-INTEGRITY-001`, trusted-key pinning for the manifest, and anti-rollback generation tracking.
 - External/centralized baseline escrow and multi-host management.
 - Broader FreeBSD service exposure and process-to-listener auditing.
 - BSM/auditpipe integration and richer process/kernel telemetry.

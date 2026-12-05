@@ -35,8 +35,7 @@ capture(const struct integrity_root_candidate *candidates, size_t candidate_coun
 static int
 store(int dirfd, const char *name, uid_t owner,
       const struct integrity_root_candidate *candidates, size_t candidate_count,
-      uint32_t policy_version, uint64_t generation, int replace,
-      struct integrity_baseline_result *result)
+      uint32_t policy_version, int replace, struct integrity_baseline_result *result)
 {
     struct integrity_db_profile profile;
     struct integrity_profile_resolution resolution;
@@ -48,8 +47,6 @@ store(int dirfd, const char *name, uid_t owner,
     if (capture(candidates, candidate_count, policy_version, &profile,
                 &entries, &count, &resolution, &result->scan) != 0)
         return -1;
-    profile.generation = generation;
-    result->generation = generation;
     result->missing_optional_roots = resolution.missing_optional_roots;
     rc = replace ? integrity_db_write_at(dirfd, name, owner, &profile, entries, count) :
                    integrity_db_create_at(dirfd, name, owner, &profile, entries, count);
@@ -64,7 +61,7 @@ integrity_baseline_init_at(int dirfd, const char *name, uid_t owner,
     const struct integrity_root_candidate *candidates, size_t candidate_count,
     uint32_t policy_version, struct integrity_baseline_result *result)
 {
-    return store(dirfd, name, owner, candidates, candidate_count, policy_version, 1, 0, result);
+    return store(dirfd, name, owner, candidates, candidate_count, policy_version, 0, result);
 }
 
 int
@@ -76,7 +73,6 @@ integrity_baseline_update_at(int dirfd, const char *name, uid_t owner,
     struct integrity_entry *existing_entries = NULL;
     size_t existing_count = 0;
     int rc, saved;
-    uint64_t next_generation;
 
     /*
      * "update" must never turn a missing or corrupt baseline into a trusted
@@ -86,11 +82,8 @@ integrity_baseline_update_at(int dirfd, const char *name, uid_t owner,
                              &existing_entries, &existing_count) != 0)
         return -1;
     integrity_db_free(existing_entries);
-    if (existing_profile.generation == UINT64_MAX) { errno = EOVERFLOW; return -1; }
-    next_generation = existing_profile.generation + 1;
-    if (next_generation == 0) next_generation = 1;
     rc = store(dirfd, name, owner, candidates, candidate_count,
-               policy_version, next_generation, 1, result);
+               policy_version, 1, result);
     saved = errno;
     errno = saved;
     return rc;
@@ -113,7 +106,6 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     memset(result, 0, sizeof(*result));
     if (integrity_db_read_at(dirfd, name, owner, &stored, &baseline, &baseline_count) != 0)
         return -1;
-    result->generation = stored.generation;
     memset(&expected, 0, sizeof(expected));
     if (integrity_profile_fingerprint(candidates, candidate_count, policy_version,
                                       expected.policy_sha256) != 0)

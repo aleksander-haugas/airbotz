@@ -30,11 +30,9 @@ int main(void)
     assert(integrity_baseline_update_at(statefd,"missing.db",getuid(),
         &candidate,1,1,&result)==-1 && errno==ENOENT);
     assert(integrity_baseline_init_at(statefd,"baseline.db",getuid(),&candidate,1,1,&result)==0);
-    assert(result.generation==1);
     errno=0;
     assert(integrity_baseline_init_at(statefd,"baseline.db",getuid(),&candidate,1,1,&result)==-1 && errno==EEXIST);
     assert(integrity_baseline_verify_at(statefd,"baseline.db",getuid(),&candidate,1,1,&changes,&change_count,&result)==0);
-    assert(result.generation==1);
     assert(result.changes.unchanged==2 && result.changes.added==0);
     integrity_changes_free(changes); changes=NULL;
     assert(unlink(file)==0);
@@ -46,9 +44,7 @@ int main(void)
     assert(integrity_baseline_verify_at(statefd,"baseline.db",getuid(),&candidate,1,2,&changes,&change_count,&result)==-1);
     assert(errno==ESTALE && changes==NULL && change_count==0);
     assert(integrity_baseline_update_at(statefd,"baseline.db",getuid(),&candidate,1,1,&result)==0);
-    assert(result.generation==2);
     assert(integrity_baseline_verify_at(statefd,"baseline.db",getuid(),&candidate,1,1,&changes,&change_count,&result)==0);
-    assert(result.generation==2);
     assert(result.changes.unchanged==2 && result.changes.modified==0);
     integrity_changes_free(changes);
     unlink(file); unlinkat(statefd,"baseline.db",0); close(statefd);
