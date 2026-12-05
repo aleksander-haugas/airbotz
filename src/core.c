@@ -7792,10 +7792,16 @@ audit_worker_start(const char *category_filter, const char *check_filter)
         if (n < 0 || (size_t)n >= sizeof(audit_worker_check))
             return -1;
     }
+    /*
+     * Package checksum verification may take tens of seconds on hosts with
+     * large package sets. Keep its worker deadline above the pkg-check
+     * subprocess deadline (60 seconds) so the audit can return its findings.
+     */
     audit_worker_timeout_seconds =
-        (check_filter && strcmp(check_filter, "SYS-INTEGRITY-001") == 0) ||
-        (category_filter && strcmp(category_filter, "system") == 0) ||
-        (!category_filter && !check_filter) ? 300U : 15U;
+        (check_filter && strcmp(check_filter, "SYS-PKG-001") == 0) ? 90U :
+        ((check_filter && strcmp(check_filter, "SYS-INTEGRITY-001") == 0) ||
+         (category_filter && strcmp(category_filter, "system") == 0) ||
+         (!category_filter && !check_filter)) ? 300U : 15U;
     audit_worker_pending = 1;
     return 0;
 }
