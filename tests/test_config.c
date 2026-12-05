@@ -204,6 +204,7 @@ main(void)
     assert(load_text("integrity_public_key=relative.pem\n",
                      sizeof("integrity_public_key=relative.pem\n") - 1,
                      &cfg) == -1);
+    assert(load_text(" ", 1, &cfg) == 0);
     assert(cfg.ssh_detection_window_seconds==300 && cfg.ssh_bruteforce_window_seconds==300 &&
            cfg.ssh_spray_window_seconds==600 && cfg.ssh_distributed_bruteforce_window_seconds==900 &&
            cfg.ssh_distributed_spray_window_seconds==1800 && cfg.ssh_invalid_account_window_seconds==600 &&
