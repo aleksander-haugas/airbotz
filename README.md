@@ -89,8 +89,8 @@ An inventory of kernel modules or filesystem metadata is not equivalent to detec
 #### 7. Filesystem integrity baseline
 
 - Root-only `airbotz integrity init`, `verify` and explicit `update --confirm`.
-- SHA-256 content hashes and filesystem metadata for the fixed initial FreeBSD system profile.
-- Detection of added, removed and modified entries, manifest corruption and policy drift.
+- SHA-256 content hashes and filesystem metadata for the fixed FreeBSD system profile. The volatile `/boot/entropy` seed file is deliberately excluded because FreeBSD regenerates it during boot; the rest of `/boot` remains covered.
+- Detection of added, removed and modified entries, manifest corruption and policy drift. The exclusion is part of policy version 2, so manifests created under the earlier policy must be explicitly reinitialized or updated after review.
 - No-clobber initialization, atomic manifest replacement, fsync, restrictive state-directory/file permissions and durable audit logging.
 - Read-only verification integrated into `SYS-INTEGRITY-001`.
 
