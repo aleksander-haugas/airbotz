@@ -107,7 +107,7 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     memset(result, 0, sizeof(*result));
     if (integrity_db_read_at(dirfd, name, owner, &stored, &baseline, &baseline_count) != 0) {
         int db_errno = errno;
-        (void)fprintf(stderr, "AirBotz integrity baseline read failed: %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity baseline read failed: %s\n",
                       strerror(db_errno));
         errno = db_errno;
         return -1;
@@ -116,7 +116,7 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     if (integrity_profile_fingerprint(candidates, candidate_count, policy_version,
                                       expected.policy_sha256) != 0) {
         int fingerprint_errno = errno;
-        (void)fprintf(stderr, "AirBotz integrity policy fingerprint failed: %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity policy fingerprint failed: %s\n",
                       strerror(fingerprint_errno));
         errno = fingerprint_errno;
         goto fail;
@@ -136,13 +136,13 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
         (void)fprintf(stderr, " expected_sha256=");
         for (i = 0; i < 32; i++)
             (void)fprintf(stderr, "%02x", expected.policy_sha256[i]);
-        (void)fprintf(stderr, "\\n");
+        (void)fprintf(stderr, "\n");
         errno = ESTALE;
         goto fail;
     }
     if (integrity_profile_resolve(candidates, candidate_count, &roots, &resolution) != 0) {
         int resolve_errno = errno;
-        (void)fprintf(stderr, "AirBotz integrity profile resolution failed: %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity profile resolution failed: %s\n",
                       strerror(resolve_errno));
         errno = resolve_errno;
         goto fail;
@@ -150,7 +150,7 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     if (integrity_scan_roots(roots, resolution.selected_roots,
                              &current, &current_count, &result->scan) != 0) {
         int scan_errno = errno;
-        (void)fprintf(stderr, "AirBotz integrity profile scan failed: %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity profile scan failed: %s\n",
                       strerror(scan_errno));
         errno = scan_errno;
         goto fail;
@@ -159,7 +159,7 @@ integrity_baseline_verify_at(int dirfd, const char *name, uid_t owner,
     if (integrity_compare(baseline, baseline_count, current, current_count,
                           changes, change_count, &result->changes) != 0) {
         int compare_errno = errno;
-        (void)fprintf(stderr, "AirBotz integrity comparison failed: %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity comparison failed: %s\n",
                       strerror(compare_errno));
         errno = compare_errno;
         goto fail;
