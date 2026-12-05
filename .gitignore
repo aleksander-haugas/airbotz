@@ -1,0 +1,22 @@
+
+# Build artifacts
+/airbotz
+/airbotz-integrity-sign
+/src/*.o
+*.core
+
+# Generated test binaries
+/tests/test_*
+!/tests/test_*.c
+!/tests/test_*.sh
+
+# Runtime and diagnostic logs
+*.log
+
+# Locally generated integrity keys and signatures
+/airbotz-integrity-private.pem
+/airbotz-integrity-public.pem
+*.sig
+
+# Nested build objects
+/src/**/*.o
