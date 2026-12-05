@@ -18,6 +18,12 @@ tests/test_integrity_signature_verify: tests/test_integrity_signature_verify.c s
 test-integrity-sign: airbotz-integrity-sign tests/test_integrity_signature_verify
 	sh tests/test_integrity_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_signature_verify
 
+tests/test_integrity_audit_signature: tests/test_integrity_audit_signature.c src/audit_engine.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
+	$(CC) $(CFLAGS) -o $@ tests/test_integrity_audit_signature.c src/audit_engine.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
+
+test-integrity-audit-signature: airbotz-integrity-sign tests/test_integrity_audit_signature
+	sh tests/test_integrity_audit_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_audit_signature
+
 airbotz: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) -lcrypto -lutil -lkvm
 
@@ -119,7 +125,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
+	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
 test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
 	./tests/test_ssh
@@ -152,7 +158,7 @@ test-install: airbotz airbotz-integrity-sign
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-integrity-sign test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
+.PHONY: all clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager install uninstall
 
 install: airbotz airbotz-integrity-sign
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
