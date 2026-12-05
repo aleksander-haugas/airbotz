@@ -5130,7 +5130,7 @@ audit_engine_set_integrity_signature(int required, const char *public_key_path)
     }
     if (!required) {
         audit_integrity_signature_required = 0;
-        audit_integrity_public_key_path[0] = '\\0';
+        audit_integrity_public_key_path[0] = '\0';
         return 0;
     }
     if (!public_key_path || public_key_path[0] != '/') {
