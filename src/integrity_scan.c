@@ -471,12 +471,12 @@ scan_directory(struct scan_context *ctx, int dirfd,
 out:
     saved_errno = errno;
     if (rc != 0)
-        (void)fprintf(stderr, "AirBotz integrity scan failed at '%s': %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity scan failed at '%s': %s\n",
                       failure_path, strerror(saved_errno));
     if (directory && closedir(directory) != 0 && rc == 0) {
         saved_errno = errno;
         rc = -1;
-        (void)fprintf(stderr, "AirBotz integrity scan: closedir '%s': %s\\n",
+        (void)fprintf(stderr, "AirBotz integrity scan: closedir '%s': %s\n",
                       failure_path, strerror(saved_errno));
     }
     errno = saved_errno;
