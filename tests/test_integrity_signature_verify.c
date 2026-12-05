@@ -14,7 +14,7 @@ main(int argc, char **argv)
 {
     int dirfd;
 
-    assert(argc == 3);
+    assert(argc == 4);
     dirfd = open(argv[1], O_RDONLY | O_DIRECTORY);
     assert(dirfd >= 0);
     assert(integrity_signature_verify_at(dirfd, "manifest.db",
@@ -23,7 +23,11 @@ main(int argc, char **argv)
     assert(integrity_signature_verify_at(dirfd, "tampered.db",
         "signature.bin", argv[2], getuid()) == -1);
     assert(errno == EACCES);
+    errno = 0;
+    assert(integrity_signature_verify_at(dirfd, "manifest.db",
+        "signature.bin", argv[3], getuid()) == -1);
+    assert(errno == ELOOP || errno == ENOTDIR || errno == EPERM);
     close(dirfd);
-    puts("PASS: in-process Ed25519 verification accepts valid signature and rejects tampering");
+    puts("PASS: Ed25519 verification accepts valid signature, rejects tampering and symlinked key path");
     return 0;
 }
