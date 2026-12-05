@@ -13,7 +13,8 @@ test "$(stat -f '%Lp' "$tmp/private.pem")" = 600
 cp "$tmp/manifest.db" "$tmp/tampered.db"
 printf 'tampered\n' >> "$tmp/tampered.db"
 chmod 600 "$tmp/tampered.db"
-"$verifier" "$tmp" "$tmp/public.pem"
+ln -s "$tmp" "$tmp/link"
+"$verifier" "$tmp" "$tmp/public.pem" "$tmp/link/public.pem"
 if "$tool" verify "$tmp/tampered.db" "$tmp/public.pem" "$tmp/signature.bin"; then
     echo "FAIL: modified manifest accepted" >&2
     exit 1
