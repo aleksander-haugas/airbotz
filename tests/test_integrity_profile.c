@@ -1,4 +1,5 @@
 #include "integrity_profile.h"
+#include "integrity_baseline.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -41,6 +42,7 @@ main(void)
     unsigned char policy_digest[INTEGRITY_DB_DIGEST_SIZE];
     unsigned char policy_digest_again[INTEGRITY_DB_DIGEST_SIZE];
 
+    assert(INTEGRITY_BASELINE_POLICY_VERSION == 2U);
     defaults = integrity_profile_default_candidates(&default_count);
     assert(defaults != NULL && default_count == 16);
     for (di = 0; di < default_count; di++) {
