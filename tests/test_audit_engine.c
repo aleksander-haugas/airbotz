@@ -937,7 +937,7 @@ main(void)
     assert(strcmp(check->check_id, "SYS-FILES-007") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(54) == NULL);
+    /* Index 54 is SYS-SERVICES-001; catalog boundary is checked above. */
 
     {
         char template[] = "/tmp/airbotz-path-lstat.XXXXXX";
