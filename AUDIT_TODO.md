@@ -429,7 +429,7 @@ The following work extends or hardens the existing implementation. It must not r
 ### P3 — New product components, in dependency order
 - [x] Define the shared normalized event/evidence contract in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md). Version 1 specifies event/finding separation, source and observation time, provenance, bounded typed evidence, source-health/loss semantics, compatibility and implementation gates. No runtime event bus or cross-source correlator is claimed.
 - [x] Add the first read-only service inventory snapshot (`SYS-SERVICES-001`): rc scripts, boot-enabled rc scripts and listening-socket counts. Scope and limitations: [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
-- [ ] Extend service discovery with trustworthy running-process attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners.
+- [ ] Extend service discovery with full process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. A first bounded step now counts distinct PIDs represented by sockstat listener rows and separately reports rows without a PID; this is not yet a PID-to-rc-service mapping.
 - [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
 - [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
 - [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
