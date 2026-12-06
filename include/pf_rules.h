@@ -22,8 +22,9 @@ struct pf_rule_record {
  char source_table[PF_TABLE_NAME_MAX];
  char destination_table[PF_TABLE_NAME_MAX];
  uint64_t evaluations, packets, bytes, states, state_creations;
- unsigned counters_present:1;
+ unsigned counters_present:1, last_active_present:1;
  unsigned counter_fields_present;
+ char last_active[20]; /* local pfctl timestamp; timezone is not implied */
  char text[PF_RULE_TEXT_MAX];
 };
 struct pf_rules_report {
