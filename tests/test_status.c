@@ -46,7 +46,14 @@ contains_all_status_fields(const char *response)
         "ssh_success_after_failure_findings=0",
         "ssh_detection_active=0",
         "ssh_detection_evictions=0",
-        "ssh_detection_partial=0"
+        "ssh_detection_partial=0",
+        "network_ipv6_udp_scan_observations=0",
+        "network_ipv6_udp_scan_campaigns_started=0",
+        "network_ipv6_udp_scan_campaigns_expired=0",
+        "network_ipv6_udp_scan_evictions=0",
+        "network_ipv6_udp_scan_mac_resets=0",
+        "network_ipv6_udp_scan_threshold_alerts=0",
+        "network_ipv6_udp_scan_active=0"
     };
     size_t i;
 
