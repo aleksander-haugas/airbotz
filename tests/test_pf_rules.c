@@ -22,21 +22,41 @@ int main(void) {
  "@6 block drop in quick on wlan0 from any to ! (wlan0:2)\n"
  " [ Evaluations: 70 Packets: 37792 Bytes: 15869892 States: 0 ]\n"
  "@7 pass quick proto tcp from <jails_inet:0> to any keep state\n";
- struct pf_rules_report r;
+ static const char tables[]=
+ "airbotz_temp\n"
+ "airbotz_perm\n"
+ "__automatic_7f9f18f0_0\n"
+ "jails_inet\n"
+ "kde_peers\n";
+ static const char tables_missing[]=
+ "airbotz_temp\n"
+ "airbotz_perm\n"
+ "__automatic_7f9f18f0_0\n"
+ "kde_peers\n";
+ struct pf_rules_report r;struct pf_table_inventory inv;
  assert(pf_rules_parse_verbose(sample,sizeof(sample)-1,&r)==0);
  assert(r.rule_count==8&&r.ignored_non_filter_rules==1);
  assert(r.pass_rules==4&&r.block_rules==4);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
  assert(r.ipv4_only_rules==3&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==4);
  assert(r.table_referenced_rules==3&&r.empty_table_references==2);
+ assert(r.referenced_table_count==3);
+ assert(strcmp(r.referenced_tables[0],"airbotz_temp")==0);
+ assert(strcmp(r.referenced_tables[1],"__automatic_7f9f18f0_0")==0);
+ assert(strcmp(r.referenced_tables[2],"jails_inet")==0);
  assert(r.logged_block_rules==1&&r.unlogged_block_rules==3);
- fprintf(stderr,"PF fixture counts: quick_pass=%zu quick_block=%zu wlan0=%zu\n",r.quick_pass_rules,r.quick_block_rules,r.wlan0_rules);
- assert(r.quick_pass_rules==4);
- assert(r.quick_block_rules==3);
- assert(r.wlan0_rules==6);
+ assert(r.quick_pass_rules==4&&r.quick_block_rules==3&&r.wlan0_rules==6);
  assert(r.pass_packets==2939595&&r.block_packets==38321);
  assert(r.rules[3].keep_state&&r.rules[3].quick&&r.rules[3].state_creations==5516);
  assert(r.rules[4].has_port&&r.rules[4].source_any);
+ assert(pf_rules_analyze_tables(tables,sizeof(tables)-1,&r,&inv)==0);
+ assert(inv.declared_table_count==5&&inv.missing_table_count==0&&inv.unreferenced_table_count==2);
+ assert(strcmp(inv.unreferenced_tables[0],"airbotz_perm")==0);
+ assert(strcmp(inv.unreferenced_tables[1],"kde_peers")==0);
+ assert(pf_rules_analyze_tables(tables_missing,sizeof(tables_missing)-1,&r,&inv)==0);
+ assert(inv.missing_table_count==1&&strcmp(inv.missing_tables[0],"jails_inet")==0);
+ assert(pf_rules_analyze_tables("",0,&r,&inv)==0&&inv.missing_table_count==3);
+ assert(pf_rules_analyze_tables("bad table name\n",15,&r,&inv)==-1);
  assert(pf_rules_parse_verbose(NULL,0,&r)==0&&r.rule_count==0);
  assert(pf_rules_parse_verbose(sample,sizeof(sample),&r)==-1);
  assert(pf_rules_parse_verbose("@x pass in\n",11,&r)==-1);
@@ -44,6 +64,6 @@ int main(void) {
  assert(pf_rules_parse_verbose("garbage\n",8,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\0x\n",14,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\n",PF_RULES_MAX_BYTES+1,&r)==-1);
- puts("PASS: bounded PF parsing, live-ruleset patterns, empty tables and counters");
+ puts("PASS: bounded PF parsing, rule counters and declared/referenced table consistency");
  return 0;
 }
