@@ -39,7 +39,10 @@ tests/test_net_packet: tests/test_net_packet.c src/net_packet.c include/net_pack
 tests/test_network_ipv6_udp_scan: tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c include/network_ipv6_udp_scan.h include/net_packet.h
 	$(CC) $(CFLAGS) -o $@ tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c
 
-tests/test_pf_rules: tests/test_pf_rules.c src/pf/pf_rules.c include/pf_rules.h\n\t$(CC) $(CFLAGS) -o $@ tests/test_pf_rules.c src/pf/pf_rules.c\n\ntests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_pf_rules: tests/test_pf_rules.c src/pf/pf_rules.c include/pf_rules.h
+	$(CC) $(CFLAGS) -o $@ tests/test_pf_rules.c src/pf/pf_rules.c
+
+tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 
 tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
