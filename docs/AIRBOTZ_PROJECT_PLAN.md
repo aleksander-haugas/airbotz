@@ -242,7 +242,7 @@ All automated blocking remains default-off during development. Protect managemen
 - [ ] T3. Implement SSHD parser from real fixtures.
 - [ ] T4. Implement PF/network scan metadata collector and detector.
 - [ ] T5. Evaluate BSM/auditpipe collection and event coverage.
-- [ ] T6. Implement service discovery and capability reporting.
+- [~] T6. Initial read-only FreeBSD inventory is implemented as `SYS-SERVICES-001` (rc scripts, boot-enabled rc scripts and listening-socket counts); full running-process attribution and broader package capabilities remain open. See [SERVICE_DISCOVERY.md](SERVICE_DISCOVERY.md).
 - [ ] T7. Add Samba/SMB parser.
 - [ ] T8. Add CUPS/IPP and printer-exposure checks.
 - [ ] T9. Add NFS/RPC, DNS, HTTP, SMTP, FTP/inetd and other adapters according to demand.
