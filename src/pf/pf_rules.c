@@ -25,13 +25,32 @@ static int header(const char *line,unsigned *number,const char **body) {
  if(!*end) return -1;
  *number=(unsigned)v; *body=end; return 1;
 }
-static int empty_table_token(const char *v) {
- const char *colon=strrchr(v,':'), *p;
- if(v[0]!='<'||!colon||colon[1]!='0') return 0;
- for(p=colon+1;*p&&*p!='>';p++) if(!isdigit((unsigned char)*p)) return 0;
- return *p=='>';
+static int valid_table_name_char(unsigned char c) {
+ return isalnum(c)||c=='_'||c=='-'||c=='.';
 }
-static int parse_body(const char *body,struct pf_rule_record *r) {
+static int table_name_from_token(const char *token,char name[PF_TABLE_NAME_MAX],int *zero_count) {
+ const char *start,*end,*colon,*p; size_t n;
+ if(!token||token[0]!='<')return 0;
+ start=token+1;end=strchr(start,'>');if(!end)return -1;
+ colon=memchr(start,':',(size_t)(end-start));
+ if(colon&&colon+1<end) {
+  for(p=colon+1;p<end;p++)if(!isdigit((unsigned char)*p))return -1;
+  if(colon[1]=='0'&&colon+2==end)*zero_count=1;
+ } else if(colon)return -1;
+ if(!colon)colon=end;
+ n=(size_t)(colon-start);
+ if(!n||n>=PF_TABLE_NAME_MAX)return -1;
+ for(p=start;p<colon;p++)if(!valid_table_name_char((unsigned char)*p))return -1;
+ memcpy(name,start,n);name[n]='\0';return 1;
+}
+static int add_name(char names[PF_TABLES_MAX][PF_TABLE_NAME_MAX],size_t *count,const char *name) {
+ size_t i;
+ for(i=0;i<*count;i++)if(strcmp(names[i],name)==0)return 0;
+ if(*count>=PF_TABLES_MAX)return -1;
+ memcpy(names[*count],name,strlen(name)+1);(*count)++;return 0;
+}
+static int parse_body(const char *body,struct pf_rule_record *r,
+    struct pf_rules_report *report) {
  char copy[PF_RULE_TEXT_MAX],*save=NULL,*w; size_t n=strlen(body); int all=0;
  if(!n||n>=sizeof(copy)) return -1;
  memcpy(copy,body,n+1); memcpy(r->text,body,n+1);
@@ -50,10 +69,16 @@ static int parse_body(const char *body,struct pf_rule_record *r) {
   else if(strcmp(w,"inet6")==0) r->family=PF_RULE_FAMILY_INET6;
   else if(strcmp(w,"all")==0) all=1;
   else if(strcmp(w,"from")==0||strcmp(w,"to")==0) {
-   int src=strcmp(w,"from")==0; char *v=strtok_r(NULL," \t",&save);
+   int src=strcmp(w,"from")==0,zero=0,table_rc; char *v=strtok_r(NULL," \t",&save);
+   char table_name[PF_TABLE_NAME_MAX];
    if(!v) return -1;
    if(src) r->source_any=strcmp(v,"any")==0; else r->destination_any=strcmp(v,"any")==0;
-   if(v[0]=='<') { r->has_table=1; if(empty_table_token(v))r->table_empty=1; }
+   table_rc=table_name_from_token(v,table_name,&zero);
+   if(table_rc<0)return -1;
+   if(table_rc>0) {
+    r->has_table=1;if(zero)r->table_empty=1;
+    if(add_name(report->referenced_tables,&report->referenced_table_count,table_name)!=0)return -1;
+   }
   } else if(strcmp(w,"port")==0) r->has_port=1;
   else if(strcmp(w,"keep")==0) {
    char *v=strtok_r(NULL," \t",&save); if(!v||strcmp(v,"state")!=0) return -1; r->keep_state=1;
@@ -93,7 +118,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   memcpy(line,output+start,n);line[n]='\0'; hr=header(line,&num,&body); if(hr<0)return -1;
   if(hr>0) {
    struct pf_rule_record parsed; int rc; memset(&parsed,0,sizeof(parsed)); parsed.number=num;
-   rc=parse_body(body,&parsed);current=NULL;if(rc<0)return -1;
+   rc=parse_body(body,&parsed,report);current=NULL;if(rc<0)return -1;
    if(rc>0){report->ignored_non_filter_rules++;continue;}
    if(report->rule_count>=PF_RULES_MAX)return -1;
    current=&report->rules[report->rule_count++];*current=parsed;
@@ -127,6 +152,39 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
     }
    } else if(!strstr(counter_line,"Evaluations:")&&!strstr(counter_line,"Packets:")&&!strstr(counter_line,"Bytes:")&&!strstr(counter_line,"States:")&&!strstr(counter_line,"State Creations:")) return -1;
   }
+ }
+ return 0;
+}
+static int name_in_list(char names[PF_TABLES_MAX][PF_TABLE_NAME_MAX],size_t count,const char *name) {
+ size_t i;for(i=0;i<count;i++)if(strcmp(names[i],name)==0)return 1;return 0;
+}
+int pf_rules_analyze_tables(const char *table_output,size_t length,
+    const struct pf_rules_report *rules,struct pf_table_inventory *inventory) {
+ size_t pos=0,i;
+ if(!rules||!inventory||(length&&!table_output)||length>PF_RULES_MAX_BYTES)return -1;
+ memset(inventory,0,sizeof(*inventory));
+ while(pos<length) {
+  size_t start=pos,n;char name[PF_TABLE_NAME_MAX];
+  while(pos<length&&table_output[pos]!='\n'){if(table_output[pos]=='\0')return -1;pos++;}
+  if(pos==length)return -1;
+  n=pos-start;pos++;if(n&&table_output[start+n-1]=='\r')n--;
+  while(n&&isspace((unsigned char)table_output[start])){start++;n--;}
+  while(n&&isspace((unsigned char)table_output[start+n-1]))n--;
+  if(!n)continue;
+  if(n>=sizeof(name))return -1;
+  memcpy(name,table_output+start,n);name[n]='\0';
+  for(i=0;i<n;i++)if(!valid_table_name_char((unsigned char)name[i]))return -1;
+  if(add_name(inventory->declared_tables,&inventory->declared_table_count,name)!=0)return -1;
+ }
+ for(i=0;i<rules->referenced_table_count;i++) {
+  const char *name=rules->referenced_tables[i];
+  if(!name_in_list(inventory->declared_tables,inventory->declared_table_count,name))
+   if(add_name(inventory->missing_tables,&inventory->missing_table_count,name)!=0)return -1;
+ }
+ for(i=0;i<inventory->declared_table_count;i++) {
+  const char *name=inventory->declared_tables[i];
+  if(!name_in_list(rules->referenced_tables,rules->referenced_table_count,name))
+   if(add_name(inventory->unreferenced_tables,&inventory->unreferenced_table_count,name)!=0)return -1;
  }
  return 0;
 }
