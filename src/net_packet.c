@@ -606,6 +606,7 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     memcpy(observation->destination, ip6 + 24, 16);
     observation->source_port = read_be16(udp);
     observation->destination_port = read_be16(udp + 2);
+    memcpy(observation->ethernet_source, packet->data + 6, 6);
     return 1;
 }
 
