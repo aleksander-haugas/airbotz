@@ -6530,6 +6530,8 @@ service_inventory_count_listener_executables(
         *cursor++ = '\0';
         while (*cursor == ' ' || *cursor == '\t') cursor++;
         path = cursor;
+        if (path[0] == '\0')
+            return -1;
         (void)comm;
         (void)osrel;
 
@@ -7011,7 +7013,8 @@ check_bsm_audit_runtime(struct audit_check_result *result)
         warning = 1;
     if (audit_condition == AUC_AUDITING && dir_entries == 0)
         warning = 1;
-    if (trail_missing || trail_dir_unsafe || unsafe_trails)
+    if ((audit_condition == AUC_AUDITING && trail_missing) ||
+        trail_dir_unsafe || unsafe_trails)
         warning = 1;
     if (trail_checked && audit_condition == AUC_AUDITING &&
         trail_files == 0)
