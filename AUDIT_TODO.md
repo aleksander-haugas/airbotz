@@ -8,21 +8,22 @@ Target platform: FreeBSD 15.1 (current operator environment)
 
 ## 1. Product scope today
 
-AirBotz is currently a **FreeBSD host-based SSH security monitor with configurable SSH-triggered PF blocking, persistent IP management, and opt-in passive BPF packet capture with initial ARP conflict alerts**.
+AirBotz is a **FreeBSD-focused host security monitor and audit daemon** combining SSH authentication monitoring and configurable PF response, opt-in passive BPF network observation, bounded scan-pattern detection, ARP/gateway and IPv6 neighbour observations, read-only host auditing, and filesystem integrity verification.
 
-It is not yet a general-purpose network intrusion detection system, port-scan classifier, vulnerability scanner, endpoint detection and response platform, or complete host security auditor.
+Its network detections are pattern-based indicators, not a complete signature-driven NIDS. AirBotz is not yet a general-purpose vulnerability scanner, endpoint detection and response platform, or centrally managed multi-host security suite.
 
-The current working path is:
+The current functional paths include:
 
-1. Read new records from the configured SSH authentication log.
-2. Parse supported OpenSSH/syslog records into structured SSH events.
-3. Update SSH reader and detection statistics.
-4. Evaluate six SSH behaviour-correlation rules.
-5. Independently evaluate source-attributable failed-authentication events against the automatic blocking policy.
-6. When PF and automatic blocking are enabled, add the source IP to the configured temporary or permanent PF table and persist the managed state.
-7. Expire temporary entries, restore managed entries after restart, and expose status and manual IP management through the local control socket.
+1. Read new records from the configured SSH authentication log, parse supported OpenSSH/syslog events and maintain source-health telemetry.
+2. Evaluate six bounded SSH behaviour-correlation rules and independently apply the opt-in source-attributable failed-authentication blocking policy.
+3. When PF and automatic blocking are enabled, manage temporary/permanent source addresses in configured PF tables, persist state and restore it after restart.
+4. Capture packets passively through explicitly configured FreeBSD BPF interfaces and parse supported Ethernet/VLAN, IPv4/IPv6, TCP/UDP, ICMP/ICMPv6 and ARP metadata.
+5. Evaluate bounded network reconnaissance patterns, maintain ARP/gateway and IPv6 neighbour observations, and emit alert-only findings.
+6. Run read-only host audit controls for platform, accounts, SSH, kernel, boot, storage, files, package metadata, integrity, service/listener inventory and PF ruleset/table inventory.
+7. Verify a local filesystem integrity baseline and optionally require an independently trusted Ed25519 signature.
+8. Expose daemon state, telemetry, audit jobs and managed IP operations through the root-protected local control interface.
 
-**Important distinction:** the six correlation detections are observational findings. They do not themselves issue blocks. The separate SSH blocking policy acts on explicit failed authentication events attributed to one validated source IP.
+**Important distinction:** SSH behaviour findings and network reconnaissance findings are observational indicators. They do not themselves issue network blocks. The separate SSH blocking policy acts on explicit failed-authentication events attributed to one validated source IP. The PF ruleset audit is read-only and does not change firewall policy.
 
 ## 2. Functional inventory
 
