@@ -16,6 +16,26 @@ main(void)
     struct audit_check_result result;
     const struct audit_check_descriptor *check;
 
+    {
+        size_t count = 0;
+        assert(audit_engine_test_bsm_count_auditd_processes(
+            "PID COMM OSREL PATH\\n"
+            " 100 auditd 1501000 /usr/sbin/auditd\\n"
+            " 101 sshd 1501000 /usr/sbin/sshd\\n"
+            " 102 auditd 1501000 /usr/sbin/auditd\\n", &count) == 0);
+        assert(count == 2);
+        assert(audit_engine_test_bsm_count_auditd_processes(
+            "PID COMM OSREL PATH\\n"
+            " 100 auditd 1501000 /tmp/auditd\\n", &count) == 0);
+        assert(count == 0);
+        assert(audit_engine_test_bsm_count_auditd_processes(
+            "PID COMM OSREL PATH\\n"
+            " invalid auditd 1501000 /usr/sbin/auditd\\n", &count) == -1);
+        assert(audit_engine_test_bsm_count_auditd_processes(
+            "unexpected header\\n", &count) == -1);
+        assert(audit_engine_test_bsm_count_auditd_processes(NULL, &count) == -1);
+    }
+
     assert(audit_engine_test_authorized_key_noninteractive_shell("/sbin/nologin") == 1);
     assert(audit_engine_test_authorized_key_noninteractive_shell("/usr/sbin/nologin") == 1);
     assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/false") == 1);
