@@ -179,3 +179,17 @@ The standalone PF verbose-rule parser can consume two separate read-only snapsho
 It compares table names referenced by parsed filter rules with the declared-name list and reports three distinct sets: referenced-but-not-declared names, declared-but-unreferenced names, and the complete declared/reference counts. This avoids treating a table with zero members as a missing table. A verbose rule token such as `<airbotz_temp:0>` records a zero-count reference indication; the authoritative existence check is the separate table-name snapshot.
 
 This analysis is currently a standalone library/test capability. It does not execute pfctl, load or modify rules, modify table contents, or contribute to daemon STATUS. An unreferenced table is not automatically an error: tables may be reserved for another ruleset path or an anchor, and the active expanded ruleset may not expose all source-file intent. Review findings in context before changing PF.
+
+
+## 11. Initial PF rule-risk classifications
+
+The standalone parser also computes bounded, aggregate indicators from expanded filter rules:
+
+- Broad outbound pass: an outbound pass rule whose parsed source and destination are both unrestricted (`any` or `all`). This is a review signal, not proof of unsafe policy; host egress requirements determine whether it is appropriate.
+- Inbound any-source service: an inbound pass rule with a port constraint and unrestricted source. The parser separately counts a literal port 2222 token when the expanded rule exposes it. It does not infer reachability, listening state or whether another earlier/quick rule prevents the pass.
+- IPv4 inbound table block: an inbound block rule whose source is a PF table and whose family qualifier is `inet`. An empty `:0` reference is counted separately. This can reveal that a dynamic source-blocking table is IPv4-qualified, but it does not by itself prove a dual-stack policy gap; inspect other rules and the complete ruleset.
+- IPv6 inbound table block: the equivalent explicit `inet6` pattern.
+
+These are structural classifications, not severity scores or attack detections. They do not model full PF precedence, negation, macros, anchors, NAT, routing, interface expansion or every PF grammar form. In particular, a reported inbound-any-source rule may be shadowed by earlier `quick` logic, and an IPv4 table block may be complemented by a separate IPv6 rule. Treat every count as a prompt for operator review, never as an instruction to tighten the live firewall automatically.
+
+The parser remains standalone and offline: it does not run `pfctl`, change the ruleset or contribute to daemon STATUS.
