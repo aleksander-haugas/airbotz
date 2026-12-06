@@ -137,6 +137,7 @@ test_ipv6_tcp_with_hop_by_hop(void)
     struct net_ipv6_tcp_observation observation;
 
     ethernet(bytes, 0x86dd);
+    bytes[6] = 0x02; /* unicast source MAC for finding attribution */
     bytes[14] = 0x60;
     put16(bytes + 18, 28);
     bytes[20] = 0; /* Hop-by-Hop extension */
@@ -189,6 +190,7 @@ test_ipv6_udp_and_bad_checksum(void)
     assert(observation.destination_port == 5353);
     assert(observation.source[15] == 1);
     assert(observation.destination[15] == 2);
+    assert(observation.ethernet_source[0] == 0x02);
 
     put16(bytes + 60, 0);
     assert(net_packet_parse_ipv6_udp(&packet, &observation) == -1);
