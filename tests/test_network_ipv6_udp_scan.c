@@ -32,7 +32,7 @@ observe(const char *iface, struct net_ipv6_udp_observation *o,
 static void
 test_threshold_and_duplicate_ports(void)
 {
-    struct net_ipv6_udp_scan_result result;
+    struct network_ipv6_udp_scan_result result;
     struct net_ipv6_udp_observation o;
     network_ipv6_udp_scan_reset();
     o = observation(53, 1, 1, 2);
