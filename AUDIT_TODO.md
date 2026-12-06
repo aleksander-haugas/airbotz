@@ -494,7 +494,7 @@ The repository-local `./airbotz` is a client when invoked with `status` or `ip .
  
 ### PF verbose-rule analysis — PARTIAL, standalone parser
 
-- A bounded read-only parser for expanded pfctl -vvsr output is implemented in src/pf/pf_rules.c with deterministic tests.
+- A bounded read-only parser for expanded pfctl -vvsr output is implemented in src/pf/pf_rules.c with deterministic tests. The exact FreeBSD `No ALTQ support in kernel` preamble is accepted and counted separately; arbitrary unknown preamble text remains rejected.
 - It extracts pass/block rules, direction, family qualifier, quick/state flags, wildcard endpoints, port/table indicators and available counters; non-filter records are counted separately.
 - Initial heuristics identify broad outbound pass rules, inbound services accepting any source (including a literal port-2222 counter), IPv4/IPv6 inbound table-block patterns, empty table references, family qualifiers and table references.
 - A separate bounded table-list parser correlates rule table references with names from `pfctl -s Tables`, distinguishing missing references from declared-but-unreferenced tables. A `:0` suffix in verbose rule output is retained as a separate zero-count reference indicator; it is not treated as proof that the table is absent.
