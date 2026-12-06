@@ -80,6 +80,21 @@ int main(void) {
  " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
  " [ Packets: 1 ]\n";
  assert(pf_rules_parse_verbose(duplicate_packet_counter,sizeof(duplicate_packet_counter)-1,&r)==-1);
+ static const char duplicate_other_counters[]=
+ "@1 pass out all from any to any\n"
+ " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
+ " [ Bytes: 64 ]\n";
+ static const char duplicate_state_creations[]=
+ "@1 pass out all from any to any\n"
+ " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
+ " [ Inserted: uid 0 pid 0 State Creations: 1 ]\n"
+ " [ Inserted: uid 0 pid 0 State Creations: 1 ]\n";
+ static const char duplicate_same_line[]=
+ "@1 pass out all from any to any\n"
+ " [ Packets: 1 Packets: 2 ]\n";
+ assert(pf_rules_parse_verbose(duplicate_other_counters,sizeof(duplicate_other_counters)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_state_creations,sizeof(duplicate_state_creations)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_same_line,sizeof(duplicate_same_line)-1,&r)==-1);
  static const char counter_overflow[]=
  "@1 pass out all from any to any\n"
  " [ Packets: 18446744073709551615 ]\n"
