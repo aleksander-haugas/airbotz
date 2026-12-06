@@ -14,6 +14,7 @@ struct pf_rule_record {
  enum pf_rule_direction direction;
  enum pf_rule_family family;
  unsigned quick:1, keep_state:1, source_any:1, destination_any:1, has_port:1, has_table:1;
+ unsigned table_empty:1, logged:1, on_wlan0:1;
  uint64_t evaluations, packets, bytes, states, state_creations;
  unsigned counters_present:1;
  char text[PF_RULE_TEXT_MAX];
@@ -23,6 +24,8 @@ struct pf_rules_report {
  size_t rule_count, ignored_non_filter_rules, pass_rules, block_rules;
  size_t broad_outbound_pass_rules, inbound_any_source_service_rules;
  size_t ipv4_only_rules, ipv6_only_rules, dual_stack_unspecified_rules, table_referenced_rules;
+ size_t empty_table_references, logged_block_rules, unlogged_block_rules;
+ size_t quick_pass_rules, quick_block_rules, wlan0_rules;
  uint64_t pass_packets, block_packets;
 };
 int pf_rules_parse_verbose(const char *output, size_t length, struct pf_rules_report *report);
