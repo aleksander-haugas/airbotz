@@ -103,23 +103,35 @@ static int parse_body(const char *body,struct pf_rule_record *r,
  }
  return 0;
 }
+static size_t label_occurrences(const char *line,const char *label) {
+ size_t count=0; const char *p=line; size_t n=strlen(label);
+ while((p=strstr(p,label))!=NULL){count++;p+=n;}
+ return count;
+}
 static int parse_counters(const char *line,struct pf_rule_record *r) {
- uint64_t e=0,p=0,b=0,s=0,c=0; int found=0,rc;
- rc=number_after(line,"Evaluations:",&e); if(rc<0)return -1; found|=rc>0;
- rc=number_after(line,"Packets:",&p); if(rc<0)return -1; found|=rc>0;
- rc=number_after(line,"Bytes:",&b); if(rc<0)return -1; found|=rc>0;
- rc=number_after(line,"States:",&s); if(rc<0)return -1; found|=rc>0;
- rc=number_after(line,"State Creations:",&c); if(rc<0)return -1; found|=rc>0;
- if(strstr(line,"Evaluations:")||strstr(line,"Packets:")||strstr(line,"Bytes:")||strstr(line,"States:")||strstr(line,"State Creations:")) {
-  if(!found||!strchr(line,']')) return -1;
-  if(strstr(line,"Packets:")&&r->packets_counter_present)return -1;
-  if(strstr(line,"Evaluations:"))r->evaluations=e;
-  if(strstr(line,"Packets:")){r->packets=p;r->packets_counter_present=1;}
-  if(strstr(line,"Bytes:"))r->bytes=b;
-  if(strstr(line,"States:"))r->states=s;
-  if(strstr(line,"State Creations:"))r->state_creations=c;
+ static const char *labels[]={"Evaluations:","Packets:","Bytes:","States:","State Creations:"};
+ enum { COUNTER_EVALUATIONS=1u, COUNTER_PACKETS=2u, COUNTER_BYTES=4u,
+        COUNTER_STATES=8u, COUNTER_STATE_CREATIONS=16u };
+ uint64_t e=0,p=0,b=0,s=0,c=0; int found=0,rc; unsigned seen=0; size_t i;
+ rc=number_after(line,labels[0],&e); if(rc<0)return -1; if(rc>0){found=1;seen|=COUNTER_EVALUATIONS;}
+ rc=number_after(line,labels[1],&p); if(rc<0)return -1; if(rc>0){found=1;seen|=COUNTER_PACKETS;}
+ rc=number_after(line,labels[2],&b); if(rc<0)return -1; if(rc>0){found=1;seen|=COUNTER_BYTES;}
+ rc=number_after(line,labels[3],&s); if(rc<0)return -1; if(rc>0){found=1;seen|=COUNTER_STATES;}
+ rc=number_after(line,labels[4],&c); if(rc<0)return -1; if(rc>0){found=1;seen|=COUNTER_STATE_CREATIONS;}
+ for(i=0;i<sizeof(labels)/sizeof(labels[0]);i++)
+  if(label_occurrences(line,labels[i])>1)return -1;
+ if(seen) {
+  if(!found||!strchr(line,']')||(r->counter_fields_present&seen)!=0)return -1;
+  if(seen&COUNTER_EVALUATIONS)r->evaluations=e;
+  if(seen&COUNTER_PACKETS)r->packets=p;
+  if(seen&COUNTER_BYTES)r->bytes=b;
+  if(seen&COUNTER_STATES)r->states=s;
+  if(seen&COUNTER_STATE_CREATIONS)r->state_creations=c;
+  r->counter_fields_present|=seen;
   r->counters_present=1;
- }
+ } else if(strstr(line,"Evaluations:")||strstr(line,"Packets:")||
+           strstr(line,"Bytes:")||strstr(line,"States:")||
+           strstr(line,"State Creations:")) return -1;
  return 0;
 }
 int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_report *report) {
