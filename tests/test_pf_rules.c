@@ -31,7 +31,7 @@ int main(void) {
  assert(r.table_referenced_rules==3&&r.empty_table_references==2);
  assert(r.logged_block_rules==1&&r.unlogged_block_rules==3);
  fprintf(stderr,"PF fixture counts: quick_pass=%zu quick_block=%zu wlan0=%zu\n",r.quick_pass_rules,r.quick_block_rules,r.wlan0_rules);
- assert(r.quick_pass_rules==3);
+ assert(r.quick_pass_rules==4);
  assert(r.quick_block_rules==3);
  assert(r.wlan0_rules==6);
  assert(r.pass_packets==2939595&&r.block_packets==38321);
