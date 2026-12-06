@@ -6,8 +6,10 @@ int main(void) {
  static const char sample[]=
  "@0 scrub in on wlan0 all fragment reassemble\n"
  "\t[ Evaluations: 100 Packets: 80 Bytes: 9000 States: 0 ]\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 ]\n"
  "@0 block drop log all\n"
  " [ Evaluations: 100 Packets: 5 Bytes: 400 States: 0 ]\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 ]\n"
  "@1 block drop in quick on wlan0 inet from <airbotz_temp:0> to any\n"
  " [ Evaluations: 95 Packets: 0 Bytes: 0 States: 0 ]\n"
  "@2 block drop in quick on wlan0 inet from <__automatic_7f9f18f0_0:7> to any\n"
@@ -15,6 +17,7 @@ int main(void) {
  "@3 pass out quick on wlan0 all flags S/SA keep state (if-bound)\n"
  " [ Evaluations: 90 Packets: 2939585 Bytes: 3070991071 States: 26 ]\n"
  " [ Inserted: uid 0 pid 0 State Creations: 5516 ]\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 ]\n"
  "@4 pass in quick on wlan0 inet proto tcp from any to (wlan0:1) port = 2222 flags S/SA keep state\n"
  " [ Evaluations: 80 Packets: 0 Bytes: 0 States: 0 ]\n"
  "@5 pass in quick on wlan0 inet6 proto ipv6-icmp all icmp6-type neighbrsol keep state\n"
@@ -64,6 +67,6 @@ int main(void) {
  assert(pf_rules_parse_verbose("garbage\n",8,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\0x\n",14,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\n",PF_RULES_MAX_BYTES+1,&r)==-1);
- puts("PASS: bounded PF parsing, rule counters and declared/referenced table consistency");
+ puts("PASS: bounded PF parsing, counters, table consistency and last-active metadata");
  return 0;
 }
