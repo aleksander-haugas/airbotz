@@ -32,7 +32,7 @@ UDP host geometry is intentionally not promoted to horizontal/distributed scan f
 
 - No PF pflog reader or correlation with PF rule decisions.
 - No complete Nmap-compatible taxonomy for SYN/FIN/NULL/Xmas/ACK/connect, UDP or SCTP scans.
-- IPv6 UDP horizontal/distributed scan geometry is not implemented; vertical detection is bounded to one source/destination pair per interface and the configured observation window.
+- IPv6 UDP horizontal/distributed scan geometry is not implemented; vertical detection is bounded to one source/destination pair per interface and the configured observation window. A source Ethernet-MAC change resets that pair's campaign so ports observed under different layer-2 identities are not combined or attributed to the first MAC.
 - No complete packet-rate or connection-fan-out model.
 - No application-protocol inspection or vulnerability assessment.
 - No promiscuous capture and no guarantee of visibility into traffic switched between other clients, isolated Wi-Fi stations or other VLANs.
