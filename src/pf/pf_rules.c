@@ -31,13 +31,17 @@ static int valid_table_name_char(unsigned char c) {
 static int table_name_from_token(const char *token,char name[PF_TABLE_NAME_MAX],int *zero_count) {
  const char *start,*end,*colon,*p; size_t n;
  if(!token||token[0]!='<')return 0;
- start=token+1;end=strchr(start,'>');if(!end)return -1;
+ start=token+1;end=strchr(start,'>');if(!end||end[1]!='\0')return -1;
  colon=memchr(start,':',(size_t)(end-start));
- if(colon&&colon+1<end) {
+ if(colon) {
+  unsigned long long entries; char count[32],*count_end; size_t count_len=(size_t)(end-colon-1);
+  if(!count_len||count_len>=sizeof(count))return -1;
   for(p=colon+1;p<end;p++)if(!isdigit((unsigned char)*p))return -1;
-  if(colon[1]=='0'&&colon+2==end)*zero_count=1;
- } else if(colon)return -1;
- if(!colon)colon=end;
+  memcpy(count,colon+1,count_len);count[count_len]='\0';
+  errno=0;entries=strtoull(count,&count_end,10);
+  if(errno==ERANGE||count_end==count||*count_end!='\0')return -1;
+  if(entries==0)*zero_count=1;
+ } else colon=end;
  n=(size_t)(colon-start);
  if(!n||n>=PF_TABLE_NAME_MAX)return -1;
  for(p=start;p<colon;p++)if(!valid_table_name_char((unsigned char)*p))return -1;
