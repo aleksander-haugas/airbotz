@@ -46,8 +46,9 @@ The standalone synthetic packet test covers Ethernet/VLAN IPv4 TCP, IPv4 first-f
 Run on the target FreeBSD build environment:
 
 ```sh
-make tests/test_net_packet
+make tests/test_net_packet tests/test_network_ipv6_udp_scan
 ./tests/test_net_packet
+./tests/test_network_ipv6_udp_scan
 ```
 
-The test uses synthetic addresses and packets only. It does not open BPF, capture live traffic, alter interface state or exercise live scan detections.
+The parser test uses synthetic addresses and packets only. The correlation test supplies synthetic observations and monotonic timestamps to verify threshold crossing, duplicate-port suppression, destination/interface isolation, window expiry, input validation and source-MAC campaign reset. Neither test opens BPF, captures live traffic, alters interface state or generates scan traffic.
