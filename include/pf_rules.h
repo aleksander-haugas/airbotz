@@ -27,7 +27,7 @@ struct pf_rule_record {
 };
 struct pf_rules_report {
  struct pf_rule_record rules[PF_RULES_MAX];
- size_t rule_count, ignored_non_filter_rules, pass_rules, block_rules;
+ size_t rule_count, ignored_non_filter_rules, ignored_preamble_lines, pass_rules, block_rules;
  size_t broad_outbound_pass_rules, inbound_any_source_service_rules;
  size_t inbound_any_source_ssh_pass_rules;
  size_t ipv4_inbound_table_block_rules, empty_ipv4_inbound_table_block_rules;
