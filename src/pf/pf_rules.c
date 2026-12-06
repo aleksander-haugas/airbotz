@@ -109,7 +109,7 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  if(!p)return 0;
  if(strstr(p+1,"Last Active Time:"))return -1;
  p+=strlen("Last Active Time:");
- while(*p==' '||*p=='\\t')p++;
+ while(*p==' '||*p=='\t')p++;
  if(strlen(p)<19)return -1;
  for(i=0;i<19;i++) {
   if(i==4||i==7) { if(p[i]!='-')return -1; }
@@ -119,11 +119,11 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  }
  {
   const char *tail=p+19;
-  while(*tail==' '||*tail=='\\t')tail++;
+  while(*tail==' '||*tail=='\t')tail++;
   if(*tail!=']')return -1;
   tail++;
-  while(*tail==' '||*tail=='\\t')tail++;
-  if(*tail!='\\0')return -1;
+  while(*tail==' '||*tail=='\t')tail++;
+  if(*tail!='\0')return -1;
  }
  if(r->last_active_present)return -1;
  year=(unsigned)(p[0]-'0')*1000u+(unsigned)(p[1]-'0')*100u+(unsigned)(p[2]-'0')*10u+(unsigned)(p[3]-'0');
@@ -136,7 +136,7 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  days=month==2?28u:((month==4||month==6||month==9||month==11)?30u:31u);
  if(month==2&&(year%4u==0u&&(year%100u!=0u||year%400u==0u)))days=29u;
  if(day<1||day>days)return -1;
- memcpy(r->last_active,p,19);r->last_active[19]='\\0';r->last_active_present=1;
+ memcpy(r->last_active,p,19);r->last_active[19]='\0';r->last_active_present=1;
  return 1;
 }
 static size_t label_occurrences(const char *line,const char *label) {
