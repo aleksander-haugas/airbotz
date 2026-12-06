@@ -98,7 +98,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   {
    char *counter_line=line;
    int has_packets;
-   while(*counter_line==' '||*counter_line=='\\t')counter_line++;
+   while(*counter_line==' '||*counter_line=='\t')counter_line++;
    if(*counter_line!='[') return -1;
    has_packets=strstr(counter_line,"Packets:")!=NULL;
    if(current) {
