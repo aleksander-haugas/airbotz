@@ -94,7 +94,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
    if(current->has_table)report->table_referenced_rules++;
    continue;
   }
-  if(current&&line[0]=='[') {
+  if(line[0]!='[') return -1;\n  if(current) {
    if(parse_counters(line,current)!=0)return -1;
    if(current->counters_present) {
     if(current->action==PF_RULE_ACTION_PASS)report->pass_packets+=current->packets;
