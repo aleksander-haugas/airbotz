@@ -126,11 +126,20 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
     report->pass_rules++;
     if(current->quick)report->quick_pass_rules++;
     if(current->direction==PF_RULE_DIRECTION_OUT&&current->source_any&&current->destination_any)report->broad_outbound_pass_rules++;
-    if(current->direction==PF_RULE_DIRECTION_IN&&current->source_any&&current->has_port)report->inbound_any_source_service_rules++;
+    if(current->direction==PF_RULE_DIRECTION_IN&&current->source_any&&current->has_port) {
+     report->inbound_any_source_service_rules++;
+     if(current->port_number==2222)report->inbound_any_source_ssh_pass_rules++;
+    }
    } else {
     report->block_rules++;
     if(current->quick)report->quick_block_rules++;
     if(current->logged)report->logged_block_rules++; else report->unlogged_block_rules++;
+    if(current->direction==PF_RULE_DIRECTION_IN&&current->source_table[0]!='\0') {
+     if(current->family==PF_RULE_FAMILY_INET) {
+      report->ipv4_inbound_table_block_rules++;
+      if(current->table_empty)report->empty_ipv4_inbound_table_block_rules++;
+     } else if(current->family==PF_RULE_FAMILY_INET6)report->ipv6_inbound_table_block_rules++;
+    }
    }
    if(current->family==PF_RULE_FAMILY_INET)report->ipv4_only_rules++;
    else if(current->family==PF_RULE_FAMILY_INET6)report->ipv6_only_rules++;
