@@ -51,7 +51,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 57);
+    assert(audit_engine_check_count() == 58);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -240,12 +240,38 @@ main(void)
     }
     check = audit_engine_check_at(56);
     assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-AUDIT-002") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(56, "system", NULL));
+    assert(audit_engine_selection_matches(56, NULL, "SYS-AUDIT-002"));
+    {
+        int rc = audit_engine_run_check(56, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-AUDIT-002") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO ||
+            result.status == AUDIT_STATUS_WARN) {
+            assert(strstr(result.evidence, "kernel_audit_condition=") != NULL);
+            assert(strstr(result.evidence, "auditd_processes=") != NULL);
+            assert(strstr(result.evidence, "trail_regular_files=") != NULL);
+            assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
+            assert(strstr(result.evidence, "trail_names=not_disclosed") != NULL);
+        }
+    }
+    check = audit_engine_check_at(57);
+    assert(check != NULL);
     assert(strcmp(check->check_id, "NET-PF-001") == 0);
     assert(strcmp(check->category, "network") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(56, "network", NULL));
-    assert(audit_engine_selection_matches(56, NULL, "NET-PF-001"));
-    assert(audit_engine_check_at(57) == NULL);
+    assert(audit_engine_selection_matches(57, "network", NULL));
+    assert(audit_engine_selection_matches(57, NULL, "NET-PF-001"));
+    assert(audit_engine_check_at(58) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
