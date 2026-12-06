@@ -824,3 +824,8 @@ Defined `docs/NORMALIZED_EVENT_CONTRACT.md` before adding another telemetry adap
 ## 2026-12-06 — Initial FreeBSD service inventory
 
 Added the read-only `SYS-SERVICES-001` audit check. It counts executable regular rc scripts in the base and optional rc.d directories, boot-enabled rc scripts reported by `service -e`, and IPv4/IPv6 listening socket rows reported by `sockstat -46l`. Command execution uses fixed absolute paths, argv (no shell), a minimal environment, a 3-second deadline and bounded output. The check explicitly does not infer general service running/stopped state from listeners and does not invoke arbitrary third-party rc status methods as root. Optional package coverage is limited to package-provided rc scripts. Added catalog regression coverage and documented the partial scope in `docs/SERVICE_DISCOVERY.md`, `docs/OPERATOR_MANUAL.md` and `AUDIT_TODO.md`. This is not yet a full service/process capability matrix or STATUS telemetry; FreeBSD operator compilation and execution remain pending.
+
+
+## 2026-12-06 — Listener-row process attribution in service inventory
+
+Extended `SYS-SERVICES-001` to parse the documented seven-column `sockstat -46l` row shape, count distinct positive listener PIDs and count rows without a PID. PID values and all process/user/network identifiers remain private to the collector; audit evidence contains aggregate counts only. Malformed or unexpected rows fail the snapshot instead of being silently counted. This attributes listener rows to process IDs as reported by sockstat; it does not map processes to rc.d services, inspect non-listening processes or infer stopped state. Focused FreeBSD compilation, audit-engine tests and live daemon validation are pending.
