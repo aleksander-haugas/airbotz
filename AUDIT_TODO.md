@@ -257,17 +257,17 @@ This is a separate path from the six behaviour-correlation rules.
 - It does not dynamically reload configuration.
 - A successful build or staged install does not by itself prove every deployment path and host-specific rc.conf override is correct.
 
-### 2.11 Passive network capture and initial ARP conflict alerts — PARTIAL
+### 2.11 Passive network capture and reconnaissance indicators — PARTIAL
 
 **What it does**
 - Uses the native FreeBSD BPF cloning device (/dev/bpf) without adding a libpcap dependency.
 - Independently, when `arp_gateway_monitor_enabled=true`, queries the FreeBSD default IPv4 route and system ARP neighbour cache every five seconds; this gateway monitor does not depend on BPF capture.
-- Opens only explicitly configured interfaces and does not request promiscuous mode.
-- Keeps capture disabled unless network_capture_enabled=true is set in the active configuration.
-- Supports Ethernet link-layer capture and parses Ethernet/VLAN IPv4 ARP request/reply frames with strict length checks.
-- Maintains a bounded, per-interface IPv4-to-MAC observation table (256 entries total).
-- Uses the first observed sender mapping as a temporary in-memory baseline and emits ARP_ALERT records when a different MAC later claims that IPv4 address.
-- Separately labels a conflicting gratuitous ARP mapping.
+- Opens only explicitly configured interfaces and does not request promiscuous mode. Capture remains disabled unless `network_capture_enabled=true`.
+- Supports Ethernet DLT with VLAN-tag traversal. The packet parser validates IPv4 headers and extracts bounded TCP/UDP ports, TCP flags/sequence metadata, ICMP type/code and selected quoted tuples from ICMP destination-unreachable messages.
+- Parses IPv6 TCP/UDP, bounded extension-header chains, ICMPv6 error quotations and Neighbor Discovery/SEND messages. IPv6 fragment reassembly is bounded to eight contexts with a 30-second inactivity expiry; overlapping or malformed fragments are rejected.
+- Keeps packet processing metadata-only for general traffic; it does not archive arbitrary packet payloads. SEND certificate/options are parsed into bounded structures for protocol validation.
+- When `network_scan_detection_enabled=true`, performs bounded, in-memory observation of supported reconnaissance geometry: IPv4 TCP/UDP vertical scans, TCP horizontal/distributed geometry, slow and fragmented vertical patterns, IPv4 ICMP-echo/TCP-SYN/UDP host discovery, and IPv6 TCP scan/geometry indicators. UDP host geometry is deliberately not treated as horizontal/distributed scanning.
+- Maintains bounded ARP observations, detects conflicting IPv4-to-MAC claims and gratuitous-ARP conflicts, and emits alert-only findings. ARP sweep tracking is also present.
 - Persists the first resolved default gateway/interface/IPv4/MAC tuple atomically under the existing private storage directory, explicitly marked `learned_unconfirmed`.
 - Emits alert-only `ARP_GATEWAY_CHANGE` records when the default route interface, gateway IP or observed gateway MAC differs from the persisted baseline; it never silently replaces that baseline.
 - Reports gateway monitor state, current gateway IP/MAC and change count in STATUS, separately from BPF capture counters.
@@ -275,15 +275,16 @@ This is a separate path from the six behaviour-correlation rules.
 - Retires a BPF descriptor after a read failure without stopping SSH, PF or IPC processing.
 
 **What it does not do**
-- It does not yet identify the default gateway or maintain a confirmed/trusted gateway MAC baseline.
-- It does not persist neighbour baselines; the first-seen mapping is lost on daemon restart.
-- It does not yet separate neighbour tables by VLAN ID when multiple VLANs share one interface.
-- It does not yet detect unsolicited ARP replies, ARP sweeps, local-IP conflicts or timed mapping flip-flops.
-- It does not yet parse IPv4/TCP/UDP/ICMP/IPv6 packet headers or classify Nmap-compatible scan types.
-- It supports Ethernet DLT only at this stage. A WLAN interface is usable only if its BPF link type is Ethernet; unsupported link types are reported as capture unavailable. The actual FreeBSD 15.1 wlan0 driver/link type has not yet been validated on the operator host.
-- It cannot guarantee visibility into unicast traffic between other Wi-Fi clients, isolated stations or other VLANs.
-- The learned first-seen mapping is not proof that the original MAC was legitimate. Alerts are indicators, not proof of poisoning.
-- ARP findings are alert-only; they do not change PF, routes, neighbour caches or interface state.
+- It does not yet establish a confirmed/trusted default-gateway MAC baseline. The initial persisted baseline is explicitly unconfirmed.
+- It does not persist general neighbour baselines; first-seen mappings are lost on daemon restart.
+- It does not yet separate neighbour observations by VLAN ID when multiple VLANs share one interface.
+- It does not provide complete Nmap-compatible scan classification, full UDP/IPv6 scan geometry, application-protocol inspection or vulnerability assessment.
+- It does not read PF pflog. It does not correlate packet observations with PF rule decisions or prove that a packet was blocked.
+- It supports Ethernet DLT only. A WLAN interface is usable only if its BPF link type is Ethernet; the actual FreeBSD 15.1 wlan0 driver/link type still requires operator validation.
+- It cannot guarantee visibility into unicast traffic between other Wi-Fi clients, isolated stations or other VLANs; no promiscuous mode is requested.
+- Capture and scan detection are separately opt-in. The shipped sample keeps both disabled; enabling scan detection without enabling capture does not create packet visibility.
+- The learned first-seen mapping is not proof that the original MAC was legitimate. Findings are indicators, not proof of poisoning or malicious scanning.
+- Network findings are alert-only; they do not change PF, routes, neighbour caches or interface state.
 
 ### 2.12 Read-only FreeBSD service capability inventory — PARTIAL
 
@@ -328,11 +329,11 @@ The values above describe the operator's reported active configuration at this c
 These are future components, not existing AirBotz capabilities. Do not describe them as implemented until code, runtime integration and appropriate operator validation exist.
 
 ### 4.1 Network reconnaissance and packet telemetry — PARTIAL
-- Opt-in native BPF capture and basic Ethernet/VLAN ARP parsing are implemented as described in section 2.11.
-- No PF pflog reader.
-- No SYN/FIN/NULL/Xmas/ACK/connect scan, UDP/SCTP scan, host discovery, horizontal/vertical sweep or slow/distributed scan detection.
-- No connection fan-out or packet-rate correlation.
-- No Nmap-compatible technique classification.
+- Opt-in native BPF capture, Ethernet/VLAN parsing, IPv4 and IPv6 transport metadata, bounded IPv6 fragment reassembly, ARP/ND/SEND parsing and initial scan/host-discovery indicators are implemented as described in section 2.11.
+- IPv4 TCP/UDP vertical scan geometry, TCP horizontal/distributed geometry, slow/fragmented patterns, selected ICMP/UDP response correlation, IPv4 host discovery, ARP sweeps and IPv6 TCP scan geometry exist as bounded alert-only logic.
+- No PF pflog reader or correlation with firewall rule decisions.
+- No complete SYN/FIN/NULL/Xmas/ACK/connect, UDP or SCTP technique taxonomy; no complete IPv6 UDP scan geometry.
+- No complete connection fan-out or packet-rate model and no Nmap-compatible technique classification.
 - No network detection-driven blocking policy.
 
 ### 4.2 Service discovery and host inventory — PARTIAL
@@ -431,7 +432,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [x] Define the shared normalized event/evidence contract in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md). Version 1 specifies event/finding separation, source and observation time, provenance, bounded typed evidence, source-health/loss semantics, compatibility and implementation gates. No runtime event bus or cross-source correlator is claimed.
 - [x] Add the first read-only service inventory snapshot (`SYS-SERVICES-001`): rc scripts, boot-enabled rc scripts and listening-socket counts. Scope and limitations: [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
 - [ ] Extend service discovery with verified process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. Current bounded steps count distinct listener PIDs, report rows without a PID, and cross-reference listener PIDs with procstat executable paths using aggregate base/optional/other classifications. This still does not establish package ownership or PID-to-rc-service mapping.
-- [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
+- [x] Implement the initial opt-in native BPF packet-metadata path and bounded IPv4/IPv6/ARP/ND parsing plus initial reconnaissance indicators. The remaining gaps are PF/pflog correlation, broader scan taxonomy and dedicated packet-parser regression coverage; see section 2.11.
 - [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
 - [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
 - [ ] Add service-specific adapters only when the corresponding service is installed/configured and representative fixtures are available.
