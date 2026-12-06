@@ -129,6 +129,22 @@ int main(void) {
  assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_timestamp_same_line,sizeof(duplicate_timestamp_same_line)-1,&r)==-1);
  assert(pf_rules_parse_verbose(trailing_timestamp_garbage,sizeof(trailing_timestamp_garbage)-1,&r)==-1);
+ static const char trailing_counter_garbage[]=
+ "@1 pass out all from any to any\\n"
+ " [ Packets: 1 ] trailing\\n";
+ static const char missing_counter_close[]=
+ "@1 pass out all from any to any\\n"
+ " [ Packets: 1\\n";
+ static const char extra_counter_bracket[]=
+ "@1 pass out all from any to any\\n"
+ " [ Packets: 1 ]]\\n";
+ static const char nested_counter_bracket[]=
+ "@1 pass out all from any to any\\n"
+ " [[ Packets: 1 ]\\n";
+ assert(pf_rules_parse_verbose(trailing_counter_garbage,sizeof(trailing_counter_garbage)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(missing_counter_close,sizeof(missing_counter_close)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(extra_counter_bracket,sizeof(extra_counter_bracket)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(nested_counter_bracket,sizeof(nested_counter_bracket)-1,&r)==-1);
  static const char counter_overflow[]=
  "@1 pass out all from any to any\n"
  " [ Packets: 18446744073709551615 ]\n"
