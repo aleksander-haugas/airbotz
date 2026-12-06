@@ -122,21 +122,9 @@ Collectors obtain evidence; parsers normalize it; detectors correlate it; the po
 
 ## 5. Normalized event model
 
-The schema will be finalized before broad parser implementation. Candidate fields:
+The version 1 contract is defined in [NORMALIZED_EVENT_CONTRACT.md](NORMALIZED_EVENT_CONTRACT.md). It specifies the common event envelope, source/parser provenance, source and observation time semantics, typed attributes, bounded evidence, collector health/loss reporting, separate findings, compatibility rules and implementation gates.
 
-- event timestamp and timestamp quality (absolute, local-without-year, inferred, unavailable);
-- source collector and parser identifier/version;
-- host identity and service/process name, PID where trustworthy;
-- event family and event type;
-- source/destination address and port, protocol;
-- username/account, authentication method and session identifier when available;
-- result, reason and normalized status;
-- raw-record reference or bounded sanitized excerpt;
-- evidence attributes and parser warnings;
-- confidence and severity assigned by detection, not by parsing;
-- correlation key and observation window.
-
-Do not fabricate missing timestamps, identities, ports or session relationships. Preserve uncertainty explicitly.
+The contract is a design boundary, not a claim that a shared event bus, durable event store or cross-source correlator is implemented. Do not fabricate missing timestamps, identities, ports or session relationships. Preserve uncertainty explicitly.
 
 ## 6. Service and telemetry roadmap
 
