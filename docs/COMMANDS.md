@@ -283,7 +283,7 @@ La CLI interpreta el informe recibido así:
 | `11` | Existe al menos un `FAIL` o estado `error` en minúsculas. |
 | `12` | Respuesta no válida, estado `ERROR`, error de comunicación o espera agotada. |
 
-El cliente espera el resultado consultando el estado del worker. Su límite de espera es 20 segundos; si se supera, imprime un error de espera. Eso no demuestra que el worker haya terminado: consulta de nuevo el estado del trabajo/daemon y revisa el log.
+El cliente espera el resultado consultando el estado del worker. Su límite de espera es 120 segundos; si se supera, imprime un error de espera. Eso no demuestra que el worker haya terminado: consulta de nuevo el estado del trabajo/daemon y revisa el log.
 
 ## 7. Baseline de integridad
 
