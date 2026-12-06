@@ -216,6 +216,7 @@ sudo airbotz audit --check SYS-INTEGRITY-001
 sudo airbotz audit --check AUTH-SSH-001
 sudo airbotz audit --check SYS-SERVICES-001
 sudo airbotz audit --check SYS-AUDIT-001
+sudo airbotz audit --check SYS-AUDIT-002
 sudo airbotz audit --check NET-PF-001
 ```
 
@@ -233,7 +234,8 @@ El identificador debe estar registrado en el catálogo compilado. Algunos contro
 | `SYS-PKG-001` | system | Integridad de checksums de paquetes instalados |
 | `SYS-INTEGRITY-001` | system | Verificación del baseline local |
 | `SYS-SERVICES-001` | system | Inventario agregado de scripts rc instalados/habilitados y sockets en escucha (FreeBSD; no infiere estado general de ejecución) |
-| `SYS-AUDIT-001` | system | Configuración y metadatos BSM (`auditd_enable`, `audit_control`, `audit_user`, `/var/audit`); no lee trails ni consulta el estado vivo de auditd |
+| `SYS-AUDIT-001` | system | Configuración BSM, condición del kernel y metadatos convencionales |
+| `SYS-AUDIT-002` | system | Proceso `auditd` y metadatos agregados de trails convencionales; no lee su contenido ni inspecciona rutas personalizadas |
 | `NET-PF-001` | network | Estado runtime de PF, inventario de reglas/tablas, contadores y patrones que requieren revisión; solo lectura, no evalúa toda la semántica de orden de reglas ni demuestra eficacia del filtrado |
 
 Los rangos anteriores son familias de identificadores, no comandos de rango: para ejecutar un control hay que indicar un ID exacto existente.
