@@ -70,6 +70,9 @@ struct network_capture_slot {
     uint64_t arp_malformed_packets;
     uint64_t ipv4_packets;
     uint64_t ipv6_packets;
+    uint64_t ipv6_udp_parse_valid;
+    uint64_t ipv6_udp_parse_other;
+    uint64_t ipv6_udp_parse_malformed;
     uint64_t ipv6_nd_packets;
     uint64_t ipv6_nd_malformed;
     uint64_t tcp_packets;
@@ -7188,8 +7191,13 @@ network_packet_received(const char *interface_name,
         slot->ipv6_packets++;
         udp6_result = net_packet_parse_ipv6_udp(analysis_packet, &udp6);
         if (udp6_result == 1) {
+            slot->ipv6_udp_parse_valid++;
             slot->udp_packets++;
             network_ipv6_udp_service_observe(interface_name, &udp6);
+        } else if (udp6_result == 0) {
+            slot->ipv6_udp_parse_other++;
+        } else {
+            slot->ipv6_udp_parse_malformed++;
         }
         tcp6_result = net_packet_parse_ipv6_tcp(analysis_packet, &tcp6);
         if (tcp6_result == 1) {
@@ -8297,7 +8305,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
                 written = snprintf(net_interface_detail + net_interface_used,
                     sizeof(net_interface_detail) - net_interface_used,
-                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
+                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:udp6_ok=%llu:udp6_other=%llu:udp6_bad=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
                     ni == 0 ? "" : ";", slot->name,
                     slot->interface_state_known ?
                         (slot->interface_up ? "up" : "down") : "unknown",
@@ -8315,6 +8323,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     (unsigned long long)slot->arp_malformed_packets,
                     (unsigned long long)slot->ipv4_packets,
                     (unsigned long long)slot->ipv6_packets,
+                    (unsigned long long)slot->ipv6_udp_parse_valid,
+                    (unsigned long long)slot->ipv6_udp_parse_other,
+                    (unsigned long long)slot->ipv6_udp_parse_malformed,
                     (unsigned long long)slot->ipv6_nd_packets,
                     (unsigned long long)slot->ipv6_nd_malformed,
                     (unsigned long long)slot->tcp_packets,
