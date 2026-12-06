@@ -175,8 +175,10 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
    if(current) {
     if(parse_counters(counter_line,current)!=0)return -1;
     if(has_packets) {
-     if(current->action==PF_RULE_ACTION_PASS)report->pass_packets+=current->packets;
-     else report->block_packets+=current->packets;
+     uint64_t *total=current->action==PF_RULE_ACTION_PASS?
+         &report->pass_packets:&report->block_packets;
+     if(UINT64_MAX-*total<current->packets)return -1;
+     *total+=current->packets;
     }
    } else if(!strstr(counter_line,"Evaluations:")&&!strstr(counter_line,"Packets:")&&!strstr(counter_line,"Bytes:")&&!strstr(counter_line,"States:")&&!strstr(counter_line,"State Creations:")) return -1;
   }
