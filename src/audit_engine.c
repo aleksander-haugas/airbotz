@@ -1797,8 +1797,7 @@ check_storage_swap_usage(struct audit_check_result *result)
         return -1;
     result->status = AUDIT_STATUS_SKIP;
     result->severity = AUDIT_SEVERITY_INFO;
-    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_requires_freebsd");    snprintf(result->source, sizeof(result->source), "platform_guard");
-    return 0;
+    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_requires_freebsd");    snprintf(result->source, sizeof(result->source), "platform_guard");    return 0;
 }
 #endif
 
@@ -3597,8 +3596,7 @@ check_ssh_access_restrictions(struct audit_check_result *result)
         return -1;
     }
     result->status = (au || ag || du || dg) ?        AUDIT_STATUS_INFO : AUDIT_STATUS_WARN;
-    result->severity = (au || ag || du || dg) ?
-        AUDIT_SEVERITY_INFO : AUDIT_SEVERITY_LOW;
+    result->severity = (au || ag || du || dg) ?        AUDIT_SEVERITY_INFO : AUDIT_SEVERITY_LOW;
     snprintf(result->summary, sizeof(result->summary),
              (au || ag || du || dg) ?
              "openssh_access_restrictions_configured" :
@@ -5397,8 +5395,7 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_HIGH;
         snprintf(result->summary, sizeof(result->summary),                 "airbotz_ipc_metadata_review_required");
     } else {
-        result->status = AUDIT_STATUS_INFO;
-        result->severity = AUDIT_SEVERITY_INFO;
+        result->status = AUDIT_STATUS_INFO;        result->severity = AUDIT_SEVERITY_INFO;
         snprintf(result->summary, sizeof(result->summary),
                  "airbotz_ipc_metadata_inventory_completed");
     }
@@ -6678,7 +6675,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
         (char *)"sysrc", (char *)"auditd_enable", NULL
     };
     char sysrc_output[256];
-    char control[16385];
+    char control[16386];
     size_t control_used = 0, dir_entries = 0, unknown_fields = 0;
     size_t malformed_lines = 0, duplicate_fields = 0;
     unsigned int seen = 0;
@@ -6748,7 +6745,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
                          sizeof(control) - 1U - control_used);
                 if (n > 0) {
                     control_used += (size_t)n;
-                    if (control_used >= sizeof(control) - 1U) {
+                    if (control_used > 16384U) {
                         control_error = 1;
                         break;
                     }
@@ -7197,8 +7194,7 @@ static const struct audit_check_descriptor checks[] = {
         check_ssh_pam_configuration
     },
     {
-        "SYS-KERNEL-001",
-        "system",
+        "SYS-KERNEL-001",        "system",
         "Kernel securelevel runtime inventory",
         AUDIT_PRIVILEGE_NONE,
         check_kernel_securelevel
