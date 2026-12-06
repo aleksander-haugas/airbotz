@@ -287,6 +287,10 @@ main(void)
             assert(strstr(result.evidence, "kernel_audit_condition=") != NULL);
             assert(strstr(result.evidence, "auditd_processes=") != NULL);
             assert(strstr(result.evidence, "trail_regular_files=") != NULL);
+            assert(strstr(result.evidence, "trail_directories=") != NULL);
+            assert(strstr(result.evidence, "trail_symlinks=") != NULL);
+            assert(strstr(result.evidence, "trail_special_entries=") != NULL);
+            assert(strstr(result.evidence, "trail_nonregular_entries=") != NULL);
             assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
             assert(strstr(result.evidence, "trail_names=not_disclosed") != NULL);
             if (strstr(result.evidence, "kernel_audit_condition=noaudit") != NULL &&
