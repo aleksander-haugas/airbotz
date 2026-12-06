@@ -6920,7 +6920,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
              "review_auditd_enable_audit_control_fields_and_audit_directory_permissions" :
              "review_bsm_event_selection_and_retention_for_host_role");
     snprintf(result->source, sizeof(result->source),
-             "sysrc+auditon_A_GETCOND+path_open_file+fstat+bounded_audit_control_read");
+             "sysrc+auditon+path_security+fstat+bounded_read");
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
 }
 #else
