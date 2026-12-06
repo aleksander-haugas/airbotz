@@ -51,7 +51,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 56);
+    assert(audit_engine_check_count() == 57);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -213,12 +213,37 @@ main(void)
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
     check = audit_engine_check_at(55);
     assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-AUDIT-001") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(55, "system", NULL));
+    assert(audit_engine_selection_matches(55, NULL, "SYS-AUDIT-001"));
+    {
+        int rc = audit_engine_run_check(55, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-AUDIT-001") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO ||
+            result.status == AUDIT_STATUS_WARN) {
+            assert(strstr(result.evidence, "auditd_boot_enabled=") != NULL);
+            assert(strstr(result.evidence, "audit_control_present=") != NULL);
+            assert(strstr(result.evidence, "runtime_daemon_state=not_queried") != NULL);
+            assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
+        }
+    }
+    check = audit_engine_check_at(56);
+    assert(check != NULL);
     assert(strcmp(check->check_id, "NET-PF-001") == 0);
     assert(strcmp(check->category, "network") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(55, "network", NULL));
-    assert(audit_engine_selection_matches(55, NULL, "NET-PF-001"));
-    assert(audit_engine_check_at(56) == NULL);
+    assert(audit_engine_selection_matches(56, "network", NULL));
+    assert(audit_engine_selection_matches(56, NULL, "NET-PF-001"));
+    assert(audit_engine_check_at(57) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
@@ -1168,6 +1193,6 @@ main(void)
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service inventory and control checks");
+    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service, BSM audit configuration and PF control checks");
     return 0;
 }
