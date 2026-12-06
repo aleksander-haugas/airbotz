@@ -405,7 +405,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [x] Publish a concise operator manual for status interpretation, manual IP operations, exemptions, ban durations, restart behaviour and emergency recovery. Published in `docs/OPERATOR_MANUAL.md` and linked from the README; covers STATUS/AUDIT fields and drift semantics, explicit IP CLI operations, exact-address SSH exemptions and escalation durations, restart/persistence behaviour, and console-based emergency recovery without PF table flushes.
 
 ### P3 — New product components, in dependency order
-- [ ] Define a shared normalized event/evidence contract before adding independent telemetry sources.
+- [x] Define the shared normalized event/evidence contract in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md). Version 1 specifies event/finding separation, source and observation time, provenance, bounded typed evidence, source-health/loss semantics, compatibility and implementation gates. No runtime event bus or cross-source correlator is claimed.
 - [ ] Implement service discovery and capability reporting for FreeBSD base services and optional packages.
 - [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
 - [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
