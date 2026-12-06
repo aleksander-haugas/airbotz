@@ -5733,7 +5733,7 @@ network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
 }
 
 static void
-network_ipv6_udp_scan_observe(const char *interface_name,
+network_ipv6_udp_scan_alert_observe(const char *interface_name,
     const struct net_ipv6_udp_observation *udp)
 {
     struct network_ipv6_udp_scan_result result;
@@ -5788,7 +5788,7 @@ network_ipv6_udp_service_observe(const char *interface_name,
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
 
-    network_ipv6_udp_scan_observe(interface_name, ip);
+    network_ipv6_udp_scan_alert_observe(interface_name, ip);
 
     for (i = 0; i < NETWORK_IPV6_UDP_SERVICE_FLOW_MAX; i++) {
         struct network_ipv6_udp_service_flow *candidate =
