@@ -155,7 +155,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
  }
  return 0;
 }
-static int name_in_list(char names[PF_TABLES_MAX][PF_TABLE_NAME_MAX],size_t count,const char *name) {
+static int name_in_list(const char names[PF_TABLES_MAX][PF_TABLE_NAME_MAX],size_t count,const char *name) {
  size_t i;for(i=0;i<count;i++)if(strcmp(names[i],name)==0)return 1;return 0;
 }
 int pf_rules_analyze_tables(const char *table_output,size_t length,
