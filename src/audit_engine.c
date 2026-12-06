@@ -6214,8 +6214,8 @@ check_sensitive_path_symlinks(struct audit_check_result *result)
 #define SERVICE_INVENTORY_SCRIPT_MAX 512U
 
 /*
- * Run only fixed, read-only system inventory commands. No shell is involved;
- * output, execution time and environment are bounded.
+ * Run only fixed, read-only system inventory utilities through execve;
+ * no command string is interpreted and output/time/environment are bounded.
  */
 static int
 service_inventory_capture(const char *path, char *const argv[],
@@ -6460,8 +6460,8 @@ check_service_inventory(struct audit_check_result *result)
                  "service_inventory_incomplete");
         snprintf(result->evidence, sizeof(result->evidence),
                  "base_directory=%s;optional_directory=%s;command_or_parse_error=1",
-                 base_rc == 1 ? "missing" : "checked",
-                 local_rc == 1 ? "missing" : "checked");
+                 base_rc == 0 ? "ok" : (base_rc == 1 ? "missing" : "error"),
+                 local_rc == 0 ? "ok" : (local_rc == 1 ? "missing" : "error"));
         snprintf(result->source, sizeof(result->source),
                  "rc.d+service_-e+sockstat_-46l");
         snprintf(result->recommendation, sizeof(result->recommendation),
