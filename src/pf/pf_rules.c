@@ -69,10 +69,13 @@ static int parse_body(const char *body,struct pf_rule_record *r,
   else if(strcmp(w,"inet6")==0) r->family=PF_RULE_FAMILY_INET6;
   else if(strcmp(w,"all")==0) all=1;
   else if(strcmp(w,"from")==0||strcmp(w,"to")==0) {
-   int src=strcmp(w,"from")==0,zero=0,table_rc; char *v=strtok_r(NULL," \t",&save);
+   int src=strcmp(w,"from")==0,zero=0,table_rc,negated=0; char *v=strtok_r(NULL," \t",&save);
    char table_name[PF_TABLE_NAME_MAX];
    if(!v) return -1;
-   if(src) r->source_any=strcmp(v,"any")==0; else r->destination_any=strcmp(v,"any")==0;
+   if(strcmp(v,"!")==0) { negated=1; v=strtok_r(NULL," \t",&save); if(!v) return -1; }
+   else if(v[0]=='!'&&v[1]!='\0') { negated=1; v++; }
+   if(src) { r->source_any=strcmp(v,"any")==0; r->source_negated=negated; }
+   else { r->destination_any=strcmp(v,"any")==0; r->destination_negated=negated; }
    table_rc=table_name_from_token(v,table_name,&zero);
    if(table_rc<0)return -1;
    if(table_rc>0) {
@@ -144,7 +147,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
     report->block_rules++;
     if(current->quick)report->quick_block_rules++;
     if(current->logged)report->logged_block_rules++; else report->unlogged_block_rules++;
-    if(current->direction==PF_RULE_DIRECTION_IN&&current->source_table[0]!='\0') {
+    if(current->direction==PF_RULE_DIRECTION_IN&&current->source_table[0]!='\0'&&!current->source_negated) {
      if(current->family==PF_RULE_FAMILY_INET) {
       report->ipv4_inbound_table_block_rules++;
       if(current->table_empty)report->empty_ipv4_inbound_table_block_rules++;
