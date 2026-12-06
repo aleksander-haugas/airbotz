@@ -38,6 +38,7 @@ struct net_ipv6_udp_observation {
     uint8_t destination[16];
     uint16_t source_port;
     uint16_t destination_port;
+    uint8_t ethernet_source[6];
 };
 
 struct net_ipv6_tcp_observation {
