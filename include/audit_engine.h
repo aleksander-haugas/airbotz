@@ -6,6 +6,7 @@
 #define AUDIT_SCHEMA_VERSION 1
 #define AUDIT_CHECK_ID_SIZE 32
 #define AUDIT_TEXT_SIZE 256
+#define AUDIT_EVIDENCE_SIZE 512
 
 enum audit_status {
     AUDIT_STATUS_PASS,
@@ -38,7 +39,7 @@ struct audit_check_result {
     enum audit_status status;
     enum audit_severity severity;
     char summary[AUDIT_TEXT_SIZE];
-    char evidence[AUDIT_TEXT_SIZE];
+    char evidence[AUDIT_EVIDENCE_SIZE];
     char expected[AUDIT_TEXT_SIZE];
     char recommendation[AUDIT_TEXT_SIZE];
     enum audit_privilege privilege;
