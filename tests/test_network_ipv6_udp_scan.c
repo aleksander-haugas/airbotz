@@ -102,6 +102,28 @@ test_mac_change_resets_campaign(void)
 }
 
 static void
+test_capacity_eviction_telemetry(void)
+{
+    struct network_ipv6_udp_scan_result result;
+    struct network_ipv6_udp_scan_stats stats;
+    struct net_ipv6_udp_observation o;
+    struct timespec now = { 1, 0 };
+    unsigned i;
+
+    network_ipv6_udp_scan_reset();
+    for (i = 0; i < 513; i++) {
+        o = observation(53, 1, i / 256, i % 256);
+        assert(network_ipv6_udp_scan_observe("em0", &o, &now, 30, 3,
+                                             &result) == 0);
+    }
+    network_ipv6_udp_scan_get_stats(&stats, &now, 30);
+    assert(stats.observations == 513);
+    assert(stats.campaigns_started == 513);
+    assert(stats.capacity_evictions == 1);
+    assert(stats.active_campaigns == 512);
+}
+
+static void
 test_expiry_and_input_validation(void)
 {
     struct network_ipv6_udp_scan_result result;
@@ -127,7 +149,8 @@ main(void)
     test_threshold_and_duplicate_ports();
     test_isolation_by_destination_and_interface();
     test_mac_change_resets_campaign();
+    test_capacity_eviction_telemetry();
     test_expiry_and_input_validation();
-    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry and MAC reset");
+    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry, MAC reset and capacity telemetry");
     return 0;
 }
