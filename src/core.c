@@ -14,6 +14,7 @@
 #include "storage.h"
 #include "net_capture.h"
 #include "net_packet.h"
+#include "network_ipv6_udp_scan.h"
 #include "arp_gateway.h"
 #include "path_security.h"
 
@@ -2940,18 +2941,6 @@ struct network_udp_service_flow {
 static struct network_udp_service_flow
     network_udp_service_flows[NETWORK_UDP_SERVICE_FLOW_MAX];
 #define NETWORK_IPV6_UDP_SERVICE_FLOW_MAX 512
-#define NETWORK_IPV6_UDP_SCAN_MAX 512
-struct network_ipv6_udp_scan {
-    int used;
-    char interface_name[16];
-    unsigned char source[16], destination[16], source_mac[6];
-    uint16_t ports[NETWORK_SCAN_PORT_MAX];
-    unsigned port_count, packets;
-    int alerted;
-    struct timespec first_seen, last_seen;
-};
-static struct network_ipv6_udp_scan network_ipv6_udp_scans[NETWORK_IPV6_UDP_SCAN_MAX];
-static uint64_t network_ipv6_udp_scan_findings, network_ipv6_udp_scan_evictions;
 
 struct network_ipv6_udp_service_flow {
     int used;
@@ -5747,107 +5736,37 @@ static void
 network_ipv6_udp_scan_observe(const char *interface_name,
     const struct net_ipv6_udp_observation *udp)
 {
-    struct network_ipv6_udp_scan *entry = NULL, *free_entry = NULL;
-    struct network_ipv6_udp_scan *oldest_entry = NULL;
+    struct network_ipv6_udp_scan_result result;
     struct timespec now;
     char source_text[INET6_ADDRSTRLEN], destination_text[INET6_ADDRSTRLEN];
     char source_mac[18];
-    size_t i;
-    unsigned j;
 
     if (!cfg.network_scan_detection_enabled || !interface_name || !udp ||
         udp->source_port == 0 || udp->destination_port == 0 ||
         udp->source[0] == 0xff || udp->destination[0] == 0xff ||
         network_ipv6_is_unspecified(udp->source) ||
         network_ipv6_is_unspecified(udp->destination) ||
-        (udp->ethernet_source[0] & 1U) != 0 ||
-        !(udp->ethernet_source[0] | udp->ethernet_source[1] |
-          udp->ethernet_source[2] | udp->ethernet_source[3] |
-          udp->ethernet_source[4] | udp->ethernet_source[5]) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
 
-    for (i = 0; i < NETWORK_IPV6_UDP_SCAN_MAX; i++) {
-        struct network_ipv6_udp_scan *candidate = &network_ipv6_udp_scans[i];
-        if (candidate->used &&
-            now.tv_sec - candidate->last_seen.tv_sec >
-                (time_t)cfg.network_scan_window_seconds)
-            memset(candidate, 0, sizeof(*candidate));
-        if (candidate->used &&
-            strcmp(candidate->interface_name, interface_name) == 0 &&
-            memcmp(candidate->source, udp->source, 16) == 0 &&
-            memcmp(candidate->destination, udp->destination, 16) == 0)
-            entry = candidate;
-        if (!candidate->used) {
-            if (!free_entry)
-                free_entry = candidate;
-        } else if (!oldest_entry ||
-            timespec_is_earlier(&candidate->last_seen, &oldest_entry->last_seen)) {
-            oldest_entry = candidate;
-        }
-    }
-
-    if (!entry) {
-        entry = free_entry ? free_entry : oldest_entry;
-        if (!entry)
-            return;
-        if (entry->used)
-            network_ipv6_udp_scan_evictions++;
-        memset(entry, 0, sizeof(*entry));
-        entry->used = 1;
-        (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
-                       "%s", interface_name);
-        memcpy(entry->source, udp->source, 16);
-        memcpy(entry->destination, udp->destination, 16);
-        memcpy(entry->source_mac, udp->ethernet_source, 6);
-        entry->first_seen = now;
-    }
-
-    /*
-     * Do not combine a campaign across a layer-2 identity change. An IPv6
-     * address may be reassigned or observed through a different neighbour;
-     * retaining the first MAC would misattribute the finding.
-     */
-    if (memcmp(entry->source_mac, udp->ethernet_source, 6) != 0) {
-        memset(entry, 0, sizeof(*entry));
-        entry->used = 1;
-        (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
-                       "%s", interface_name);
-        memcpy(entry->source, udp->source, 16);
-        memcpy(entry->destination, udp->destination, 16);
-        memcpy(entry->source_mac, udp->ethernet_source, 6);
-        entry->first_seen = now;
-    }
-
-    entry->last_seen = now;
-    if (entry->packets < UINT_MAX)
-        entry->packets++;
-    for (j = 0; j < entry->port_count; j++)
-        if (entry->ports[j] == udp->destination_port)
-            break;
-    if (j == entry->port_count &&
-        entry->port_count < NETWORK_SCAN_PORT_MAX)
-        entry->ports[entry->port_count++] = udp->destination_port;
-
-    if (entry->alerted ||
-        entry->port_count < cfg.network_scan_unique_ports_threshold)
+    if (network_ipv6_udp_scan_observe(interface_name, udp, &now,
+            cfg.network_scan_window_seconds,
+            cfg.network_scan_unique_ports_threshold, &result) != 1)
         return;
 
-    (void)inet_ntop(AF_INET6, entry->source, source_text, sizeof(source_text));
-    (void)inet_ntop(AF_INET6, entry->destination, destination_text,
+    (void)inet_ntop(AF_INET6, result.source, source_text, sizeof(source_text));
+    (void)inet_ntop(AF_INET6, result.destination, destination_text,
                     sizeof(destination_text));
     (void)snprintf(source_mac, sizeof(source_mac),
         "%02x:%02x:%02x:%02x:%02x:%02x",
-        entry->source_mac[0], entry->source_mac[1], entry->source_mac[2],
-        entry->source_mac[3], entry->source_mac[4], entry->source_mac[5]);
+        result.source_mac[0], result.source_mac[1], result.source_mac[2],
+        result.source_mac[3], result.source_mac[4], result.source_mac[5]);
     logger_log_rate_limited("WARN", 30,
         "SCAN_ALERT rule=udp6_vertical_scan severity=medium confidence=moderate geometry=vertical interface=%s source=%s source_mac=%s destination=%s unique_ports=%u packets=%u window_seconds=%u evidence=distinct_udp_destination_ports action=alert_only",
         interface_name, source_text, source_mac, destination_text,
-        entry->port_count, entry->packets, cfg.network_scan_window_seconds);
-    network_ipv6_finding_record(interface_name, entry->source,
-        entry->source_mac, "udp6_vertical_scan", "medium", "moderate");
-    entry->alerted = 1;
-    network_ipv6_udp_scan_findings++;
+        result.unique_ports, result.packets, cfg.network_scan_window_seconds);
+    network_ipv6_finding_record(interface_name, result.source,
+        result.source_mac, "udp6_vertical_scan", "medium", "moderate");
 }
 
 static void
