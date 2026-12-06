@@ -51,7 +51,7 @@ static int add_name(char names[PF_TABLES_MAX][PF_TABLE_NAME_MAX],size_t *count,c
 }
 static int parse_body(const char *body,struct pf_rule_record *r,
     struct pf_rules_report *report) {
- char copy[PF_RULE_TEXT_MAX],*save=NULL,*w; size_t n=strlen(body); int all=0;
+ char copy[PF_RULE_TEXT_MAX],*save=NULL,*w; size_t n=strlen(body);
  if(!n||n>=sizeof(copy)) return -1;
  memcpy(copy,body,n+1); memcpy(r->text,body,n+1);
  r->source_any=1; r->destination_any=1;
@@ -67,7 +67,7 @@ static int parse_body(const char *body,struct pf_rule_record *r,
   else if(strcmp(w,"out")==0) r->direction=PF_RULE_DIRECTION_OUT;
   else if(strcmp(w,"inet")==0) r->family=PF_RULE_FAMILY_INET;
   else if(strcmp(w,"inet6")==0) r->family=PF_RULE_FAMILY_INET6;
-  else if(strcmp(w,"all")==0) all=1;
+  else if(strcmp(w,"all")==0) { /* protocol selector */ }
   else if(strcmp(w,"from")==0||strcmp(w,"to")==0) {
    int src=strcmp(w,"from")==0,zero=0,table_rc,negated=0; char *v=strtok_r(NULL," \t",&save);
    char table_name[PF_TABLE_NAME_MAX];
@@ -97,7 +97,6 @@ static int parse_body(const char *body,struct pf_rule_record *r,
    char *v=strtok_r(NULL," \t",&save); if(!v||strcmp(v,"state")!=0) return -1; r->keep_state=1;
   }
  }
- if(all) r->source_any=r->destination_any=1;
  return 0;
 }
 static int parse_counters(const char *line,struct pf_rule_record *r) {
