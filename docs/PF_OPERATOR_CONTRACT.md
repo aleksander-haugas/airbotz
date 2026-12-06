@@ -181,7 +181,7 @@ It compares table names referenced by parsed filter rules with the declared-name
 This analysis is currently a standalone library/test capability. It does not execute pfctl, load or modify rules, modify table contents, or contribute to daemon STATUS. An unreferenced table is not automatically an error: tables may be reserved for another ruleset path or an anchor, and the active expanded ruleset may not expose all source-file intent. Review findings in context before changing PF.
 
 
-Cada regla admite un único contador `Packets`; un segundo registro para la misma regla se rechaza para evitar duplicar totales. El parser rechaza el informe si la suma agregada de contadores de paquetes excede `uint64_t`; así evita presentar un total reducido por desbordamiento.
+Cada regla admite como máximo un valor para cada contador (`Evaluations`, `Packets`, `Bytes`, `States` y `State Creations`), tanto dentro de una misma línea como entre líneas de metadatos. Los duplicados se rechazan para evitar sobrescrituras ambiguas o sumas repetidas. El parser también rechaza el informe si la suma agregada de contadores de paquetes excede `uint64_t`; así evita presentar un total reducido por desbordamiento.
 
 ## 11. Initial PF rule-risk classifications
 
