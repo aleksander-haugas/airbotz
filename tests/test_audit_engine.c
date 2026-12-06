@@ -1146,9 +1146,15 @@ main(void)
             assert(strstr(result.evidence, "listening_sockets=") != NULL);
             assert(strstr(result.evidence, "listener_processes=") != NULL);
             assert(strstr(result.evidence, "unattributed_listener_rows=") != NULL);
+            assert(strstr(result.evidence, "listener_exec_resolved=") != NULL);
+            assert(strstr(result.evidence, "listener_exec_unresolved=") != NULL);
+            assert(strstr(result.evidence, "listener_exec_base=") != NULL);
+            assert(strstr(result.evidence, "listener_exec_optional=") != NULL);
+            assert(strstr(result.evidence, "listener_exec_other=") != NULL);
+            assert(strstr(result.evidence, "rc_service_attribution=not_performed") != NULL);
             assert(strstr(result.evidence, "running_service_state=not_inferred") != NULL);
             assert(strcmp(result.source,
-                          "fstatat_rc.d+service_-e+sockstat_-46l") == 0);
+                          "fstatat_rc.d+service_-e+sockstat_-46l+procstat_-b_-a") == 0);
         }
     }
 
