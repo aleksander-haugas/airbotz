@@ -73,6 +73,12 @@ struct network_capture_slot {
     uint64_t ipv6_udp_parse_valid;
     uint64_t ipv6_udp_parse_other;
     uint64_t ipv6_udp_parse_malformed;
+    uint64_t ipv6_udp_scan_disabled;
+    uint64_t ipv6_udp_scan_address_excluded;
+    uint64_t ipv6_udp_scan_invalid_ports;
+    uint64_t ipv6_udp_scan_invalid_mac;
+    uint64_t ipv6_udp_scan_invalid_config;
+    uint64_t ipv6_udp_scan_clock_errors;
     uint64_t ipv6_nd_packets;
     uint64_t ipv6_nd_malformed;
     uint64_t tcp_packets;
@@ -5740,17 +5746,56 @@ network_ipv6_udp_scan_alert_observe(const char *interface_name,
     const struct net_ipv6_udp_observation *udp)
 {
     struct network_ipv6_udp_scan_result result;
+    struct network_capture_slot *capture_slot = NULL;
     struct timespec now;
     char source_text[INET6_ADDRSTRLEN], destination_text[INET6_ADDRSTRLEN];
     char source_mac[18];
+    size_t slot_index;
 
-    if (!cfg.network_scan_detection_enabled || !interface_name || !udp ||
-        udp->source_port == 0 || udp->destination_port == 0 ||
-        udp->source[0] == 0xff || udp->destination[0] == 0xff ||
-        network_ipv6_is_unspecified(udp->source) ||
-        network_ipv6_is_unspecified(udp->destination) ||
-        clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+    if (!interface_name || !udp)
         return;
+    for (slot_index = 0; slot_index < network_slot_count; slot_index++) {
+        if (strcmp(network_slots[slot_index].name, interface_name) == 0) {
+            capture_slot = &network_slots[slot_index];
+            break;
+        }
+    }
+#define UDP6_SCAN_COUNT(field) do { \
+    if (capture_slot && capture_slot->field < UINT64_MAX) \
+        capture_slot->field++; \
+} while (0)
+    if (!cfg.network_scan_detection_enabled) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_disabled);
+        return;
+    }
+    if (udp->source[0] == 0xff || udp->destination[0] == 0xff ||
+        network_ipv6_is_unspecified(udp->source) ||
+        network_ipv6_is_unspecified(udp->destination)) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
+        return;
+    }
+    if (udp->source_port == 0 || udp->destination_port == 0) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_invalid_ports);
+        return;
+    }
+    if ((udp->ethernet_source[0] & 1U) != 0 ||
+        !(udp->ethernet_source[0] | udp->ethernet_source[1] |
+          udp->ethernet_source[2] | udp->ethernet_source[3] |
+          udp->ethernet_source[4] | udp->ethernet_source[5])) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_invalid_mac);
+        return;
+    }
+    if (cfg.network_scan_window_seconds == 0 ||
+        cfg.network_scan_unique_ports_threshold == 0 ||
+        cfg.network_scan_unique_ports_threshold > 64) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_invalid_config);
+        return;
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_clock_errors);
+        return;
+    }
+#undef UDP6_SCAN_COUNT
 
     if (network_ipv6_udp_scan_observe(interface_name, udp, &now,
             cfg.network_scan_window_seconds,
@@ -5784,14 +5829,16 @@ network_ipv6_udp_service_observe(const char *interface_name,
     size_t i;
     char server_text[INET6_ADDRSTRLEN];
 
-    if (!cfg.network_scan_detection_enabled || !interface_name || !ip ||
+    if (!interface_name || !ip)
+        return;
+
+    network_ipv6_udp_scan_alert_observe(interface_name, ip);
+    if (!cfg.network_scan_detection_enabled ||
         ip->source[0] == 0xff || ip->destination[0] == 0xff ||
         network_ipv6_address_is_unspecified(ip->source) ||
         network_ipv6_address_is_unspecified(ip->destination) ||
         clock_gettime(CLOCK_MONOTONIC, &now) != 0)
         return;
-
-    network_ipv6_udp_scan_alert_observe(interface_name, ip);
 
     for (i = 0; i < NETWORK_IPV6_UDP_SERVICE_FLOW_MAX; i++) {
         struct network_ipv6_udp_service_flow *candidate =
@@ -8305,7 +8352,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
                 written = snprintf(net_interface_detail + net_interface_used,
                     sizeof(net_interface_detail) - net_interface_used,
-                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:udp6_ok=%llu:udp6_other=%llu:udp6_bad=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
+                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:udp6_ok=%llu:udp6_other=%llu:udp6_bad=%llu:udp6_scan_disabled=%llu:udp6_scan_addr_excluded=%llu:udp6_scan_bad_ports=%llu:udp6_scan_bad_mac=%llu:udp6_scan_bad_config=%llu:udp6_scan_clock_errors=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
                     ni == 0 ? "" : ";", slot->name,
                     slot->interface_state_known ?
                         (slot->interface_up ? "up" : "down") : "unknown",
@@ -8326,6 +8373,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     (unsigned long long)slot->ipv6_udp_parse_valid,
                     (unsigned long long)slot->ipv6_udp_parse_other,
                     (unsigned long long)slot->ipv6_udp_parse_malformed,
+                    (unsigned long long)slot->ipv6_udp_scan_disabled,
+                    (unsigned long long)slot->ipv6_udp_scan_address_excluded,
+                    (unsigned long long)slot->ipv6_udp_scan_invalid_ports,
+                    (unsigned long long)slot->ipv6_udp_scan_invalid_mac,
+                    (unsigned long long)slot->ipv6_udp_scan_invalid_config,
+                    (unsigned long long)slot->ipv6_udp_scan_clock_errors,
                     (unsigned long long)slot->ipv6_nd_packets,
                     (unsigned long long)slot->ipv6_nd_malformed,
                     (unsigned long long)slot->tcp_packets,
