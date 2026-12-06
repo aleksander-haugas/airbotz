@@ -238,7 +238,7 @@ All automated blocking remains default-off during development. Protect managemen
 
 ### Telemetry and parsers
 - [ ] T1. Inventory and fingerprint sanitized SSHD sample corpus.
-- [ ] T2. Define normalized event schema and parser contract.
+- [x] T2. Define the version 1 normalized event/evidence contract in [NORMALIZED_EVENT_CONTRACT.md](NORMALIZED_EVENT_CONTRACT.md); implementation remains a separate task.
 - [ ] T3. Implement SSHD parser from real fixtures.
 - [ ] T4. Implement PF/network scan metadata collector and detector.
 - [ ] T5. Evaluate BSM/auditpipe collection and event coverage.
