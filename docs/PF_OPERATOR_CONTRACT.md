@@ -181,6 +181,8 @@ It compares table names referenced by parsed filter rules with the declared-name
 This analysis is currently a standalone library/test capability. It does not execute pfctl, load or modify rules, modify table contents, or contribute to daemon STATUS. An unreferenced table is not automatically an error: tables may be reserved for another ruleset path or an anchor, and the active expanded ruleset may not expose all source-file intent. Review findings in context before changing PF.
 
 
+El parser rechaza el informe si la suma agregada de contadores de paquetes excede `uint64_t`; así evita presentar un total reducido por desbordamiento.
+
 ## 11. Initial PF rule-risk classifications
 
 The standalone parser also computes bounded, aggregate indicators from expanded filter rules:
