@@ -436,7 +436,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [ ] Extend service discovery with verified process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. Current bounded steps count distinct listener PIDs, report rows without a PID, and cross-reference listener PIDs with procstat executable paths using aggregate base/optional/other classifications. This still does not establish package ownership or PID-to-rc-service mapping.
 - [x] Implement the initial opt-in native BPF packet-metadata path and bounded IPv4/IPv6/ARP/ND parsing plus initial reconnaissance indicators. The remaining gaps are PF/pflog correlation, broader scan taxonomy and dedicated packet-parser regression coverage; see section 2.11.
 - [ ] Complete network reconnaissance taxonomy: IPv6 UDP horizontal/distributed sweeps, broader TCP scan signatures and connection fan-out. IPv6 UDP vertical scan is now bounded and alert-only; see docs/NETWORK_CAPTURE.md.
-- [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
+- [x] Add the initial read-only BSM configuration inventory (`SYS-AUDIT-001`): boot enablement, bounded `audit_control` field inventory, conventional audit configuration metadata and `/var/audit` directory metadata. It does not read trails, query live `auditd` state or consume `/dev/auditpipe`; live collection and event-selection/privilege design remain future work.
 - [ ] Add service-specific adapters only when the corresponding service is installed/configured and representative fixtures are available.
 - [ ] Implement the read-only host-integrity/security audit engine with a trusted-baseline lifecycle.
 - [ ] Add optional scoped Nmap integration only after authorization, rate-limit, timeout and audit-trail controls are designed.
@@ -518,3 +518,14 @@ The repository-local `./airbotz` is a client when invoked with `status` or `ip .
 - Read-only: does not enable PF, load/reload rules, alter tables or change enforcement.
 - Explicit limitations: does not parse the complete PF grammar, model first-match/quick rule-order semantics, expand macros, resolve anchors comprehensively, or prove that a rule actually blocked/allowed observed traffic. Packet effectiveness is not inferred from rule counters.
 - FreeBSD validation and runtime output review are still required before treating the new check as production-validated.
+
+
+## 4. BSM audit configuration inventory — IMPLEMENTED, METADATA ONLY
+
+- `SYS-AUDIT-001` inventories the `auditd_enable` boot setting through fixed `sysrc` arguments.
+- Opens conventional `/etc/security/audit_control` and optional `/etc/security/audit_user` through the path-security layer; checks regular-file type, root ownership and group/other write exposure.
+- Reads at most 16 KiB of `audit_control`, rejects embedded NUL, counts conventional fields, duplicate recognized fields, malformed lines and unknown fields. It does not disclose event-selection strings or custom directory paths.
+- Inspects `/var/audit` metadata only when that exact conventional directory is configured. Custom paths are not traversed.
+- Read-only: does not enable/start/reload `auditd`, create directories, read audit trail contents or consume `/dev/auditpipe`.
+- Explicit limitations: it does not verify the live daemon state, kernel audit condition, trail freshness/rotation, disk capacity, audit group membership, per-user policy semantics or event completeness. A configured audit policy is not proof that every security event is audited.
+- FreeBSD operator build/test validation remains pending.
