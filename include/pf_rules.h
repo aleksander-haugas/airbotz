@@ -17,6 +17,7 @@ struct pf_rule_record {
  enum pf_rule_family family;
  unsigned quick:1, keep_state:1, source_any:1, destination_any:1, has_port:1, has_table:1;
  unsigned table_empty:1, logged:1, on_wlan0:1;
+ unsigned source_negated:1, destination_negated:1;
  uint16_t port_number;
  char source_table[PF_TABLE_NAME_MAX];
  char destination_table[PF_TABLE_NAME_MAX];
