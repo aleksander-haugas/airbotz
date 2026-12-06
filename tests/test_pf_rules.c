@@ -68,7 +68,7 @@ int main(void) {
  assert(pf_rules_analyze_tables("",0,&r,&inv)==0&&inv.missing_table_count==3);
  assert(pf_rules_analyze_tables("bad table name\n",15,&r,&inv)==-1);
  static const char negated[]=
- "@1 block drop in quick inet from ! <trusted_sources:3> to any\n"
+ "@1 block drop in quick inet all from ! <trusted_sources:3> to any\n"
  " [ Evaluations: 4 Packets: 2 Bytes: 128 States: 0 ]\n"
  "@2 pass in quick inet from !<excluded_sources:0> to any port 2222 keep state\n";
  assert(pf_rules_parse_verbose(negated,sizeof(negated)-1,&r)==0);
@@ -77,6 +77,7 @@ int main(void) {
  assert(strcmp(r.referenced_tables[0],"trusted_sources")==0);
  assert(strcmp(r.referenced_tables[1],"excluded_sources")==0);
  assert(r.rules[0].source_negated&&r.rules[0].source_table[0]!='\0');
+ assert(!r.rules[0].source_any);
  assert(r.rules[1].source_negated&&r.rules[1].source_table[0]!='\0');
  assert(r.ipv4_inbound_table_block_rules==0);
  assert(pf_rules_parse_verbose(NULL,0,&r)==0&&r.rule_count==0);
