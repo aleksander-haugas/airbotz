@@ -77,9 +77,19 @@ static int parse_body(const char *body,struct pf_rule_record *r,
    if(table_rc<0)return -1;
    if(table_rc>0) {
     r->has_table=1;if(zero)r->table_empty=1;
+    if(src) memcpy(r->source_table,table_name,strlen(table_name)+1);
+    else memcpy(r->destination_table,table_name,strlen(table_name)+1);
     if(add_name(report->referenced_tables,&report->referenced_table_count,table_name)!=0)return -1;
    }
-  } else if(strcmp(w,"port")==0) r->has_port=1;
+  } else if(strcmp(w,"port")==0) {
+   char *v=strtok_r(NULL," \t",&save); char *end; unsigned long port;
+   r->has_port=1;
+   if(v&&(!strcmp(v,"=")||!strcmp(v,"==")))v=strtok_r(NULL," \t",&save);
+   if(v&&isdigit((unsigned char)v[0])) {
+    errno=0;port=strtoul(v,&end,10);
+    if(errno==0&&*end=='\0'&&port>0&&port<=65535)r->port_number=(uint16_t)port;
+   }
+  }
   else if(strcmp(w,"keep")==0) {
    char *v=strtok_r(NULL," \t",&save); if(!v||strcmp(v,"state")!=0) return -1; r->keep_state=1;
   }
