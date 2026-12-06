@@ -433,7 +433,7 @@ The following work extends or hardens the existing implementation. It must not r
 - [x] Add the first read-only service inventory snapshot (`SYS-SERVICES-001`): rc scripts, boot-enabled rc scripts and listening-socket counts. Scope and limitations: [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
 - [ ] Extend service discovery with verified process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. Current bounded steps count distinct listener PIDs, report rows without a PID, and cross-reference listener PIDs with procstat executable paths using aggregate base/optional/other classifications. This still does not establish package ownership or PID-to-rc-service mapping.
 - [x] Implement the initial opt-in native BPF packet-metadata path and bounded IPv4/IPv6/ARP/ND parsing plus initial reconnaissance indicators. The remaining gaps are PF/pflog correlation, broader scan taxonomy and dedicated packet-parser regression coverage; see section 2.11.
-- [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
+- [ ] Complete network reconnaissance taxonomy: IPv6 UDP horizontal/distributed sweeps, broader TCP scan signatures and connection fan-out. IPv6 UDP vertical scan is now bounded and alert-only; see docs/NETWORK_CAPTURE.md.
 - [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
 - [ ] Add service-specific adapters only when the corresponding service is installed/configured and representative fixtures are available.
 - [ ] Implement the read-only host-integrity/security audit engine with a trusted-baseline lifecycle.
