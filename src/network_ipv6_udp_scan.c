@@ -19,6 +19,7 @@ struct ipv6_udp_scan_state {
 };
 
 static struct ipv6_udp_scan_state states[IPV6_UDP_SCAN_STATE_MAX];
+static struct network_ipv6_udp_scan_stats telemetry;
 
 static int
 earlier(const struct timespec *a, const struct timespec *b)
@@ -31,6 +32,21 @@ void
 network_ipv6_udp_scan_reset(void)
 {
     memset(states, 0, sizeof(states));
+    memset(&telemetry, 0, sizeof(telemetry));
+}
+
+void
+network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats)
+{
+    size_t i;
+
+    if (!stats)
+        return;
+    *stats = telemetry;
+    stats->active_campaigns = 0;
+    for (i = 0; i < IPV6_UDP_SCAN_STATE_MAX; i++)
+        if (states[i].used)
+            stats->active_campaigns++;
 }
 
 int
@@ -59,12 +75,18 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         unique_port_threshold > IPV6_UDP_SCAN_PORT_MAX)
         return -1;
 
+    if (telemetry.observations < UINT64_MAX)
+        telemetry.observations++;
+
     for (i = 0; i < IPV6_UDP_SCAN_STATE_MAX; i++) {
         struct ipv6_udp_scan_state *candidate = &states[i];
         if (candidate->used &&
             now->tv_sec >= candidate->last_seen.tv_sec &&
-            now->tv_sec - candidate->last_seen.tv_sec > (time_t)window_seconds)
+            now->tv_sec - candidate->last_seen.tv_sec > (time_t)window_seconds) {
             memset(candidate, 0, sizeof(*candidate));
+            if (telemetry.campaigns_expired < UINT64_MAX)
+                telemetry.campaigns_expired++;
+        }
         if (candidate->used &&
             strcmp(candidate->interface_name, interface_name) == 0 &&
             memcmp(candidate->source, observation->source, 16) == 0 &&
@@ -83,12 +105,16 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         entry = free_entry ? free_entry : oldest_entry;
         if (!entry)
             return 0;
+        if (entry->used && telemetry.capacity_evictions < UINT64_MAX)
+            telemetry.capacity_evictions++;
         memset(entry, 0, sizeof(*entry));
         entry->used = 1;
         memcpy(entry->interface_name, interface_name, interface_length + 1);
         memcpy(entry->source, observation->source, 16);
         memcpy(entry->destination, observation->destination, 16);
         memcpy(entry->source_mac, observation->ethernet_source, 6);
+        if (telemetry.campaigns_started < UINT64_MAX)
+            telemetry.campaigns_started++;
     }
 
     /* Never merge a campaign across a layer-2 identity change. */
@@ -99,6 +125,10 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         memcpy(entry->source, observation->source, 16);
         memcpy(entry->destination, observation->destination, 16);
         memcpy(entry->source_mac, observation->ethernet_source, 6);
+        if (telemetry.mac_resets < UINT64_MAX)
+            telemetry.mac_resets++;
+        if (telemetry.campaigns_started < UINT64_MAX)
+            telemetry.campaigns_started++;
     }
 
     entry->last_seen = *now;
@@ -120,5 +150,7 @@ network_ipv6_udp_scan_observe(const char *interface_name,
     result->unique_ports = entry->port_count;
     result->packets = entry->packets;
     entry->alerted = 1;
+    if (telemetry.threshold_alerts < UINT64_MAX)
+        telemetry.threshold_alerts++;
     return 1;
 }
