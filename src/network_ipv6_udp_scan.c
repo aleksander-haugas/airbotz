@@ -21,6 +21,19 @@ struct ipv6_udp_scan_state {
 static struct ipv6_udp_scan_state states[IPV6_UDP_SCAN_STATE_MAX];
 static struct network_ipv6_udp_scan_stats telemetry;
 
+int
+network_ipv6_udp_scan_is_mdns_multicast(const uint8_t destination[16],
+    uint16_t destination_port)
+{
+    static const uint8_t mdns_group[16] = {
+        0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfb
+    };
+
+    return destination && destination_port == 5353 &&
+        memcmp(destination, mdns_group, sizeof(mdns_group)) == 0;
+}
+
 static int
 earlier(const struct timespec *a, const struct timespec *b)
 {
