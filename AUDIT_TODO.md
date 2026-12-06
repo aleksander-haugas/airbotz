@@ -1,7 +1,7 @@
 # AirBotz — Current Functional Inventory and Development TODO
 
 Branch: `rebuild/minimal-pf-ssh`  
-Last consolidated: 2026-12-01  
+Last consolidated: 2026-12-06  
 Target platform: FreeBSD 15.1 (current operator environment)
 
 > This file is the current source of truth for what AirBotz does, what it does not do, and what remains to be built. It replaces the previous checklist and stale release assumptions. It describes the implementation on this branch, not an aspirational product design. Historical implementation notes and old test transcripts remain in [docs/AUDIT_HISTORY.md](docs/AUDIT_HISTORY.md); they are not current status.
@@ -505,3 +505,15 @@ The repository-local `./airbotz` is a client when invoked with `status` or `ip .
 - It does not invoke pfctl, alter rules or feed STATUS yet. Compiled output cannot reliably recover original macros, source-file provenance, anchors or pre-optimization rule ordering.
 - Risk classifications remain structural review indicators: explicit positive/negative source and destination table selectors are retained, and `! any` is not treated as a wildcard. Full PF precedence, arbitrary negation expressions, macros, anchors, NAT and routing are not modelled. They are not attack verdicts and do not trigger changes.
 - Next: broaden fixtures from representative FreeBSD ruleset output, then design bounded collection and aggregate STATUS reporting without exposing addresses or rule text.
+
+
+## 3. PF ruleset audit integration — IMPLEMENTED, LIMITED CLASSIFICATION
+
+- `NET-PF-001` is registered in the production audit catalog.
+- Uses fixed `/sbin/pfctl` argument vectors and read-only queries: `-vvsr`, `-s Tables`, and `-s info`.
+- Reuses bounded command capture (3-second deadline, fixed environment, bounded output) and the bounded PF parser.
+- Reports runtime PF enabled/disabled state, filter-rule counts, aggregate pass/block packet counters, table references, missing/unreferenced tables, empty table references, broad outbound passes, inbound any-source service rules, inbound any-source SSH pass rules and quick-rule counts.
+- Emits a low-severity WARN for disabled PF, missing rule tables, broad outbound pass patterns or inbound any-source SSH rules. These are review indicators, not proof of an exploitable policy.
+- Read-only: does not enable PF, load/reload rules, alter tables or change enforcement.
+- Explicit limitations: does not parse the complete PF grammar, model first-match/quick rule-order semantics, expand macros, resolve anchors comprehensively, or prove that a rule actually blocked/allowed observed traffic. Packet effectiveness is not inferred from rule counters.
+- FreeBSD validation and runtime output review are still required before treating the new check as production-validated.
