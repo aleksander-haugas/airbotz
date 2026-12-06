@@ -844,3 +844,8 @@ Following successful operator validation of the initial synthetic packet test on
 ## 2026-12-06 — IPv6 UDP vertical scan correlation
 
 Added bounded IPv6 UDP vertical-scan state keyed by interface, source and destination IPv6 addresses. It tracks distinct UDP destination ports within the existing configured scan window, applies the existing unique-port threshold, expires stale entries and evicts the oldest bounded entry when capacity is exhausted. The parser now carries the Ethernet source MAC so a qualifying observation can be recorded in the existing IPv6 finding history. The detector is opt-in with network scan detection, alert-only, rate-limited and does not inspect payloads or modify PF/network state. Horizontal and distributed UDP6 geometry remain explicitly unimplemented. Parser regression now checks source-MAC extraction; FreeBSD build and operator validation are pending.
+
+
+## 2026-12-06 — IPv6 UDP vertical-scan operational telemetry
+
+Added process-lifetime aggregate counters to the bounded IPv6 UDP correlation module and exposed them through STATUS: valid observations accepted by the correlator, campaigns started, campaigns expired, capacity evictions, source-MAC resets, threshold crossings and currently active campaigns. STATUS expires idle campaigns against the configured monotonic-time window before reporting the active count, so inactivity is visible even without another UDP packet. The telemetry contains no addresses, ports or process identifiers and does not change alert-only behavior or PF state. Added deterministic counter/expiry assertions and STATUS integration expectations, and documented the field semantics. FreeBSD compilation, test execution and live deployment remain pending operator validation.
