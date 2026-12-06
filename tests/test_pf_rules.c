@@ -41,6 +41,10 @@ int main(void) {
  assert(r.rule_count==8&&r.ignored_non_filter_rules==1);
  assert(r.pass_rules==4&&r.block_rules==4);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
+ assert(r.inbound_any_source_ssh_pass_rules==1);
+ assert(r.ipv4_inbound_table_block_rules==2);
+ assert(r.empty_ipv4_inbound_table_block_rules==1);
+ assert(r.ipv6_inbound_table_block_rules==0);
  assert(r.ipv4_only_rules==3&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==4);
  assert(r.table_referenced_rules==3&&r.empty_table_references==2);
  assert(r.referenced_table_count==3);
@@ -52,6 +56,9 @@ int main(void) {
  assert(r.pass_packets==2939595&&r.block_packets==38321);
  assert(r.rules[3].keep_state&&r.rules[3].quick&&r.rules[3].state_creations==5516);
  assert(r.rules[4].has_port&&r.rules[4].source_any);
+ assert(r.rules[4].port_number==2222);
+ assert(strcmp(r.rules[1].source_table,"airbotz_temp")==0);
+ assert(strcmp(r.rules[2].source_table,"__automatic_7f9f18f0_0")==0);
  assert(pf_rules_analyze_tables(tables,sizeof(tables)-1,&r,&inv)==0);
  assert(inv.declared_table_count==5&&inv.missing_table_count==0&&inv.unreferenced_table_count==2);
  assert(strcmp(inv.unreferenced_tables[0],"airbotz_perm")==0);
@@ -67,6 +74,6 @@ int main(void) {
  assert(pf_rules_parse_verbose("garbage\n",8,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\0x\n",14,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\n",PF_RULES_MAX_BYTES+1,&r)==-1);
- puts("PASS: bounded PF parsing, counters, table consistency and last-active metadata");
+ puts("PASS: bounded PF parsing, table consistency, counters and risk-pattern classification");
  return 0;
 }
