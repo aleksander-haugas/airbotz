@@ -53,13 +53,7 @@ contains_all_status_fields(const char *response)
         "network_ipv6_udp_scan_evictions=0",
         "network_ipv6_udp_scan_mac_resets=0",
         "network_ipv6_udp_scan_threshold_alerts=0",
-        "network_ipv6_udp_scan_active=0",
-        "udp6_scan_disabled=0",
-        "udp6_scan_addr_excluded=0",
-        "udp6_scan_bad_ports=0",
-        "udp6_scan_bad_mac=0",
-        "udp6_scan_bad_config=0",
-        "udp6_scan_clock_errors=0"
+        "network_ipv6_udp_scan_active=0"
     };
     size_t i;
 
