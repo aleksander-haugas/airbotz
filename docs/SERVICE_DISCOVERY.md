@@ -30,7 +30,6 @@ The audit catalog test checks the new stable ID and its evidence contract. On Fr
 ```sh
 make tests/test_audit_engine
 sudo ./tests/test_audit_engine
-sudo ./airbotz audit --check SYS-SERVICES-001
 ```
 
-The exact CLI selector syntax should be checked against the installed `airbotz audit` command reference if it differs; no service state is changed by this check.
+The focused test exercises the compiled audit engine directly. To query the live daemon with `sudo /usr/local/sbin/airbotz audit --check SYS-SERVICES-001`, first build and install the updated binary using the project's controlled upgrade procedure, then restart the single `airbotz` service. The check itself does not change service state.
