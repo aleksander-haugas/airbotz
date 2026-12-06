@@ -36,12 +36,22 @@ network_ipv6_udp_scan_reset(void)
 }
 
 void
-network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats)
+network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats,
+    const struct timespec *now, unsigned window_seconds)
 {
     size_t i;
 
-    if (!stats)
+    if (!stats || !now || window_seconds == 0)
         return;
+    for (i = 0; i < IPV6_UDP_SCAN_STATE_MAX; i++) {
+        struct ipv6_udp_scan_state *entry = &states[i];
+        if (entry->used && now->tv_sec >= entry->last_seen.tv_sec &&
+            now->tv_sec - entry->last_seen.tv_sec > (time_t)window_seconds) {
+            memset(entry, 0, sizeof(*entry));
+            if (telemetry.campaigns_expired < UINT64_MAX)
+                telemetry.campaigns_expired++;
+        }
+    }
     *stats = telemetry;
     stats->active_campaigns = 0;
     for (i = 0; i < IPV6_UDP_SCAN_STATE_MAX; i++)
