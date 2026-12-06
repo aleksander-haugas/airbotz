@@ -118,9 +118,17 @@ int main(void) {
  static const char malformed_time_shape[]=
  "@1 pass out all from any to any\\n"
  " [ Last Active Time: 2026/12/06 16:27:35 ]\\n";
+ static const char duplicate_timestamp_same_line[]=
+ "@1 pass out all from any to any\\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 Last Active Time: 2026-12-06 16:27:36 ]\\n";
+ static const char trailing_timestamp_garbage[]=
+ "@1 pass out all from any to any\\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 junk ]\\n";
  assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_last_active,sizeof(duplicate_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_timestamp_same_line,sizeof(duplicate_timestamp_same_line)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(trailing_timestamp_garbage,sizeof(trailing_timestamp_garbage)-1,&r)==-1);
  static const char counter_overflow[]=
  "@1 pass out all from any to any\n"
  " [ Packets: 18446744073709551615 ]\n"
