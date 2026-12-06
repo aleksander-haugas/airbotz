@@ -1127,12 +1127,10 @@ main(void)
     assert(audit_engine_selection_matches(54, NULL, "SYS-SERVICES-001"));
     {
         int rc = audit_engine_run_check(54, &result);
-        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
-               result.status == AUDIT_STATUS_SKIP);
+        assert(rc == 0);
         assert(strcmp(result.check_id, "SYS-SERVICES-001") == 0);
         assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
         assert(result.status == AUDIT_STATUS_INFO ||
-               result.status == AUDIT_STATUS_ERROR ||
                result.status == AUDIT_STATUS_SKIP);
         if (result.status == AUDIT_STATUS_INFO) {
             assert(strstr(result.evidence, "base_scripts=") != NULL);
