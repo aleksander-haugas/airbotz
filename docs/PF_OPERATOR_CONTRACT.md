@@ -198,3 +198,12 @@ The parser remains standalone and offline: it does not run `pfctl`, change the r
 
 
 El campo `Last Active Time` se conserva por regla como texto local `YYYY-MM-DD HH:MM:SS`, validado sintáctica y calendáricamente. No se convierte a UTC ni se usa para inferir antigüedad sin conocer la zona horaria del host. Un valor duplicado o inválido hace que se rechace el informe. Las líneas de metadatos deben cerrar con un único `]`, sin corchetes anidados ni texto residual.
+
+
+## 10. Read-only ruleset audit
+
+The audit engine includes `NET-PF-001`, which reads the loaded filter rules (`pfctl -vvsr`), declared tables (`pfctl -s Tables`) and runtime PF state (`pfctl -s info`). It does not load or modify the ruleset, enable PF, or mutate any table.
+
+The check reports aggregate rule/counter totals and bounded review indicators, including broad outbound pass rules, inbound services available from any source, inbound SSH pass rules from any source, empty table references, missing table declarations and unreferenced declared tables. A WARN is a prompt for operator review, not a verdict that the rule is exploitable. In particular, a broad outbound pass may be an intentional host policy, and an empty dynamic block table may be expected.
+
+The parser does not yet model the complete PF grammar or evaluate the effective result of ordered rules, macros, anchors and `quick` precedence. It does not prove packet-level enforcement. Preserve the active ruleset and use the normal host recovery process for any policy changes; this audit is observational only.
