@@ -5,6 +5,8 @@
 #define PF_RULES_MAX 256
 #define PF_RULE_TEXT_MAX 384
 #define PF_RULES_MAX_BYTES 262144
+#define PF_TABLES_MAX 128
+#define PF_TABLE_NAME_MAX 64
 enum pf_rule_action { PF_RULE_ACTION_PASS=1, PF_RULE_ACTION_BLOCK=2 };
 enum pf_rule_direction { PF_RULE_DIRECTION_UNKNOWN=0, PF_RULE_DIRECTION_IN=1, PF_RULE_DIRECTION_OUT=2 };
 enum pf_rule_family { PF_RULE_FAMILY_UNSPECIFIED=0, PF_RULE_FAMILY_INET=1, PF_RULE_FAMILY_INET6=2 };
@@ -26,7 +28,19 @@ struct pf_rules_report {
  size_t ipv4_only_rules, ipv6_only_rules, dual_stack_unspecified_rules, table_referenced_rules;
  size_t empty_table_references, logged_block_rules, unlogged_block_rules;
  size_t quick_pass_rules, quick_block_rules, wlan0_rules;
+ char referenced_tables[PF_TABLES_MAX][PF_TABLE_NAME_MAX];
+ size_t referenced_table_count;
  uint64_t pass_packets, block_packets;
 };
+struct pf_table_inventory {
+ char declared_tables[PF_TABLES_MAX][PF_TABLE_NAME_MAX];
+ size_t declared_table_count;
+ char missing_tables[PF_TABLES_MAX][PF_TABLE_NAME_MAX];
+ size_t missing_table_count;
+ char unreferenced_tables[PF_TABLES_MAX][PF_TABLE_NAME_MAX];
+ size_t unreferenced_table_count;
+};
 int pf_rules_parse_verbose(const char *output, size_t length, struct pf_rules_report *report);
+int pf_rules_analyze_tables(const char *table_output, size_t length,
+    const struct pf_rules_report *rules, struct pf_table_inventory *inventory);
 #endif
