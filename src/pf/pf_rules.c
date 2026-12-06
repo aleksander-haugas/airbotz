@@ -24,7 +24,8 @@ static int header(const char *line,unsigned *number,const char **body) {
 static int parse_body(const char *body,struct pf_rule_record *r) {
  char copy[PF_RULE_TEXT_MAX],*save=NULL,*w; size_t n=strlen(body); int all=0;
  if(!n||n>=sizeof(copy)) return -1;
- memcpy(copy,body,n+1); memcpy(r->text,body,n+1);\n r->source_any=1; r->destination_any=1;
+ memcpy(copy,body,n+1); memcpy(r->text,body,n+1);
+ r->source_any=1; r->destination_any=1;
  w=strtok_r(copy," \t",&save); if(!w) return -1;
  if(strcmp(w,"pass")==0) r->action=PF_RULE_ACTION_PASS;
  else if(strcmp(w,"block")==0) r->action=PF_RULE_ACTION_BLOCK;
@@ -94,7 +95,8 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
    if(current->has_table)report->table_referenced_rules++;
    continue;
   }
-  if(line[0]!='[') return -1;\n  if(current) {
+  if(line[0]!='[') return -1;
+  if(current) {
    if(parse_counters(line,current)!=0)return -1;
    if(current->counters_present) {
     if(current->action==PF_RULE_ACTION_PASS)report->pass_packets+=current->packets;
