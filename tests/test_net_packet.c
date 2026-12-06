@@ -216,15 +216,110 @@ test_ipv6_extension_chain_limit(void)
     assert(net_packet_parse_ipv6_tcp(&packet, &observation) == -1);
 }
 
+
+static void
+test_ipv4_icmp_unreachable_quote(void)
+{
+    unsigned char bytes[14 + 56] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+    unsigned char *outer, *icmp, *quoted;
+
+    ethernet(bytes, 0x0800);
+    outer = bytes + 14;
+    outer[0] = 0x45;
+    put16(outer + 2, 56);
+    outer[8] = 64;
+    outer[9] = 1; /* ICMP */
+    outer[12] = 192; outer[15] = 1;
+    outer[16] = 192; outer[19] = 2;
+
+    icmp = outer + 20;
+    icmp[0] = 3; /* Destination unreachable */
+    icmp[1] = 3; /* Port unreachable */
+    quoted = icmp + 8;
+    quoted[0] = 0x45;
+    put16(quoted + 2, 28);
+    quoted[8] = 32;
+    quoted[9] = 17; /* Quoted UDP */
+    quoted[12] = 198; quoted[15] = 10;
+    quoted[16] = 203; quoted[19] = 20;
+    put16(quoted + 20, 53000);
+    put16(quoted + 22, 33434);
+    put16(quoted + 24, 8);
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.has_icmp);
+    assert(observation.icmp_type == 3 && observation.icmp_code == 3);
+    assert(observation.has_icmp_quoted_ports);
+    assert(observation.icmp_quoted_protocol == 17);
+    assert(observation.icmp_quoted_source_port == 53000);
+    assert(observation.icmp_quoted_destination_port == 33434);
+    assert(observation.icmp_quoted_source[3] == 10);
+    assert(observation.icmp_quoted_destination[3] == 20);
+}
+
+static void
+test_arp_request_and_probe(void)
+{
+    unsigned char bytes[14 + 28] = { 0 };
+    struct net_capture_packet packet;
+    struct net_arp_observation observation;
+    unsigned char *arp;
+
+    ethernet(bytes, 0x0806);
+    arp = bytes + 14;
+    put16(arp, 1);       /* Ethernet */
+    put16(arp + 2, 0x0800);
+    arp[4] = 6;
+    arp[5] = 4;
+    put16(arp + 6, 1);   /* Request */
+    arp[8] = 0x02; arp[13] = 1;
+    arp[14] = 192; arp[17] = 10;
+    arp[24] = 192; arp[27] = 1;
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_arp(&packet, &observation) == 1);
+    assert(observation.operation == 1);
+    assert(observation.sender_mac[0] == 0x02);
+    assert(observation.sender_ipv4[3] == 10);
+    assert(observation.target_ipv4[3] == 1);
+    assert(!observation.gratuitous && !observation.probe);
+
+    memset(arp + 14, 0, 4); /* RFC 5227-style probe sender address */
+    assert(net_packet_parse_arp(&packet, &observation) == 1);
+    assert(observation.probe);
+}
+
+static void
+test_arp_malformed_and_non_arp(void)
+{
+    unsigned char bytes[14 + 28] = { 0 };
+    struct net_capture_packet packet;
+    struct net_arp_observation observation;
+
+    ethernet(bytes, 0x0806);
+    packet = packet_view(bytes, 14 + 10);
+    assert(net_packet_parse_arp(&packet, &observation) == -1);
+
+    ethernet(bytes, 0x0800);
+    packet = packet_view(bytes, 14);
+    assert(net_packet_parse_arp(&packet, &observation) == 0);
+}
+
 int
 main(void)
 {
     test_ipv4_tcp_vlan();
     test_ipv4_first_fragment();
     test_ipv4_malformed_and_non_ip();
+    test_ipv4_icmp_unreachable_quote();
+    test_arp_request_and_probe();
+    test_arp_malformed_and_non_arp();
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
-    puts("PASS: bounded Ethernet/VLAN, IPv4, IPv6 TCP/UDP and malformed packet parsing");
+    puts("PASS: bounded Ethernet/VLAN, IPv4 ICMP/UDP/TCP, IPv6 TCP/UDP, ARP and malformed packet parsing");
     return 0;
 }
