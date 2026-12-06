@@ -1,0 +1,26 @@
+# BSM audit configuration inventory
+
+## Control
+
+`SYS-AUDIT-001` is a read-only FreeBSD audit-engine control. It inventories:
+
+- The `auditd_enable` boot setting, queried with fixed `sysrc` arguments.
+- Metadata for `/etc/security/audit_control` and optional `/etc/security/audit_user`.
+- A bounded, 16 KiB inventory of recognized `audit_control` keys. Event-selection values and custom directory paths are not emitted.
+- Metadata for `/var/audit` only when that exact conventional directory is configured.
+
+The control rejects embedded NUL data and reports duplicate recognized keys, malformed lines, unknown fields and unsafe metadata. It does not interpret BSM selection expressions or make assumptions that a particular event class is mandatory for every host role.
+
+## Safety and privacy
+
+The check does not enable, start, stop, reload or reconfigure `auditd`. It does not create directories, inspect audit trail files, emit event records or open `/dev/auditpipe`. Custom paths found in configuration are not traversed. File contents, configured event-selection expressions and directory names are not included in evidence.
+
+## Limitations
+
+This is configuration and metadata inventory only. It does not query whether the audit daemon is currently running, whether kernel auditing is active, whether trails are fresh or rotating, whether storage capacity is sufficient, whether the `audit` group has delegated trail access, or whether the selected classes cover the events relevant to the host. A boot setting and configuration file do not prove that auditing is operational or complete.
+
+The FreeBSD Handbook notes that event coverage has limitations and that detailed audit policies can generate substantial trail volume. Event selection, retention, storage sizing, live auditpipe collection and privilege boundaries require separate design and operator validation.
+
+## Reference
+
+- [FreeBSD Handbook — Chapter 20: Security Event Auditing](https://docs.freebsd.org/en/books/handbook/audit/)
