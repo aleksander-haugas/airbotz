@@ -51,10 +51,10 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         interface_length >= IPV6_UDP_SCAN_INTERFACE_MAX ||
         observation->source_port == 0 || observation->destination_port == 0 ||
         observation->source[0] == 0xff || observation->destination[0] == 0xff ||
-        (observation->source_mac[0] & 1U) != 0 ||
-        !(observation->source_mac[0] | observation->source_mac[1] |
-          observation->source_mac[2] | observation->source_mac[3] |
-          observation->source_mac[4] | observation->source_mac[5]) ||
+        (observation->ethernet_source[0] & 1U) != 0 ||
+        !(observation->ethernet_source[0] | observation->ethernet_source[1] |
+          observation->ethernet_source[2] | observation->ethernet_source[3] |
+          observation->ethernet_source[4] | observation->ethernet_source[5]) ||
         window_seconds == 0 || unique_port_threshold == 0 ||
         unique_port_threshold > IPV6_UDP_SCAN_PORT_MAX)
         return -1;
