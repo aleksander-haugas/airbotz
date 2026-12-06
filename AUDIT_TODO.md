@@ -346,10 +346,11 @@ These are future components, not existing AirBotz capabilities. Do not describe 
 - No capability matrix exposed through STATUS.
 - Optional-package coverage is limited to package-provided rc scripts. See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
 
-### 4.3 BSM audit / auditpipe — NOT IMPLEMENTED
-- No BSM auditpipe collector.
-- No normalized login, privilege escalation, process execution, file access or policy-change event stream from BSM.
-- No correlation between BSM events and SSH/PF activity.
+### 4.3 BSM audit / auditpipe — PARTIAL
+- `SYS-AUDIT-001` inventories boot configuration, kernel audit condition and conventional configuration metadata.
+- `SYS-AUDIT-002` checks the `auditd` executable process and aggregate metadata of the configured conventional `/var/audit` trail directory, without opening trail contents.
+- No BSM auditpipe collector or normalized login, privilege escalation, process execution, file access or policy-change event stream.
+- No validation that event-selection expressions cover all events required by the host role, and no correlation between BSM events and SSH/PF activity.
 
 ### 4.4 Other service adapters — NOT IMPLEMENTED
 No production collectors/parsers/detectors for:
@@ -364,17 +365,10 @@ No production collectors/parsers/detectors for:
 - SNMP;
 - database services.
 
-### 4.5 Host security auditing and integrity — NOT IMPLEMENTED
-- No trusted baseline lifecycle.
-- No mtree/freebsd-update IDS comparison engine.
-- No SHA-256 critical-file integrity baseline and drift report.
-- No account/group/UID 0/authorized_keys audit.
-- No rc.conf/rc.d/cron/periodic/loader persistence audit.
-- No kernel/module inventory audit.
-- No process/listener anomaly audit.
-- No service-configuration hardening audit.
-- No pkg audit integration or vulnerability report.
-- No machine-readable host security audit report.
+### 4.5 Host security auditing and integrity — PARTIAL
+- Account/group/UID 0/authorized_keys, kernel/module, startup metadata, storage, filesystem permissions, package checksum and local SHA-256 integrity controls exist.
+- `SYS-SERVICES-001` and `SYS-AUDIT-001/002` provide bounded service and BSM inventories.
+- Remaining gaps include deeper cron/periodic persistence analysis, general process anomaly detection, service-specific hardening and `pkg audit` vulnerability reporting.
 
 ### 4.6 Active scanning and vulnerability assessment — NOT IMPLEMENTED
 - No Nmap adapter.
@@ -436,7 +430,8 @@ The following work extends or hardens the existing implementation. It must not r
 - [ ] Extend service discovery with verified process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. Current bounded steps count distinct listener PIDs, report rows without a PID, and cross-reference listener PIDs with procstat executable paths using aggregate base/optional/other classifications. This still does not establish package ownership or PID-to-rc-service mapping.
 - [x] Implement the initial opt-in native BPF packet-metadata path and bounded IPv4/IPv6/ARP/ND parsing plus initial reconnaissance indicators. The remaining gaps are PF/pflog correlation, broader scan taxonomy and dedicated packet-parser regression coverage; see section 2.11.
 - [ ] Complete network reconnaissance taxonomy: IPv6 UDP horizontal/distributed sweeps, broader TCP scan signatures and connection fan-out. IPv6 UDP vertical scan is now bounded and alert-only; see docs/NETWORK_CAPTURE.md.
-- [x] Add the read-only BSM configuration and kernel-condition inventory (`SYS-AUDIT-001`): boot enablement, `auditon(A_GETCOND)` runtime condition, bounded `audit_control` field inventory, conventional audit configuration metadata and `/var/audit` directory metadata. It does not verify the `auditd` process, read trails, query trail freshness/rotation or consume `/dev/auditpipe`; event-selection and live trail-collection design remain future work.
+- [x] Add the read-only BSM configuration and kernel-condition inventory (`SYS-AUDIT-001`): boot enablement, `auditon(A_GETCOND)` runtime condition, bounded `audit_control` field inventory, conventional audit configuration metadata and `/var/audit` directory metadata.
+- [x] Add `SYS-AUDIT-002`: verify the exact `/usr/sbin/auditd` executable through bounded `procstat -b -a` output and inventory aggregate metadata for regular trails under `/var/audit` only when that conventional directory is configured. It does not read trail contents, inspect custom paths or consume `/dev/auditpipe`.
 - [ ] Add service-specific adapters only when the corresponding service is installed/configured and representative fixtures are available.
 - [ ] Implement the read-only host-integrity/security audit engine with a trusted-baseline lifecycle.
 - [ ] Add optional scoped Nmap integration only after authorization, rate-limit, timeout and audit-trail controls are designed.
