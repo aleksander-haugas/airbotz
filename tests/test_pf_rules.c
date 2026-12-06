@@ -20,13 +20,13 @@ int main(void) {
  "@5 pass quick proto tcp from <jails_inet:0> to any keep state\n";
  struct pf_rules_report r;
  assert(pf_rules_parse_verbose(sample,sizeof(sample)-1,&r)==0);
- assert(r.rule_count==5&&r.ignored_non_filter_rules==1);
- assert(r.pass_rules==3&&r.block_rules==2);
+ assert(r.rule_count==6&&r.ignored_non_filter_rules==1);
+ assert(r.pass_rules==4&&r.block_rules==2);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
- assert(r.ipv4_only_rules==2&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==2);
+ assert(r.ipv4_only_rules==2&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==3);
  assert(r.table_referenced_rules==2&&r.pass_packets==710&&r.block_packets==5);
- assert(r.rules[1].keep_state&&r.rules[1].quick&&r.rules[1].state_creations==12);
- assert(r.rules[2].has_port&&r.rules[2].source_any);
+ assert(r.rules[2].keep_state&&r.rules[2].quick&&r.rules[2].state_creations==12);
+ assert(r.rules[3].has_port&&r.rules[3].source_any);
  assert(pf_rules_parse_verbose(NULL,0,&r)==0&&r.rule_count==0);
  assert(pf_rules_parse_verbose(sample,sizeof(sample),&r)==-1);
  assert(pf_rules_parse_verbose("@x pass in\n",11,&r)==-1);
