@@ -38,6 +38,7 @@ int network_ipv6_udp_scan_observe(const char *interface_name,
 
 /* Clears bounded in-memory state; intended for deterministic tests/startup. */
 void network_ipv6_udp_scan_reset(void);
-void network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats);
+void network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats,
+    const struct timespec *now, unsigned window_seconds);
 
 #endif
