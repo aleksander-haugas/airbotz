@@ -74,8 +74,8 @@ static int parse_body(const char *body,struct pf_rule_record *r,
    if(!v) return -1;
    if(strcmp(v,"!")==0) { negated=1; v=strtok_r(NULL," \t",&save); if(!v) return -1; }
    else if(v[0]=='!'&&v[1]!='\0') { negated=1; v++; }
-   if(src) { r->source_any=strcmp(v,"any")==0; r->source_negated=negated; }
-   else { r->destination_any=strcmp(v,"any")==0; r->destination_negated=negated; }
+   if(src) { r->source_any=strcmp(v,"any")==0&&!negated; r->source_negated=negated; }
+   else { r->destination_any=strcmp(v,"any")==0&&!negated; r->destination_negated=negated; }
    table_rc=table_name_from_token(v,table_name,&zero);
    if(table_rc<0)return -1;
    if(table_rc>0) {
