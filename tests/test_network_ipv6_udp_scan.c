@@ -46,6 +46,19 @@ test_threshold_and_duplicate_ports(void)
     assert(result.source[15] == 1 && result.destination[15] == 2);
     assert(result.source_mac[5] == 1);
     assert(observe("em0", &o, 5, 3, &result) == 0);
+    {
+        struct network_ipv6_udp_scan_stats stats;
+        struct timespec now = { 5, 0 };
+        network_ipv6_udp_scan_get_stats(&stats, &now, 30);
+        assert(stats.observations == 5);
+        assert(stats.campaigns_started == 1);
+        assert(stats.threshold_alerts == 1);
+        assert(stats.active_campaigns == 1);
+        now.tv_sec = 36;
+        network_ipv6_udp_scan_get_stats(&stats, &now, 30);
+        assert(stats.campaigns_expired == 1);
+        assert(stats.active_campaigns == 0);
+    }
 }
 
 static void
@@ -78,6 +91,14 @@ test_mac_change_resets_campaign(void)
     o = observation(443, 2, 1, 2);
     assert(observe("em0", &o, 4, 2, &result) == 1);
     assert(result.source_mac[5] == 2 && result.unique_ports == 2);
+    {
+        struct network_ipv6_udp_scan_stats stats;
+        struct timespec now = { 4, 0 };
+        network_ipv6_udp_scan_get_stats(&stats, &now, 30);
+        assert(stats.campaigns_started == 2);
+        assert(stats.mac_resets == 1);
+        assert(stats.threshold_alerts == 1);
+    }
 }
 
 static void
