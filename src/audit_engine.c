@@ -3940,6 +3940,22 @@ authkey_noninteractive_shell(const char *shell)
 
 #ifdef AUDIT_ENGINE_TESTING
 int
+audit_engine_test_bsm_count_auditd_processes(const char *input, size_t *count)
+{
+    char *copy;
+    int rc;
+
+    if (!input || !count)
+        return -1;
+    copy = strdup(input);
+    if (!copy)
+        return -1;
+    rc = bsm_count_auditd_processes(copy, count);
+    free(copy);
+    return rc;
+}
+
+int
 audit_engine_test_authorized_key_noninteractive_shell(const char *shell)
 {
     return authkey_noninteractive_shell(shell);
@@ -6664,7 +6680,6 @@ check_service_inventory(struct audit_check_result *result)
 }
 
 
-#if defined(__FreeBSD__)
 #define BSM_TRAIL_ENTRY_MAX 4096U
 
 /*
@@ -6742,6 +6757,7 @@ bsm_count_auditd_processes(char *output, size_t *count)
  * Inventory only the conventional /var/audit directory. Names and trail
  * contents are never returned; symlinks are not followed.
  */
+#if defined(__FreeBSD__)
 static int
 bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
                                size_t *unsafe_files, uint64_t *total_bytes,
@@ -6807,7 +6823,7 @@ bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
                 unsafe++;
             if (st.st_mtime <= now) {
                 uint64_t age = (uint64_t)(now - st.st_mtime);
-                if (age > newest_age || regular == 1)
+                if (regular == 1 || age < newest_age)
                     newest_age = age;
             }
         } else {
@@ -6929,11 +6945,12 @@ check_bsm_audit_runtime(struct audit_check_result *result)
 
     if (!result)
         return -1;
-    if (auditon(A_GETCOND, &audit_condition, sizeof(audit_condition)) != 0 ||
-        (audit_condition != AUC_AUDITING &&
-         audit_condition != AUC_NOAUDIT &&
-         audit_condition != AUC_DISABLED)) {
-        runtime_error = errno ? errno : EINVAL;
+    if (auditon(A_GETCOND, &audit_condition, sizeof(audit_condition)) != 0) {
+        runtime_error = errno;
+    } else if (audit_condition != AUC_AUDITING &&
+               audit_condition != AUC_NOAUDIT &&
+               audit_condition != AUC_DISABLED) {
+        runtime_error = EINVAL;
     }
     if (service_inventory_capture("/usr/bin/procstat", procstat_argv,
                                   procstat_output,
