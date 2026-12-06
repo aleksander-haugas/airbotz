@@ -859,3 +859,8 @@ Added per-interface counters to distinguish IPv6 packets accepted by the UDP par
 ## 2026-12-06 — IPv6 UDP scan exclusion telemetry
 
 Added per-interface counters for UDPv6 packets excluded before scan correlation: detection disabled, multicast/unspecified addresses (with separate source/destination multicast and unspecified-address counters), invalid ports, invalid Ethernet source MAC, invalid detector configuration, and monotonic clock errors. The counters identify the first applicable gate for each parsed UDPv6 packet; detection thresholds and packet handling remain unchanged. Validation pending.
+
+
+## 2026-12-06 — IPv6 mDNS multicast exclusion classification
+
+Live capture on the operator's `wlan0` showed IPv6 UDP multicast to `ff02::fb:5353`, with mDNS service-discovery queries and announcements. The UDP6 scan-exclusion telemetry now distinguishes this exact destination-group/UDP-port pair (`udp6_scan_mdns_multicast`) from other multicast exclusions (`udp6_scan_other_multicast`). Source-multicast packets are classified as other multicast. This is classification-only telemetry: multicast remains excluded from unicast vertical-scan correlation, packet payloads are not inspected, and thresholds, alerting and PF behavior are unchanged. FreeBSD compilation, tests and operator validation are pending.
