@@ -1,0 +1,124 @@
+#include "network_ipv6_udp_scan.h"
+
+#include <limits.h>
+#include <stddef.h>
+#include <string.h>
+
+#define IPV6_UDP_SCAN_STATE_MAX 512U
+#define IPV6_UDP_SCAN_PORT_MAX 64U
+#define IPV6_UDP_SCAN_INTERFACE_MAX 16U
+
+struct ipv6_udp_scan_state {
+    int used;
+    char interface_name[IPV6_UDP_SCAN_INTERFACE_MAX];
+    uint8_t source[16], destination[16], source_mac[6];
+    uint16_t ports[IPV6_UDP_SCAN_PORT_MAX];
+    unsigned port_count, packets;
+    int alerted;
+    struct timespec last_seen;
+};
+
+static struct ipv6_udp_scan_state states[IPV6_UDP_SCAN_STATE_MAX];
+
+static int
+earlier(const struct timespec *a, const struct timespec *b)
+{
+    return a->tv_sec < b->tv_sec ||
+        (a->tv_sec == b->tv_sec && a->tv_nsec < b->tv_nsec);
+}
+
+void
+network_ipv6_udp_scan_reset(void)
+{
+    memset(states, 0, sizeof(states));
+}
+
+int
+network_ipv6_udp_scan_observe(const char *interface_name,
+    const struct net_ipv6_udp_observation *observation,
+    const struct timespec *now, unsigned window_seconds,
+    unsigned unique_port_threshold,
+    struct network_ipv6_udp_scan_result *result)
+{
+    struct ipv6_udp_scan_state *entry = NULL, *free_entry = NULL;
+    struct ipv6_udp_scan_state *oldest_entry = NULL;
+    size_t i;
+    unsigned j;
+    size_t interface_length;
+
+    if (!interface_name || !observation || !now || !result ||
+        (interface_length = strlen(interface_name)) == 0 ||
+        interface_length >= IPV6_UDP_SCAN_INTERFACE_MAX ||
+        observation->source_port == 0 || observation->destination_port == 0 ||
+        observation->source[0] == 0xff || observation->destination[0] == 0xff ||
+        (observation->source_mac[0] & 1U) != 0 ||
+        !(observation->source_mac[0] | observation->source_mac[1] |
+          observation->source_mac[2] | observation->source_mac[3] |
+          observation->source_mac[4] | observation->source_mac[5]) ||
+        window_seconds == 0 || unique_port_threshold == 0 ||
+        unique_port_threshold > IPV6_UDP_SCAN_PORT_MAX)
+        return -1;
+
+    for (i = 0; i < IPV6_UDP_SCAN_STATE_MAX; i++) {
+        struct ipv6_udp_scan_state *candidate = &states[i];
+        if (candidate->used &&
+            now->tv_sec >= candidate->last_seen.tv_sec &&
+            now->tv_sec - candidate->last_seen.tv_sec > (time_t)window_seconds)
+            memset(candidate, 0, sizeof(*candidate));
+        if (candidate->used &&
+            strcmp(candidate->interface_name, interface_name) == 0 &&
+            memcmp(candidate->source, observation->source, 16) == 0 &&
+            memcmp(candidate->destination, observation->destination, 16) == 0)
+            entry = candidate;
+        if (!candidate->used) {
+            if (!free_entry)
+                free_entry = candidate;
+        } else if (!oldest_entry ||
+            earlier(&candidate->last_seen, &oldest_entry->last_seen)) {
+            oldest_entry = candidate;
+        }
+    }
+
+    if (!entry) {
+        entry = free_entry ? free_entry : oldest_entry;
+        if (!entry)
+            return 0;
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        memcpy(entry->interface_name, interface_name, interface_length + 1);
+        memcpy(entry->source, observation->source, 16);
+        memcpy(entry->destination, observation->destination, 16);
+        memcpy(entry->source_mac, observation->ethernet_source, 6);
+    }
+
+    /* Never merge a campaign across a layer-2 identity change. */
+    if (memcmp(entry->source_mac, observation->ethernet_source, 6) != 0) {
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        memcpy(entry->interface_name, interface_name, interface_length + 1);
+        memcpy(entry->source, observation->source, 16);
+        memcpy(entry->destination, observation->destination, 16);
+        memcpy(entry->source_mac, observation->ethernet_source, 6);
+    }
+
+    entry->last_seen = *now;
+    if (entry->packets < UINT_MAX)
+        entry->packets++;
+    for (j = 0; j < entry->port_count; j++)
+        if (entry->ports[j] == observation->destination_port)
+            break;
+    if (j == entry->port_count &&
+        entry->port_count < IPV6_UDP_SCAN_PORT_MAX)
+        entry->ports[entry->port_count++] = observation->destination_port;
+
+    if (entry->alerted || entry->port_count < unique_port_threshold)
+        return 0;
+
+    memcpy(result->source, entry->source, 16);
+    memcpy(result->destination, entry->destination, 16);
+    memcpy(result->source_mac, entry->source_mac, 6);
+    result->unique_ports = entry->port_count;
+    result->packets = entry->packets;
+    entry->alerted = 1;
+    return 1;
+}
