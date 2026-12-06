@@ -56,6 +56,9 @@ int main(void) {
  assert(r.quick_pass_rules==4&&r.quick_block_rules==3&&r.wlan0_rules==6);
  assert(r.pass_packets==2939595&&r.block_packets==38321);
  assert(r.rules[3].keep_state&&r.rules[3].quick&&r.rules[3].state_creations==5516);
+ assert(r.rules[0].last_active_present);
+ assert(strcmp(r.rules[0].last_active,"2026-12-06 16:27:35")==0);
+ assert(!r.rules[2].last_active_present);
  assert(r.rules[4].has_port&&r.rules[4].source_any);
  assert(r.rules[4].port_number==2222);
  assert(strcmp(r.rules[1].source_table,"airbotz_temp")==0);
@@ -105,6 +108,19 @@ int main(void) {
  assert(pf_rules_parse_verbose(duplicate_states,sizeof(duplicate_states)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_state_creations,sizeof(duplicate_state_creations)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_same_line,sizeof(duplicate_same_line)-1,&r)==-1);
+ static const char malformed_last_active[]=
+ "@1 pass out all from any to any\\n"
+ " [ Last Active Time: 2026-02-30 16:27:35 ]\\n";
+ static const char duplicate_last_active[]=
+ "@1 pass out all from any to any\\n"
+ " [ Last Active Time: 2026-12-06 16:27:35 ]\\n"
+ " [ Last Active Time: 2026-12-06 16:27:36 ]\\n";
+ static const char malformed_time_shape[]=
+ "@1 pass out all from any to any\\n"
+ " [ Last Active Time: 2026/12/06 16:27:35 ]\\n";
+ assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_last_active,sizeof(duplicate_last_active)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
  static const char counter_overflow[]=
  "@1 pass out all from any to any\n"
  " [ Packets: 18446744073709551615 ]\n"
