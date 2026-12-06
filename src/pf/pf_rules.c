@@ -127,7 +127,9 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   if(pos==length)return -1;
   n=pos-start; pos++; if(n&&output[start+n-1]=='\r')n--;
   if(!n)continue; if(n>=sizeof(line))return -1;
-  memcpy(line,output+start,n);line[n]='\0'; hr=header(line,&num,&body); if(hr<0)return -1;
+  memcpy(line,output+start,n);line[n]='\0';
+  if(strcmp(line,"No ALTQ support in kernel")==0) { report->ignored_preamble_lines++; continue; }
+  hr=header(line,&num,&body); if(hr<0)return -1;
   if(hr>0) {
    struct pf_rule_record parsed; int rc; memset(&parsed,0,sizeof(parsed)); parsed.number=num;
    rc=parse_body(body,&parsed,report);current=NULL;if(rc<0)return -1;
