@@ -167,3 +167,15 @@ Recomendaciones operativas:
 4. No editar timestamps en los archivos de almacenamiento para compensar el cambio del reloj. Si el salto produjo un efecto operativo no deseado, usar el procedimiento de recuperación de la sección 8 y una decisión administrativa explícita.
 
 AirBotz no implementa una política propia para detectar, corregir o compensar saltos del reloj del sistema.
+
+
+## 10. Read-only table consistency analysis
+
+The standalone PF verbose-rule parser can consume two separate read-only snapshots:
+
+- Expanded filter rules from `pfctl -vvsr`.
+- Declared table names from `pfctl -s Tables`.
+
+It compares table names referenced by parsed filter rules with the declared-name list and reports three distinct sets: referenced-but-not-declared names, declared-but-unreferenced names, and the complete declared/reference counts. This avoids treating a table with zero members as a missing table. A verbose rule token such as `<airbotz_temp:0>` records a zero-count reference indication; the authoritative existence check is the separate table-name snapshot.
+
+This analysis is currently a standalone library/test capability. It does not execute pfctl, load or modify rules, modify table contents, or contribute to daemon STATUS. An unreferenced table is not automatically an error: tables may be reserved for another ruleset path or an anchor, and the active expanded ruleset may not expose all source-file intent. Review findings in context before changing PF.
