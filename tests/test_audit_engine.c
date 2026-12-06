@@ -211,7 +211,14 @@ main(void)
     assert(strcmp(check->check_id, "SYS-SERVICES-001") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_check_at(55) == NULL);
+    check = audit_engine_check_at(55);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "NET-PF-001") == 0);
+    assert(strcmp(check->category, "network") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(55, "network", NULL));
+    assert(audit_engine_selection_matches(55, NULL, "NET-PF-001"));
+    assert(audit_engine_check_at(56) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
