@@ -6663,6 +6663,388 @@ check_service_inventory(struct audit_check_result *result)
     return 0;
 }
 
+
+#if defined(__FreeBSD__)
+#define BSM_TRAIL_ENTRY_MAX 4096U
+
+/*
+ * Count only processes whose procstat executable path is exactly auditd.
+ * Process identifiers and command-line arguments are deliberately not
+ * returned or recorded.
+ */
+static int
+bsm_count_auditd_processes(char *output, size_t *count)
+{
+    char *line, *save = NULL;
+    size_t rows = 0, matches = 0;
+    int header_seen = 0;
+
+    if (!output || !count)
+        return -1;
+    for (line = strtok_r(output, "\n", &save);
+         line; line = strtok_r(NULL, "\n", &save)) {
+        char *cursor = line, *pid_text, *comm, *osrel, *path, *end = NULL;
+        long pid;
+
+        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r')
+            cursor++;
+        if (*cursor == '\0')
+            continue;
+        pid_text = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        comm = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        osrel = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        path = cursor;
+        (void)comm;
+        (void)osrel;
+
+        if (!header_seen && strcmp(pid_text, "PID") == 0) {
+            if (strcmp(comm, "COMM") != 0 ||
+                strcmp(osrel, "OSREL") != 0 || strcmp(path, "PATH") != 0)
+                return -1;
+            header_seen = 1;
+            continue;
+        }
+        if (!header_seen || ++rows > 8192U)
+            return -1;
+        errno = 0;
+        pid = strtol(pid_text, &end, 10);
+        if (errno != 0 || !end || *end != '\0' || pid < 0 ||
+            pid > INT_MAX)
+            return -1;
+        if (pid != 0 && strcmp(path, "/usr/sbin/auditd") == 0)
+            matches++;
+    }
+    if (!header_seen)
+        return -1;
+    *count = matches;
+    return 0;
+}
+
+/*
+ * Inventory only the conventional /var/audit directory. Names and trail
+ * contents are never returned; symlinks are not followed.
+ */
+static int
+bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
+                               size_t *unsafe_files, uint64_t *total_bytes,
+                               uint64_t *newest_age_seconds,
+                               int *directory_unsafe)
+{
+    int fd;
+    DIR *directory;
+    struct dirent *entry;
+    struct stat dst;
+    size_t regular = 0, other = 0, unsafe = 0, entries = 0;
+    uint64_t bytes = 0, newest_age = 0;
+    time_t now;
+
+    if (!regular_files || !nonregular || !unsafe_files || !total_bytes ||
+        !newest_age_seconds || !directory_unsafe)
+        return -1;
+    *directory_unsafe = 0;
+    fd = path_open_file("/var/audit", O_RDONLY | O_DIRECTORY, 0);
+    if (fd < 0)
+        return errno == ENOENT ? 1 : -1;
+    if (fstat(fd, &dst) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (!S_ISDIR(dst.st_mode) || dst.st_uid != 0 ||
+        (dst.st_mode & 0022) != 0)
+        *directory_unsafe = 1;
+    directory = fdopendir(fd);
+    if (!directory) {
+        close(fd);
+        return -1;
+    }
+    now = time(NULL);
+    if (now == (time_t)-1) {
+        closedir(directory);
+        return -1;
+    }
+    errno = 0;
+    while ((entry = readdir(directory)) != NULL) {
+        struct stat st;
+        int dfd = dirfd(directory);
+
+        if (strcmp(entry->d_name, ".") == 0 ||
+            strcmp(entry->d_name, "..") == 0)
+            continue;
+        if (++entries > BSM_TRAIL_ENTRY_MAX) {
+            closedir(directory);
+            return -1;
+        }
+        if (fstatat(dfd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            closedir(directory);
+            return -1;
+        }
+        if (S_ISREG(st.st_mode)) {
+            if (st.st_size < 0 || UINT64_MAX - bytes < (uint64_t)st.st_size) {
+                closedir(directory);
+                return -1;
+            }
+            regular++;
+            bytes += (uint64_t)st.st_size;
+            if (st.st_uid != 0 || (st.st_mode & 0022) != 0)
+                unsafe++;
+            if (st.st_mtime <= now) {
+                uint64_t age = (uint64_t)(now - st.st_mtime);
+                if (age > newest_age || regular == 1)
+                    newest_age = age;
+            }
+        } else {
+            other++;
+            if (S_ISLNK(st.st_mode))
+                unsafe++;
+        }
+    }
+    if (errno != 0) {
+        closedir(directory);
+        return -1;
+    }
+    if (closedir(directory) != 0)
+        return -1;
+    *regular_files = regular;
+    *nonregular = other;
+    *unsafe_files = unsafe;
+    *total_bytes = bytes;
+    *newest_age_seconds = newest_age;
+    return 0;
+}
+
+static int
+bsm_read_audit_directory_policy(int *dir_entries, int *standard_entries,
+                                int *custom_entries)
+{
+    char content[16386];
+    size_t used = 0;
+    int fd;
+
+    if (!dir_entries || !standard_entries || !custom_entries)
+        return -1;
+    *dir_entries = *standard_entries = *custom_entries = 0;
+    fd = path_open_file("/etc/security/audit_control", O_RDONLY | O_NONBLOCK, 0);
+    if (fd < 0)
+        return -1;
+    {
+        struct stat st;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+            st.st_size < 0 || (uintmax_t)st.st_size > 16384U) {
+            close(fd);
+            return -1;
+        }
+    }
+    for (;;) {
+        ssize_t n = read(fd, content + used, sizeof(content) - 1U - used);
+        if (n > 0) {
+            used += (size_t)n;
+            if (used > 16384U) {
+                close(fd);
+                return -1;
+            }
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            close(fd);
+            return -1;
+        }
+    }
+    close(fd);
+    content[used] = '\0';
+    if (memchr(content, '\0', used) != NULL)
+        return -1;
+    {
+        char *line = content;
+        while (line < content + used) {
+            char *end = memchr(line, '\n',
+                               (size_t)((content + used) - line));
+            char *value, *tail;
+
+            if (!end)
+                end = content + used;
+            *end = '\0';
+            value = line;
+            while (*value == ' ' || *value == '\t' || *value == '\r')
+                value++;
+            if (strncmp(value, "dir:", 4) == 0) {
+                value += 4;
+                while (*value == ' ' || *value == '\t')
+                    value++;
+                tail = value + strlen(value);
+                while (tail > value &&
+                       (tail[-1] == ' ' || tail[-1] == '\t' ||
+                        tail[-1] == '\r'))
+                    *--tail = '\0';
+                if (*value == '\0')
+                    return -1;
+                (*dir_entries)++;
+                if (strcmp(value, "/var/audit") == 0)
+                    (*standard_entries)++;
+                else
+                    (*custom_entries)++;
+            }
+            line = end + (end < content + used ? 1 : 0);
+        }
+    }
+    return 0;
+}
+
+/*
+ * Check live auditd executable presence and aggregate metadata of the
+ * conventional trail directory. No audit record contents are opened.
+ */
+static int
+check_bsm_audit_runtime(struct audit_check_result *result)
+{
+    static char *const procstat_argv[] = {
+        (char *)"procstat", (char *)"-b", (char *)"-a", NULL
+    };
+    char procstat_output[SERVICE_INVENTORY_OUTPUT_MAX];
+    size_t auditd_processes = 0, trail_files = 0, nonregular = 0;
+    size_t unsafe_trails = 0;
+    uint64_t trail_bytes = 0, newest_age = 0;
+    int audit_condition = AUC_UNSET, runtime_error = 0;
+    int dir_entries = 0, standard_dirs = 0, custom_dirs = 0;
+    int trail_checked = 0, trail_missing = 0, trail_dir_unsafe = 0;
+    int trail_rc = 1, warning = 0;
+
+    if (!result)
+        return -1;
+    if (auditon(A_GETCOND, &audit_condition, sizeof(audit_condition)) != 0 ||
+        (audit_condition != AUC_AUDITING &&
+         audit_condition != AUC_NOAUDIT &&
+         audit_condition != AUC_DISABLED)) {
+        runtime_error = errno ? errno : EINVAL;
+    }
+    if (service_inventory_capture("/usr/bin/procstat", procstat_argv,
+                                  procstat_output,
+                                  sizeof(procstat_output)) < 0 ||
+        bsm_count_auditd_processes(procstat_output, &auditd_processes) != 0 ||
+        bsm_read_audit_directory_policy(&dir_entries, &standard_dirs,
+                                        &custom_dirs) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_runtime_inventory_incomplete");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "process_snapshot=unavailable;directory_policy=unavailable;"
+                 "audit_trail_contents=not_read");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "verify_procstat_and_audit_control_access_before_reviewing_bsm_runtime");
+        snprintf(result->source, sizeof(result->source),
+                 "procstat_-b_-a+audit_control+auditon");
+        return -1;
+    }
+    if (runtime_error != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_kernel_runtime_query_failed");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "audit_runtime_query_error=%d;auditd_processes=%lu;"
+                 "audit_trail_contents=not_read",
+                 runtime_error, (unsigned long)auditd_processes);
+        snprintf(result->source, sizeof(result->source), "auditon(A_GETCOND)");
+        return -1;
+    }
+
+    if (standard_dirs > 0) {
+        trail_rc = bsm_inventory_standard_trails(
+            &trail_files, &nonregular, &unsafe_trails, &trail_bytes,
+            &newest_age, &trail_dir_unsafe);
+        if (trail_rc < 0) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "bsm_trail_metadata_inventory_failed");
+            snprintf(result->source, sizeof(result->source),
+                     "fstatat:/var/audit");
+            return -1;
+        }
+        trail_checked = trail_rc == 0;
+        trail_missing = trail_rc == 1;
+    }
+
+    if (audit_condition == AUC_AUDITING && auditd_processes == 0)
+        warning = 1;
+    if (auditd_processes > 1)
+        warning = 1;
+    if (audit_condition != AUC_AUDITING && auditd_processes > 0)
+        warning = 1;
+    if (audit_condition == AUC_AUDITING && dir_entries == 0)
+        warning = 1;
+    if (trail_missing || trail_dir_unsafe || unsafe_trails)
+        warning = 1;
+    if (trail_checked && audit_condition == AUC_AUDITING &&
+        trail_files == 0)
+        warning = 1;
+
+    result->status = warning ? AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
+    result->severity = warning ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             warning ? "bsm_runtime_or_trail_metadata_requires_review" :
+                       "bsm_runtime_and_trail_metadata_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "kernel_audit_condition=%s;auditd_processes=%lu;"
+             "auditd_executable_path_match=/usr/sbin/auditd;"
+             "configured_dir_entries=%d;standard_dir_entries=%d;"
+             "custom_dir_entries_not_inspected=%d;trail_directory_checked=%d;"
+             "trail_directory_missing=%d;trail_directory_unsafe=%d;"
+             "trail_regular_files=%lu;trail_nonregular_entries=%lu;"
+             "trail_unsafe_files=%lu;trail_total_bytes=%llu;"
+             "newest_trail_age_seconds=%llu;trail_contents=not_read;"
+             "trail_names=not_disclosed",
+             audit_condition == AUC_AUDITING ? "auditing" :
+             audit_condition == AUC_NOAUDIT ? "noaudit" : "disabled",
+             (unsigned long)auditd_processes, dir_entries, standard_dirs,
+             custom_dirs, trail_checked, trail_missing, trail_dir_unsafe,
+             (unsigned long)trail_files, (unsigned long)nonregular,
+             (unsigned long)unsafe_trails, (unsigned long long)trail_bytes,
+             (unsigned long long)newest_age);
+    snprintf(result->expected, sizeof(result->expected),
+             "auditd_process_and_configured_standard_trail_metadata_are_consistent_with_kernel_audit_state");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             warning ?
+             "review_auditd_process_kernel_condition_and_audit_trail_directory_permissions_and_retention" :
+             "review_bsm_event_selection_and_trail_retention_for_host_role");
+    snprintf(result->source, sizeof(result->source),
+             "procstat_-b_-a+auditon+audit_control+fstatat");
+    return 0;
+}
+#else
+static int
+check_bsm_audit_runtime(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "bsm_runtime_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 #if defined(__FreeBSD__)
 /*
  * Inventory the conventional BSM audit configuration without reading trail
@@ -7474,6 +7856,13 @@ static const struct audit_check_descriptor checks[] = {
         "BSM audit configuration and metadata inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_bsm_audit_configuration
+    },
+    {
+        "SYS-AUDIT-002",
+        "system",
+        "BSM auditd process and trail metadata inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_bsm_audit_runtime
     },
     {
         "NET-PF-001",
