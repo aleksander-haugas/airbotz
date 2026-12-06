@@ -112,8 +112,9 @@ static int parse_counters(const char *line,struct pf_rule_record *r) {
  rc=number_after(line,"State Creations:",&c); if(rc<0)return -1; found|=rc>0;
  if(strstr(line,"Evaluations:")||strstr(line,"Packets:")||strstr(line,"Bytes:")||strstr(line,"States:")||strstr(line,"State Creations:")) {
   if(!found||!strchr(line,']')) return -1;
+  if(strstr(line,"Packets:")&&r->packets_counter_present)return -1;
   if(strstr(line,"Evaluations:"))r->evaluations=e;
-  if(strstr(line,"Packets:"))r->packets=p;
+  if(strstr(line,"Packets:")){r->packets=p;r->packets_counter_present=1;}
   if(strstr(line,"Bytes:"))r->bytes=b;
   if(strstr(line,"States:"))r->states=s;
   if(strstr(line,"State Creations:"))r->state_creations=c;
