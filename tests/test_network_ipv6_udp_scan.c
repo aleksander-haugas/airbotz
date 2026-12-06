@@ -30,6 +30,29 @@ observe(const char *iface, struct net_ipv6_udp_observation *o,
 }
 
 static void
+test_mdns_multicast_classification(void)
+{
+    static const uint8_t mdns_group[16] = {
+        0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfb
+    };
+    static const uint8_t all_nodes_group[16] = {
+        0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01
+    };
+    static const uint8_t unicast[16] = {
+        0x20, 0x01, 0x0d, 0xb8, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01
+    };
+
+    assert(network_ipv6_udp_scan_is_mdns_multicast(mdns_group, 5353) == 1);
+    assert(network_ipv6_udp_scan_is_mdns_multicast(mdns_group, 5354) == 0);
+    assert(network_ipv6_udp_scan_is_mdns_multicast(all_nodes_group, 5353) == 0);
+    assert(network_ipv6_udp_scan_is_mdns_multicast(unicast, 5353) == 0);
+    assert(network_ipv6_udp_scan_is_mdns_multicast(NULL, 5353) == 0);
+}
+
+static void
 test_threshold_and_duplicate_ports(void)
 {
     struct network_ipv6_udp_scan_result result;
@@ -146,11 +169,12 @@ test_expiry_and_input_validation(void)
 int
 main(void)
 {
+    test_mdns_multicast_classification();
     test_threshold_and_duplicate_ports();
     test_isolation_by_destination_and_interface();
     test_mac_change_resets_campaign();
     test_capacity_eviction_telemetry();
     test_expiry_and_input_validation();
-    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry, MAC reset and capacity telemetry");
+    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry, MAC reset and capacity telemetry and mDNS multicast classification");
     return 0;
 }
