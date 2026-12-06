@@ -849,3 +849,8 @@ Added bounded IPv6 UDP vertical-scan state keyed by interface, source and destin
 ## 2026-12-06 — IPv6 UDP vertical-scan operational telemetry
 
 Added process-lifetime aggregate counters to the bounded IPv6 UDP correlation module and exposed them through STATUS: valid observations accepted by the correlator, campaigns started, campaigns expired, capacity evictions, source-MAC resets, threshold crossings and currently active campaigns. STATUS expires idle campaigns against the configured monotonic-time window before reporting the active count, so inactivity is visible even without another UDP packet. The telemetry contains no addresses, ports or process identifiers and does not change alert-only behavior or PF state. Added deterministic counter/expiry assertions and STATUS integration expectations, and documented the field semantics. FreeBSD compilation, test execution and live deployment remain pending operator validation.
+
+
+## 2026-12-06 — IPv6 UDP parser outcome telemetry
+
+Added per-interface counters to distinguish IPv6 packets accepted by the UDP parser (`udp6_ok`), packets not accepted as UDP or not supported by the parser (`udp6_other`), and malformed parser inputs (`udp6_bad`). These counters are separate from IPv6 UDP scan-correlation observations, which additionally require scan detection to be enabled and the observation to pass correlation eligibility checks. This is diagnostic telemetry only: it does not change parsing, detection thresholds, alerting, capture configuration or PF state. FreeBSD compilation, test execution and operator validation are pending.
