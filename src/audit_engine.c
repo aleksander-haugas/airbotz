@@ -6400,29 +6400,62 @@ service_inventory_count_enabled(const char *output,
 }
 
 static int
-service_inventory_count_listeners(const char *output, size_t *count)
+service_inventory_count_listeners(const char *output, size_t *count,
+                                   size_t *process_count,
+                                   size_t *unattributed_count)
 {
+    long process_ids[SERVICE_INVENTORY_SCRIPT_MAX * 4U];
     char *line, *save = NULL;
-    size_t rows = 0;
+    size_t rows = 0, processes = 0, unattributed = 0;
     int first = 1;
 
-    if (!output || !count)
+    if (!output || !count || !process_count || !unattributed_count)
         return -1;
     for (line = strtok_r((char *)output, "\n", &save);
          line; line = strtok_r(NULL, "\n", &save)) {
+        char *fields[8], *field_save = NULL, *field;
+        size_t field_count = 0, i;
+        long pid;
+        char *end = NULL;
+
         while (*line == ' ' || *line == '\t' || *line == '\r')
             line++;
         if (*line == '\0')
             continue;
+        for (field = strtok_r(line, " \t\r", &field_save);
+             field && field_count < sizeof(fields) / sizeof(fields[0]);
+             field = strtok_r(NULL, " \t\r", &field_save))
+            fields[field_count++] = field;
         if (first) {
             first = 0;
-            if (strncmp(line, "USER", 4) == 0)
+            if (field_count > 0 && strcmp(fields[0], "USER") == 0)
                 continue;
         }
-        if (++rows > SERVICE_INVENTORY_SCRIPT_MAX * 4U)
+        /* sockstat -46l: USER COMMAND PID FD PROTO LOCAL FOREIGN */
+        if (field_count != 7 || ++rows > SERVICE_INVENTORY_SCRIPT_MAX * 4U)
             return -1;
+        if (strcmp(fields[2], "-") == 0) {
+            unattributed++;
+            continue;
+        }
+        errno = 0;
+        pid = strtol(fields[2], &end, 10);
+        if (errno != 0 || !end || *end != '\0' || pid <= 0 ||
+            pid > INT_MAX)
+            return -1;
+        for (i = 0; i < processes; i++) {
+            if (process_ids[i] == pid)
+                break;
+        }
+        if (i == processes) {
+            if (processes >= sizeof(process_ids) / sizeof(process_ids[0]))
+                return -1;
+            process_ids[processes++] = pid;
+        }
     }
     *count = rows;
+    *process_count = processes;
+    *unattributed_count = unattributed;
     return 0;
 }
 
@@ -6439,6 +6472,7 @@ check_service_inventory(struct audit_check_result *result)
     char listener_output[SERVICE_INVENTORY_OUTPUT_MAX];
     size_t base_installed = 0, local_installed = 0;
     size_t base_enabled = 0, local_enabled = 0, listeners = 0;
+    size_t listener_processes = 0, unattributed_listeners = 0;
     int base_rc, local_rc;
 
     if (!result)
@@ -6453,7 +6487,9 @@ check_service_inventory(struct audit_check_result *result)
                                  listener_output, sizeof(listener_output)) < 0 ||
         service_inventory_count_enabled(enabled_output, &base_enabled,
                                         &local_enabled) != 0 ||
-        service_inventory_count_listeners(listener_output, &listeners) != 0) {
+        service_inventory_count_listeners(listener_output, &listeners,
+                                          &listener_processes,
+                                          &unattributed_listeners) != 0) {
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -6475,10 +6511,13 @@ check_service_inventory(struct audit_check_result *result)
     snprintf(result->evidence, sizeof(result->evidence),
              "base_scripts=%lu;optional_scripts=%lu;optional_rc_directory_present=%d;"
              "base_enabled=%lu;optional_enabled=%lu;listening_sockets=%lu;"
+             "listener_processes=%lu;unattributed_listener_rows=%lu;"
              "running_service_state=not_inferred",
              (unsigned long)base_installed, (unsigned long)local_installed,
              local_rc == 0, (unsigned long)base_enabled,
-             (unsigned long)local_enabled, (unsigned long)listeners);
+             (unsigned long)local_enabled, (unsigned long)listeners,
+             (unsigned long)listener_processes,
+             (unsigned long)unattributed_listeners);
     snprintf(result->expected, sizeof(result->expected),
              "installed_and_enabled_rc_scripts_and_listening_sockets_reported_without_inferring_all_service_process_states");
     snprintf(result->recommendation, sizeof(result->recommendation),
