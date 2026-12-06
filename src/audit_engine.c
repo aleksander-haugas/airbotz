@@ -61,6 +61,8 @@ extern void endusershell(void);
 
 #define AUDIT_ACCOUNT_LIMIT 4096
 
+static int bsm_count_auditd_processes(char *output, size_t *count);
+
 static int
 check_platform(struct audit_check_result *result)
 {
