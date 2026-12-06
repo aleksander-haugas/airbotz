@@ -10,6 +10,7 @@
 #include "integrity_signature.h"
 
 #include <sys/types.h>
+#include <dirent.h>
 #include <limits.h>
 #include <stdint.h>
 #include <strings.h>
@@ -6208,6 +6209,293 @@ check_sensitive_path_symlinks(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+#define SERVICE_INVENTORY_OUTPUT_MAX 32768U
+#define SERVICE_INVENTORY_SCRIPT_MAX 512U
+
+/*
+ * Run only fixed, read-only system inventory commands. No shell is involved;
+ * output, execution time and environment are bounded.
+ */
+static int
+service_inventory_capture(const char *path, char *const argv[],
+                          char *output, size_t output_size)
+{
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    int pipefd[2] = {-1, -1}, status = 0, eof = 0, done = 0;
+    pid_t child;
+    size_t used = 0;
+    struct timespec start, now;
+
+    if (!path || !argv || !output || output_size < 2)
+        return -1;
+    output[0] = '\0';
+    if (pipe(pipefd) != 0)
+        return -1;
+    if (fcntl(pipefd[0], F_SETFL,
+              fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK) < 0)
+        goto fail;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0)
+        goto fail;
+    child = fork();
+    if (child < 0)
+        goto fail;
+    if (child == 0) {
+        int nullfd;
+        (void)dup2(pipefd[1], STDOUT_FILENO);
+        nullfd = open("/dev/null", O_WRONLY);
+        if (nullfd >= 0) {
+            (void)dup2(nullfd, STDERR_FILENO);
+            close(nullfd);
+        }
+        close(pipefd[0]);
+        close(pipefd[1]);
+        execve(path, argv, envp);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    pipefd[1] = -1;
+    while (!eof || !done) {
+        struct pollfd pfd;
+        pid_t waited;
+
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+            goto terminate;
+        if ((now.tv_sec - start.tv_sec) * 1000LL +
+            (now.tv_nsec - start.tv_nsec) / 1000000LL >= 3000)
+            goto terminate;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, 100) < 0 && errno != EINTR)
+            goto terminate;
+        if (pfd.revents) {
+            for (;;) {
+                ssize_t n;
+                if (used + 1 >= output_size)
+                    goto terminate;
+                n = read(pipefd[0], output + used,
+                         output_size - used - 1);
+                if (n > 0) {
+                    used += (size_t)n;
+                    output[used] = '\0';
+                } else if (n == 0) {
+                    eof = 1;
+                    break;
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK ||
+                           errno == EINTR) {
+                    break;
+                } else {
+                    goto terminate;
+                }
+            }
+        }
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child)
+            done = 1;
+        else if (waited < 0 && errno != EINTR)
+            goto terminate;
+    }
+    close(pipefd[0]);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return (int)used;
+
+terminate:
+    (void)kill(child, SIGKILL);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+        ;
+fail:
+    if (pipefd[0] >= 0)
+        close(pipefd[0]);
+    if (pipefd[1] >= 0)
+        close(pipefd[1]);
+    return -1;
+}
+
+static int
+service_inventory_count_scripts(const char *path, size_t *count)
+{
+    int fd;
+    DIR *directory;
+    struct dirent *entry;
+    size_t found = 0;
+
+    if (!path || !count)
+        return -1;
+    *count = 0;
+    fd = path_open_file(path, O_RDONLY | O_DIRECTORY, 0);
+    if (fd < 0)
+        return errno == ENOENT ? 1 : -1;
+    directory = fdopendir(fd);
+    if (!directory) {
+        close(fd);
+        return -1;
+    }
+    errno = 0;
+    while ((entry = readdir(directory)) != NULL) {
+        struct stat st;
+
+        if (entry->d_name[0] == '.')
+            continue;
+        if (fstatat(dirfd(directory), entry->d_name, &st,
+                    AT_SYMLINK_NOFOLLOW) != 0) {
+            if (errno == ENOENT)
+                continue;
+            (void)closedir(directory);
+            return -1;
+        }
+        if (S_ISREG(st.st_mode) && (st.st_mode & 0111) != 0) {
+            if (++found > SERVICE_INVENTORY_SCRIPT_MAX) {
+                (void)closedir(directory);
+                return -1;
+            }
+        }
+        errno = 0;
+    }
+    if (errno != 0 || closedir(directory) != 0)
+        return -1;
+    *count = found;
+    return 0;
+}
+
+static int
+service_inventory_count_enabled(const char *output,
+                                size_t *base_count, size_t *local_count)
+{
+    char *line, *save = NULL;
+    size_t base = 0, local = 0, lines = 0;
+
+    if (!output || !base_count || !local_count)
+        return -1;
+    for (line = strtok_r((char *)output, "\n", &save);
+         line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t' || *line == '\r')
+            line++;
+        if (strncmp(line, "/etc/rc.d/", 10) == 0 &&
+            line[10] != '\0') {
+            base++;
+        } else if (strncmp(line, "/usr/local/etc/rc.d/", 20) == 0 &&
+                   line[20] != '\0') {
+            local++;
+        } else {
+            return -1;
+        }
+        if (++lines > SERVICE_INVENTORY_SCRIPT_MAX)
+            return -1;
+    }
+    *base_count = base;
+    *local_count = local;
+    return 0;
+}
+
+static int
+service_inventory_count_listeners(const char *output, size_t *count)
+{
+    char *line, *save = NULL;
+    size_t rows = 0;
+    int first = 1;
+
+    if (!output || !count)
+        return -1;
+    for (line = strtok_r((char *)output, "\n", &save);
+         line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t' || *line == '\r')
+            line++;
+        if (*line == '\0')
+            continue;
+        if (first) {
+            first = 0;
+            if (strncmp(line, "USER", 4) == 0)
+                continue;
+        }
+        if (++rows > SERVICE_INVENTORY_SCRIPT_MAX * 4U)
+            return -1;
+    }
+    *count = rows;
+    return 0;
+}
+
+static int
+check_service_inventory(struct audit_check_result *result)
+{
+    static char *const service_argv[] = {
+        (char *)"service", (char *)"-e", NULL
+    };
+    static char *const sockstat_argv[] = {
+        (char *)"sockstat", (char *)"-46l", NULL
+    };
+    char enabled_output[SERVICE_INVENTORY_OUTPUT_MAX];
+    char listener_output[SERVICE_INVENTORY_OUTPUT_MAX];
+    size_t base_installed = 0, local_installed = 0;
+    size_t base_enabled = 0, local_enabled = 0, listeners = 0;
+    int base_rc, local_rc;
+
+    if (!result)
+        return -1;
+    base_rc = service_inventory_count_scripts("/etc/rc.d", &base_installed);
+    local_rc = service_inventory_count_scripts("/usr/local/etc/rc.d",
+                                                &local_installed);
+    if (base_rc < 0 || local_rc < 0 ||
+        service_inventory_capture("/usr/sbin/service", service_argv,
+                                 enabled_output, sizeof(enabled_output)) < 0 ||
+        service_inventory_capture("/usr/bin/sockstat", sockstat_argv,
+                                 listener_output, sizeof(listener_output)) < 0 ||
+        service_inventory_count_enabled(enabled_output, &base_enabled,
+                                        &local_enabled) != 0 ||
+        service_inventory_count_listeners(listener_output, &listeners) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "service_inventory_incomplete");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "base_directory=%s;optional_directory=%s;command_or_parse_error=1",
+                 base_rc == 1 ? "missing" : "checked",
+                 local_rc == 1 ? "missing" : "checked");
+        snprintf(result->source, sizeof(result->source),
+                 "rc.d+service_-e+sockstat_-46l");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_service_inventory_sources_and_command_availability");
+        return -1;
+    }
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "freebsd_service_capability_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "base_scripts=%lu;optional_scripts=%lu;base_enabled=%lu;"
+             "optional_enabled=%lu;listening_sockets=%lu;"
+             "running_service_state=not_inferred",
+             (unsigned long)base_installed, (unsigned long)local_installed,
+             (unsigned long)base_enabled, (unsigned long)local_enabled,
+             (unsigned long)listeners);
+    snprintf(result->expected, sizeof(result->expected),
+             "installed_and_enabled_rc_scripts_and_listening_sockets_reported_without_inferring_all_service_process_states");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "review_enabled_services_and_listening_sockets_against_host_role");
+    snprintf(result->source, sizeof(result->source),
+             "fstatat_rc.d+service_-e+sockstat_-46l");
+    return 0;
+}
+#else
+static int
+check_service_inventory(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "freebsd_service_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -6586,6 +6874,13 @@ static const struct audit_check_descriptor checks[] = {
         "Local system integrity baseline verification",
         AUDIT_PRIVILEGE_ROOT,
         check_integrity_baseline
+    },
+    {
+        "SYS-SERVICES-001",
+        "system",
+        "FreeBSD service and listening-socket capability inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_service_inventory
     },
 };
 
