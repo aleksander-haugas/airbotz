@@ -33,6 +33,9 @@ airbotz: $(OBJ)
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
 
+tests/test_net_packet: tests/test_net_packet.c src/net_packet.c include/net_packet.h include/net_capture.h
+	$(CC) $(CFLAGS) -o $@ tests/test_net_packet.c src/net_packet.c -lcrypto
+
 tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 
@@ -125,10 +128,11 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
+	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
-test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
+test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
 	./tests/test_ssh
+	./tests/test_net_packet
 	./tests/test_ssh_blocking
 	./tests/test_pf
 	./tests/test_ssh_rotation
