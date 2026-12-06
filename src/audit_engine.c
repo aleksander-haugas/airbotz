@@ -6399,17 +6399,20 @@ service_inventory_count_enabled(const char *output,
     return 0;
 }
 
+#define SERVICE_INVENTORY_LISTENER_MAX (SERVICE_INVENTORY_SCRIPT_MAX * 4U)
+
 static int
 service_inventory_count_listeners(const char *output, size_t *count,
+                                   long *process_ids, size_t process_capacity,
                                    size_t *process_count,
                                    size_t *unattributed_count)
 {
-    long process_ids[SERVICE_INVENTORY_SCRIPT_MAX * 4U];
     char *line, *save = NULL;
     size_t rows = 0, processes = 0, unattributed = 0;
     int first = 1;
 
-    if (!output || !count || !process_count || !unattributed_count)
+    if (!output || !count || !process_ids || process_capacity == 0 ||
+        !process_count || !unattributed_count)
         return -1;
     for (line = strtok_r((char *)output, "\n", &save);
          line; line = strtok_r(NULL, "\n", &save)) {
@@ -6448,7 +6451,7 @@ service_inventory_count_listeners(const char *output, size_t *count,
                 break;
         }
         if (i == processes) {
-            if (processes >= sizeof(process_ids) / sizeof(process_ids[0]))
+            if (processes >= process_capacity)
                 return -1;
             process_ids[processes++] = pid;
         }
@@ -6456,6 +6459,116 @@ service_inventory_count_listeners(const char *output, size_t *count,
     *count = rows;
     *process_count = processes;
     *unattributed_count = unattributed;
+    return 0;
+}
+
+/*
+ * Correlate sockstat listener PIDs with procstat executable paths. This is
+ * process/executable attribution only; it deliberately does not claim rc.d
+ * service ownership.
+ */
+static int
+service_inventory_count_listener_executables(
+    const char *output, const long *listener_pids, size_t listener_count,
+    size_t *resolved, size_t *unresolved, size_t *base_executables,
+    size_t *optional_executables, size_t *other_executables)
+{
+    unsigned char matched[SERVICE_INVENTORY_LISTENER_MAX] = {0};
+    char *line, *save = NULL;
+    size_t rows = 0, found = 0, missing = 0;
+    size_t base = 0, optional = 0, other = 0;
+    int header_seen = 0;
+
+    if (!output || !listener_pids || listener_count >
+        SERVICE_INVENTORY_LISTENER_MAX || !resolved || !unresolved ||
+        !base_executables || !optional_executables || !other_executables)
+        return -1;
+
+    for (line = strtok_r((char *)output, "\n", &save);
+         line; line = strtok_r(NULL, "\n", &save)) {
+        char *cursor = line, *end = NULL, *pid_text, *comm, *osrel, *path;
+        long pid;
+        size_t i;
+
+        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r')
+            cursor++;
+        if (*cursor == '\0')
+            continue;
+        pid_text = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        comm = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        osrel = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t')
+            cursor++;
+        if (*cursor == '\0')
+            return -1;
+        *cursor++ = '\0';
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        path = cursor;
+        (void)comm;
+        (void)osrel;
+
+        if (!header_seen && strcmp(pid_text, "PID") == 0) {
+            if (strcmp(comm, "COMM") != 0 || strcmp(osrel, "OSREL") != 0 ||
+                strcmp(path, "PATH") != 0)
+                return -1;
+            header_seen = 1;
+            continue;
+        }
+        if (!header_seen)
+            return -1;
+        if (++rows > SERVICE_INVENTORY_SCRIPT_MAX * 8U)
+            return -1;
+        errno = 0;
+        pid = strtol(pid_text, &end, 10);
+        if (errno != 0 || !end || *end != '\0' || pid <= 0 ||
+            pid > INT_MAX)
+            return -1;
+
+        for (i = 0; i < listener_count; i++) {
+            if (listener_pids[i] == pid)
+                break;
+        }
+        if (i == listener_count || matched[i])
+            continue;
+        matched[i] = 1;
+        if (path[0] != '/') {
+            missing++;
+        } else if (strncmp(path, "/usr/local/", 11) == 0) {
+            optional++;
+            found++;
+        } else if (strncmp(path, "/usr/", 5) == 0 ||
+                   strncmp(path, "/bin/", 5) == 0 ||
+                   strncmp(path, "/sbin/", 6) == 0) {
+            base++;
+            found++;
+        } else {
+            other++;
+            found++;
+        }
+    }
+    if (!header_seen)
+        return -1;
+    for (size_t i = 0; i < listener_count; i++) {
+        if (!matched[i])
+            missing++;
+    }
+    *resolved = found;
+    *unresolved = missing;
+    *base_executables = base;
+    *optional_executables = optional;
+    *other_executables = other;
     return 0;
 }
 
@@ -6468,11 +6581,19 @@ check_service_inventory(struct audit_check_result *result)
     static char *const sockstat_argv[] = {
         (char *)"sockstat", (char *)"-46l", NULL
     };
+    static char *const procstat_argv[] = {
+        (char *)"procstat", (char *)"-b", (char *)"-a", NULL
+    };
     char enabled_output[SERVICE_INVENTORY_OUTPUT_MAX];
     char listener_output[SERVICE_INVENTORY_OUTPUT_MAX];
+    char procstat_output[SERVICE_INVENTORY_OUTPUT_MAX];
+    long listener_pids[SERVICE_INVENTORY_LISTENER_MAX];
     size_t base_installed = 0, local_installed = 0;
     size_t base_enabled = 0, local_enabled = 0, listeners = 0;
     size_t listener_processes = 0, unattributed_listeners = 0;
+    size_t listener_exec_resolved = 0, listener_exec_unresolved = 0;
+    size_t listener_exec_base = 0, listener_exec_optional = 0;
+    size_t listener_exec_other = 0;
     int base_rc, local_rc;
 
     if (!result)
@@ -6485,11 +6606,20 @@ check_service_inventory(struct audit_check_result *result)
                                  enabled_output, sizeof(enabled_output)) < 0 ||
         service_inventory_capture("/usr/bin/sockstat", sockstat_argv,
                                  listener_output, sizeof(listener_output)) < 0 ||
+        service_inventory_capture("/usr/bin/procstat", procstat_argv,
+                                 procstat_output, sizeof(procstat_output)) < 0 ||
         service_inventory_count_enabled(enabled_output, &base_enabled,
                                         &local_enabled) != 0 ||
         service_inventory_count_listeners(listener_output, &listeners,
+                                          listener_pids,
+                                          SERVICE_INVENTORY_LISTENER_MAX,
                                           &listener_processes,
-                                          &unattributed_listeners) != 0) {
+                                          &unattributed_listeners) != 0 ||
+        service_inventory_count_listener_executables(
+            procstat_output, listener_pids, listener_processes,
+            &listener_exec_resolved, &listener_exec_unresolved,
+            &listener_exec_base, &listener_exec_optional,
+            &listener_exec_other) != 0) {
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -6512,18 +6642,26 @@ check_service_inventory(struct audit_check_result *result)
              "base_scripts=%lu;optional_scripts=%lu;optional_rc_directory_present=%d;"
              "base_enabled=%lu;optional_enabled=%lu;listening_sockets=%lu;"
              "listener_processes=%lu;unattributed_listener_rows=%lu;"
+             "listener_exec_resolved=%lu;listener_exec_unresolved=%lu;"
+             "listener_exec_base=%lu;listener_exec_optional=%lu;"
+             "listener_exec_other=%lu;rc_service_attribution=not_performed;"
              "running_service_state=not_inferred",
              (unsigned long)base_installed, (unsigned long)local_installed,
              local_rc == 0, (unsigned long)base_enabled,
              (unsigned long)local_enabled, (unsigned long)listeners,
              (unsigned long)listener_processes,
-             (unsigned long)unattributed_listeners);
+             (unsigned long)unattributed_listeners,
+             (unsigned long)listener_exec_resolved,
+             (unsigned long)listener_exec_unresolved,
+             (unsigned long)listener_exec_base,
+             (unsigned long)listener_exec_optional,
+             (unsigned long)listener_exec_other);
     snprintf(result->expected, sizeof(result->expected),
              "installed_and_enabled_rc_scripts_and_listening_sockets_reported_without_inferring_all_service_process_states");
     snprintf(result->recommendation, sizeof(result->recommendation),
              "review_enabled_services_and_listening_sockets_against_host_role");
     snprintf(result->source, sizeof(result->source),
-             "fstatat_rc.d+service_-e+sockstat_-46l");
+             "fstatat_rc.d+service_-e+sockstat_-46l+procstat_-b_-a");
     return 0;
 }
 #else
