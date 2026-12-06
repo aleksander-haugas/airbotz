@@ -142,7 +142,8 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   {
    char *counter_line=line; int has_packets;
    while(*counter_line==' '||*counter_line=='\t')counter_line++;
-   if(*counter_line!='[') return -1;
+   if(*counter_line!='['||!strchr(counter_line,']')) return -1;
+   if(strstr(counter_line,"Last Active Time:")) continue;
    has_packets=strstr(counter_line,"Packets:")!=NULL;
    if(current) {
     if(parse_counters(counter_line,current)!=0)return -1;
