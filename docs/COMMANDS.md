@@ -213,6 +213,7 @@ sudo airbotz audit --category ssh
 ```sh
 sudo airbotz audit --check SYS-INTEGRITY-001
 sudo airbotz audit --check AUTH-SSH-001
+sudo airbotz audit --check SYS-SERVICES-001
 ```
 
 El identificador debe estar registrado en el catálogo compilado. Algunos controles actuales:
@@ -228,6 +229,7 @@ El identificador debe estar registrado en el catálogo compilado. Algunos contro
 | `SYS-FILES-001..012` | system | Metadatos de directorios/archivos críticos, SUID/SGID, flags, ACL, symlinks, hardlinks, claves SSH, IPC, instalación y log de AirBotz |
 | `SYS-PKG-001` | system | Integridad de checksums de paquetes instalados |
 | `SYS-INTEGRITY-001` | system | Verificación del baseline local |
+| `SYS-SERVICES-001` | system | Inventario agregado de scripts rc instalados/habilitados y sockets en escucha (FreeBSD; no infiere estado general de ejecución) |
 
 Los rangos anteriores son familias de identificadores, no comandos de rango: para ejecutar un control hay que indicar un ID exacto existente.
 
