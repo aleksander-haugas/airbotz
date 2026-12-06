@@ -6764,6 +6764,8 @@ bsm_count_auditd_processes(char *output, size_t *count)
 #if defined(__FreeBSD__)
 static int
 bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
+                               size_t *directory_entries,
+                               size_t *symlink_entries, size_t *special_entries,
                                size_t *unsafe_files, uint64_t *total_bytes,
                                uint64_t *newest_age_seconds,
                                int *directory_unsafe)
@@ -6772,12 +6774,14 @@ bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
     DIR *directory;
     struct dirent *entry;
     struct stat dst;
-    size_t regular = 0, other = 0, unsafe = 0, entries = 0;
+    size_t regular = 0, other = 0, directories = 0, symlinks = 0;
+    size_t special = 0, unsafe = 0, entries = 0;
     uint64_t bytes = 0, newest_age = 0;
     time_t now;
 
-    if (!regular_files || !nonregular || !unsafe_files || !total_bytes ||
-        !newest_age_seconds || !directory_unsafe)
+    if (!regular_files || !nonregular || !directory_entries ||
+        !symlink_entries || !special_entries || !unsafe_files ||
+        !total_bytes || !newest_age_seconds || !directory_unsafe)
         return -1;
     *directory_unsafe = 0;
     fd = path_open_file("/var/audit", O_RDONLY | O_DIRECTORY, 0);
@@ -6832,8 +6836,14 @@ bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
             }
         } else {
             other++;
-            if (S_ISLNK(st.st_mode))
+            if (S_ISDIR(st.st_mode)) {
+                directories++;
+            } else if (S_ISLNK(st.st_mode)) {
+                symlinks++;
                 unsafe++;
+            } else {
+                special++;
+            }
         }
     }
     if (errno != 0) {
@@ -6844,6 +6854,9 @@ bsm_inventory_standard_trails(size_t *regular_files, size_t *nonregular,
         return -1;
     *regular_files = regular;
     *nonregular = other;
+    *directory_entries = directories;
+    *symlink_entries = symlinks;
+    *special_entries = special;
     *unsafe_files = unsafe;
     *total_bytes = bytes;
     *newest_age_seconds = newest_age;
@@ -6940,6 +6953,7 @@ check_bsm_audit_runtime(struct audit_check_result *result)
     };
     char procstat_output[SERVICE_INVENTORY_OUTPUT_MAX];
     size_t auditd_processes = 0, trail_files = 0, nonregular = 0;
+    size_t trail_directories = 0, trail_symlinks = 0, trail_special = 0;
     size_t unsafe_trails = 0;
     uint64_t trail_bytes = 0, newest_age = 0;
     int audit_condition = AUC_UNSET, runtime_error = 0;
@@ -6990,8 +7004,9 @@ check_bsm_audit_runtime(struct audit_check_result *result)
 
     if (standard_dirs > 0) {
         trail_rc = bsm_inventory_standard_trails(
-            &trail_files, &nonregular, &unsafe_trails, &trail_bytes,
-            &newest_age, &trail_dir_unsafe);
+            &trail_files, &nonregular, &trail_directories, &trail_symlinks,
+            &trail_special, &unsafe_trails, &trail_bytes, &newest_age,
+            &trail_dir_unsafe);
         if (trail_rc < 0) {
             result->status = AUDIT_STATUS_ERROR;
             result->severity = AUDIT_SEVERITY_MEDIUM;
@@ -7033,16 +7048,20 @@ check_bsm_audit_runtime(struct audit_check_result *result)
              "configured_dir_entries=%d;standard_dir_entries=%d;"
              "custom_dir_entries_not_inspected=%d;trail_directory_checked=%d;"
              "trail_directory_missing=%d;trail_directory_unsafe=%d;"
-             "trail_regular_files=%lu;trail_nonregular_entries=%lu;"
-             "trail_unsafe_files=%lu;trail_total_bytes=%llu;"
+             "trail_regular_files=%lu;trail_directories=%lu;"
+             "trail_symlinks=%lu;trail_special_entries=%lu;"
+             "trail_nonregular_entries=%lu;trail_unsafe_files=%lu;"
+             "trail_total_bytes=%llu;"
              "newest_trail_age_seconds=%llu;trail_contents=not_read;"
              "trail_names=not_disclosed",
              audit_condition == AUC_AUDITING ? "auditing" :
              audit_condition == AUC_NOAUDIT ? "noaudit" : "disabled",
              (unsigned long)auditd_processes, dir_entries, standard_dirs,
              custom_dirs, trail_checked, trail_missing, trail_dir_unsafe,
-             (unsigned long)trail_files, (unsigned long)nonregular,
-             (unsigned long)unsafe_trails, (unsigned long long)trail_bytes,
+             (unsigned long)trail_files, (unsigned long)trail_directories,
+             (unsigned long)trail_symlinks, (unsigned long)trail_special,
+             (unsigned long)nonregular, (unsigned long)unsafe_trails,
+             (unsigned long long)trail_bytes,
              (unsigned long long)newest_age);
     snprintf(result->expected, sizeof(result->expected),
              "auditd_process_and_configured_standard_trail_metadata_are_consistent_with_kernel_audit_state");
