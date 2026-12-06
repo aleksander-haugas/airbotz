@@ -26,3 +26,18 @@ The FreeBSD Handbook notes that event coverage has limitations and that detailed
 
 - [FreeBSD Handbook — Chapter 20: Security Event Auditing](https://docs.freebsd.org/en/books/handbook/audit/)
 - [FreeBSD `auditon(2)` — `A_GETCOND` runtime condition query](https://man.freebsd.org/cgi/man.cgi?query=auditon&sektion=2)
+
+
+## Runtime and trail metadata inventory
+
+`SYS-AUDIT-002` complements the configuration check with a read-only runtime snapshot:
+
+- Queries the kernel audit condition with `auditon(A_GETCOND)`.
+- Uses fixed `/usr/bin/procstat -b -a` arguments and bounded command capture to count processes whose executable path is exactly `/usr/sbin/auditd`. PIDs, process arguments and names are not emitted.
+- Reads the bounded `dir:` entries from the conventional `/etc/security/audit_control` only to determine whether `/var/audit` is configured. Custom paths are counted but never opened or disclosed.
+- When `/var/audit` is configured, enumerates at most 4096 directory entries using descriptor-relative `fstatat(..., AT_SYMLINK_NOFOLLOW)`. It reports only counts, aggregate bytes and newest trail age. Trail names and contents are never disclosed or read.
+- Checks root ownership and group/other write exposure for the conventional trail directory and regular trail files. Symlinks are not followed.
+
+A warning indicates a process/kernel-state mismatch, missing conventional trail directory, absent regular trail files while auditing is active, or unsafe metadata. An INFO result is only an inventory snapshot: it does not prove that every required event is selected, that records are complete, or that custom audit destinations are healthy. Trail age is reported as context and is not independently treated as a failure because quiet systems may legitimately produce no new records.
+
+The control is read-only. It does not start, stop, signal or reconfigure `auditd`; it does not rotate, delete, copy, parse or open trail contents; and it does not open `/dev/auditpipe`. BSM auditpipe collection and event-stream correlation remain future work.
