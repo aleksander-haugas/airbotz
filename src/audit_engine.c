@@ -7024,7 +7024,9 @@ check_bsm_audit_runtime(struct audit_check_result *result)
     result->severity = warning ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary),
              warning ? "bsm_runtime_or_trail_metadata_requires_review" :
-                       "bsm_runtime_and_trail_metadata_inventory_completed");
+             ((audit_condition != AUC_AUDITING && auditd_processes == 0) ?
+              "bsm_auditing_not_active_runtime_inventory_completed" :
+              "bsm_runtime_and_trail_metadata_inventory_completed"));
     snprintf(result->evidence, sizeof(result->evidence),
              "kernel_audit_condition=%s;auditd_processes=%lu;"
              "auditd_executable_path_match=/usr/sbin/auditd;"
@@ -7047,7 +7049,9 @@ check_bsm_audit_runtime(struct audit_check_result *result)
     snprintf(result->recommendation, sizeof(result->recommendation),
              warning ?
              "review_auditd_process_kernel_condition_and_audit_trail_directory_permissions_and_retention" :
-             "review_bsm_event_selection_and_trail_retention_for_host_role");
+             ((audit_condition != AUC_AUDITING && auditd_processes == 0) ?
+              "bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role" :
+              "review_bsm_event_selection_and_trail_retention_for_host_role"));
     snprintf(result->source, sizeof(result->source),
              "procstat_-b_-a+auditon+audit_control+fstatat");
     return 0;
@@ -7296,6 +7300,9 @@ check_bsm_audit_configuration(struct audit_check_result *result)
         result->status = AUDIT_STATUS_INFO;
         result->severity = AUDIT_SEVERITY_INFO;
         snprintf(result->summary, sizeof(result->summary),
+                 (auditd_enabled == 0 &&
+                  audit_runtime_condition != AUC_AUDITING) ?
+                 "bsm_auditing_not_enabled_configuration_inventory_completed" :
                  "bsm_audit_configuration_inventory_completed");
     }
     snprintf(result->evidence, sizeof(result->evidence),
@@ -7322,6 +7329,9 @@ check_bsm_audit_configuration(struct audit_check_result *result)
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
              "review_auditd_enable_audit_control_fields_and_audit_directory_permissions" :
+             (auditd_enabled == 0 &&
+              audit_runtime_condition != AUC_AUDITING) ?
+             "bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role" :
              "review_bsm_event_selection_and_retention_for_host_role");
     snprintf(result->source, sizeof(result->source),
              "sysrc+auditon+path_security+fstat+bounded_read");
