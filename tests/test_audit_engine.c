@@ -19,20 +19,20 @@ main(void)
     {
         size_t count = 0;
         assert(audit_engine_test_bsm_count_auditd_processes(
-            "PID COMM OSREL PATH\\n"
-            " 100 auditd 1501000 /usr/sbin/auditd\\n"
-            " 101 sshd 1501000 /usr/sbin/sshd\\n"
-            " 102 auditd 1501000 /usr/sbin/auditd\\n", &count) == 0);
+            "PID COMM OSREL PATH\n"
+            " 100 auditd 1501000 /usr/sbin/auditd\n"
+            " 101 sshd 1501000 /usr/sbin/sshd\n"
+            " 102 auditd 1501000 /usr/sbin/auditd\n", &count) == 0);
         assert(count == 2);
         assert(audit_engine_test_bsm_count_auditd_processes(
-            "PID COMM OSREL PATH\\n"
-            " 100 auditd 1501000 /tmp/auditd\\n", &count) == 0);
+            "PID COMM OSREL PATH\n"
+            " 100 auditd 1501000 /tmp/auditd\n", &count) == 0);
         assert(count == 0);
         assert(audit_engine_test_bsm_count_auditd_processes(
-            "PID COMM OSREL PATH\\n"
-            " invalid auditd 1501000 /usr/sbin/auditd\\n", &count) == -1);
+            "PID COMM OSREL PATH\n"
+            " invalid auditd 1501000 /usr/sbin/auditd\n", &count) == -1);
         assert(audit_engine_test_bsm_count_auditd_processes(
-            "unexpected header\\n", &count) == -1);
+            "unexpected header\n", &count) == -1);
         assert(audit_engine_test_bsm_count_auditd_processes(NULL, &count) == -1);
     }
 
