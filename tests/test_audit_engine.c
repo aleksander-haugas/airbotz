@@ -51,7 +51,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 54);
+    assert(audit_engine_check_count() == 55);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -1118,9 +1118,37 @@ main(void)
         }
     }
 
+    check = audit_engine_check_at(54);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-SERVICES-001") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(54, "system", NULL));
+    assert(audit_engine_selection_matches(54, NULL, "SYS-SERVICES-001"));
+    {
+        int rc = audit_engine_run_check(54, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-SERVICES-001") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_INFO) {
+            assert(strstr(result.evidence, "base_scripts=") != NULL);
+            assert(strstr(result.evidence, "optional_scripts=") != NULL);
+            assert(strstr(result.evidence, "base_enabled=") != NULL);
+            assert(strstr(result.evidence, "optional_enabled=") != NULL);
+            assert(strstr(result.evidence, "listening_sockets=") != NULL);
+            assert(strstr(result.evidence, "running_service_state=not_inferred") != NULL);
+            assert(strcmp(result.source,
+                          "fstatat_rc.d+service_-e+sockstat_-46l") == 0);
+        }
+    }
+
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem controls");
+    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service inventory and control checks");
     return 0;
 }
