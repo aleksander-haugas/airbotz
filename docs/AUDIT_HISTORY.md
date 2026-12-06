@@ -858,4 +858,4 @@ Added per-interface counters to distinguish IPv6 packets accepted by the UDP par
 
 ## 2026-12-06 — IPv6 UDP scan exclusion telemetry
 
-Added per-interface counters for UDPv6 packets excluded before scan correlation: detection disabled, multicast/unspecified addresses, invalid ports, invalid Ethernet source MAC, invalid detector configuration, and monotonic clock errors. The counters identify the first applicable gate for each parsed UDPv6 packet; detection thresholds and packet handling remain unchanged. Validation pending.
+Added per-interface counters for UDPv6 packets excluded before scan correlation: detection disabled, multicast/unspecified addresses (with separate source/destination multicast and unspecified-address counters), invalid ports, invalid Ethernet source MAC, invalid detector configuration, and monotonic clock errors. The counters identify the first applicable gate for each parsed UDPv6 packet; detection thresholds and packet handling remain unchanged. Validation pending.
