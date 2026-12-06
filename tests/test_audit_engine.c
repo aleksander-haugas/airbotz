@@ -256,6 +256,13 @@ main(void)
             assert(strstr(result.evidence, "audit_runtime_query_error=0") != NULL);
             assert(strstr(result.evidence, "auditd_process_state=not_queried") != NULL);
             assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
+            if (strstr(result.evidence, "auditd_boot_enabled=0") != NULL &&
+                strstr(result.evidence, "kernel_audit_condition=noaudit") != NULL) {
+                assert(strcmp(result.summary,
+                    "bsm_auditing_not_enabled_configuration_inventory_completed") == 0);
+                assert(strcmp(result.recommendation,
+                    "bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role") == 0);
+            }
         }
     }
     check = audit_engine_check_at(56);
@@ -282,6 +289,13 @@ main(void)
             assert(strstr(result.evidence, "trail_regular_files=") != NULL);
             assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
             assert(strstr(result.evidence, "trail_names=not_disclosed") != NULL);
+            if (strstr(result.evidence, "kernel_audit_condition=noaudit") != NULL &&
+                strstr(result.evidence, "auditd_processes=0") != NULL) {
+                assert(strcmp(result.summary,
+                    "bsm_auditing_not_active_runtime_inventory_completed") == 0);
+                assert(strcmp(result.recommendation,
+                    "bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role") == 0);
+            }
         }
     }
     check = audit_engine_check_at(57);
