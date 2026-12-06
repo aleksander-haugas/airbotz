@@ -107,6 +107,7 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  const char *p=strstr(line,"Last Active Time:"); size_t i;
  unsigned year,month,day,hour,minute,second,days;
  if(!p)return 0;
+ if(strstr(p+1,"Last Active Time:"))return -1;
  p+=strlen("Last Active Time:");
  while(*p==' '||*p=='\\t')p++;
  if(strlen(p)<19)return -1;
@@ -116,7 +117,14 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
   else if(i==13||i==16) { if(p[i]!=':')return -1; }
   else if(!isdigit((unsigned char)p[i]))return -1;
  }
- if(p[19]!=' '&&p[19]!=']'&&p[19]!='\\0')return -1;
+ {
+  const char *tail=p+19;
+  while(*tail==' '||*tail=='\\t')tail++;
+  if(*tail!=']')return -1;
+  tail++;
+  while(*tail==' '||*tail=='\\t')tail++;
+  if(*tail!='\\0')return -1;
+ }
  if(r->last_active_present)return -1;
  year=(unsigned)(p[0]-'0')*1000u+(unsigned)(p[1]-'0')*100u+(unsigned)(p[2]-'0')*10u+(unsigned)(p[3]-'0');
  month=(unsigned)(p[5]-'0')*10u+(unsigned)(p[6]-'0');
