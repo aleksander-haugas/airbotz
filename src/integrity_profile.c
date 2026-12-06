@@ -6,8 +6,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <openssl/evp.h>
 
@@ -278,6 +280,10 @@ integrity_profile_resolve(const struct integrity_root_candidate *candidates,
         }
         root_fd = open_absolute_directory_nofollow(candidates[i].path, &st);
         if (root_fd < 0) {
+            int root_errno = errno;
+            (void)fprintf(stderr, "AirBotz integrity root '%s' could not be opened: %s\n",
+                          candidates[i].path, strerror(root_errno));
+            errno = root_errno;
             if (errno == ENOENT && !candidates[i].required) {
                 result.missing_optional_roots++;
                 continue;
@@ -433,21 +439,57 @@ integrity_scan_roots(const struct integrity_scan_root *roots,
              integrity_scan_root_fd_excluding_root_entry(roots[r].fd,
                  strcmp(roots[r].path, "/boot") == 0 ? "entropy" : NULL,
                  &part, &part_count, &one) :
-             integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0)
+             integrity_scan_root(roots[r].path, &part, &part_count, &one)) != 0) {
+            int scan_errno = errno;
+            (void)fprintf(stderr, "AirBotz integrity scan root '%s' failed: %s\n",
+                          roots[r].path, strerror(scan_errno));
+            errno = scan_errno;
             goto fail;
+        }
         if (roots[r].fd >= 0) {
-            if (fstat(roots[r].fd, &after) != 0 ||
-                !same_root_stat(&before, &after)) {
+            if (fstat(roots[r].fd, &after) != 0) {
+                int stat_errno = errno;
+                (void)fprintf(stderr,
+                    "AirBotz integrity root '%s' post-scan fstat failed: %s\\n",
+                    roots[r].path, strerror(stat_errno));
+                free(part);
+                errno = stat_errno;
+                goto fail;
+            }
+            if (!same_root_stat(&before, &after)) {
+                (void)fprintf(stderr,
+                    "AirBotz integrity root '%s' metadata changed during scan "
+                    "(dev=%ju/%ju ino=%ju/%ju size=%jd/%jd mtime=%jd.%09ld/%jd.%09ld ctime=%jd.%09ld/%jd.%09ld)\\n",
+                    roots[r].path,
+                    (uintmax_t)before.st_dev, (uintmax_t)after.st_dev,
+                    (uintmax_t)before.st_ino, (uintmax_t)after.st_ino,
+                    (intmax_t)before.st_size, (intmax_t)after.st_size,
+                    (intmax_t)before.st_mtim.tv_sec, before.st_mtim.tv_nsec,
+                    (intmax_t)after.st_mtim.tv_sec, after.st_mtim.tv_nsec,
+                    (intmax_t)before.st_ctim.tv_sec, before.st_ctim.tv_nsec,
+                    (intmax_t)after.st_ctim.tv_sec, after.st_ctim.tv_nsec);
                 free(part);
                 errno = ESTALE;
                 goto fail;
             }
-        } else if (lstat(roots[r].path, &after) != 0 ||
-                   !S_ISDIR(after.st_mode) ||
-                   !same_root_stat(&before, &after)) {
-            free(part);
-            errno = ESTALE;
-            goto fail;
+        } else {
+            if (lstat(roots[r].path, &after) != 0) {
+                int stat_errno = errno;
+                (void)fprintf(stderr,
+                    "AirBotz integrity root '%s' post-scan lstat failed: %s\\n",
+                    roots[r].path, strerror(stat_errno));
+                free(part);
+                errno = stat_errno;
+                goto fail;
+            }
+            if (!S_ISDIR(after.st_mode) || !same_root_stat(&before, &after)) {
+                (void)fprintf(stderr,
+                    "AirBotz integrity root '%s' path metadata changed during scan\\n",
+                    roots[r].path);
+                free(part);
+                errno = ESTALE;
+                goto fail;
+            }
         }
 
         if (part_count >= INTEGRITY_DB_MAX_ENTRIES - used) {
