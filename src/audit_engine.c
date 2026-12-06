@@ -23,6 +23,7 @@
 #include <sys/linker.h>
 #include <sys/mount.h>
 #include <sys/acl.h>
+#include <bsm/audit.h>
 #include <kvm.h>
 #include <fts.h>
 #endif
@@ -6680,6 +6681,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
     size_t malformed_lines = 0, duplicate_fields = 0;
     unsigned int seen = 0;
     int auditd_enabled = -1, control_present = 0, user_present = 0;
+    int audit_runtime_condition = AUC_UNSET, audit_runtime_error = 0;
     int control_unsafe = 0, user_unsafe = 0, control_error = 0;
     int audit_dir_checked = 0, audit_dir_unsafe = 0, audit_dir_missing = 0;
     int standard_audit_dir = 0;
@@ -6724,6 +6726,16 @@ check_bsm_audit_configuration(struct audit_check_result *result)
                      "sysrc:auditd_enable");
             return -1;
         }
+    }
+
+    if (auditon(A_GETCOND, &audit_runtime_condition,
+                sizeof(audit_runtime_condition)) != 0) {
+        audit_runtime_error = errno;
+        control_error = 1;
+    } else if (audit_runtime_condition != AUC_AUDITING &&
+               audit_runtime_condition != AUC_NOAUDIT &&
+               audit_runtime_condition != AUC_DISABLED) {
+        control_error = 1;
     }
 
     fd = path_open_file("/etc/security/audit_control", O_RDONLY | O_NONBLOCK, 0);
@@ -6869,6 +6881,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
                  "bsm_audit_configuration_inventory_incomplete");
     } else if (control_unsafe || user_unsafe || audit_dir_unsafe ||
                malformed_lines || duplicate_fields ||
+               (auditd_enabled && audit_runtime_condition != AUC_AUDITING) ||
                (auditd_enabled && (!control_present || dir_entries == 0 ||
                                    (standard_audit_dir && audit_dir_missing)))) {
         result->status = AUDIT_STATUS_WARN;
@@ -6888,21 +6901,26 @@ check_bsm_audit_configuration(struct audit_check_result *result)
              "unknown_fields=%lu;malformed_lines=%lu;duplicate_fields=%lu;"
              "control_unsafe=%d;user_unsafe=%d;audit_dir_checked=%d;"
              "audit_dir_missing=%d;audit_dir_unsafe=%d;"
-             "runtime_daemon_state=not_queried;trail_contents=not_read",
+             "kernel_audit_condition=%s;audit_runtime_query_error=%d;"
+             "auditd_process_state=not_queried;trail_contents=not_read",
              auditd_enabled, control_present, user_present,
              (unsigned long)dir_entries, (seen & (1U << 0)) != 0,
              (seen & (1U << 1)) != 0, (seen & (1U << 2)) != 0,
              (unsigned long)unknown_fields, (unsigned long)malformed_lines,
              (unsigned long)duplicate_fields, control_unsafe, user_unsafe,
-             audit_dir_checked, audit_dir_missing, audit_dir_unsafe);
+             audit_dir_checked, audit_dir_missing, audit_dir_unsafe,
+             audit_runtime_condition == AUC_AUDITING ? "auditing" :
+             audit_runtime_condition == AUC_NOAUDIT ? "noaudit" :
+             audit_runtime_condition == AUC_DISABLED ? "disabled" : "unknown",
+             audit_runtime_error);
     snprintf(result->expected, sizeof(result->expected),
-             "bsm_audit_boot_setting_and_conventional_configuration_have_reviewed_trusted_metadata");
+             "bsm_boot_configuration_and_live_kernel_audit_condition_are_available_for_review");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
              "review_auditd_enable_audit_control_fields_and_audit_directory_permissions" :
              "review_bsm_event_selection_and_retention_for_host_role");
     snprintf(result->source, sizeof(result->source),
-             "sysrc+path_open_file+fstat+bounded_audit_control_read");
+             "sysrc+auditon_A_GETCOND+path_open_file+fstat+bounded_audit_control_read");
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
 }
 #else
