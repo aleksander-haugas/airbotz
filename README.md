@@ -148,7 +148,7 @@ The command must print `signature=valid algorithm=Ed25519`. A modified manifest 
 
 ## Command reference
 
-For the complete Spanish CLI guide, examples, exit codes and interpretation of audit, integrity, PF, ARP and IPv6 results, see [docs/COMMANDS.md](docs/COMMANDS.md).
+For the complete Spanish CLI guide, examples, exit codes and interpretation of audit, integrity, PF, ARP and IPv6 results, see [docs/COMMANDS.md](docs/COMMANDS.md). The source-neutral telemetry model is specified in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md); it is a design contract, not a claim that cross-source event processing is implemented.
 
 ## Build and test
 
