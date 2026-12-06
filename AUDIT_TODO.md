@@ -299,6 +299,7 @@ This is a separate path from the six behaviour-correlation rules.
 **What it does not do**
 - It does not infer that a service is stopped because it has no listening socket.
 - It does not yet map arbitrary running processes to rc services; invoking third-party rc status methods as root is deliberately avoided.
+- Listener PIDs are now cross-referenced with `procstat -b -a` to classify executable path origin in aggregate. This is not package ownership or rc.d service attribution.
 - Optional-package coverage is limited to package-provided rc scripts, not all installed packages or capabilities.
 - It is an on-demand audit snapshot, not continuous monitoring and not part of STATUS.
 - It does not perform service-specific protocol checks or vulnerability assessment.
@@ -337,7 +338,7 @@ These are future components, not existing AirBotz capabilities. Do not describe 
 ### 4.2 Service discovery and host inventory — PARTIAL
 - Read-only aggregate inventory of base/optional rc scripts, boot-enabled rc scripts and IPv4/IPv6 listening socket rows is available through `SYS-SERVICES-001` in `airbotz audit`.
 - No general running-process-to-service mapping; non-listening services are not classified as stopped.
-- No listener-to-process ownership inventory or process/service attribution.
+- Listener-to-process executable-path attribution is available in aggregate through `procstat -b -a`; no PID, process name or executable path is exposed. This does not yet attribute a process to an rc.d service.
 - No automated protocol-level discovery of Samba, CUPS, DNS, HTTP, mail, NFS, FTP, databases or SNMP services.
 - No capability matrix exposed through STATUS.
 - Optional-package coverage is limited to package-provided rc scripts. See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
@@ -429,7 +430,7 @@ The following work extends or hardens the existing implementation. It must not r
 ### P3 — New product components, in dependency order
 - [x] Define the shared normalized event/evidence contract in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md). Version 1 specifies event/finding separation, source and observation time, provenance, bounded typed evidence, source-health/loss semantics, compatibility and implementation gates. No runtime event bus or cross-source correlator is claimed.
 - [x] Add the first read-only service inventory snapshot (`SYS-SERVICES-001`): rc scripts, boot-enabled rc scripts and listening-socket counts. Scope and limitations: [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
-- [ ] Extend service discovery with full process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. A first bounded step now counts distinct PIDs represented by sockstat listener rows and separately reports rows without a PID; this is not yet a PID-to-rc-service mapping.
+- [ ] Extend service discovery with verified process-to-rc-service attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners. Current bounded steps count distinct listener PIDs, report rows without a PID, and cross-reference listener PIDs with procstat executable paths using aggregate base/optional/other classifications. This still does not establish package ownership or PID-to-rc-service mapping.
 - [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
 - [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
 - [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
