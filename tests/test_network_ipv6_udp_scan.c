@@ -175,6 +175,6 @@ main(void)
     test_mac_change_resets_campaign();
     test_capacity_eviction_telemetry();
     test_expiry_and_input_validation();
-    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry, MAC reset and capacity telemetry and mDNS multicast classification");
+    puts("PASS: IPv6 UDP vertical scan correlation, thresholds, deduplication, isolation, expiry, MAC reset, capacity telemetry and mDNS multicast classification");
     return 0;
 }
