@@ -266,7 +266,7 @@ This is a separate path from the six behaviour-correlation rules.
 - Supports Ethernet DLT with VLAN-tag traversal. The packet parser validates IPv4 headers and extracts bounded TCP/UDP ports, TCP flags/sequence metadata, ICMP type/code and selected quoted tuples from ICMP destination-unreachable messages.
 - Parses IPv6 TCP/UDP, bounded extension-header chains, ICMPv6 error quotations and Neighbor Discovery/SEND messages. IPv6 fragment reassembly is bounded to eight contexts with a 30-second inactivity expiry; overlapping or malformed fragments are rejected.
 - Keeps packet processing metadata-only for general traffic; it does not archive arbitrary packet payloads. SEND certificate/options are parsed into bounded structures for protocol validation.
-- When `network_scan_detection_enabled=true`, performs bounded, in-memory observation of supported reconnaissance geometry: IPv4 TCP/UDP vertical scans, TCP horizontal/distributed geometry, slow and fragmented vertical patterns, IPv4 ICMP-echo/TCP-SYN/UDP host discovery, and IPv6 TCP scan/geometry indicators. UDP host geometry is deliberately not treated as horizontal/distributed scanning.
+- When `network_scan_detection_enabled=true`, performs bounded, in-memory observation of supported reconnaissance geometry: IPv4 TCP/UDP vertical scans, TCP horizontal/distributed geometry, slow and fragmented vertical patterns, IPv4 ICMP-echo/TCP-SYN/UDP host discovery, IPv6 TCP scan/geometry indicators and IPv6 UDP vertical scans. UDP host geometry is deliberately not treated as horizontal/distributed scanning.
 - Maintains bounded ARP observations, detects conflicting IPv4-to-MAC claims and gratuitous-ARP conflicts, and emits alert-only findings. ARP sweep tracking is also present.
 - Persists the first resolved default gateway/interface/IPv4/MAC tuple atomically under the existing private storage directory, explicitly marked `learned_unconfirmed`.
 - Emits alert-only `ARP_GATEWAY_CHANGE` records when the default route interface, gateway IP or observed gateway MAC differs from the persisted baseline; it never silently replaces that baseline.
@@ -278,7 +278,7 @@ This is a separate path from the six behaviour-correlation rules.
 - It does not yet establish a confirmed/trusted default-gateway MAC baseline. The initial persisted baseline is explicitly unconfirmed.
 - It does not persist general neighbour baselines; first-seen mappings are lost on daemon restart.
 - It does not yet separate neighbour observations by VLAN ID when multiple VLANs share one interface.
-- It does not provide complete Nmap-compatible scan classification, full UDP/IPv6 scan geometry, application-protocol inspection or vulnerability assessment.
+- It does not provide complete Nmap-compatible scan classification, IPv6 UDP horizontal/distributed geometry, application-protocol inspection or vulnerability assessment.
 - It does not read PF pflog. It does not correlate packet observations with PF rule decisions or prove that a packet was blocked.
 - It supports Ethernet DLT only. A WLAN interface is usable only if its BPF link type is Ethernet; the actual FreeBSD 15.1 wlan0 driver/link type still requires operator validation.
 - It cannot guarantee visibility into unicast traffic between other Wi-Fi clients, isolated stations or other VLANs; no promiscuous mode is requested.
@@ -330,9 +330,9 @@ These are future components, not existing AirBotz capabilities. Do not describe 
 
 ### 4.1 Network reconnaissance and packet telemetry — PARTIAL
 - Opt-in native BPF capture, Ethernet/VLAN parsing, IPv4 and IPv6 transport metadata, bounded IPv6 fragment reassembly, ARP/ND/SEND parsing and initial scan/host-discovery indicators are implemented as described in section 2.11.
-- IPv4 TCP/UDP vertical scan geometry, TCP horizontal/distributed geometry, slow/fragmented patterns, selected ICMP/UDP response correlation, IPv4 host discovery, ARP sweeps and IPv6 TCP scan geometry exist as bounded alert-only logic.
+- IPv4 TCP/UDP vertical scan geometry, TCP horizontal/distributed geometry, slow/fragmented patterns, selected ICMP/UDP response correlation, IPv4 host discovery, ARP sweeps, IPv6 TCP scan geometry and IPv6 UDP vertical scans exist as bounded alert-only logic.
 - No PF pflog reader or correlation with firewall rule decisions.
-- No complete SYN/FIN/NULL/Xmas/ACK/connect, UDP or SCTP technique taxonomy; no complete IPv6 UDP scan geometry.
+- No complete SYN/FIN/NULL/Xmas/ACK/connect, UDP or SCTP technique taxonomy; no complete IPv6 UDP horizontal/distributed scan geometry.
 - No complete connection fan-out or packet-rate model and no Nmap-compatible technique classification.
 - No network detection-driven blocking policy.
 
