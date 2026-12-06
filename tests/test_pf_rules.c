@@ -75,6 +75,12 @@ int main(void) {
  assert(r.rule_count==2&&r.table_referenced_rules==2);
  assert(r.empty_table_references==1);
  assert(r.rules[0].table_empty&&!r.rules[1].table_empty);
+ static const char counter_overflow[]=
+ "@1 pass out all from any to any\n"
+ " [ Packets: 18446744073709551615 ]\n"
+ "@2 pass out all from any to any\n"
+ " [ Packets: 1 ]\n";
+ assert(pf_rules_parse_verbose(counter_overflow,sizeof(counter_overflow)-1,&r)==-1);
  static const char malformed_table[]=
  "@1 block in quick inet from <bad_table:184467440737095516160> to any\n";
  assert(pf_rules_parse_verbose(malformed_table,sizeof(malformed_table)-1,&r)==-1);
