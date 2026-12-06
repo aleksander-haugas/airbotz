@@ -6446,7 +6446,7 @@ check_service_inventory(struct audit_check_result *result)
     base_rc = service_inventory_count_scripts("/etc/rc.d", &base_installed);
     local_rc = service_inventory_count_scripts("/usr/local/etc/rc.d",
                                                 &local_installed);
-    if (base_rc < 0 || local_rc < 0 ||
+    if (base_rc != 0 || local_rc < 0 ||
         service_inventory_capture("/usr/sbin/service", service_argv,
                                  enabled_output, sizeof(enabled_output)) < 0 ||
         service_inventory_capture("/usr/bin/sockstat", sockstat_argv,
@@ -6473,12 +6473,12 @@ check_service_inventory(struct audit_check_result *result)
     snprintf(result->summary, sizeof(result->summary),
              "freebsd_service_capability_inventory_completed");
     snprintf(result->evidence, sizeof(result->evidence),
-             "base_scripts=%lu;optional_scripts=%lu;base_enabled=%lu;"
-             "optional_enabled=%lu;listening_sockets=%lu;"
+             "base_scripts=%lu;optional_scripts=%lu;optional_rc_directory_present=%d;"
+             "base_enabled=%lu;optional_enabled=%lu;listening_sockets=%lu;"
              "running_service_state=not_inferred",
              (unsigned long)base_installed, (unsigned long)local_installed,
-             (unsigned long)base_enabled, (unsigned long)local_enabled,
-             (unsigned long)listeners);
+             local_rc == 0, (unsigned long)base_enabled,
+             (unsigned long)local_enabled, (unsigned long)listeners);
     snprintf(result->expected, sizeof(result->expected),
              "installed_and_enabled_rc_scripts_and_listening_sockets_reported_without_inferring_all_service_process_states");
     snprintf(result->recommendation, sizeof(result->recommendation),
