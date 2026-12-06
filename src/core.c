@@ -5803,6 +5803,22 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         entry->first_seen = now;
     }
 
+    /*
+     * Do not combine a campaign across a layer-2 identity change. An IPv6
+     * address may be reassigned or observed through a different neighbour;
+     * retaining the first MAC would misattribute the finding.
+     */
+    if (memcmp(entry->source_mac, udp->ethernet_source, 6) != 0) {
+        memset(entry, 0, sizeof(*entry));
+        entry->used = 1;
+        (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
+                       "%s", interface_name);
+        memcpy(entry->source, udp->source, 16);
+        memcpy(entry->destination, udp->destination, 16);
+        memcpy(entry->source_mac, udp->ethernet_source, 6);
+        entry->first_seen = now;
+    }
+
     entry->last_seen = now;
     if (entry->packets < UINT_MAX)
         entry->packets++;
