@@ -28,6 +28,8 @@ When scan detection is enabled, current logic includes IPv4 TCP/UDP vertical sca
 
 UDP host geometry is intentionally not promoted to horizontal/distributed scan findings because ordinary client datagrams to multiple services are ambiguous. These indicators are heuristic observations, not proof of malicious intent. Network findings do not add or remove PF entries, change routes, modify neighbour caches or disable interfaces.
 
+STATUS exposes dedicated IPv6 UDP vertical-scan telemetry: `network_ipv6_udp_scan_observations` counts valid observations accepted by the correlation module (not all IPv6 UDP packets); `campaigns_started` counts newly allocated campaigns, including a new campaign after a source-MAC reset; `campaigns_expired` counts campaigns removed after the configured window; `evictions` counts capacity-driven replacement; `mac_resets` counts campaigns reset when the source Ethernet MAC changes; `threshold_alerts` counts first threshold crossings; and `active` is the current number of non-expired retained campaigns. The STATUS snapshot performs expiry using the monotonic clock, so idle campaigns disappear from `active` even when no further UDP packets arrive. Counters are process-lifetime totals and reset when the daemon restarts. They contain aggregate counts only, not addresses, ports or process identities.
+
 ## Explicit limitations
 
 - No PF pflog reader or correlation with PF rule decisions.
