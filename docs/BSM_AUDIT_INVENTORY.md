@@ -10,7 +10,7 @@
 - A bounded, 16 KiB inventory of recognized `audit_control` keys. Event-selection values and custom directory paths are not emitted.
 - Metadata for `/var/audit` only when that exact conventional directory is configured.
 
-The control rejects embedded NUL data and reports duplicate recognized keys, malformed lines, unknown fields and unsafe metadata. It does not interpret BSM selection expressions or make assumptions that a particular event class is mandatory for every host role.
+The control rejects embedded NUL data and reports duplicate recognized keys, malformed lines, unknown fields and unsafe metadata. If `auditd_enable=NO` and the kernel condition is not `auditing`, the result remains INFO when no separate inconsistency exists, but the summary explicitly identifies BSM as not enabled and recommends reviewing whether the host role requires it. This is informational and does not enable the service. It does not interpret BSM selection expressions or make assumptions that a particular event class is mandatory for every host role.
 
 ## Safety and privacy
 
