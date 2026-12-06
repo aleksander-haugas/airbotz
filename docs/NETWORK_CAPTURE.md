@@ -1,0 +1,53 @@
+# Passive Network Capture and Reconnaissance
+
+Status: partial, opt-in, alert-only. This document describes the existing native FreeBSD BPF path; it does not claim complete Nmap-compatible discovery or PF/pflog correlation.
+
+## Activation and safety
+
+Two independent settings control the path:
+
+- `network_capture_enabled=true` opens BPF capture on the explicitly configured `network_interfaces`.
+- `network_scan_detection_enabled=true` enables the bounded in-memory scan/host-discovery correlation logic.
+
+Both are false in the shipped sample. Enabling detection without capture does not create packet visibility. Capture opens only configured interfaces, does not request promiscuous mode, and is not required for SSH/PF/IPC operation. A capture read failure retires that descriptor rather than stopping the daemon's other work.
+
+## Packet parsing
+
+The capture layer accepts Ethernet DLT only. The parser traverses supported VLAN tags and validates bounded packet lengths before reading protocol fields.
+
+- IPv4: header/version/IHL/total-length checks; TCP and UDP ports; TCP flags and sequence metadata; ICMP type/code; selected quoted IPv4/TCP/UDP tuples from destination-unreachable messages; first-fragment port hints.
+- IPv6: TCP and UDP metadata; up to eight supported extension headers; ICMPv6 error quotations; Neighbor Discovery and SEND option parsing.
+- IPv6 fragments: bounded reassembly with eight contexts, a 30-second inactivity expiry and overlap/malformed-fragment rejection.
+- ARP: Ethernet/IPv4 request and reply validation, sender/target mappings, probes and gratuitous-ARP identification.
+
+General packet payloads are not archived. The SEND parser retains only bounded protocol fields/options needed for validation, including a bounded certificate object; it is not a general application-payload collector.
+
+## Existing alert-only correlation
+
+When scan detection is enabled, current logic includes IPv4 TCP/UDP vertical scan geometry, TCP horizontal/distributed geometry, slow and fragmented vertical patterns, selected ICMP/UDP response correlation, IPv4 ICMP-echo/TCP-SYN/UDP host discovery, ARP sweep tracking, and IPv6 TCP scan/geometry indicators.
+
+UDP host geometry is intentionally not promoted to horizontal/distributed scan findings because ordinary client datagrams to multiple services are ambiguous. These indicators are heuristic observations, not proof of malicious intent. Network findings do not add or remove PF entries, change routes, modify neighbour caches or disable interfaces.
+
+## Explicit limitations
+
+- No PF pflog reader or correlation with PF rule decisions.
+- No complete Nmap-compatible taxonomy for SYN/FIN/NULL/Xmas/ACK/connect, UDP or SCTP scans.
+- No complete IPv6 UDP scan geometry.
+- No complete packet-rate or connection-fan-out model.
+- No application-protocol inspection or vulnerability assessment.
+- No promiscuous capture and no guarantee of visibility into traffic switched between other clients, isolated Wi-Fi stations or other VLANs.
+- Ethernet link type is required. WLAN support depends on the interface's actual BPF DLT and has not been validated for every driver.
+- Capture counters describe the local BPF observation point; they do not prove complete network visibility.
+
+## Focused parser regression
+
+The standalone synthetic packet test covers Ethernet/VLAN IPv4 TCP, IPv4 first-fragment port handling, malformed IPv4 headers, IPv6 TCP behind a Hop-by-Hop extension header, IPv6 UDP checksum validation and rejection of an overlong IPv6 extension chain.
+
+Run on the target FreeBSD build environment:
+
+```sh
+make tests/test_net_packet
+./tests/test_net_packet
+```
+
+The test uses synthetic addresses and packets only. It does not open BPF, capture live traffic, alter interface state or exercise live scan detections.
