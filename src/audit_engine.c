@@ -6335,10 +6335,18 @@ service_inventory_count_scripts(const char *path, size_t *count)
         close(fd);
         return -1;
     }
-    errno = 0;
-    while ((entry = readdir(directory)) != NULL) {
+    for (;;) {
         struct stat st;
 
+        errno = 0;
+        entry = readdir(directory);
+        if (!entry) {
+            if (errno != 0) {
+                (void)closedir(directory);
+                return -1;
+            }
+            break;
+        }
         if (entry->d_name[0] == '.')
             continue;
         if (fstatat(dirfd(directory), entry->d_name, &st,
@@ -6354,9 +6362,8 @@ service_inventory_count_scripts(const char *path, size_t *count)
                 return -1;
             }
         }
-        errno = 0;
     }
-    if (errno != 0 || closedir(directory) != 0)
+    if (closedir(directory) != 0)
         return -1;
     *count = found;
     return 0;
