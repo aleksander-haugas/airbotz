@@ -1,0 +1,230 @@
+#include "net_packet.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void
+put16(unsigned char *p, unsigned value)
+{
+    p[0] = (unsigned char)(value >> 8);
+    p[1] = (unsigned char)value;
+}
+
+static void
+put32(unsigned char *p, unsigned value)
+{
+    p[0] = (unsigned char)(value >> 24);
+    p[1] = (unsigned char)(value >> 16);
+    p[2] = (unsigned char)(value >> 8);
+    p[3] = (unsigned char)value;
+}
+
+static void
+ethernet(unsigned char *p, unsigned type)
+{
+    static const unsigned char destination[6] =
+        { 0x02, 0x00, 0x00, 0x00, 0x00, 0x02 };
+    static const unsigned char source[6] =
+        { 0x02, 0x00, 0x00, 0x00, 0x00, 0x01 };
+
+    memcpy(p, destination, sizeof(destination));
+    memcpy(p + 6, source, sizeof(source));
+    put16(p + 12, type);
+}
+
+static struct net_capture_packet
+packet_view(const unsigned char *data, size_t length)
+{
+    struct net_capture_packet packet;
+
+    packet.data = data;
+    packet.captured_length = length;
+    packet.wire_length = length;
+    packet.link_type = 1U; /* DLT_EN10MB */
+    return packet;
+}
+
+static void
+test_ipv4_tcp_vlan(void)
+{
+    unsigned char bytes[18 + 20 + 20] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+
+    ethernet(bytes, 0x8100);
+    put16(bytes + 14, 7);       /* VLAN tag control information */
+    put16(bytes + 16, 0x0800);  /* Inner IPv4 */
+    bytes[18] = 0x45;
+    put16(bytes + 20, 40);
+    put16(bytes + 22, 0x1234);
+    bytes[26] = 64;
+    bytes[27] = 6;
+    bytes[30] = 192; bytes[31] = 0; bytes[32] = 2; bytes[33] = 10;
+    bytes[34] = 198; bytes[35] = 51; bytes[36] = 100; bytes[37] = 20;
+    put16(bytes + 38, 49152);
+    put16(bytes + 40, 22);
+    put32(bytes + 42, 0x01020304);
+    put32(bytes + 46, 0x05060708);
+    bytes[50] = 0x50;
+    bytes[51] = 0x02; /* SYN */
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.protocol == 6);
+    assert(observation.ttl == 64);
+    assert(observation.has_ports && observation.has_tcp_sequence);
+    assert(observation.source_port == 49152);
+    assert(observation.destination_port == 22);
+    assert(observation.tcp_sequence == 0x01020304U);
+    assert(observation.tcp_acknowledgment == 0x05060708U);
+    assert(observation.tcp_flags == 0x02);
+    assert(observation.source[0] == 192 && observation.source[3] == 10);
+    assert(observation.destination[0] == 198 &&
+        observation.destination[3] == 20);
+}
+
+static void
+test_ipv4_first_fragment(void)
+{
+    unsigned char bytes[14 + 24] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+
+    ethernet(bytes, 0x0800);
+    bytes[14] = 0x45;
+    put16(bytes + 16, 24);
+    put16(bytes + 18, 0x3344);
+    put16(bytes + 20, 0x2000); /* More fragments, offset zero */
+    bytes[22] = 64;
+    bytes[23] = 17;
+    bytes[26] = 192; bytes[29] = 1;
+    bytes[30] = 198; bytes[33] = 2;
+    put16(bytes + 34, 53000);
+    put16(bytes + 36, 53);
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.fragmented && observation.more_fragments);
+    assert(observation.has_fragment_ports);
+    assert(observation.fragment_destination_port == 53);
+    assert(!observation.has_ports);
+}
+
+static void
+test_ipv4_malformed_and_non_ip(void)
+{
+    unsigned char bytes[64] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+
+    ethernet(bytes, 0x0800);
+    bytes[14] = 0x44; /* Invalid IPv4 IHL */
+    put16(bytes + 16, 20);
+    packet = packet_view(bytes, 34);
+    assert(net_packet_parse_ipv4(&packet, &observation) == -1);
+
+    ethernet(bytes, 0x86dd);
+    packet = packet_view(bytes, 14);
+    assert(net_packet_parse_ipv4(&packet, &observation) == 0);
+}
+
+static void
+test_ipv6_tcp_with_hop_by_hop(void)
+{
+    unsigned char bytes[14 + 40 + 8 + 20] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv6_tcp_observation observation;
+
+    ethernet(bytes, 0x86dd);
+    bytes[14] = 0x60;
+    put16(bytes + 18, 28);
+    bytes[20] = 0; /* Hop-by-Hop extension */
+    bytes[21] = 64;
+    bytes[22] = 0x20; bytes[23] = 0x01; bytes[37] = 1;
+    bytes[38] = 0x20; bytes[39] = 0x01; bytes[53] = 2;
+    bytes[54] = 6; /* Extension's next header: TCP */
+    bytes[55] = 0; /* Eight-byte extension */
+    put16(bytes + 62, 443);
+    put16(bytes + 64, 50000);
+    put32(bytes + 66, 0x11223344);
+    put32(bytes + 70, 0x55667788);
+    bytes[74] = 0x50;
+    bytes[75] = 0x12; /* SYN+ACK */
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv6_tcp(&packet, &observation) == 1);
+    assert(observation.source_port == 443);
+    assert(observation.destination_port == 50000);
+    assert(observation.sequence == 0x11223344U);
+    assert(observation.acknowledgment == 0x55667788U);
+    assert(observation.flags == 0x12);
+    assert(observation.source[15] == 1);
+    assert(observation.destination[15] == 2);
+    assert(observation.ethernet_source[0] == 0x02);
+}
+
+static void
+test_ipv6_udp_and_bad_checksum(void)
+{
+    unsigned char bytes[14 + 40 + 8] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv6_udp_observation observation;
+
+    ethernet(bytes, 0x86dd);
+    bytes[14] = 0x60;
+    put16(bytes + 18, 8);
+    bytes[20] = 17;
+    bytes[21] = 64;
+    bytes[22] = 0x20; bytes[23] = 0x01; bytes[37] = 1;
+    bytes[38] = 0x20; bytes[39] = 0x01; bytes[53] = 2;
+    put16(bytes + 54, 5353);
+    put16(bytes + 56, 5353);
+    put16(bytes + 58, 8);
+    put16(bytes + 60, 0x1234); /* IPv6 UDP checksum must be nonzero */
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv6_udp(&packet, &observation) == 1);
+    assert(observation.source_port == 5353);
+    assert(observation.destination_port == 5353);
+    assert(observation.source[15] == 1);
+    assert(observation.destination[15] == 2);
+
+    put16(bytes + 60, 0);
+    assert(net_packet_parse_ipv6_udp(&packet, &observation) == -1);
+}
+
+static void
+test_ipv6_extension_chain_limit(void)
+{
+    unsigned char bytes[14 + 40 + 9 * 8 + 20] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv6_tcp_observation observation;
+    size_t i;
+
+    ethernet(bytes, 0x86dd);
+    bytes[14] = 0x60;
+    put16(bytes + 18, 9 * 8 + 20);
+    bytes[20] = 0; /* First Hop-by-Hop header */
+    bytes[21] = 64;
+    for (i = 0; i < 9; i++) {
+        size_t offset = 14 + 40 + i * 8;
+        bytes[offset] = i == 8 ? 6 : 60;
+        bytes[offset + 1] = 0;
+    }
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv6_tcp(&packet, &observation) == -1);
+}
+
+int
+main(void)
+{
+    test_ipv4_tcp_vlan();
+    test_ipv4_first_fragment();
+    test_ipv4_malformed_and_non_ip();
+    test_ipv6_tcp_with_hop_by_hop();
+    test_ipv6_udp_and_bad_checksum();
+    test_ipv6_extension_chain_limit();
+    puts("PASS: bounded Ethernet/VLAN, IPv4, IPv6 TCP/UDP and malformed packet parsing");
+    return 0;
+}
