@@ -81,8 +81,8 @@ int main(void) {
  assert(r.rules[1].source_negated&&r.rules[1].source_table[0]!='\0');
  assert(r.ipv4_inbound_table_block_rules==0);
  static const char negated_any[]=
- "@3 pass out quick all from ! any to any keep state\\n"
- "@4 pass out quick all from any to ! any keep state\\n";
+ "@3 pass out quick all from ! any to any keep state\n"
+ "@4 pass out quick all from any to ! any keep state\n";
  assert(pf_rules_parse_verbose(negated_any,sizeof(negated_any)-1,&r)==0);
  assert(r.rule_count==2&&r.broad_outbound_pass_rules==0);
  assert(!r.rules[0].source_any&&r.rules[0].destination_any&&r.rules[0].source_negated);
