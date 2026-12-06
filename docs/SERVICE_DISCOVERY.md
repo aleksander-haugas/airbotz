@@ -10,7 +10,7 @@ The check combines three independent system views:
 2. `/usr/sbin/service -e` is used to count rc scripts selected as enabled by FreeBSD's service/rcorder configuration processing. It is not replaced with a hand-written parser for the shell-based rc configuration language.
 3. `/usr/bin/sockstat -46l` is used to count current IPv4/IPv6 listening socket rows.
 
-Both command executions use fixed absolute paths, argument vectors (no shell), a minimal environment, a 3-second deadline and a bounded 32 KiB output buffer. Script enumeration is capped at 512 entries per directory; enabled script output is capped at 512 rows and listener output at 2048 rows. The check is observational and does not start, stop, enable, disable, signal or reconfigure services.
+Both command executions use fixed absolute paths and argument vectors passed directly with execve (no command-string or user-controlled shell interpretation), a minimal environment, a 3-second deadline and a bounded 32 KiB output buffer. Script enumeration is capped at 512 entries per directory; enabled script output is capped at 512 rows and listener output at 2048 rows. The check is observational and does not start, stop, enable, disable, signal or reconfigure services.
 
 ## Interpretation and limitations
 
