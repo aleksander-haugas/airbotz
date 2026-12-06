@@ -118,6 +118,15 @@ int main(void) {
  static const char malformed_time_shape[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026/12/06 16:27:35 ]\n";
+ static const char valid_leap_day[]=
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: 2000-02-29 23:59:59 ]\n";
+ static const char invalid_century_leap_day[]=
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: 1900-02-29 12:00:00 ]\n";
+ static const char invalid_hour[]=
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: 2024-02-29 24:00:00 ]\n";
  static const char duplicate_timestamp_same_line[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-12-06 16:27:35 Last Active Time: 2026-12-06 16:27:36 ]\n";
@@ -127,6 +136,10 @@ int main(void) {
  assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_last_active,sizeof(duplicate_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(valid_leap_day,sizeof(valid_leap_day)-1,&r)==0);
+ assert(r.rules[0].last_active_present&&strcmp(r.rules[0].last_active,"2000-02-29 23:59:59")==0);
+ assert(pf_rules_parse_verbose(invalid_century_leap_day,sizeof(invalid_century_leap_day)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(invalid_hour,sizeof(invalid_hour)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_timestamp_same_line,sizeof(duplicate_timestamp_same_line)-1,&r)==-1);
  assert(pf_rules_parse_verbose(trailing_timestamp_garbage,sizeof(trailing_timestamp_garbage)-1,&r)==-1);
  static const char trailing_counter_garbage[]=
