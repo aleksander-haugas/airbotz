@@ -8,6 +8,7 @@
 #include "integrity_baseline.h"
 #include "integrity_compare.h"
 #include "integrity_signature.h"
+#include "pf_rules.h"
 
 #include <sys/types.h>
 #include <dirent.h>
@@ -6666,6 +6667,124 @@ check_service_inventory(struct audit_check_result *result)
              "fstatat_rc.d+service_-e+sockstat_-46l+procstat_-b_-a");
     return 0;
 }
+
+#define PF_AUDIT_OUTPUT_MAX (PF_RULES_MAX_BYTES + 1U)
+
+static int
+check_pf_ruleset(struct audit_check_result *result)
+{
+    static char *const rules_argv[] = {
+        (char *)"pfctl", (char *)"-vvsr", NULL
+    };
+    static char *const tables_argv[] = {
+        (char *)"pfctl", (char *)"-s", (char *)"Tables", NULL
+    };
+    static char *const info_argv[] = {
+        (char *)"pfctl", (char *)"-s", (char *)"info", NULL
+    };
+    char rules_output[PF_AUDIT_OUTPUT_MAX];
+    char tables_output[PF_AUDIT_OUTPUT_MAX];
+    char info_output[4096];
+    struct pf_rules_report report;
+    struct pf_table_inventory inventory;
+    int enabled;
+
+    if (!result)
+        return -1;
+    if (service_inventory_capture("/sbin/pfctl", rules_argv,
+                                  rules_output, sizeof(rules_output)) < 0 ||
+        service_inventory_capture("/sbin/pfctl", tables_argv,
+                                  tables_output, sizeof(tables_output)) < 0 ||
+        service_inventory_capture("/sbin/pfctl", info_argv,
+                                  info_output, sizeof(info_output)) < 0 ||
+        pf_rules_parse_verbose(rules_output, strlen(rules_output),
+                               &report) != 0 ||
+        pf_rules_analyze_tables(tables_output, strlen(tables_output),
+                                &report, &inventory) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "pf_ruleset_inventory_incomplete");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "rules_snapshot=unavailable;tables_snapshot=unavailable;"
+                 "parser_or_command_error=1");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "verify_pfctl_access_and_supported_freebsd_output_before_reviewing_rules");
+        snprintf(result->source, sizeof(result->source),
+                 "pfctl_-vvsr+pfctl_-s_Tables+pfctl_-s_info");
+        return -1;
+    }
+    if (strstr(info_output, "Status: Enabled") != NULL)
+        enabled = 1;
+    else if (strstr(info_output, "Status: Disabled") != NULL)
+        enabled = 0;
+    else {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "pf_runtime_state_unrecognized");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "rules=%lu;declared_tables=%lu;runtime_status=unrecognized",
+                 (unsigned long)report.rule_count,
+                 (unsigned long)inventory.declared_table_count);
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_pfctl_info_output_and_supported_freebsd_version");
+        snprintf(result->source, sizeof(result->source), "pfctl");
+        return -1;
+    }
+
+    result->status = AUDIT_STATUS_INFO;
+    result->severity = AUDIT_SEVERITY_INFO;
+    if (!enabled || inventory.missing_table_count != 0 ||
+        report.inbound_any_source_ssh_pass_rules != 0 ||
+        report.broad_outbound_pass_rules != 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_LOW;
+    }
+    snprintf(result->summary, sizeof(result->summary),
+             result->status == AUDIT_STATUS_WARN ?
+             "pf_ruleset_patterns_require_operator_review" :
+             "pf_ruleset_inventory_completed");
+    snprintf(result->evidence, sizeof(result->evidence),
+             "pf_enabled=%d;filter_rules=%lu;pass_rules=%lu;block_rules=%lu;"
+             "pass_packets=%llu;block_packets=%llu;"
+             "broad_outbound_pass_rules=%lu;inbound_any_source_service_rules=%lu;"
+             "inbound_any_source_ssh_pass_rules=%lu;empty_table_references=%lu;"
+             "missing_rule_tables=%lu;unreferenced_tables=%lu;"
+             "ipv4_inbound_table_block_rules=%lu;ipv6_inbound_table_block_rules=%lu;"
+             "quick_pass_rules=%lu;quick_block_rules=%lu;"
+             "rule_order_semantics=not_evaluated;packet_effectiveness=not_proven",
+             enabled, (unsigned long)report.rule_count,
+             (unsigned long)report.pass_rules, (unsigned long)report.block_rules,
+             (unsigned long long)report.pass_packets,
+             (unsigned long long)report.block_packets,
+             (unsigned long)report.broad_outbound_pass_rules,
+             (unsigned long)report.inbound_any_source_service_rules,
+             (unsigned long)report.inbound_any_source_ssh_pass_rules,
+             (unsigned long)report.empty_table_references,
+             (unsigned long)inventory.missing_table_count,
+             (unsigned long)inventory.unreferenced_table_count,
+             (unsigned long)report.ipv4_inbound_table_block_rules,
+             (unsigned long)report.ipv6_inbound_table_block_rules,
+             (unsigned long)report.quick_pass_rules,
+             (unsigned long)report.quick_block_rules);
+    snprintf(result->expected, sizeof(result->expected),
+             "read_only_pf_rule_and_table_inventory_with_runtime_state_and_bounded_pattern_classification");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             (!enabled) ?
+             "review_whether_pf_should_be_enabled_for_this_host_role" :
+             (inventory.missing_table_count != 0) ?
+             "review_rule_references_to_undeclared_pf_tables" :
+             (report.inbound_any_source_ssh_pass_rules != 0) ?
+             "review_exposure_of_inbound_ssh_services_and_management_source_restrictions" :
+             (report.broad_outbound_pass_rules != 0) ?
+             "review_broad_outbound_pass_rules_against_host_egress_policy" :
+             "review_pf_rule_inventory_against_intended_host_policy");
+    snprintf(result->source, sizeof(result->source),
+             "pfctl_-vvsr+pfctl_-s_Tables+pfctl_-s_info");
+    return 0;
+}
+
 #else
 static int
 check_service_inventory(struct audit_check_result *result)
@@ -6676,6 +6795,19 @@ check_service_inventory(struct audit_check_result *result)
     result->severity = AUDIT_SEVERITY_INFO;
     snprintf(result->summary, sizeof(result->summary),
              "freebsd_service_inventory_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+
+static int
+check_pf_ruleset(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "pf_ruleset_inventory_requires_freebsd");
     snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
@@ -7067,6 +7199,13 @@ static const struct audit_check_descriptor checks[] = {
         "FreeBSD service and listening-socket capability inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_service_inventory
+    },
+    {
+        "NET-PF-001",
+        "network",
+        "PF active ruleset and table inventory",
+        AUDIT_PRIVILEGE_ROOT,
+        check_pf_ruleset
     },
 };
 
