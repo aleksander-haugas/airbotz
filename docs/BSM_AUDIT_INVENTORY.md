@@ -18,7 +18,7 @@ The check does not enable, start, stop, reload or reconfigure `auditd`. It does 
 
 ## Limitations
 
-This is configuration and metadata inventory only. It does not query whether the audit daemon is currently running, whether kernel auditing is active, whether trails are fresh or rotating, whether storage capacity is sufficient, whether the `audit` group has delegated trail access, or whether the selected classes cover the events relevant to the host. A boot setting and configuration file do not prove that auditing is operational or complete.
+The live kernel condition is not proof that the `auditd` process is running or successfully writing trails. The control does not query the daemon process, inspect trail freshness or rotation, measure storage capacity, check whether the `audit` group has delegated trail access, or determine whether selected classes cover the events relevant to the host. A boot setting, configuration file and `auditing` kernel condition do not prove end-to-end audit delivery or completeness.
 
 The FreeBSD Handbook notes that event coverage has limitations and that detailed audit policies can generate substantial trail volume. Event selection, retention, storage sizing, live auditpipe collection and privilege boundaries require separate design and operator validation.
 
