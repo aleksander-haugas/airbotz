@@ -25,3 +25,4 @@ The FreeBSD Handbook notes that event coverage has limitations and that detailed
 ## Reference
 
 - [FreeBSD Handbook — Chapter 20: Security Event Auditing](https://docs.freebsd.org/en/books/handbook/audit/)
+- [FreeBSD `auditon(2)` — `A_GETCOND` runtime condition query](https://man.freebsd.org/cgi/man.cgi?query=auditon&sektion=2)
