@@ -24,13 +24,13 @@ int main(void) {
  "@7 pass quick proto tcp from <jails_inet:0> to any keep state\n";
  struct pf_rules_report r;
  assert(pf_rules_parse_verbose(sample,sizeof(sample)-1,&r)==0);
- assert(r.rule_count==7&&r.ignored_non_filter_rules==1);
- assert(r.pass_rules==3&&r.block_rules==4);
+ assert(r.rule_count==8&&r.ignored_non_filter_rules==1);
+ assert(r.pass_rules==4&&r.block_rules==4);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
- assert(r.ipv4_only_rules==2&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==4);
+ assert(r.ipv4_only_rules==3&&r.ipv6_only_rules==1&&r.dual_stack_unspecified_rules==4);
  assert(r.table_referenced_rules==3&&r.empty_table_references==2);
  assert(r.logged_block_rules==1&&r.unlogged_block_rules==3);
- assert(r.quick_pass_rules==3&&r.quick_block_rules==3&&r.wlan0_rules==6);
+ assert(r.quick_pass_rules==3&&r.quick_block_rules==3&&r.wlan0_rules==7);
  assert(r.pass_packets==2939595&&r.block_packets==38321);
  assert(r.rules[3].keep_state&&r.rules[3].quick&&r.rules[3].state_creations==5516);
  assert(r.rules[4].has_port&&r.rules[4].source_any);
