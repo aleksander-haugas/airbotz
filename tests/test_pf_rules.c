@@ -75,6 +75,11 @@ int main(void) {
  assert(r.rule_count==2&&r.table_referenced_rules==2);
  assert(r.empty_table_references==1);
  assert(r.rules[0].table_empty&&!r.rules[1].table_empty);
+ static const char duplicate_packet_counter[]=
+ "@1 pass out all from any to any\n"
+ " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
+ " [ Packets: 1 ]\n";
+ assert(pf_rules_parse_verbose(duplicate_packet_counter,sizeof(duplicate_packet_counter)-1,&r)==-1);
  static const char counter_overflow[]=
  "@1 pass out all from any to any\n"
  " [ Packets: 18446744073709551615 ]\n"
