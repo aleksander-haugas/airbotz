@@ -6532,9 +6532,11 @@ service_inventory_count_listener_executables(
             return -1;
         errno = 0;
         pid = strtol(pid_text, &end, 10);
-        if (errno != 0 || !end || *end != '\0' || pid <= 0 ||
+        if (errno != 0 || !end || *end != '\0' || pid < 0 ||
             pid > INT_MAX)
             return -1;
+        if (pid == 0)
+            continue; /* Kernel process; cannot own a userland listener. */
 
         for (i = 0; i < listener_count; i++) {
             if (listener_pids[i] == pid)
@@ -6629,7 +6631,7 @@ check_service_inventory(struct audit_check_result *result)
                  base_rc == 0 ? "ok" : (base_rc == 1 ? "missing" : "error"),
                  local_rc == 0 ? "ok" : (local_rc == 1 ? "missing" : "error"));
         snprintf(result->source, sizeof(result->source),
-                 "rc.d+service_-e+sockstat_-46l");
+                 "rc.d+service_-e+sockstat+procstat");
         snprintf(result->recommendation, sizeof(result->recommendation),
                  "review_service_inventory_sources_and_command_availability");
         return -1;
