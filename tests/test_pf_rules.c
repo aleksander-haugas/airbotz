@@ -5,7 +5,7 @@
 int main(void) {
  static const char sample[]=
  "@0 scrub in on wlan0 all fragment reassemble\n"
- " [ Evaluations: 100 Packets: 80 Bytes: 9000 States: 0 ]\n"
+ "\t[ Evaluations: 100 Packets: 80 Bytes: 9000 States: 0 ]\n"
  "@0 block drop log all\n"
  " [ Evaluations: 100 Packets: 5 Bytes: 400 States: 0 ]\n"
  "@1 block drop in quick on wlan0 inet from <airbotz_temp:0> to any\n"
@@ -34,6 +34,6 @@ int main(void) {
  assert(pf_rules_parse_verbose("garbage\n",8,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\0x\n",14,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\n",PF_RULES_MAX_BYTES+1,&r)==-1);
- puts("PASS: bounded PF verbose rule parsing, counters and exposure heuristics");
+ puts("PASS: bounded PF verbose parsing, tab whitespace, counters and exposure heuristics");
  return 0;
 }
