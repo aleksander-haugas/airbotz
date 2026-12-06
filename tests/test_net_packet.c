@@ -173,6 +173,7 @@ test_ipv6_udp_and_bad_checksum(void)
     struct net_ipv6_udp_observation observation;
 
     ethernet(bytes, 0x86dd);
+    bytes[6] = 0x02; /* unicast source MAC for finding attribution */
     bytes[14] = 0x60;
     put16(bytes + 18, 8);
     bytes[20] = 17;
