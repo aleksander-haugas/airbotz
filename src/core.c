@@ -75,6 +75,10 @@ struct network_capture_slot {
     uint64_t ipv6_udp_parse_malformed;
     uint64_t ipv6_udp_scan_disabled;
     uint64_t ipv6_udp_scan_address_excluded;
+    uint64_t ipv6_udp_scan_source_multicast;
+    uint64_t ipv6_udp_scan_destination_multicast;
+    uint64_t ipv6_udp_scan_source_unspecified;
+    uint64_t ipv6_udp_scan_destination_unspecified;
     uint64_t ipv6_udp_scan_invalid_ports;
     uint64_t ipv6_udp_scan_invalid_mac;
     uint64_t ipv6_udp_scan_invalid_config;
@@ -5768,10 +5772,24 @@ network_ipv6_udp_scan_alert_observe(const char *interface_name,
         UDP6_SCAN_COUNT(ipv6_udp_scan_disabled);
         return;
     }
-    if (udp->source[0] == 0xff || udp->destination[0] == 0xff ||
-        network_ipv6_is_unspecified(udp->source) ||
-        network_ipv6_is_unspecified(udp->destination)) {
+    if (udp->source[0] == 0xff) {
         UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
+        UDP6_SCAN_COUNT(ipv6_udp_scan_source_multicast);
+        return;
+    }
+    if (udp->destination[0] == 0xff) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
+        UDP6_SCAN_COUNT(ipv6_udp_scan_destination_multicast);
+        return;
+    }
+    if (network_ipv6_is_unspecified(udp->source)) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
+        UDP6_SCAN_COUNT(ipv6_udp_scan_source_unspecified);
+        return;
+    }
+    if (network_ipv6_is_unspecified(udp->destination)) {
+        UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
+        UDP6_SCAN_COUNT(ipv6_udp_scan_destination_unspecified);
         return;
     }
     if (udp->source_port == 0 || udp->destination_port == 0) {
@@ -8352,7 +8370,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
                 written = snprintf(net_interface_detail + net_interface_used,
                     sizeof(net_interface_detail) - net_interface_used,
-                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:udp6_ok=%llu:udp6_other=%llu:udp6_bad=%llu:udp6_scan_disabled=%llu:udp6_scan_addr_excluded=%llu:udp6_scan_bad_ports=%llu:udp6_scan_bad_mac=%llu:udp6_scan_bad_config=%llu:udp6_scan_clock_errors=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
+                    "%s%s:%s:%s:%llu:%llu:%llu:%s:bpf_buf=%zu:bpf_recv=%llu:drop_pct=%s:bpf_stats=%s:bpf_stats_errors=%llu:bytes=%llu:arp=%llu:arp_bad=%llu:ipv4=%llu:ipv6=%llu:udp6_ok=%llu:udp6_other=%llu:udp6_bad=%llu:udp6_scan_disabled=%llu:udp6_scan_addr_excluded=%llu:udp6_scan_src_multicast=%llu:udp6_scan_dst_multicast=%llu:udp6_scan_src_unspecified=%llu:udp6_scan_dst_unspecified=%llu:udp6_scan_bad_ports=%llu:udp6_scan_bad_mac=%llu:udp6_scan_bad_config=%llu:udp6_scan_clock_errors=%llu:nd=%llu:nd_bad=%llu:tcp=%llu:udp=%llu",
                     ni == 0 ? "" : ";", slot->name,
                     slot->interface_state_known ?
                         (slot->interface_up ? "up" : "down") : "unknown",
@@ -8375,6 +8393,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     (unsigned long long)slot->ipv6_udp_parse_malformed,
                     (unsigned long long)slot->ipv6_udp_scan_disabled,
                     (unsigned long long)slot->ipv6_udp_scan_address_excluded,
+                    (unsigned long long)slot->ipv6_udp_scan_source_multicast,
+                    (unsigned long long)slot->ipv6_udp_scan_destination_multicast,
+                    (unsigned long long)slot->ipv6_udp_scan_source_unspecified,
+                    (unsigned long long)slot->ipv6_udp_scan_destination_unspecified,
                     (unsigned long long)slot->ipv6_udp_scan_invalid_ports,
                     (unsigned long long)slot->ipv6_udp_scan_invalid_mac,
                     (unsigned long long)slot->ipv6_udp_scan_invalid_config,
