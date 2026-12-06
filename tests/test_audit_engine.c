@@ -1137,6 +1137,7 @@ main(void)
         if (result.status == AUDIT_STATUS_INFO) {
             assert(strstr(result.evidence, "base_scripts=") != NULL);
             assert(strstr(result.evidence, "optional_scripts=") != NULL);
+            assert(strstr(result.evidence, "optional_rc_directory_present=") != NULL);
             assert(strstr(result.evidence, "base_enabled=") != NULL);
             assert(strstr(result.evidence, "optional_enabled=") != NULL);
             assert(strstr(result.evidence, "listening_sockets=") != NULL);
