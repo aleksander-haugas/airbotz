@@ -3,7 +3,7 @@ RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/arp_gateway.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz airbotz-integrity-sign
@@ -35,6 +35,9 @@ tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 
 tests/test_net_packet: tests/test_net_packet.c src/net_packet.c include/net_packet.h include/net_capture.h
 	$(CC) $(CFLAGS) -o $@ tests/test_net_packet.c src/net_packet.c -lcrypto
+
+tests/test_network_ipv6_udp_scan: tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c include/network_ipv6_udp_scan.h include/net_packet.h
+	$(CC) $(CFLAGS) -o $@ tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c
 
 tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
@@ -128,11 +131,12 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
+	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log
 
-test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
+test: airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
 	./tests/test_ssh
 	./tests/test_net_packet
+	./tests/test_network_ipv6_udp_scan
 	./tests/test_ssh_blocking
 	./tests/test_pf
 	./tests/test_ssh_rotation
