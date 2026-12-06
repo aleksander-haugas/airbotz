@@ -285,6 +285,26 @@ This is a separate path from the six behaviour-correlation rules.
 - The learned first-seen mapping is not proof that the original MAC was legitimate. Alerts are indicators, not proof of poisoning.
 - ARP findings are alert-only; they do not change PF, routes, neighbour caches or interface state.
 
+### 2.12 Read-only FreeBSD service capability inventory — PARTIAL
+
+**What it does**
+- Adds `SYS-SERVICES-001` to `airbotz audit`.
+- Counts executable regular rc scripts in `/etc/rc.d` and `/usr/local/etc/rc.d` without following symlinks.
+- Counts boot-enabled rc scripts using the system `service -e` view.
+- Counts current IPv4/IPv6 listening socket rows using `sockstat -46l`.
+- Uses fixed command paths, no shell, a minimal environment, bounded output and 3-second command deadlines.
+- Reports aggregate counts only; it does not disclose service names, process command lines, addresses or ports.
+- Does not start, stop, enable, disable, signal or reconfigure services.
+
+**What it does not do**
+- It does not infer that a service is stopped because it has no listening socket.
+- It does not yet map arbitrary running processes to rc services; invoking third-party rc status methods as root is deliberately avoided.
+- Optional-package coverage is limited to package-provided rc scripts, not all installed packages or capabilities.
+- It is an on-demand audit snapshot, not continuous monitoring and not part of STATUS.
+- It does not perform service-specific protocol checks or vulnerability assessment.
+
+See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md) for collection semantics and limitations.
+
 ## 3. Current runtime configuration and effective behaviour
 
 The active operator configuration reported for the current FreeBSD 15.1 host has:
@@ -314,11 +334,13 @@ These are future components, not existing AirBotz capabilities. Do not describe 
 - No Nmap-compatible technique classification.
 - No network detection-driven blocking policy.
 
-### 4.2 Service discovery and host inventory — NOT IMPLEMENTED
-- No inventory of installed/enabled/running services.
-- No listener-to-process mapping using sockstat/procstat.
-- No automated discovery of Samba, CUPS, DNS, HTTP, mail, NFS, FTP, databases or SNMP services.
+### 4.2 Service discovery and host inventory — PARTIAL
+- Read-only aggregate inventory of base/optional rc scripts, boot-enabled rc scripts and IPv4/IPv6 listening socket rows is available through `SYS-SERVICES-001` in `airbotz audit`.
+- No general running-process-to-service mapping; non-listening services are not classified as stopped.
+- No listener-to-process ownership inventory or process/service attribution.
+- No automated protocol-level discovery of Samba, CUPS, DNS, HTTP, mail, NFS, FTP, databases or SNMP services.
 - No capability matrix exposed through STATUS.
+- Optional-package coverage is limited to package-provided rc scripts. See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
 
 ### 4.3 BSM audit / auditpipe — NOT IMPLEMENTED
 - No BSM auditpipe collector.
@@ -406,7 +428,8 @@ The following work extends or hardens the existing implementation. It must not r
 
 ### P3 — New product components, in dependency order
 - [x] Define the shared normalized event/evidence contract in [docs/NORMALIZED_EVENT_CONTRACT.md](docs/NORMALIZED_EVENT_CONTRACT.md). Version 1 specifies event/finding separation, source and observation time, provenance, bounded typed evidence, source-health/loss semantics, compatibility and implementation gates. No runtime event bus or cross-source correlator is claimed.
-- [ ] Implement service discovery and capability reporting for FreeBSD base services and optional packages.
+- [x] Add the first read-only service inventory snapshot (`SYS-SERVICES-001`): rc scripts, boot-enabled rc scripts and listening-socket counts. Scope and limitations: [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
+- [ ] Extend service discovery with trustworthy running-process attribution, broader optional-package capability reporting and service-specific adapters; do not infer stopped state from absent listeners.
 - [ ] Implement PF/pflog and/or libpcap packet-metadata collection with bounded resource use and explicit interface/filter configuration.
 - [ ] Implement network reconnaissance detections (port scans, horizontal/vertical sweeps, SYN patterns and connection fan-out) against that telemetry.
 - [ ] Evaluate BSM/auditpipe collection and define event-selection/privilege requirements.
