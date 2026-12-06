@@ -41,4 +41,8 @@ void network_ipv6_udp_scan_reset(void);
 void network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats,
     const struct timespec *now, unsigned window_seconds);
 
+/* Exact mDNS IPv6 multicast group/UDP destination-port classifier. */
+int network_ipv6_udp_scan_is_mdns_multicast(const uint8_t destination[16],
+    uint16_t destination_port);
+
 #endif
