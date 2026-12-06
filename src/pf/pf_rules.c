@@ -103,6 +103,34 @@ static int parse_body(const char *body,struct pf_rule_record *r,
  }
  return 0;
 }
+static int parse_last_active(const char *line,struct pf_rule_record *r) {
+ const char *p=strstr(line,"Last Active Time:"); size_t i;
+ unsigned year,month,day,hour,minute,second,days;
+ if(!p)return 0;
+ p+=strlen("Last Active Time:");
+ while(*p==' '||*p=='\\t')p++;
+ if(strlen(p)<19)return -1;
+ for(i=0;i<19;i++) {
+  if(i==4||i==7) { if(p[i]!='-')return -1; }
+  else if(i==10) { if(p[i]!=' ')return -1; }
+  else if(i==13||i==16) { if(p[i]!=':')return -1; }
+  else if(!isdigit((unsigned char)p[i]))return -1;
+ }
+ if(p[19]!=' '&&p[19]!=']'&&p[19]!='\\0')return -1;
+ if(r->last_active_present)return -1;
+ year=(unsigned)(p[0]-'0')*1000u+(unsigned)(p[1]-'0')*100u+(unsigned)(p[2]-'0')*10u+(unsigned)(p[3]-'0');
+ month=(unsigned)(p[5]-'0')*10u+(unsigned)(p[6]-'0');
+ day=(unsigned)(p[8]-'0')*10u+(unsigned)(p[9]-'0');
+ hour=(unsigned)(p[11]-'0')*10u+(unsigned)(p[12]-'0');
+ minute=(unsigned)(p[14]-'0')*10u+(unsigned)(p[15]-'0');
+ second=(unsigned)(p[17]-'0')*10u+(unsigned)(p[18]-'0');
+ if(month<1||month>12||hour>23||minute>59||second>59)return -1;
+ days=month==2?28u:((month==4||month==6||month==9||month==11)?30u:31u);
+ if(month==2&&(year%4u==0u&&(year%100u!=0u||year%400u==0u)))days=29u;
+ if(day<1||day>days)return -1;
+ memcpy(r->last_active,p,19);r->last_active[19]='\\0';r->last_active_present=1;
+ return 1;
+}
 static size_t label_occurrences(const char *line,const char *label) {
  size_t count=0; const char *p=line; size_t n=strlen(label);
  while((p=strstr(p,label))!=NULL){count++;p+=n;}
@@ -183,7 +211,10 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
    char *counter_line=line; int has_packets;
    while(*counter_line==' '||*counter_line=='\t')counter_line++;
    if(*counter_line!='['||!strchr(counter_line,']')) return -1;
-   if(strstr(counter_line,"Last Active Time:")) continue;
+   if(strstr(counter_line,"Last Active Time:")) {
+    if(current&&parse_last_active(counter_line,current)<0)return -1;
+    continue;
+   }
    has_packets=strstr(counter_line,"Packets:")!=NULL;
    if(current) {
     if(parse_counters(counter_line,current)!=0)return -1;
