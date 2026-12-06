@@ -490,3 +490,12 @@ sudo /usr/local/sbin/airbotz ip remove 192.0.2.11 temporary
 The example addresses above are documentation-only TEST-NET addresses. Use real addresses only when deliberately managing the live host.
 
 The repository-local `./airbotz` is a client when invoked with `status` or `ip ...`; it is not the installed daemon. Build changes with `make`, then update the one installed binary with `sudo make install` before restarting the single service.
+
+ 
+### PF verbose-rule analysis — PARTIAL, standalone parser
+
+- A bounded read-only parser for expanded pfctl -vvsr output is implemented in src/pf/pf_rules.c with deterministic tests.
+- It extracts pass/block rules, direction, family qualifier, quick/state flags, wildcard endpoints, port/table indicators and available counters; non-filter records are counted separately.
+- Initial heuristics identify broad outbound pass rules, inbound services accepting any source, family-qualified rules and table references.
+- It does not invoke pfctl, alter rules or feed STATUS yet. Compiled output cannot reliably recover original macros, source-file provenance, anchors or pre-optimization rule ordering.
+- Next: harden against representative FreeBSD output variations, then integrate bounded collection and aggregate findings into STATUS without exposing addresses or rule text.
