@@ -305,7 +305,7 @@ This is a separate path from the six behaviour-correlation rules.
 - It is an on-demand audit snapshot, not continuous monitoring and not part of STATUS.
 - It does not perform service-specific protocol checks or vulnerability assessment.
 
-See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md) for collection semantics and limitations.
+See [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md) for collection semantics and limitations. See [docs/NETWORK_CAPTURE.md](docs/NETWORK_CAPTURE.md) for the packet parser, alert-only reconnaissance scope, opt-in controls and focused regression.
 
 ## 3. Current runtime configuration and effective behaviour
 
