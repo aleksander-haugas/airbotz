@@ -30,7 +30,7 @@ int main(void) {
  assert(pf_rules_parse_verbose(NULL,0,&r)==0&&r.rule_count==0);
  assert(pf_rules_parse_verbose(sample,sizeof(sample),&r)==-1);
  assert(pf_rules_parse_verbose("@x pass in\n",11,&r)==-1);
- assert(pf_rules_parse_verbose("@1 pass in\n",11,&r)==0);
+ assert(pf_rules_parse_verbose("@1 pass in\n",11,&r)==0);\n assert(pf_rules_parse_verbose("garbage\n",8,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\0x\n",14,&r)==-1);
  assert(pf_rules_parse_verbose("@1 pass in\n",PF_RULES_MAX_BYTES+1,&r)==-1);
  puts("PASS: bounded PF verbose rule parsing, counters and exposure heuristics");
