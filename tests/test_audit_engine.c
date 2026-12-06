@@ -1144,6 +1144,8 @@ main(void)
             assert(strstr(result.evidence, "base_enabled=") != NULL);
             assert(strstr(result.evidence, "optional_enabled=") != NULL);
             assert(strstr(result.evidence, "listening_sockets=") != NULL);
+            assert(strstr(result.evidence, "listener_processes=") != NULL);
+            assert(strstr(result.evidence, "unattributed_listener_rows=") != NULL);
             assert(strstr(result.evidence, "running_service_state=not_inferred") != NULL);
             assert(strcmp(result.source,
                           "fstatat_rc.d+service_-e+sockstat_-46l") == 0);
