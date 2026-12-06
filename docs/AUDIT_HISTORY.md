@@ -840,3 +840,7 @@ Added tests/test_net_packet.c and wired the focused tests/test_net_packet target
 ## 2026-12-06 — ICMP and ARP packet parser regressions
 
 Following successful operator validation of the initial synthetic packet test on FreeBSD, expanded tests/test_net_packet.c with IPv4 ICMP destination-unreachable quotation parsing (including the quoted UDP tuple), ARP request and zero-sender-IP probe classification, and malformed/non-ARP frame handling. Updated docs/NETWORK_CAPTURE.md to reflect the additional test boundary. These remain synthetic parser tests; no live packet capture or system configuration changes are involved. The new additions are committed but await operator-side compilation and execution.
+
+## 2026-12-06 — IPv6 UDP vertical scan correlation
+
+Added bounded IPv6 UDP vertical-scan state keyed by interface, source and destination IPv6 addresses. It tracks distinct UDP destination ports within the existing configured scan window, applies the existing unique-port threshold, expires stale entries and evicts the oldest bounded entry when capacity is exhausted. The parser now carries the Ethernet source MAC so a qualifying observation can be recorded in the existing IPv6 finding history. The detector is opt-in with network scan detection, alert-only, rate-limited and does not inspect payloads or modify PF/network state. Horizontal and distributed UDP6 geometry remain explicitly unimplemented. Parser regression now checks source-MAC extraction; FreeBSD build and operator validation are pending.
