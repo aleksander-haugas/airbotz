@@ -232,7 +232,9 @@ main(void)
             result.status == AUDIT_STATUS_WARN) {
             assert(strstr(result.evidence, "auditd_boot_enabled=") != NULL);
             assert(strstr(result.evidence, "audit_control_present=") != NULL);
-            assert(strstr(result.evidence, "runtime_daemon_state=not_queried") != NULL);
+            assert(strstr(result.evidence, "kernel_audit_condition=") != NULL);
+            assert(strstr(result.evidence, "audit_runtime_query_error=0") != NULL);
+            assert(strstr(result.evidence, "auditd_process_state=not_queried") != NULL);
             assert(strstr(result.evidence, "trail_contents=not_read") != NULL);
         }
     }
