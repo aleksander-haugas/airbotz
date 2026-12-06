@@ -84,6 +84,14 @@ int main(void) {
  "@1 pass out all from any to any\n"
  " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
  " [ Bytes: 64 ]\n";
+ static const char duplicate_evaluations[]=
+ "@1 pass out all from any to any\n"
+ " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
+ " [ Evaluations: 3 ]\n";
+ static const char duplicate_states[]=
+ "@1 pass out all from any to any\n"
+ " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
+ " [ States: 1 ]\n";
  static const char duplicate_state_creations[]=
  "@1 pass out all from any to any\n"
  " [ Evaluations: 2 Packets: 1 Bytes: 64 States: 0 ]\n"
@@ -93,6 +101,8 @@ int main(void) {
  "@1 pass out all from any to any\n"
  " [ Packets: 1 Packets: 2 ]\n";
  assert(pf_rules_parse_verbose(duplicate_other_counters,sizeof(duplicate_other_counters)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_evaluations,sizeof(duplicate_evaluations)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(duplicate_states,sizeof(duplicate_states)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_state_creations,sizeof(duplicate_state_creations)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_same_line,sizeof(duplicate_same_line)-1,&r)==-1);
  static const char counter_overflow[]=
