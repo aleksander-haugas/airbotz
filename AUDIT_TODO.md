@@ -497,5 +497,6 @@ The repository-local `./airbotz` is a client when invoked with `status` or `ip .
 - A bounded read-only parser for expanded pfctl -vvsr output is implemented in src/pf/pf_rules.c with deterministic tests.
 - It extracts pass/block rules, direction, family qualifier, quick/state flags, wildcard endpoints, port/table indicators and available counters; non-filter records are counted separately.
 - Initial heuristics identify broad outbound pass rules, inbound services accepting any source, family-qualified rules and table references.
+- A separate bounded table-list parser correlates rule table references with names from `pfctl -s Tables`, distinguishing missing references from declared-but-unreferenced tables. A `:0` suffix in verbose rule output is retained as a separate zero-count reference indicator; it is not treated as proof that the table is absent.
 - It does not invoke pfctl, alter rules or feed STATUS yet. Compiled output cannot reliably recover original macros, source-file provenance, anchors or pre-optimization rule ordering.
 - Next: harden against representative FreeBSD output variations, then integrate bounded collection and aggregate findings into STATUS without exposing addresses or rule text.
