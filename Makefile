@@ -139,6 +139,7 @@ clean:
 test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install
 	./tests/test_ssh
 	./tests/test_net_packet
+	./tests/test_pf_rules
 	./tests/test_network_ipv6_udp_scan
 	./tests/test_ssh_blocking
 	./tests/test_pf
