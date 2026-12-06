@@ -5,6 +5,7 @@
 `SYS-AUDIT-001` is a read-only FreeBSD audit-engine control. It inventories:
 
 - The `auditd_enable` boot setting, queried with fixed `sysrc` arguments.
+- The live kernel audit condition through `auditon(A_GETCOND)`: `auditing`, `noaudit`, or `disabled`. This is a read-only query; it does not change the audit condition.
 - Metadata for `/etc/security/audit_control` and optional `/etc/security/audit_user`.
 - A bounded, 16 KiB inventory of recognized `audit_control` keys. Event-selection values and custom directory paths are not emitted.
 - Metadata for `/var/audit` only when that exact conventional directory is configured.
