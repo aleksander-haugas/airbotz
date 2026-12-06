@@ -103,6 +103,16 @@ static int parse_body(const char *body,struct pf_rule_record *r,
  }
  return 0;
 }
+static int metadata_line_valid(const char *line) {
+ const char *p=line,*close,*tail;
+ while(*p==' '||*p=='\t')p++;
+ if(*p!='[')return 0;
+ close=strchr(p+1,']');
+ if(!close||strchr(close+1,']')||strchr(p+1,'['))return 0;
+ tail=close+1;
+ while(*tail==' '||*tail=='\t')tail++;
+ return *tail=='\0';
+}
 static int parse_last_active(const char *line,struct pf_rule_record *r) {
  const char *p=strstr(line,"Last Active Time:"); size_t i;
  unsigned year,month,day,hour,minute,second,days;
@@ -218,7 +228,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   {
    char *counter_line=line; int has_packets;
    while(*counter_line==' '||*counter_line=='\t')counter_line++;
-   if(*counter_line!='['||!strchr(counter_line,']')) return -1;
+   if(!metadata_line_valid(counter_line)) return -1;
    if(strstr(counter_line,"Last Active Time:")) {
     if(current&&parse_last_active(counter_line,current)<0)return -1;
     continue;
