@@ -68,6 +68,19 @@ int main(void) {
  assert(inv.missing_table_count==1&&strcmp(inv.missing_tables[0],"jails_inet")==0);
  assert(pf_rules_analyze_tables("",0,&r,&inv)==0&&inv.missing_table_count==3);
  assert(pf_rules_analyze_tables("bad table name\n",15,&r,&inv)==-1);
+ static const char table_counts[]=
+ "@1 block in quick inet from <zero_table:000> to any\n"
+ "@2 block in quick inet from <nonzero_table:0007> to any\n";
+ assert(pf_rules_parse_verbose(table_counts,sizeof(table_counts)-1,&r)==0);
+ assert(r.rule_count==2&&r.table_referenced_rules==2);
+ assert(r.empty_table_references==1);
+ assert(r.rules[0].table_empty&&!r.rules[1].table_empty);
+ static const char malformed_table[]=
+ "@1 block in quick inet from <bad_table:184467440737095516160> to any\n";
+ assert(pf_rules_parse_verbose(malformed_table,sizeof(malformed_table)-1,&r)==-1);
+ static const char trailing_table[]=
+ "@1 block in quick inet from <bad_table:1>suffix to any\n";
+ assert(pf_rules_parse_verbose(trailing_table,sizeof(trailing_table)-1,&r)==-1);
  static const char negated[]=
  "@1 block drop in quick inet all from ! <trusted_sources:3> to any\n"
  " [ Evaluations: 4 Packets: 2 Bytes: 128 States: 0 ]\n"
