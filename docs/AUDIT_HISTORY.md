@@ -854,3 +854,8 @@ Added process-lifetime aggregate counters to the bounded IPv6 UDP correlation mo
 ## 2026-12-06 — IPv6 UDP parser outcome telemetry
 
 Added per-interface counters to distinguish IPv6 packets accepted by the UDP parser (`udp6_ok`), packets not accepted as UDP or not supported by the parser (`udp6_other`), and malformed parser inputs (`udp6_bad`). These counters are separate from IPv6 UDP scan-correlation observations, which additionally require scan detection to be enabled and the observation to pass correlation eligibility checks. This is diagnostic telemetry only: it does not change parsing, detection thresholds, alerting, capture configuration or PF state. FreeBSD compilation, test execution and operator validation are pending.
+
+
+## 2026-12-06 — IPv6 UDP scan exclusion telemetry
+
+Added per-interface counters for UDPv6 packets excluded before scan correlation: detection disabled, multicast/unspecified addresses, invalid ports, invalid Ethernet source MAC, invalid detector configuration, and monotonic clock errors. The counters identify the first applicable gate for each parsed UDPv6 packet; detection thresholds and packet handling remain unchanged. Validation pending.
