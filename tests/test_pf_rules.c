@@ -4,6 +4,7 @@
 #include <string.h>
 int main(void) {
  static const char sample[]=
+ "No ALTQ support in kernel\n"
  "@0 scrub in on wlan0 all fragment reassemble\n"
  "\t[ Evaluations: 100 Packets: 80 Bytes: 9000 States: 0 ]\n"
  " [ Last Active Time: 2026-12-06 16:27:35 ]\n"
@@ -38,7 +39,7 @@ int main(void) {
  "kde_peers\n";
  struct pf_rules_report r;struct pf_table_inventory inv;
  assert(pf_rules_parse_verbose(sample,sizeof(sample)-1,&r)==0);
- assert(r.rule_count==8&&r.ignored_non_filter_rules==1);
+ assert(r.rule_count==8&&r.ignored_non_filter_rules==1&&r.ignored_preamble_lines==1);
  assert(r.pass_rules==4&&r.block_rules==4);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
  assert(r.inbound_any_source_ssh_pass_rules==1);
