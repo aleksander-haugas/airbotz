@@ -5781,14 +5781,10 @@ network_ipv6_udp_scan_alert_observe(const char *interface_name,
         return;
     }
     if (udp->destination[0] == 0xff) {
-        static const unsigned char mdns_group[16] = {
-            0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfb
-        };
         UDP6_SCAN_COUNT(ipv6_udp_scan_address_excluded);
         UDP6_SCAN_COUNT(ipv6_udp_scan_destination_multicast);
-        if (memcmp(udp->destination, mdns_group, sizeof(mdns_group)) == 0 &&
-            udp->destination_port == 5353)
+        if (network_ipv6_udp_scan_is_mdns_multicast(udp->destination,
+                udp->destination_port))
             UDP6_SCAN_COUNT(ipv6_udp_scan_mdns_multicast);
         else
             UDP6_SCAN_COUNT(ipv6_udp_scan_other_multicast);
