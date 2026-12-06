@@ -78,11 +78,12 @@ These features can reveal ARP spoofing/poisoning indicators and suspicious IPv6 
 
 #### 6. Host security audit
 
-- Read-only audit engine with 56 registered controls in the current codebase.
+- Read-only audit engine with 57 registered controls in the current codebase.
 - Platform and kernel security metadata, account and group checks, SSH configuration, startup/persistence checks, storage and filesystem metadata, permissions/ownership/flags/ACL observations, IPC metadata and integrity verification.
 - Structured findings with check ID, category, status, severity, evidence, recommendation, privilege context and duration.
 - Audit worker lifecycle, single-job guard, status polling and cancellation.
 - `SYS-INTEGRITY-001` integrates local baseline verification into the audit engine.
+- `SYS-AUDIT-001` inventories the BSM `auditd_enable` boot setting, conventional `audit_control`/`audit_user` metadata and the conventional `/var/audit` directory without reading audit trails or claiming live daemon state.
 - `NET-PF-001` performs a read-only inventory of the loaded PF filter rules, runtime state and declared tables, with bounded pattern flags for broad outbound passes, inbound SSH exposure and missing table references. It does not evaluate full PF rule-order semantics or prove packet-level effectiveness.
 
 An inventory of kernel modules or filesystem metadata is not equivalent to detecting every rootkit. Full process-hiding, kernel-memory, service-exposure and malware-signature coverage is not claimed.
