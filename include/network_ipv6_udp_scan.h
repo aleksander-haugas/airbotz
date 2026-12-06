@@ -4,7 +4,18 @@
 #include "net_packet.h"
 
 #include <stdint.h>
+#include <stddef.h>
 #include <time.h>
+
+struct network_ipv6_udp_scan_stats {
+    uint64_t observations;
+    uint64_t campaigns_started;
+    uint64_t campaigns_expired;
+    uint64_t capacity_evictions;
+    uint64_t mac_resets;
+    uint64_t threshold_alerts;
+    size_t active_campaigns;
+};
 
 struct network_ipv6_udp_scan_result {
     uint8_t source[16];
@@ -27,5 +38,6 @@ int network_ipv6_udp_scan_observe(const char *interface_name,
 
 /* Clears bounded in-memory state; intended for deterministic tests/startup. */
 void network_ipv6_udp_scan_reset(void);
+void network_ipv6_udp_scan_get_stats(struct network_ipv6_udp_scan_stats *stats);
 
 #endif
