@@ -192,4 +192,4 @@ The standalone parser also computes bounded, aggregate indicators from expanded 
 
 These are structural classifications, not severity scores or attack detections. They preserve explicit positive and negated source/destination table selectors, and do not treat `! any` as a wildcard, but do not model full PF precedence, arbitrary negation expressions, macros, anchors, NAT, routing, interface expansion or every PF grammar form. The `all` protocol selector does not erase separately parsed address constraints. In particular, a reported inbound-any-source rule may be shadowed by earlier `quick` logic, and an IPv4 table block may be complemented by a separate IPv6 rule. Treat every count as a prompt for operator review, never as an instruction to tighten the live firewall automatically.
 
-The parser remains standalone and offline: it does not run `pfctl`, change the ruleset or contribute to daemon STATUS.
+The parser remains standalone and offline: it does not run `pfctl`, change the ruleset or contribute to daemon STATUS. It accepts the exact FreeBSD `No ALTQ support in kernel` preamble and counts it separately; other unknown non-rule text remains a parse error.
