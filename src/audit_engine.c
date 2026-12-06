@@ -1797,8 +1797,7 @@ check_storage_swap_usage(struct audit_check_result *result)
         return -1;
     result->status = AUDIT_STATUS_SKIP;
     result->severity = AUDIT_SEVERITY_INFO;
-    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_requires_freebsd");
-    snprintf(result->source, sizeof(result->source), "platform_guard");
+    snprintf(result->summary, sizeof(result->summary), "storage_swap_usage_requires_freebsd");    snprintf(result->source, sizeof(result->source), "platform_guard");
     return 0;
 }
 #endif
@@ -3597,8 +3596,7 @@ check_ssh_access_restrictions(struct audit_check_result *result)
         snprintf(result->source, sizeof(result->source), "sshd_-T");
         return -1;
     }
-    result->status = (au || ag || du || dg) ?
-        AUDIT_STATUS_INFO : AUDIT_STATUS_WARN;
+    result->status = (au || ag || du || dg) ?        AUDIT_STATUS_INFO : AUDIT_STATUS_WARN;
     result->severity = (au || ag || du || dg) ?
         AUDIT_SEVERITY_INFO : AUDIT_SEVERITY_LOW;
     snprintf(result->summary, sizeof(result->summary),
@@ -5397,8 +5395,7 @@ check_ipc_runtime_metadata(struct audit_check_result *result)
     } else if (missing || unsafe) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_HIGH;
-        snprintf(result->summary, sizeof(result->summary),
-                 "airbotz_ipc_metadata_review_required");
+        snprintf(result->summary, sizeof(result->summary),                 "airbotz_ipc_metadata_review_required");
     } else {
         result->status = AUDIT_STATUS_INFO;
         result->severity = AUDIT_SEVERITY_INFO;
@@ -6668,6 +6665,264 @@ check_service_inventory(struct audit_check_result *result)
     return 0;
 }
 
+#if defined(__FreeBSD__)
+/*
+ * Inventory the conventional BSM audit configuration without reading trail
+ * contents or changing auditd state. Custom audit directories are not opened:
+ * only the conventional /var/audit path is inspected.
+ */
+static int
+check_bsm_audit_configuration(struct audit_check_result *result)
+{
+    static char *const sysrc_argv[] = {
+        (char *)"sysrc", (char *)"auditd_enable", NULL
+    };
+    char sysrc_output[256];
+    char control[16385];
+    size_t control_used = 0, dir_entries = 0, unknown_fields = 0;
+    size_t malformed_lines = 0, duplicate_fields = 0;
+    unsigned int seen = 0;
+    int auditd_enabled = -1, control_present = 0, user_present = 0;
+    int control_unsafe = 0, user_unsafe = 0, control_error = 0;
+    int audit_dir_checked = 0, audit_dir_unsafe = 0, audit_dir_missing = 0;
+    int standard_audit_dir = 0;
+    int fd = -1;
+    struct stat st;
+
+    if (!result)
+        return -1;
+    if (service_inventory_capture("/usr/sbin/sysrc", sysrc_argv,
+                                  sysrc_output, sizeof(sysrc_output)) < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_audit_boot_setting_query_failed");
+        snprintf(result->source, sizeof(result->source), "sysrc:auditd_enable");
+        return -1;
+    }
+    {
+        const char *value = strstr(sysrc_output, "auditd_enable: ");
+        if (!value) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "bsm_audit_boot_setting_unrecognized");
+            snprintf(result->source, sizeof(result->source),
+                     "sysrc:auditd_enable");
+            return -1;
+        }
+        value += sizeof("auditd_enable: ") - 1;
+        if (strncmp(value, "YES", 3) == 0 &&
+            (value[3] == '\n' || value[3] == '\0'))
+            auditd_enabled = 1;
+        else if (strncmp(value, "NO", 2) == 0 &&
+                 (value[2] == '\n' || value[2] == '\0'))
+            auditd_enabled = 0;
+        else {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "bsm_audit_boot_setting_unrecognized");
+            snprintf(result->source, sizeof(result->source),
+                     "sysrc:auditd_enable");
+            return -1;
+        }
+    }
+
+    fd = path_open_file("/etc/security/audit_control", O_RDONLY | O_NONBLOCK, 0);
+    if (fd < 0) {
+        if (errno != ENOENT)
+            control_error = 1;
+    } else {
+        control_present = 1;
+        if (fstat(fd, &st) != 0) {
+            control_error = 1;
+        } else if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+                   (st.st_mode & 0022) != 0 || st.st_size < 0 ||
+                   (uintmax_t)st.st_size > 16384U) {
+            control_unsafe = 1;
+        } else {
+            ssize_t n;
+            do {
+                n = read(fd, control + control_used,
+                         sizeof(control) - 1U - control_used);
+                if (n > 0) {
+                    control_used += (size_t)n;
+                    if (control_used >= sizeof(control) - 1U) {
+                        control_error = 1;
+                        break;
+                    }
+                }
+            } while (n > 0 || (n < 0 && errno == EINTR));
+            if (n < 0)
+                control_error = 1;
+            control[control_used] = '\0';
+            if (memchr(control, '\0', control_used) != NULL)
+                control_error = 1;
+        }
+        close(fd);
+        fd = -1;
+    }
+
+    if (control_present && !control_unsafe && !control_error) {
+        char *line = control;
+        while (line < control + control_used) {
+            char *end = memchr(line, '\n',
+                               (size_t)((control + control_used) - line));
+            char *colon, *key, *value, *tail;
+            unsigned int bit = 0;
+
+            if (!end)
+                end = control + control_used;
+            *end = '\0';
+            key = line;
+            while (*key == ' ' || *key == '\t' || *key == '\r')
+                key++;
+            if (*key != '\0' && *key != '#') {
+                colon = strchr(key, ':');
+                if (!colon) {
+                    malformed_lines++;
+                } else {
+                    *colon = '\0';
+                    value = colon + 1;
+                    tail = key + strlen(key);
+                    while (tail > key &&
+                           (tail[-1] == ' ' || tail[-1] == '\t'))
+                        *--tail = '\0';
+                    while (*value == ' ' || *value == '\t')
+                        value++;
+                    tail = value + strlen(value);
+                    while (tail > value &&
+                           (tail[-1] == ' ' || tail[-1] == '\t' ||
+                            tail[-1] == '\r'))
+                        *--tail = '\0';
+                    if (key[0] == '\0' || value[0] == '\0') {
+                        malformed_lines++;
+                    } else if (strcmp(key, "dir") == 0) {
+                        dir_entries++;
+                        if (strcmp(value, "/var/audit") == 0)
+                            standard_audit_dir = 1;
+                    } else if (strcmp(key, "flags") == 0) {
+                        bit = 1U << 0;
+                    } else if (strcmp(key, "naflags") == 0) {
+                        bit = 1U << 1;
+                    } else if (strcmp(key, "policy") == 0) {
+                        bit = 1U << 2;
+                    } else if (strcmp(key, "minfree") == 0) {
+                        bit = 1U << 3;
+                    } else if (strcmp(key, "filesz") == 0) {
+                        bit = 1U << 4;
+                    } else if (strcmp(key, "expire-after") == 0) {
+                        bit = 1U << 5;
+                    } else if (strcmp(key, "dist") == 0) {
+                        bit = 1U << 6;
+                    } else if (strcmp(key, "host") == 0) {
+                        bit = 1U << 7;
+                    } else {
+                        unknown_fields++;
+                    }
+                    if (bit != 0) {
+                        if ((seen & bit) != 0)
+                            duplicate_fields++;
+                        seen |= bit;
+                    }
+                }
+            }
+            line = end + (end < control + control_used ? 1 : 0);
+        }
+    }
+
+    fd = path_open_file("/etc/security/audit_user", O_RDONLY | O_NONBLOCK, 0);
+    if (fd >= 0) {
+        user_present = 1;
+        if (fstat(fd, &st) != 0)
+            user_unsafe = 1;
+        else if (!S_ISREG(st.st_mode) || st.st_uid != 0 ||
+                 (st.st_mode & 0022) != 0)
+            user_unsafe = 1;
+        close(fd);
+    } else if (errno == EACCES || errno == EPERM || errno == ELOOP) {
+        user_unsafe = 1;
+    } else if (errno != ENOENT) {
+        control_error = 1;
+    }
+
+    if (standard_audit_dir) {
+        fd = path_open_file("/var/audit", O_RDONLY | O_DIRECTORY, 0);
+        if (fd < 0) {
+            if (errno == ENOENT)
+                audit_dir_missing = 1;
+            else
+                audit_dir_unsafe = 1;
+        } else {
+            audit_dir_checked = 1;
+            if (fstat(fd, &st) != 0)
+                audit_dir_unsafe = 1;
+            else if (!S_ISDIR(st.st_mode) || st.st_uid != 0 ||
+                     (st.st_mode & 0022) != 0)
+                audit_dir_unsafe = 1;
+            close(fd);
+        }
+    }
+
+    if (control_error) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_audit_configuration_inventory_incomplete");
+    } else if (control_unsafe || user_unsafe || audit_dir_unsafe ||
+               malformed_lines || duplicate_fields ||
+               (auditd_enabled && (!control_present || dir_entries == 0 ||
+                                   (standard_audit_dir && audit_dir_missing)))) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_audit_configuration_requires_review");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "bsm_audit_configuration_inventory_completed");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "auditd_boot_enabled=%d;audit_control_present=%d;"
+             "audit_user_present=%d;dir_entries=%lu;flags_configured=%d;"
+             "naflags_configured=%d;policy_configured=%d;"
+             "unknown_fields=%lu;malformed_lines=%lu;duplicate_fields=%lu;"
+             "control_unsafe=%d;user_unsafe=%d;audit_dir_checked=%d;"
+             "audit_dir_missing=%d;audit_dir_unsafe=%d;"
+             "runtime_daemon_state=not_queried;trail_contents=not_read",
+             auditd_enabled, control_present, user_present,
+             (unsigned long)dir_entries, (seen & (1U << 0)) != 0,
+             (seen & (1U << 1)) != 0, (seen & (1U << 2)) != 0,
+             (unsigned long)unknown_fields, (unsigned long)malformed_lines,
+             (unsigned long)duplicate_fields, control_unsafe, user_unsafe,
+             audit_dir_checked, audit_dir_missing, audit_dir_unsafe);
+    snprintf(result->expected, sizeof(result->expected),
+             "bsm_audit_boot_setting_and_conventional_configuration_have_reviewed_trusted_metadata");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_WARN ?
+             "review_auditd_enable_audit_control_fields_and_audit_directory_permissions" :
+             "review_bsm_event_selection_and_retention_for_host_role");
+    snprintf(result->source, sizeof(result->source),
+             "sysrc+path_open_file+fstat+bounded_audit_control_read");
+    return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
+}
+#else
+static int
+check_bsm_audit_configuration(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "bsm_audit_configuration_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 #define PF_AUDIT_OUTPUT_MAX (PF_RULES_MAX_BYTES + 1U)
 
 static int
@@ -7197,8 +7452,14 @@ static const struct audit_check_descriptor checks[] = {
         "SYS-SERVICES-001",
         "system",
         "FreeBSD service and listening-socket capability inventory",
+        AUDIT_PRIVILEGE_ROOT,        check_service_inventory
+    },
+    {
+        "SYS-AUDIT-001",
+        "system",
+        "BSM audit configuration and metadata inventory",
         AUDIT_PRIVILEGE_ROOT,
-        check_service_inventory
+        check_bsm_audit_configuration
     },
     {
         "NET-PF-001",
