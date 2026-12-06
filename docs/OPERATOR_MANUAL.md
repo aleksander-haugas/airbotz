@@ -60,7 +60,7 @@ Interpret the principal STATUS fields:
 | `ssh_detection_active`, `ssh_detection_evictions`, `ssh_detection_partial` | Active observations, capacity evictions and whether retained evidence has partial visibility. |
 | `network_capture=disabled/active/degraded/unavailable` | State of optional BPF capture. Disabled is expected when capture is not configured. Degraded/unavailable needs interface/permission investigation if capture was intended. |
 
-Use `audit` for the fuller read-only health report. A successful STATUS or AUDIT response does not prove that PF rules block the intended traffic. For PF rule ownership, ordering, drift and verification limits, follow [the PF operator contract](PF_OPERATOR_CONTRACT.md).
+Use `audit` for the fuller read-only health report. The `SYS-SERVICES-001` check provides aggregate rc-script, boot-enabled service and listening-socket counts; see [FreeBSD Service Discovery](SERVICE_DISCOVERY.md) for its interpretation and limitations. A successful STATUS or AUDIT response does not prove that PF rules block the intended traffic. For PF rule ownership, ordering, drift and verification limits, follow [the PF operator contract](PF_OPERATOR_CONTRACT.md).
 
 Do not treat a zero counter as proof that no activity occurred: the relevant source may be unavailable, the feature disabled, or evidence may have expired/been evicted.
 
