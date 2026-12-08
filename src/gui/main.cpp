@@ -1,7 +1,9 @@
 #include <QApplication>
 #include <QDateTime>
+#include <QColor>
 #include <QHeaderView>
 #include <QFrame>
+#include <QFontDatabase>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
