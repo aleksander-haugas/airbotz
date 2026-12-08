@@ -1,3 +1,11 @@
+#ifdef __FreeBSD__
+/* net80211's public ioctl ABI uses BSD-visible typedefs and IFNAMSIZ.
+ * The project is otherwise built with _POSIX_C_SOURCE for strict C APIs. */
+#ifndef __BSD_VISIBLE
+#define __BSD_VISIBLE 1
+#endif
+#endif
+
 #include "network_context.h"
 
 #include <errno.h>
@@ -6,6 +14,7 @@
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <netinet/in.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
