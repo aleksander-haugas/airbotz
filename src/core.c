@@ -9838,11 +9838,11 @@ handle_readonly_status(const char *request, char *response,
 
         errno = 0;
         offset = strtoul(request + 9, &end, 10);
-        if (errno != 0 || !end || end == request + 9 || *end != '\\0' ||
+        if (errno != 0 || !end || end == request + 9 || *end != '\0' ||
             request[9] == '-' || offset > NETWORK_DEVICE_INVENTORY_MAX ||
             now <= 0) {
             (void)snprintf(response, response_size,
-                "ERROR invalid LAN page request or clock unavailable\\n");
+                "ERROR invalid LAN page request or clock unavailable\n");
             return -1;
         }
 
@@ -9905,7 +9905,7 @@ handle_readonly_status(const char *request, char *response,
         }
         if ((size_t)offset > group_count) {
             (void)snprintf(response, response_size,
-                "ERROR LAN page offset exceeds device count %zu\\n",
+                "ERROR LAN page offset exceeds device count %zu\n",
                 group_count);
             return -1;
         }
@@ -9942,8 +9942,8 @@ handle_readonly_status(const char *request, char *response,
             used += (size_t)n;
         }
         if (used + 2U > response_size) return -1;
-        response[used++] = '\\n';
-        response[used] = '\\0';
+        response[used++] = '\n';
+        response[used] = '\0';
         return 0;
     }
     if (strcmp(request, "STATUS") != 0) {
