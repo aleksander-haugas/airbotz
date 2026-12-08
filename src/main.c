@@ -530,7 +530,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp devices list [offset]\n"
             "  %s arp devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
             "  %s arp devices show <ipv4>\n"
-            "  %s arp devices show-mac <mac>\n"
+            "  %s arp devices show-mac <mac> [offset]\n"
             "  %s arp devices risk <ipv4>\n"
             "  %s ipv6 devices list [offset]\n"
             "  %s ipv6 devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
