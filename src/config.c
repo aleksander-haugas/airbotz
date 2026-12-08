@@ -792,7 +792,6 @@ int config_load(const char *path, struct ab_config *c) {
                 }
                 x = x * 10UL + (unsigned long)(*digit - '0');
             }
-            if (x == 0) { fclose(f); return -1; }
             c->readonly_socket_uid = (unsigned)x;
         } else if (!strcmp(k, "integrity_signature_required")) {
             bit = UINT64_C(1) << 55;
