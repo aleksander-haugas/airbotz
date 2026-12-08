@@ -236,7 +236,8 @@ private:
         auto *details = new QHBoxLayout();
         details->setSpacing(14);
         details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
-        details->addWidget(make_panel(QStringLiteral("VECINOS ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Número de vecinos observados."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("VECINOS ARP ACTIVOS"), QStringLiteral("Sin consultar"), QStringLiteral("Entradas de la tabla ARP en memoria del daemon; no equivale al inventario histórico."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("INVENTARIO ARP PERSISTENTE"), QStringLiteral("Sin consultar"), QStringLiteral("Dispositivos únicos observados y guardados; incluye entradas históricas."), &network_arp_inventory_value_));
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         auto *health = new QHBoxLayout();
@@ -285,6 +286,7 @@ private:
         network_findings_value_->setText(QStringLiteral("—"));
         network_scan_enabled_value_->setText(QStringLiteral("—"));
         network_arp_neighbors_value_->setText(QStringLiteral("—"));
+        network_arp_inventory_value_->setText(QStringLiteral("—"));
         arp_gateway_state_value_->setText(QStringLiteral("—"));
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
@@ -327,14 +329,16 @@ private:
         network_findings_value_->setText(values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")));
         network_scan_enabled_value_->setText(values.value(QStringLiteral("network_scan_enabled"), QStringLiteral("—")));
         network_arp_neighbors_value_->setText(values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")));
+        network_arp_inventory_value_->setText(values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")));
         arp_gateway_state_value_->setText(values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("—")));
         summary_body_->setText(
-            QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP: %5   ·   Bloqueo SSH: %6")
+            QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP activos: %5   ·   Inventario ARP: %6   ·   Bloqueo SSH: %7")
             .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
                  values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auth_failures"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_bruteforce_findings"), QStringLiteral("—")),
                  values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")),
+                 values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auto_blocking"), QStringLiteral("—"))));
         status_received_ = true;
     }
@@ -363,6 +367,7 @@ private:
     QLabel *network_findings_value_ = nullptr;
     QLabel *network_scan_enabled_value_ = nullptr;
     QLabel *network_arp_neighbors_value_ = nullptr;
+    QLabel *network_arp_inventory_value_ = nullptr;
     QLabel *arp_gateway_state_value_ = nullptr;
     QLocalSocket *socket_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
