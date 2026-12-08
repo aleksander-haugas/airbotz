@@ -60,7 +60,10 @@ contains_all_status_fields(const char *response)
         "network_context_prefix=",
         "network_context_ssid_hex=",
         "network_context_bssid=",
-        "network_context_wireless="
+        "network_context_wireless=",
+        "network_lan_device_groups=",
+        "network_lan_records=",
+        "network_lan_devices="
     };
     size_t i;
 
