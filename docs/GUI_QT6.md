@@ -4,7 +4,7 @@ The dashboard is a separate, unprivileged Qt 6 Widgets application. It is option
 
 ## Build
 
-On FreeBSD, install the Qt 6 development package using the system's normal package workflow, then verify that pkg-config --modversion Qt6Widgets succeeds.
+On FreeBSD, install the Qt 6 development package using the system's normal package workflow, then verify that pkg-config --modversion Qt6Widgets and pkg-config --modversion Qt6Network succeed.
 
     make gui
 
@@ -24,8 +24,8 @@ Do not run the dashboard as root.
 
 ## Current implementation boundary
 
-The first Qt 6 milestone establishes the native window, navigation and page layout for overview, alerts, network, audit, integrity and configuration. It deliberately displays "not queried" states instead of inventing live daemon data.
+The dashboard connects to a dedicated optional read-only Unix socket. Enable it by setting `readonly_socket_uid=1001` (replace 1001 with the desktop account's actual `id -u`) in the active root-owned configuration. The daemon creates `/var/run/airbotz-readonly-UID.sock` with owner UID and mode 0600. It verifies peer credentials and accepts only the single `STATUS` request. The response is a small allow-listed projection of daemon counters.
 
-The existing administrative Unix socket remains root-only. The dashboard does not connect to it, reuse CLI commands through privilege escalation, or change its peer-credential policy. A separate read-only IPC contract and daemon endpoint must be designed and tested before live status is shown.
+The administrative socket remains root-only and is never used by the dashboard. The GUI has no commands for PF changes, address blocking, audit execution, service control or configuration writes. Alert history and detailed audit/integrity pages remain placeholders until their own read-only query contracts are designed and tested.
 
 The notification listener remains an independent process and is launched with airbotz-notify-agent. The GUI can therefore be closed or omitted without stopping the daemon, CLI or notification agent.
