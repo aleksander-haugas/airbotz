@@ -340,7 +340,7 @@ private:
         bool offsetOk = false, matchedOk = false;
         const qulonglong offset = values.value(QStringLiteral("lan_offset")).toULongLong(&offsetOk);
         const qulonglong matched = values.value(QStringLiteral("lan_matched")).toULongLong(&matchedOk);
-        if (!offsetOk || !matchedOk || offset > NETWORK_PAGE_MAX || matched > NETWORK_PAGE_MAX) {
+        if (!offsetOk || !matchedOk || offset > 4096ULL || matched > 4096ULL) {
             network_lan_devices_body_->setText(QStringLiteral("Metadatos de paginación no válidos."));
             return;
         }
@@ -483,6 +483,7 @@ private:
                  values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auto_blocking"), QStringLiteral("—"))));
         status_received_ = true;
+        refresh_lan_page();
     }
 
     QStackedWidget *stack_ = nullptr;
