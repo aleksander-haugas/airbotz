@@ -194,6 +194,44 @@ int main(void)
         assert(closedir(dp) == 0);
     }
 
+    /* ARP inventory persists the network identity and still reads legacy rows. */
+    {
+        struct storage_network_device devices[1], loaded_devices[1];
+        size_t device_count = 0;
+        char path[512];
+        memset(devices, 0, sizeof(devices));
+        snprintf(devices[0].interface_name, sizeof(devices[0].interface_name), "wlan0");
+        snprintf(devices[0].ipv4, sizeof(devices[0].ipv4), "10.26.48.23");
+        snprintf(devices[0].mac, sizeof(devices[0].mac), "02:00:00:00:00:23");
+        snprintf(devices[0].network_ssid_hex, sizeof(devices[0].network_ssid_hex),
+                 "4c64485f47617374656e");
+        snprintf(devices[0].network_ipv4, sizeof(devices[0].network_ipv4), "10.26.48.0");
+        devices[0].network_prefix = 23;
+        snprintf(devices[0].network_source, sizeof(devices[0].network_source), "observed");
+        devices[0].first_seen = 1000;
+        devices[0].last_seen = 2000;
+        devices[0].observations = 4;
+        assert(storage_save_network_devices(devices, 1) == 0);
+        assert(storage_load_network_devices(loaded_devices, 1, &device_count) == 0);
+        assert(device_count == 1);
+        assert(strcmp(loaded_devices[0].network_ssid_hex,
+                      "4c64485f47617374656e") == 0);
+        assert(strcmp(loaded_devices[0].network_ipv4, "10.26.48.0") == 0);
+        assert(loaded_devices[0].network_prefix == 23);
+        assert(strcmp(loaded_devices[0].network_source, "observed") == 0);
+
+        snprintf(path, sizeof(path), "%s/network_devices.list", dir);
+        write_bytes(path,
+            "wlan0 10.26.48.23 02:00:00:00:00:23 1000 2000 4\n",
+            sizeof("wlan0 10.26.48.23 02:00:00:00:00:23 1000 2000 4\n") - 1);
+        device_count = 0;
+        assert(storage_load_network_devices(loaded_devices, 1, &device_count) == 0);
+        assert(device_count == 1);
+        assert(strcmp(loaded_devices[0].network_source, "unknown") == 0);
+        assert(strcmp(loaded_devices[0].network_ipv4, "-") == 0);
+        assert(unlink(path) == 0);
+    }
+
     assert(storage_save_permanent(NULL, 0) == 0);
     assert(storage_load_permanent(loaded, 4, &count) == 0 && count == 0);
     assert(storage_save_temporary(NULL, 0) == 0);
