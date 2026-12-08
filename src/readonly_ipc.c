@@ -152,7 +152,7 @@ fail:
             ro_listener = -1;
         }
         if (bound && lstat(path, &st) == 0 && S_ISSOCK(st.st_mode) &&
-            st.st_uid == allowed_uid)
+            (st.st_uid == 0 || st.st_uid == allowed_uid))
             (void)unlink(path);
         if (ro_lock >= 0) {
             close(ro_lock);
