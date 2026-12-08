@@ -147,7 +147,7 @@ public:
         lan_socket_ = new QLocalSocket(this);
         connect(lan_socket_, &QLocalSocket::connected, this, [this]() {
             const QByteArray request = QByteArray("LAN_PAGE ") +
-                QByteArray::number(lan_offset_) + QByteArray("\\n");
+                QByteArray::number(lan_offset_) + QByteArray("\n");
             if (lan_socket_->write(request) != request.size() ||
                 !lan_socket_->flush()) {
                 lan_socket_->abort();
@@ -161,7 +161,7 @@ public:
                 network_lan_devices_body_->setText(QStringLiteral("Respuesta del inventario demasiado grande; consulta descartada."));
                 return;
             }
-            const qsizetype newline = lan_socket_buffer_.indexOf('\\n');
+            const qsizetype newline = lan_socket_buffer_.indexOf('\n');
             if (newline >= 0) {
                 const QByteArray line = lan_socket_buffer_.left(newline);
                 lan_socket_buffer_.clear();
@@ -371,13 +371,13 @@ private:
         QStringList macs = byMac.keys();
         macs.sort();
         for (const QString &mac : macs) {
-            rendered.append(QStringLiteral("%1\\n  %2").arg(mac, byMac.value(mac).join(QStringLiteral("\\n  "))));
+            rendered.append(QStringLiteral("%1\n  %2").arg(mac, byMac.value(mac).join(QStringLiteral("\n  "))));
         }
         network_lan_devices_value_->setText(QStringLiteral("%1 MAC en esta página · %2 registros IP en la LAN")
             .arg(QString::number(macs.size()), QString::number(lan_matched_)));
         network_lan_devices_body_->setText(rendered.isEmpty()
             ? QStringLiteral("No hay más observaciones ARP en esta página.")
-            : rendered.join(QStringLiteral("\\n")));
+            : rendered.join(QStringLiteral("\n")));
         lan_page_value_->setText(QStringLiteral("%1–%2 de %3").arg(
             QString::number(lan_matched_ == 0 ? 0 : lan_offset_ + 1),
             QString::number(lan_offset_ + rows_count(records)),
