@@ -60,7 +60,12 @@ readonly_child_request(const char *path, const char *request,
         if (n < 0)
             _exit(14);
         response[used] = '\0';
-        _exit(strcmp(response, expected) == 0 ? 0 : 15);
+        if (strcmp(response, expected) != 0) {
+            fprintf(stderr, "LAN_PAGE actual:   [%s]\\nLAN_PAGE expected: [%s]\\n",
+                    response, expected);
+            _exit(15);
+        }
+        _exit(0);
     }
     if (waitpid(child, &status, 0) != child)
         return 20;
