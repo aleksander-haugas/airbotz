@@ -326,6 +326,7 @@ private:
             lan_socket_->abort();
         lan_socket_buffer_.clear();
         lan_page_received_ = false;
+        lan_page_attempted_ = true;
         lan_socket_->connectToServer(path, QIODevice::ReadWrite);
     }
     void apply_lan_page(const QByteArray &line) {
@@ -428,6 +429,9 @@ private:
         lan_prev_->setEnabled(false);
         lan_next_->setEnabled(false);
         lan_page_loaded_ = false;
+        lan_page_attempted_ = false;
+        if (lan_socket_->state() != QLocalSocket::UnconnectedState)
+            lan_socket_->abort();
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
@@ -490,7 +494,7 @@ private:
                  values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auto_blocking"), QStringLiteral("—"))));
         status_received_ = true;
-        if (!lan_page_loaded_ && lan_socket_->state() == QLocalSocket::UnconnectedState)
+        if (!lan_page_attempted_ && lan_socket_->state() == QLocalSocket::UnconnectedState)
             refresh_lan_page();
     }
 
@@ -538,6 +542,7 @@ private:
     bool status_received_ = false;
     bool lan_page_received_ = false;
     bool lan_page_loaded_ = false;
+    bool lan_page_attempted_ = false;
 };
 
 int main(int argc, char **argv) {
