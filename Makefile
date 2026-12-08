@@ -7,7 +7,7 @@ CXX?=c++
 CXXFLAGS?=-O2 -pipe
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz airbotz-integrity-sign
@@ -59,6 +59,9 @@ tests/test_net_packet: tests/test_net_packet.c src/net_packet.c include/net_pack
 
 tests/test_network_ipv6_udp_scan: tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c include/network_ipv6_udp_scan.h include/net_packet.h
 	$(CC) $(CFLAGS) -o $@ tests/test_network_ipv6_udp_scan.c src/network_ipv6_udp_scan.c
+
+tests/test_network_context: tests/test_network_context.c src/network_context.c include/network_context.h
+	$(CC) $(CFLAGS) -o $@ tests/test_network_context.c src/network_context.c
 
 tests/test_pf_rules: tests/test_pf_rules.c src/pf/pf_rules.c include/pf_rules.h
 	$(CC) $(CFLAGS) -o $@ tests/test_pf_rules.c src/pf/pf_rules.c
@@ -162,13 +165,14 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
+	rm -f $(OBJ) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
 
-test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc
+test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc
 	./tests/test_ssh
 	./tests/test_net_packet
 	./tests/test_pf_rules
 	./tests/test_network_ipv6_udp_scan
+	./tests/test_network_context
 	./tests/test_ssh_blocking
 	./tests/test_pf
 	./tests/test_ssh_rotation
