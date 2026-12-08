@@ -8828,7 +8828,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 if (status_used < response_size) {
                     int extra = snprintf(response + status_used,
                         response_size - status_used,
-                        " network_context_interface=%s network_context_ipv4=%s network_context_network=%s network_context_prefix=%u network_context_ssid_hex=%s network_context_bssid=%s network_context_wireless=%s\\n",
+                        " network_context_interface=%s network_context_ipv4=%s network_context_network=%s network_context_prefix=%u network_context_ssid_hex=%s network_context_bssid=%s network_context_wireless=%s\n",
                         network_context && network_context->interface_name[0] ?
                             network_context->interface_name : "unavailable",
                         network_context && network_context->ipv4_address[0] ?
