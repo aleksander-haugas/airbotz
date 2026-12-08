@@ -293,7 +293,7 @@ private:
         const QString text = QString::fromUtf8(line);
         const QStringList fields = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
-            !fields.at(1).startsWith(QStringLiteral("schema="))) {
+            fields.at(1) != QStringLiteral("schema=1")) {
             mark_disconnected();
             return;
         }
