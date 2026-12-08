@@ -358,7 +358,7 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, schema 3 LAN_PAGE, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {
