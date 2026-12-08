@@ -277,12 +277,17 @@ private:
         lan_prev_ = new QPushButton(QStringLiteral("Anterior"));
         lan_next_ = new QPushButton(QStringLiteral("Siguiente"));
         lan_page_value_ = new QLabel(QStringLiteral("Página —"));
+        lan_refresh_ = new QPushButton(QStringLiteral("Actualizar"));
         lan_prev_->setEnabled(false);
         lan_next_->setEnabled(false);
         lanControls->addWidget(lan_prev_);
         lanControls->addWidget(lan_page_value_);
         lanControls->addWidget(lan_next_);
+        lanControls->addWidget(lan_refresh_);
         lanControls->addStretch();
+        connect(lan_refresh_, &QPushButton::clicked, this, [this]() {
+            refresh_lan_page();
+        });
         layout->addLayout(lanControls);
         connect(lan_prev_, &QPushButton::clicked, this, [this]() {
             if (lan_offset_ >= 25) { lan_offset_ -= 25; refresh_lan_page(); }
@@ -385,6 +390,7 @@ private:
         lan_prev_->setEnabled(lan_offset_ > 0);
         lan_next_->setEnabled(lan_offset_ + 25 < lan_matched_);
         lan_page_received_ = true;
+        lan_page_loaded_ = true;
     }
     static size_t rows_count(const QString &records) {
         if (records.isEmpty()) return 0;
@@ -421,6 +427,7 @@ private:
         lan_page_value_->setText(QStringLiteral("Página —"));
         lan_prev_->setEnabled(false);
         lan_next_->setEnabled(false);
+        lan_page_loaded_ = false;
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
@@ -483,7 +490,8 @@ private:
                  values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auto_blocking"), QStringLiteral("—"))));
         status_received_ = true;
-        refresh_lan_page();
+        if (!lan_page_loaded_ && lan_socket_->state() == QLocalSocket::UnconnectedState)
+            refresh_lan_page();
     }
 
     QStackedWidget *stack_ = nullptr;
@@ -520,6 +528,7 @@ private:
     QLocalSocket *lan_socket_ = nullptr;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
+    QPushButton *lan_refresh_ = nullptr;
     QLabel *lan_page_value_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
     QByteArray socket_buffer_;
@@ -528,6 +537,7 @@ private:
     size_t lan_matched_ = 0;
     bool status_received_ = false;
     bool lan_page_received_ = false;
+    bool lan_page_loaded_ = false;
 };
 
 int main(int argc, char **argv) {
