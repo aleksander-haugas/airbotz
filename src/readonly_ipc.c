@@ -33,17 +33,49 @@ static readonly_ipc_handler ro_handler;
 static void *ro_context;
 
 static int
-ro_wait(int fd, short events, int timeout_ms)
+ro_remaining_ms(const struct timespec *deadline)
+{
+    struct timespec now;
+    long long milliseconds;
+    time_t seconds;
+    long nanoseconds;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return -1;
+    seconds = deadline->tv_sec - now.tv_sec;
+    nanoseconds = deadline->tv_nsec - now.tv_nsec;
+    if (nanoseconds < 0) {
+        seconds--;
+        nanoseconds += 1000000000L;
+    }
+    milliseconds = (long long)seconds * 1000LL +
+                   (nanoseconds + 999999L) / 1000000L;
+    if (milliseconds <= 0) {
+        errno = ETIMEDOUT;
+        return 0;
+    }
+    return milliseconds > 2147483647LL ? 2147483647 : (int)milliseconds;
+}
+
+static int
+ro_wait_until(int fd, short events, const struct timespec *deadline)
 {
     struct pollfd pfd;
     int rc;
+
     pfd.fd = fd;
     pfd.events = events;
-    do {
-        rc = poll(&pfd, 1, timeout_ms);
-    } while (rc < 0 && errno == EINTR);
-    if (rc == 0) errno = ETIMEDOUT;
-    return rc;
+    for (;;) {
+        int timeout = ro_remaining_ms(deadline);
+        if (timeout <= 0)
+            return timeout;
+        rc = poll(&pfd, 1, timeout);
+        if (rc < 0 && errno == EINTR)
+            continue;
+        if (rc == 0)
+            errno = ETIMEDOUT;
+        return rc;
+    }
 }
 
 int
@@ -172,6 +204,7 @@ readonly_ipc_process(void)
     char request[RO_REQUEST_MAX], response[RO_RESPONSE_MAX];
     size_t used = 0, length;
     ssize_t n;
+    struct timespec deadline;
 
     if (ro_listener < 0) return -1;
     client = accept(ro_listener, NULL, NULL);
@@ -206,8 +239,18 @@ readonly_ipc_process(void)
             return 0;
         }
     }
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+        close(client);
+        return 0;
+    }
+    deadline.tv_sec += RO_TIMEOUT_MS / 1000;
+    deadline.tv_nsec += (RO_TIMEOUT_MS % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000L;
+    }
     while (used < 7) {
-        if (ro_wait(client, POLLIN, RO_TIMEOUT_MS) <= 0) {
+        if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
             close(client);
             return 0;
         }
@@ -232,12 +275,23 @@ readonly_ipc_process(void)
         (void)snprintf(response, sizeof(response), "ERROR status unavailable\n");
     length = strnlen(response, sizeof(response));
     if (length == sizeof(response)) length--;
-    if (ro_wait(client, POLLOUT, RO_TIMEOUT_MS) > 0) {
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
         size_t sent = 0;
+        deadline.tv_sec += RO_TIMEOUT_MS / 1000;
+        deadline.tv_nsec += (RO_TIMEOUT_MS % 1000) * 1000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec++;
+            deadline.tv_nsec -= 1000000000L;
+        }
         while (sent < length) {
+            if (ro_wait_until(client, POLLOUT, &deadline) <= 0)
+                break;
             n = send(client, response + sent, length - sent, 0);
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) break;
+            if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+                          errno == EWOULDBLOCK))
+                continue;
+            if (n <= 0)
+                break;
             sent += (size_t)n;
         }
     }
