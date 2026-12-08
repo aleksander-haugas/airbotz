@@ -115,16 +115,17 @@ test_core_scan_detection_to_fifo(void)
     length = read(reader, record, sizeof(record) - 1);
     if (length <= 0)
         goto done;
-    record[length] = '\\0';
+    record[length] = '\0';
     if (strcmp(record,
-        "SCAN_ALERT|syn_scan_compatible|medium|198.51.100.10|192.0.2.20|2223|tcp|test0\\n") != 0)
+        "SCAN_ALERT|syn_scan_compatible|medium|198.51.100.10|192.0.2.20|2223|tcp|test0\n") != 0)
         goto done;
     rc = 0;
 
 done:
     if (reader >= 0)
         close(reader);
-    if (fifo_path[0])\n        (void)unlink(fifo_path);
+    if (fifo_path[0])
+        (void)unlink(fifo_path);
     (void)rmdir(directory);
     return rc;
 }
@@ -134,14 +135,14 @@ main(int argc, char **argv)
 {
     if (argc == 3 && strcmp(argv[1], "--notify-live") == 0) {
         if (core_test_notify_scan_event(argv[2], getuid()) != 0) {
-            fprintf(stderr, "FAIL: synthetic packet did not reach notification FIFO\\n");
+            fprintf(stderr, "FAIL: synthetic packet did not reach notification FIFO\n");
             return 1;
         }
         puts("PASS: synthetic TCP SYN scan traversed packet parser, detector and notification publisher");
         return 0;
     }
     if (argc != 1) {
-        fprintf(stderr, "usage: %s [--notify-live FIFO_PATH]\\n", argv[0]);
+        fprintf(stderr, "usage: %s [--notify-live FIFO_PATH]\n", argv[0]);
         return 2;
     }
     if (test_core_scan_detection_to_fifo() != 0) {
