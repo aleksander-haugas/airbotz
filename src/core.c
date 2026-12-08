@@ -9020,7 +9020,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if ((j % 3 == 2 && tokens[1][j] != ':') ||
                 (j % 3 != 2 && !((tokens[1][j] >= '0' && tokens[1][j] <= '9') ||
                  (tokens[1][j] >= 'a' && tokens[1][j] <= 'f') ||
-                 (tokens[1][j] >= 'A' && tokens[1][j] <= 'F'))) {
+                 (tokens[1][j] >= 'A' && tokens[1][j] <= 'F')))) {
                 snprintf(response, response_size, "ERROR invalid MAC address\n");
                 return -1;
             }
