@@ -9178,8 +9178,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             const char *state = g->last_seen <= now && now - g->last_seen < 300 ? "ONLINE" : "OFFLINE";
             const char *classification =
                 g->reappearances > 0 ? "REAPPEARED" :
-                (g->first_seen <= now && now - g->first_seen <= 86400 ? "NEW" :
-                 (g->observations >= 10 || g->ip_count > 1 ? "RECURRENT" : "KNOWN"));
+                (g->observations >= 10 || g->ip_count > 1 ? "RECURRENT" :
+                 (g->first_seen <= now && now - g->first_seen <= 86400 ? "NEW" : "KNOWN"));
             int n = snprintf(response + used, response_size - used,
                 "device mac=%s latest_ipv4=%s ip_records=%zu ip_count=%zu ip_changed=%s network_count=%zu network_changed=%s network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu reappearances=%u classification=%s state=%s\n",
                 g->mac, g->latest_ipv4, g->ip_records, g->ip_count,
@@ -10274,8 +10274,8 @@ handle_readonly_status(const char *request, char *response,
                 group->ip_records, state, group->ip_count,
                 group->network_count, (unsigned)group->reappearances,
                 group->reappearances > 0 ? "REAPPEARED" :
-                (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" :
-                 (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" : "KNOWN")));
+                (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" :
+                 (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" : "KNOWN")));
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
