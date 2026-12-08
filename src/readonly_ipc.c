@@ -192,24 +192,30 @@ readonly_ipc_process(void)
         return 0;
     }
     (void)peer_gid;
-    if (ro_wait(client, POLLIN, RO_TIMEOUT_MS) <= 0) {
-        close(client);
-        return 0;
+    {
+        int flags = fcntl(client, F_GETFL, 0);
+        if (flags < 0 || fcntl(client, F_SETFL, flags | O_NONBLOCK) != 0) {
+            close(client);
+            return 0;
+        }
     }
-    while (used < sizeof(request) - 1) {
-        n = recv(client, request + used, sizeof(request) - 1 - used, 0);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        if (memchr(request + used, '\0', (size_t)n) != NULL ||
-            memchr(request + used, '\n', (size_t)n) != NULL) {
+    while (used < 7) {
+        if (ro_wait(client, POLLIN, RO_TIMEOUT_MS) <= 0) {
+            close(client);
+            return 0;
+        }
+        n = recv(client, request + used, 7 - used, 0);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+                      errno == EWOULDBLOCK))
+            continue;
+        if (n <= 0) {
             close(client);
             return 0;
         }
         used += (size_t)n;
-        if (used >= 6) break;
     }
     request[used] = '\0';
-    if (used != 6 || memcmp(request, "STATUS", 6) != 0) {
+    if (used != 7 || memcmp(request, "STATUS\n", 7) != 0) {
         close(client);
         return 0;
     }
