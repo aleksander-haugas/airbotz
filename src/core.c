@@ -10121,14 +10121,18 @@ handle_readonly_status(const char *request, char *response,
         return -1;
     }
     if (strncmp(request, "LAN_DEVICE ", 11) == 0) {
-        char mac_text[32], canonical_ip[16], canonical_mac[18], extra;
+        char mac_text[32], offset_text[32], canonical_ip[16];
+        char canonical_mac[18], *end = NULL, extra;
         unsigned long offset;
         size_t i, matches = 0, skipped = 0, emitted = 0, used_local = 0;
         int parsed;
 
-        parsed = sscanf(request, "LAN_DEVICE %31s %lu%c",
-                        mac_text, &offset, &extra);
-        if (parsed != 2 || mac_text[0] == '-' ||
+        parsed = sscanf(request, "LAN_DEVICE %31s %31s%c",
+                        mac_text, offset_text, &extra);
+        errno = 0;
+        offset = parsed == 2 ? strtoul(offset_text, &end, 10) : 0;
+        if (parsed != 2 || !end || end == offset_text || *end != '\0' ||
+            offset_text[0] == '-' || errno != 0 ||
             offset > NETWORK_DEVICE_INVENTORY_MAX ||
             arp_trusted_parse_identity("192.0.2.1", mac_text,
                                        canonical_ip, canonical_mac) != 0) {
