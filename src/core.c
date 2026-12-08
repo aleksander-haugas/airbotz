@@ -8775,6 +8775,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                     char mac[18];
                     char ips[4][16];
                     size_t ip_count;
+                    time_t last_seen;
                 } lan_groups[12];
                 size_t lan_group_count = 0, lan_record_count = 0;
                 const struct airbotz_network_context *network_context =
@@ -8801,12 +8802,26 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                                 break;
                         if (gi == lan_group_count) {
                             if (lan_group_count >=
-                                sizeof(lan_groups) / sizeof(lan_groups[0]))
-                                continue;
+                                sizeof(lan_groups) / sizeof(lan_groups[0])) {
+                                size_t oldest = 0, k;
+                                for (k = 1; k < lan_group_count; k++)
+                                    if (lan_groups[k].last_seen <
+                                        lan_groups[oldest].last_seen)
+                                        oldest = k;
+                                if (device->last_seen <=
+                                    lan_groups[oldest].last_seen)
+                                    continue;
+                                gi = oldest;
+                                memset(&lan_groups[gi], 0,
+                                       sizeof(lan_groups[gi]));
+                            } else {
+                                lan_group_count++;
+                            }
                             (void)snprintf(lan_groups[gi].mac,
                                 sizeof(lan_groups[gi].mac), "%s", device->mac);
-                            lan_group_count++;
                         }
+                        if (device->last_seen > lan_groups[gi].last_seen)
+                            lan_groups[gi].last_seen = device->last_seen;
                         for (ipi = 0; ipi < lan_groups[gi].ip_count; ipi++)
                             if (strcmp(lan_groups[gi].ips[ipi],
                                        device->ipv4) == 0)
