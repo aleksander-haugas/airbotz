@@ -79,7 +79,9 @@ read_wireless_context(const char *name,
         request.i_len > 0 && request.i_len < sizeof(ssid)) {
         size_t length = request.i_len;
         if (length < sizeof(context->ssid)) {
-            memcpy(context->ssid, ssid, length);
+            for (i = 0; i < length; i++)
+                context->ssid[i] = (ssid[i] == 0 || ssid[i] < 0x20 ||
+                    ssid[i] == 0x7f) ? '?' : (char)ssid[i];
             context->ssid[length] = '\0';
         }
     }
