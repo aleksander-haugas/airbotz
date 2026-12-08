@@ -446,11 +446,16 @@ private:
                 if (columns.size() != 11) continue;
                 bool firstOk = false, lastOk = false, observationsOk = false;
                 bool addressCountOk = false;
+                bool ipCountOk = false, networkCountOk = false, reappearancesOk = false;
                 const qulonglong first = columns.at(2).toULongLong(&firstOk);
                 const qulonglong last = columns.at(3).toULongLong(&lastOk);
                 const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
                 const qulonglong addressCount = columns.at(5).toULongLong(&addressCountOk);
-                if (!firstOk || !lastOk || !observationsOk || !addressCountOk)
+                const qulonglong ipCount = columns.at(7).toULongLong(&ipCountOk);
+                const qulonglong networkCount = columns.at(8).toULongLong(&networkCountOk);
+                const qulonglong reappearances = columns.at(9).toULongLong(&reappearancesOk);
+                if (!firstOk || !lastOk || !observationsOk || !addressCountOk ||
+                    !ipCountOk || !networkCountOk || !reappearancesOk)
                     continue;
                 const QString firstText = QDateTime::fromSecsSinceEpoch(
                     static_cast<qint64>(first)).toLocalTime().toString(
