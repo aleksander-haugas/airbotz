@@ -290,9 +290,32 @@ main(void)
             rc = 1;
     }
 
+    /* Wait until core_init has finished creating the dashboard endpoint. */
+    if (rc == 0) {
+        int ready = 0;
+        for (attempt = 0; attempt < 250; attempt++) {
+            if (lstat(readonly_path, &readonly_stat) == 0) {
+                if (!S_ISSOCK(readonly_stat.st_mode) ||
+                    readonly_stat.st_uid != TEST_READONLY_UID ||
+                    (readonly_stat.st_mode & 0777) != 0600)
+                    rc = 1;
+                else
+                    ready = 1;
+                break;
+            }
+            if (errno != ENOENT) {
+                rc = 1;
+                break;
+            }
+            (void)nanosleep(&pause, NULL);
+        }
+        if (!ready)
+            rc = 1;
+    }
+
     /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
-    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
-            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\n") != 0)
+    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\\n",
+            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\\n") != 0)
         rc = 1;
 
     /* Monitor-only must reject all PF/address-management mutations. */
