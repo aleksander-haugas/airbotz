@@ -10133,7 +10133,7 @@ handle_readonly_status(const char *request, char *response,
             arp_trusted_parse_identity("192.0.2.1", mac_text,
                                        canonical_ip, canonical_mac) != 0) {
             (void)snprintf(response, response_size,
-                "ERROR invalid LAN device request or MAC address\\n");
+                "ERROR invalid LAN device request or MAC address\n");
             return -1;
         }
         for (i = 0; i < network_device_inventory_count; i++) {
@@ -10142,7 +10142,7 @@ handle_readonly_status(const char *request, char *response,
         }
         if ((size_t)offset > matches) {
             (void)snprintf(response, response_size,
-                "ERROR LAN device offset exceeds record count %zu\\n", matches);
+                "ERROR LAN device offset exceeds record count %zu\n", matches);
             return -1;
         }
         {
@@ -10182,8 +10182,8 @@ handle_readonly_status(const char *request, char *response,
             emitted++;
         }
         if (used_local + 2U > response_size) return -1;
-        response[used_local++] = '\\n';
-        response[used_local] = '\\0';
+        response[used_local++] = '\n';
+        response[used_local] = '\0';
         return 0;
     }
     if (strncmp(request, "LAN_PAGE ", 9) == 0) {
