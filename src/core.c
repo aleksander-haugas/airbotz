@@ -7662,6 +7662,22 @@ network_capture_process(void)
     for (i = 0; i < network_slot_count; i++) {
         struct network_capture_slot *slot = &network_slots[i];
 
+        if (now.tv_sec >= slot->network_context_refresh_after.tv_sec) {
+            struct airbotz_network_context refreshed;
+            memset(&refreshed, 0, sizeof(refreshed));
+            if (airbotz_network_context_read(slot->name, &refreshed) == 0)
+                slot->network_context = refreshed;
+            else {
+                memset(&slot->network_context, 0,
+                       sizeof(slot->network_context));
+                (void)snprintf(slot->network_context.interface_name,
+                    sizeof(slot->network_context.interface_name), "%s",
+                    slot->name);
+            }
+            slot->network_context_refresh_after = now;
+            slot->network_context_refresh_after.tv_sec += 30;
+        }
+
         if (now.tv_sec >= slot->state_check_after.tv_sec) {
             int up = network_capture_interface_up(slot->name);
             slot->state_check_after = now;
