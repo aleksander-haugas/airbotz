@@ -117,5 +117,32 @@ and GUI launchers are separate, and the daemon can operate without the GUI.
 - `make test-config`: validates configuration defaults and enablement
   prerequisites.
 
-These tests do not generate live network traffic, show a KDE popup, change the
-active configuration, install files or restart the daemon.
+The core lifecycle test also feeds two synthetic Ethernet/IPv4/TCP SYN frames
+directly into the production packet callback in memory. It verifies that the
+real packet parser and scan detector cross the configured threshold and write
+the expected event to a disposable FIFO. The frames are never transmitted on
+any network interface.
+
+For a controlled KDE popup test, first start the frontend as the normal desktop
+user in one terminal:
+
+```sh
+sh tools/airbotz-notify.sh --listen
+```
+
+Then, in a second terminal in the same desktop session, run:
+
+```sh
+make tests/test_core_lifecycle
+./tests/test_core_lifecycle --notify-live "$XDG_RUNTIME_DIR/airbotz-notify.fifo"
+```
+
+The test-only hook uses the current user's UID and a synthetic TCP SYN scan
+inside the process. It traverses the production packet callback, detector and
+notification publisher, then sends one event to the live user FIFO. It does
+not start the AirBotz daemon, open BPF, transmit packets, invoke PF, alter the
+active configuration, install files or restart services. Run both commands
+without `sudo`. Stop the listener with Ctrl+C afterward.
+
+The ordinary `make test` core lifecycle test exercises the same detector path
+against a disposable FIFO and checks the exact event record.
