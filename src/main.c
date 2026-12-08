@@ -252,7 +252,7 @@ run_client(int argc, char **argv, const char *config_path)
             (argc >= 4 && argc <= 8 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              strcmp(argv[3], "list-filtered") == 0) ||
-            (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+            (argc >= 5 && argc <= 6 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
              (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "show-mac") == 0 || strcmp(argv[3], "risk") == 0)) ||
             (argc == 4 && strcmp(argv[1], "arp") == 0 &&
@@ -365,10 +365,21 @@ run_client(int argc, char **argv, const char *config_path)
         n = snprintf(request, sizeof(request), "ARP_DEVICES_FILTER %lu %s %s %s",
                      offset, interface_name, mac, order);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
-    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+    } else if ((argc == 5 || argc == 6) && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show-mac") == 0) {
-        n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW_MAC %s", argv[4]);
+        unsigned long offset = 0;
+        if (argc == 6) {
+            char *end = NULL;
+            errno = 0;
+            offset = strtoul(argv[5], &end, 10);
+            if (errno != 0 || !end || *end != '\\0' || argv[5][0] == '-' ||
+                offset > 512) {
+                fprintf(stderr, "Invalid MAC history offset (0-512)\\n");
+                return 2;
+            }
+        }
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW_MAC %s %lu", argv[4], offset);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
