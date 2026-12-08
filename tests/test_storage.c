@@ -232,6 +232,16 @@ int main(void)
         assert(strcmp(loaded_devices[0].network_source, "unknown") == 0);
         assert(strcmp(loaded_devices[0].network_ipv4, "-") == 0);
         assert(loaded_devices[0].reappearances == 0);
+
+        /* The intermediate 10-field network-aware format remains readable. */
+        write_bytes(path,
+            "wlan0 10.26.48.23 02:00:00:00:00:23 1000 2000 4 4c64485f47617374656e 10.26.48.0 23 observed\n",
+            sizeof("wlan0 10.26.48.23 02:00:00:00:00:23 1000 2000 4 4c64485f47617374656e 10.26.48.0 23 observed\n") - 1);
+        device_count = 0;
+        assert(storage_load_network_devices(loaded_devices, 1, &device_count) == 0);
+        assert(device_count == 1);
+        assert(strcmp(loaded_devices[0].network_source, "observed") == 0);
+        assert(loaded_devices[0].reappearances == 0);
         assert(unlink(path) == 0);
     }
 
