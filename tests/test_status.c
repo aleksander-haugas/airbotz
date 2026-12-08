@@ -197,6 +197,7 @@ main(void)
     pid_t child = -1;
     struct timespec pause = {0, 20000000L};
     int status, attempt, rc = 1, child_started = 0;
+    const char *failure_stage = "setup";
 
     if (geteuid() != 0) {
         puts("SKIP: isolated STATUS integration test requires root");
@@ -285,6 +286,7 @@ main(void)
         _exit(0);
     }
     child_started = 1;
+    failure_stage = "STATUS readiness/validation";
 
     for (attempt = 0; attempt < 250; attempt++) {
         if (ipc_client_request(socket_path, "STATUS", response,
@@ -298,6 +300,7 @@ main(void)
     }
 
     /* Grouped and per-MAC inventory queries are read-only and bounded. */
+    if (rc == 0) failure_stage = "admin inventory grouping/show-MAC";
     if (rc == 0) {
         if (ipc_client_request(socket_path, "ARP_DEVICES_GROUPED 0", response,
                                sizeof(response)) != 0 ||
@@ -320,6 +323,7 @@ main(void)
     }
 
     /* Wait until core_init has finished creating the dashboard endpoint. */
+    if (rc == 0) failure_stage = "read-only socket creation/permissions";
     if (rc == 0) {
         int ready = 0;
         for (attempt = 0; attempt < 250; attempt++) {
@@ -343,11 +347,13 @@ main(void)
     }
 
     /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
+    if (rc == 0) failure_stage = "real schema-3 LAN_PAGE response";
     if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
             expected_lan) != 0)
         rc = 1;
 
     /* Monitor-only must reject all PF/address-management mutations. */
+    if (rc == 0) failure_stage = "monitor-only mutation rejection";
     if (rc == 0) {
         static const char *const mutations[] = {
             "ADD_PERM 192.0.2.77 permanent",
@@ -400,7 +406,7 @@ cleanup:
         (void)unlink(readonly_lock_path);
     }
     if (rc != 0)
-        fprintf(stderr, "FAIL: isolated daemon STATUS integration (errno=%d: %s)\n",
-                errno, strerror(errno));
+        fprintf(stderr, "FAIL: isolated daemon STATUS integration at %s (errno=%d: %s)\n",
+                failure_stage, errno, strerror(errno));
     return rc;
 }
