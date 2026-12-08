@@ -32,9 +32,7 @@ The dashboard uses a dedicated optional read-only Unix socket, separate from
 the root-only administrative socket. Set `readonly_socket_uid` to the numeric
 UID of the desktop account to enable it. The daemon creates
 `/var/run/airbotz-readonly-UID.sock`, owned by that UID with mode 0600, and
-checks peer credentials after accepting each connection. The endpoint accepts
-only one framed `STATUS` request and returns an allow-listed summary; all
-other commands are rejected. The network summary includes the first configured
+checks peer credentials after accepting each connection. The endpoint accepts the framed read-only `STATUS` and bounded `LAN_PAGE <offset>` requests. STATUS returns an allow-listed summary; LAN_PAGE returns a paginated aggregate of the persisted ARP history grouped by MAC. Administrative commands remain rejected. The network summary includes the first configured
 capture interface's current IPv4 subnet and, when available, SSID/BSSID. The
 BSSID describes the observer interface's current access point, not the AP used
 by each remote device. This context is refreshed periodically. The default UID
