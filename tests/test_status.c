@@ -387,23 +387,23 @@ main(void)
                     "OK schema=1 device_mac=02:00:00:00:00:01 device_records=3 device_offset=0 device_next=end device_rows="
                     "wlan0@10.26.48.23@%lld@%lld@4@4c64485f47617374656e@10.26.48.0@23@observed@0;"
                     "wlan0@10.26.48.24@%lld@%lld@6@4c64485f47617374656e@10.26.48.0@23@observed@0;"
-                    "wlan0@192.0.2.10@%lld@%lld@3@4f74686572@192.0.2.0@24@observed@1\\n",
+                    "wlan0@192.0.2.10@%lld@%lld@3@4f74686572@192.0.2.0@24@observed@1\n",
                     (long long)(test_now - 3600), (long long)(test_now - 600),
                     (long long)(test_now - 1800), (long long)(test_now - 120),
                     (long long)(test_now - 3000), (long long)(test_now - 700)) >=
                         (int)sizeof(expected_device) ||
                     readonly_child_request(readonly_path,
-                        "LAN_DEVICE 02:00:00:00:00:01 0\\n",
+                        "LAN_DEVICE 02:00:00:00:00:01 0\n",
                         expected_device) != 0 ||
                     readonly_child_request(readonly_path,
-                        "LAN_DEVICE 02:00:00:00:00:01 3\\n",
-                        "OK schema=1 device_mac=02:00:00:00:00:01 device_records=3 device_offset=3 device_next=end device_rows=\\n") != 0 ||
+                        "LAN_DEVICE 02:00:00:00:00:01 3\n",
+                        "OK schema=1 device_mac=02:00:00:00:00:01 device_records=3 device_offset=3 device_next=end device_rows=\n") != 0 ||
                     readonly_child_request(readonly_path,
-                        "LAN_DEVICE 02:00:00:00:00:01 4\\n",
-                        "ERROR LAN device offset exceeds record count 3\\n") != 0 ||
+                        "LAN_DEVICE 02:00:00:00:00:01 4\n",
+                        "ERROR LAN device offset exceeds record count 3\n") != 0 ||
                     readonly_child_request(readonly_path,
-                        "LAN_DEVICE invalid 0\\n",
-                        "ERROR invalid LAN device request or MAC address\\n") != 0)
+                        "LAN_DEVICE invalid 0\n",
+                        "ERROR invalid LAN device request or MAC address\n") != 0)
                     rc = 1;
             }
         }
