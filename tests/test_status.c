@@ -235,9 +235,9 @@ main(void)
         snprintf(inventory_path, sizeof(inventory_path),
             "%s/network_devices.list", storage) >= (int)sizeof(inventory_path) ||
         snprintf(inventory_fixture, sizeof(inventory_fixture),
-            "wlan0 10.26.48.23 02:00:00:00:00:01 %lld %lld 4 4c64485f47617374656e 10.26.48.0 23 observed 0\\n"
-            "wlan0 10.26.48.24 02:00:00:00:00:01 %lld %lld 6 4c64485f47617374656e 10.26.48.0 23 observed 0\\n"
-            "wlan0 10.26.48.25 02:00:00:00:00:02 %lld %lld 2 4c64485f47617374656e 10.26.48.0 23 observed 0\\n",
+            "wlan0 10.26.48.23 02:00:00:00:00:01 %lld %lld 4 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
+            "wlan0 10.26.48.24 02:00:00:00:00:01 %lld %lld 6 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
+            "wlan0 10.26.48.25 02:00:00:00:00:02 %lld %lld 2 4c64485f47617374656e 10.26.48.0 23 observed 0\n",
             (long long)(test_now - 3600), (long long)(test_now - 600),
             (long long)(test_now - 1800), (long long)(test_now - 120),
             (long long)(test_now - 90000), (long long)(test_now - 600)) >=
@@ -248,7 +248,7 @@ main(void)
     if (snprintf(expected_lan, sizeof(expected_lan),
             "OK schema=3 lan_offset=0 lan_matched=2 lan_ip_records=3 lan_next=end lan_records="
             "02:00:00:00:00:01@10.26.48.24@%lld@%lld@10@2@ONLINE@2@1@0@RECURRENT;"
-            "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\\n",
+            "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n",
             (long long)(test_now - 3600), (long long)(test_now - 120),
             (long long)(test_now - 90000), (long long)(test_now - 600)) >=
             (int)sizeof(expected_lan))
