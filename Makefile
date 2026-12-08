@@ -3,12 +3,19 @@ BINDIR?=$(PREFIX)/bin
 LIBEXECDIR?=$(PREFIX)/libexec/airbotz
 RCDIR?=/usr/local/etc/rc.d
 CC?=cc
+CXX?=c++
+CXXFLAGS?=-O2 -pipe
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
 SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz airbotz-integrity-sign
+
+# Optional Qt 6 dashboard; excluded from the default build and test suite.
+gui:
+	@pkg-config --exists Qt6Widgets || { echo "Qt 6 Widgets development files not found (pkg-config Qt6Widgets)" >&2; exit 1; }
+	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC $(pkg-config --cflags Qt6Widgets) -o airbotz-dashboard src/gui/main.cpp $(pkg-config --libs Qt6Widgets)
 
 # Offline Ed25519 detached signatures for exported integrity manifests.
 airbotz-integrity-sign: tools/airbotz-integrity-sign.c
@@ -146,7 +153,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
+	rm -f $(OBJ) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
 
 test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers
 	./tests/test_ssh
@@ -195,7 +202,7 @@ test-install: airbotz airbotz-integrity-sign
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers install uninstall
+.PHONY: all gui install-gui clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers install uninstall
 
 install: airbotz airbotz-integrity-sign
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
@@ -204,8 +211,8 @@ install: airbotz airbotz-integrity-sign
 	install -m 0555 tools/airbotz-notify.sh $(DESTDIR)$(LIBEXECDIR)/airbotz-notify.sh
 	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-cli.sh > $(DESTDIR)$(BINDIR)/airbotz-cli
 	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-cli
-	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-gui.sh > $(DESTDIR)$(BINDIR)/airbotz-gui
-	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-gui
+	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-notify-agent.sh > $(DESTDIR)$(BINDIR)/airbotz-notify-agent
+	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-notify-agent
 	install -m 0640 config/airbotz.conf $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	sed 's|@PREFIX@|$(PREFIX)|g' rc.d/airbotz > $(DESTDIR)$(RCDIR)/airbotz
 	chmod 0555 $(DESTDIR)$(RCDIR)/airbotz
@@ -215,7 +222,8 @@ install: airbotz airbotz-integrity-sign
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz
 	rm -f $(DESTDIR)$(PREFIX)/sbin/airbotz-integrity-sign
-	rm -f $(DESTDIR)$(BINDIR)/airbotz-cli $(DESTDIR)$(BINDIR)/airbotz-gui
+	rm -f $(DESTDIR)$(BINDIR)/airbotz-cli $(DESTDIR)$(BINDIR)/airbotz-gui $(DESTDIR)$(BINDIR)/airbotz-notify-agent
+	rm -f $(DESTDIR)$(LIBEXECDIR)/airbotz-dashboard
 	rm -f $(DESTDIR)$(LIBEXECDIR)/airbotz-notify.sh
 	rm -f $(DESTDIR)$(PREFIX)/etc/airbotz/airbotz.conf.sample
 	rm -f $(DESTDIR)$(RCDIR)/airbotz
@@ -226,3 +234,10 @@ uninstall:
 	-rmdir $(DESTDIR)$(PREFIX)/etc 2>/dev/null || true
 	-rmdir $(DESTDIR)$(PREFIX) 2>/dev/null || true
 	-rmdir $(DESTDIR)$(RCDIR) 2>/dev/null || true
+
+# Optional dashboard installation; does not affect daemon/CLI/notification agent.
+install-gui: gui
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR)
+	install -m 0555 airbotz-dashboard $(DESTDIR)$(LIBEXECDIR)/airbotz-dashboard
+	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-gui.sh > $(DESTDIR)$(BINDIR)/airbotz-gui
+	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-gui
