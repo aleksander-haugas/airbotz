@@ -35,6 +35,18 @@ main(void)
         return 1;
     if (mkfifo(fifo, 0600) != 0)
         fail("mkfifo");
+    /*
+     * With no desktop listener, delivery must fail immediately and must not
+     * poison the deduplication cache: the same event must remain deliverable
+     * once the user session opens the FIFO.
+     */
+    errno = 0;
+    rc = notify_publisher_send(fifo, getuid(), event);
+    if (rc != -1 || errno != ENXIO) {
+        fprintf(stderr, "missing listener was not handled as a nonblocking drop\n");
+        return 1;
+    }
+
     reader = open(fifo, O_RDONLY | O_NONBLOCK);
     if (reader < 0)
         fail("open reader");
