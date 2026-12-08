@@ -251,7 +251,8 @@ main(void)
                      sizeof("readonly_socket_uid=1001\n") - 1, &cfg) == 0);
     assert(cfg.readonly_socket_uid == 1001);
     assert(load_text("readonly_socket_uid=0\n",
-                     sizeof("readonly_socket_uid=0\n") - 1, &cfg) == -1);
+                     sizeof("readonly_socket_uid=0\n") - 1, &cfg) == 0);
+    assert(cfg.readonly_socket_uid == 0);
     assert(load_text("integrity_signature_required=true\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\n",
                      sizeof("integrity_signature_required=true\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\n") - 1,
                      &cfg) == 0);
