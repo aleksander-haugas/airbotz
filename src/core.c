@@ -6,6 +6,7 @@
 #include "audit_engine.h"
 #include "address_manager.h"
 #include "ipc.h"
+#include "readonly_ipc.h"
 #include "logger.h"
 #include "pf.h"
 #include "ssh.h"
@@ -58,6 +59,7 @@ static int logger_ready;
 static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
+static int readonly_ipc_ready;
 
 struct network_capture_slot {
     int descriptor;
@@ -9638,6 +9640,62 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     return -1;
 }
 
+/*
+ * The dashboard has a deliberately separate command surface. It can ask for
+ * STATUS only, and receives a small allow-listed projection rather than the
+ * administrative socket's complete response.
+ */
+static int
+handle_readonly_status(const char *request, char *response,
+                       size_t response_size, void *context)
+{
+    static const char *const allowed[] = {
+        "pf=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
+        "ssh_bruteforce_findings=", "ssh_password_spray_findings=",
+        "network_capture=", "network_packets=", "network_scan_findings=",
+        "network_scan_enabled=", "network_arp_neighbor_count=",
+        "arp_gateway_state="
+    };
+    char full[IPC_RESPONSE_SIZE], *save = NULL, *token;
+    size_t used = 0, i;
+
+    if (!request || strcmp(request, "STATUS") != 0) {
+        (void)snprintf(response, response_size, "ERROR command not allowed\n");
+        return -1;
+    }
+    memset(full, 0, sizeof(full));
+    if (handle_ipc_request("STATUS", full, sizeof(full), context) != 0 ||
+        strncmp(full, "OK running ", 11) != 0) {
+        (void)snprintf(response, response_size, "ERROR status unavailable\n");
+        return -1;
+    }
+    {
+        int n = snprintf(response, response_size, "OK schema=1");
+        if (n < 0 || (size_t)n >= response_size)
+            return -1;
+        used = (size_t)n;
+    }
+    token = strtok_r(full, " \n", &save);
+    while ((token = strtok_r(NULL, " \n", &save)) != NULL) {
+        for (i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+            size_t key_length = strlen(allowed[i]);
+            if (strncmp(token, allowed[i], key_length) == 0) {
+                int n = snprintf(response + used, response_size - used,
+                                 " %s", token);
+                if (n < 0 || (size_t)n >= response_size - used)
+                    return -1;
+                used += (size_t)n;
+                break;
+            }
+        }
+    }
+    if (used + 2 > response_size)
+        return -1;
+    response[used++] = '\n';
+    response[used] = '\0';
+    return 0;
+}
+
 static const char *
 ssh_event_name(enum ssh_event_type type)
 {
@@ -9798,7 +9856,7 @@ core_init(const char *path)
 
     /* A second initialization would overwrite saved handlers and live state. */
     if (sigint_handler_ready || sigterm_handler_ready || logger_ready ||
-        pf_ready || ssh_ready || ipc_ready)
+        pf_ready || ssh_ready || ipc_ready || readonly_ipc_ready)
         return -1;
 
     stopping = 0;
@@ -9806,6 +9864,7 @@ core_init(const char *path)
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
+    readonly_ipc_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -9988,6 +10047,23 @@ core_init(const char *path)
         return -1;
     }
     ipc_ready = 1;
+    if (cfg.readonly_socket_uid != 0) {
+        char readonly_path[104];
+        int path_length = snprintf(readonly_path, sizeof(readonly_path),
+            "/var/run/airbotz-readonly-%u.sock", cfg.readonly_socket_uid);
+        if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
+            readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
+                              handle_readonly_status, &addresses) != 0) {
+            logger_log("ERROR",
+                "Cannot create dashboard read-only socket for configured UID %u",
+                cfg.readonly_socket_uid);
+            core_shutdown();
+            return -1;
+        }
+        readonly_ipc_ready = 1;
+        logger_log("INFO", "Dashboard read-only socket ready for UID %u",
+                   cfg.readonly_socket_uid);
+    }
 
     logger_log("INFO",
         "Persistence restored: %zu permanent, %zu temporary IPs",
@@ -10017,6 +10093,8 @@ core_run(void)
         audit_worker_poll();
         if (ipc_process() != 0)
             logger_log("ERROR", "Control socket processing failed");
+        if (readonly_ipc_ready && readonly_ipc_process() != 0)
+            logger_log("ERROR", "Dashboard read-only socket processing failed");
         audit_worker_launch_pending();
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
@@ -10054,6 +10132,10 @@ core_shutdown(void)
     network_ipv6_findings_flush(1);
     network_capture_shutdown();
     arp_gateway_shutdown();
+    if (readonly_ipc_ready) {
+        readonly_ipc_shutdown();
+        readonly_ipc_ready = 0;
+    }
     if (ipc_ready) {
         ipc_shutdown();
         ipc_ready = 0;
