@@ -10120,6 +10120,72 @@ handle_readonly_status(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR command not allowed\n");
         return -1;
     }
+    if (strncmp(request, "LAN_DEVICE ", 11) == 0) {
+        char mac_text[32], canonical_ip[16], canonical_mac[18], extra;
+        unsigned long offset;
+        size_t i, matches = 0, skipped = 0, emitted = 0, used_local = 0;
+        int parsed;
+
+        parsed = sscanf(request, "LAN_DEVICE %31s %lu%c",
+                        mac_text, &offset, &extra);
+        if (parsed != 2 || mac_text[0] == '-' ||
+            offset > NETWORK_DEVICE_INVENTORY_MAX ||
+            arp_trusted_parse_identity("192.0.2.1", mac_text,
+                                       canonical_ip, canonical_mac) != 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid LAN device request or MAC address\\n");
+            return -1;
+        }
+        for (i = 0; i < network_device_inventory_count; i++) {
+            if (strcmp(network_device_inventory[i].mac, canonical_mac) == 0)
+                matches++;
+        }
+        if ((size_t)offset > matches) {
+            (void)snprintf(response, response_size,
+                "ERROR LAN device offset exceeds record count %zu\\n", matches);
+            return -1;
+        }
+        {
+            int n = snprintf(response, response_size,
+                "OK schema=1 device_mac=%s device_records=%zu device_offset=%lu device_next=",
+                canonical_mac, matches, offset);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used_local = (size_t)n;
+        }
+        if ((size_t)offset + 8U < matches) {
+            int n = snprintf(response + used_local, response_size - used_local,
+                "%zu device_rows=", (size_t)offset + 8U);
+            if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+            used_local += (size_t)n;
+        } else {
+            int n = snprintf(response + used_local, response_size - used_local,
+                "end device_rows=");
+            if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+            used_local += (size_t)n;
+        }
+        for (i = 0; i < network_device_inventory_count && emitted < 8U; i++) {
+            const struct storage_network_device *d = &network_device_inventory[i];
+            int n;
+            if (strcmp(d->mac, canonical_mac) != 0)
+                continue;
+            if (skipped++ < (size_t)offset)
+                continue;
+            n = snprintf(response + used_local, response_size - used_local,
+                "%s%s@%s@%lld@%lld@%llu@%s@%s@%u@%s@%u",
+                emitted ? ";" : "", d->interface_name, d->ipv4,
+                (long long)d->first_seen, (long long)d->last_seen,
+                (unsigned long long)d->observations, d->network_ssid_hex,
+                d->network_ipv4, d->network_prefix, d->network_source,
+                (unsigned)d->reappearances);
+            if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+            used_local += (size_t)n;
+            emitted++;
+        }
+        if (used_local + 2U > response_size) return -1;
+        response[used_local++] = '\\n';
+        response[used_local] = '\\0';
+        return 0;
+    }
     if (strncmp(request, "LAN_PAGE ", 9) == 0) {
         struct lan_device_group {
             char mac[18];
