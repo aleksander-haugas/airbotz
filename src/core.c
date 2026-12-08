@@ -3900,6 +3900,10 @@ network_device_inventory_observe(const char *interface_name,
         entry->first_seen = now;
         entry->observations = 1;
     } else {
+        if (entry->last_seen > 0 && now > entry->last_seen &&
+            now - entry->last_seen >= 300 &&
+            entry->reappearances < UINT32_MAX)
+            entry->reappearances++;
         if (entry->observations < UINT64_MAX)
             entry->observations++;
         /* A fresh passive observation corroborates a formerly assumed row. */
@@ -4573,6 +4577,10 @@ network_device_inventory_restore(void)
                 known->observations = UINT64_MAX;
             else
                 known->observations += current.observations;
+            if (UINT32_MAX - known->reappearances < current.reappearances)
+                known->reappearances = UINT32_MAX;
+            else
+                known->reappearances += current.reappearances;
             if (strcmp(current.network_source, "observed") == 0)
                 snprintf(known->network_source,
                          sizeof(known->network_source), "observed");
@@ -9052,7 +9060,8 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             char latest_network_source[16];
             time_t first_seen, last_seen;
             uint64_t observations;
-            size_t ip_records;
+            uint32_t reappearances;
+            size_t ip_records, ip_count, network_count;
         } groups[NETWORK_DEVICE_INVENTORY_MAX];
         char *end = NULL;
         unsigned long offset;
@@ -9085,6 +9094,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 groups[group_count].first_seen = device->first_seen;
                 groups[group_count].last_seen = device->last_seen;
                 groups[group_count].observations = device->observations;
+                groups[group_count].reappearances = device->reappearances;
                 groups[group_count].ip_records = 1;
                 group_count++;
             } else {
@@ -9100,7 +9110,35 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 }
                 if (UINT64_MAX - g->observations < device->observations) g->observations = UINT64_MAX;
                 else g->observations += device->observations;
+                if (UINT32_MAX - g->reappearances < device->reappearances) g->reappearances = UINT32_MAX;
+                else g->reappearances += device->reappearances;
                 if (g->ip_records < SIZE_MAX) g->ip_records++;
+            }
+        }
+        /* Count distinct IPs and network identities per MAC without merging
+         * the underlying per-network records. */
+        for (j = 0; j < group_count; j++) {
+            size_t a, b;
+            for (a = 0; a < network_device_inventory_count; a++) {
+                const struct storage_network_device *d = &network_device_inventory[a];
+                int seen_ip = 0, seen_network = 0;
+                if (strcmp(d->mac, groups[j].mac) != 0)
+                    continue;
+                for (b = 0; b < a; b++) {
+                    const struct storage_network_device *p = &network_device_inventory[b];
+                    if (strcmp(p->mac, d->mac) != 0)
+                        continue;
+                    if (strcmp(p->ipv4, d->ipv4) == 0)
+                        seen_ip = 1;
+                    if (strcmp(p->network_ssid_hex, d->network_ssid_hex) == 0 &&
+                        strcmp(p->network_ipv4, d->network_ipv4) == 0 &&
+                        p->network_prefix == d->network_prefix)
+                        seen_network = 1;
+                }
+                if (!seen_ip && groups[j].ip_count < SIZE_MAX)
+                    groups[j].ip_count++;
+                if (!seen_network && groups[j].network_count < SIZE_MAX)
+                    groups[j].network_count++;
             }
         }
         for (j = 1; j < group_count; j++) {
@@ -9134,13 +9172,18 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         for (j = (size_t)offset; j < group_count && emitted < 25U; j++, emitted++) {
             const struct arp_mac_group *g = &groups[j];
             const char *state = g->last_seen <= now && now - g->last_seen < 300 ? "ONLINE" : "OFFLINE";
+            const char *classification =
+                g->reappearances > 0 ? "REAPPEARED" :
+                (g->first_seen <= now && now - g->first_seen <= 86400 ? "NEW" :
+                 (g->observations >= 10 || g->ip_count > 1 ? "RECURRENT" : "KNOWN"));
             int n = snprintf(response + used, response_size - used,
-                "device mac=%s latest_ipv4=%s ip_records=%zu network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu state=%s\n",
-                g->mac, g->latest_ipv4, g->ip_records,
+                "device mac=%s latest_ipv4=%s ip_records=%zu ip_count=%zu network_count=%zu network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu reappearances=%u classification=%s state=%s\n",
+                g->mac, g->latest_ipv4, g->ip_records, g->ip_count, g->network_count,
                 g->latest_network_ssid_hex, g->latest_network_ipv4,
                 g->latest_network_prefix, g->latest_network_source,
                 (long long)g->first_seen, (long long)g->last_seen,
-                (unsigned long long)g->observations, state);
+                (unsigned long long)g->observations, g->reappearances,
+                classification, state);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
