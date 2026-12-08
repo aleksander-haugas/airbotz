@@ -9823,60 +9823,100 @@ handle_readonly_status(const char *request, char *response,
         return -1;
     }
     if (strncmp(request, "LAN_PAGE ", 9) == 0) {
+        struct lan_device_group {
+            char mac[18];
+            char latest_ipv4[16];
+            time_t first_seen;
+            time_t last_seen;
+            uint64_t observations;
+            size_t ip_records;
+        } groups[NETWORK_DEVICE_INVENTORY_MAX];
         char *end = NULL;
         unsigned long offset;
-        size_t indices[NETWORK_DEVICE_INVENTORY_MAX];
-        size_t matches = 0, emitted = 0, j;
-        const struct airbotz_network_context *network_context =
-            network_slot_count > 0 ? &network_slots[0].network_context : NULL;
+        size_t group_count = 0, emitted = 0, j, k;
+        time_t now = time(NULL);
+
         errno = 0;
         offset = strtoul(request + 9, &end, 10);
-        if (errno != 0 || !end || end == request + 9 || *end != '\0' || request[9] == '-' ||
-            offset > NETWORK_DEVICE_INVENTORY_MAX || !network_context ||
-            !network_context->interface_name[0] ||
-            !network_context->ipv4_network[0]) {
+        if (errno != 0 || !end || end == request + 9 || *end != '\\0' ||
+            request[9] == '-' || offset > NETWORK_DEVICE_INVENTORY_MAX ||
+            now <= 0) {
             (void)snprintf(response, response_size,
-                "ERROR invalid LAN page request or network context unavailable\n");
+                "ERROR invalid LAN page request or clock unavailable\\n");
             return -1;
         }
+
+        /*
+         * Historical inventory belongs to this user's single known LAN.
+         * Do not discard older rows just because their IP is outside the
+         * observer's current lease/subnet. MAC is the primary identity;
+         * each stored interface/IP row contributes to its aggregate.
+         */
         for (j = 0; j < network_device_inventory_count; j++) {
             const struct storage_network_device *device =
                 &network_device_inventory[j];
-            if (strcmp(device->interface_name,
-                       network_context->interface_name) == 0 &&
-                airbotz_ipv4_in_subnet(device->ipv4,
-                    network_context->ipv4_network,
-                    network_context->ipv4_prefix))
-                indices[matches++] = j;
+            size_t found = group_count;
+            for (k = 0; k < group_count; k++) {
+                if (strcmp(groups[k].mac, device->mac) == 0) {
+                    found = k;
+                    break;
+                }
+            }
+            if (found == group_count) {
+                if (group_count >= NETWORK_DEVICE_INVENTORY_MAX)
+                    return -1;
+                memset(&groups[group_count], 0, sizeof(groups[group_count]));
+                snprintf(groups[group_count].mac,
+                    sizeof(groups[group_count].mac), "%s", device->mac);
+                snprintf(groups[group_count].latest_ipv4,
+                    sizeof(groups[group_count].latest_ipv4), "%s", device->ipv4);
+                groups[group_count].first_seen = device->first_seen;
+                groups[group_count].last_seen = device->last_seen;
+                groups[group_count].observations = device->observations;
+                groups[group_count].ip_records = 1;
+                group_count++;
+            } else {
+                struct lan_device_group *group = &groups[found];
+                if (device->first_seen < group->first_seen)
+                    group->first_seen = device->first_seen;
+                if (device->last_seen > group->last_seen) {
+                    group->last_seen = device->last_seen;
+                    snprintf(group->latest_ipv4,
+                        sizeof(group->latest_ipv4), "%s", device->ipv4);
+                }
+                if (UINT64_MAX - group->observations < device->observations)
+                    group->observations = UINT64_MAX;
+                else
+                    group->observations += device->observations;
+                if (group->ip_records < SIZE_MAX)
+                    group->ip_records++;
+            }
         }
-        for (j = 1; j < matches; j++) {
-            size_t value = indices[j], k = j;
-            while (k > 0) {
-                const struct storage_network_device *left =
-                    &network_device_inventory[indices[k - 1]];
-                const struct storage_network_device *right =
-                    &network_device_inventory[value];
-                int order = strcmp(left->mac, right->mac);
-                if (order == 0) order = strcmp(left->ipv4, right->ipv4);
-                if (order <= 0) break;
-                indices[k] = indices[k - 1];
+
+        /* Stable MAC ordering makes pagination predictable. */
+        for (j = 1; j < group_count; j++) {
+            struct lan_device_group value = groups[j];
+            k = j;
+            while (k > 0 && strcmp(groups[k - 1].mac, value.mac) > 0) {
+                groups[k] = groups[k - 1];
                 k--;
             }
-            indices[k] = value;
+            groups[k] = value;
         }
-        if ((size_t)offset > matches) {
+        if ((size_t)offset > group_count) {
             (void)snprintf(response, response_size,
-                "ERROR LAN page offset exceeds match count %zu\n", matches);
+                "ERROR LAN page offset exceeds device count %zu\\n",
+                group_count);
             return -1;
         }
         {
             int n = snprintf(response, response_size,
-                "OK schema=1 lan_offset=%lu lan_matched=%zu lan_next=",
-                offset, matches);
+                "OK schema=2 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_next=",
+                offset, group_count, network_device_inventory_count);
             if (n < 0 || (size_t)n >= response_size) return -1;
             used = (size_t)n;
         }
-        if ((size_t)offset + 25U < matches) {
+        if ((size_t)offset + 25U < group_count) {
             int n = snprintf(response + used, response_size - used,
                 "%zu lan_records=", (size_t)offset + 25U);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
@@ -9887,21 +9927,23 @@ handle_readonly_status(const char *request, char *response,
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
-        for (j = (size_t)offset; j < matches && emitted < 25U;
+        for (j = (size_t)offset; j < group_count && emitted < 25U;
              j++, emitted++) {
-            const struct storage_network_device *device =
-                &network_device_inventory[indices[j]];
+            const struct lan_device_group *group = &groups[j];
+            const char *state = group->last_seen <= now &&
+                now - group->last_seen < 300 ? "ONLINE" : "OFFLINE";
             int n = snprintf(response + used, response_size - used,
-                "%s%s@%s@%lld@%lld@%llu",
-                emitted ? ";" : "", device->mac, device->ipv4,
-                (long long)device->first_seen, (long long)device->last_seen,
-                (unsigned long long)device->observations);
+                "%s%s@%s@%lld@%lld@%llu@%zu@%s",
+                emitted ? ";" : "", group->mac, group->latest_ipv4,
+                (long long)group->first_seen, (long long)group->last_seen,
+                (unsigned long long)group->observations,
+                group->ip_records, state);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
         if (used + 2U > response_size) return -1;
-        response[used++] = '\n';
-        response[used] = '\0';
+        response[used++] = '\\n';
+        response[used] = '\\0';
         return 0;
     }
     if (strcmp(request, "STATUS") != 0) {
