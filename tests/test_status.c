@@ -164,6 +164,9 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
     if (log_file[0]) (void)unlink(log_file);
     if (storage[0]) {
         if (snprintf(storage_file, sizeof(storage_file),
+                     "%s/network_devices.list", storage) > 0)
+            (void)unlink(storage_file);
+        if (snprintf(storage_file, sizeof(storage_file),
                      "%s/permanent.list", storage) > 0)
             (void)unlink(storage_file);
         if (snprintf(storage_file, sizeof(storage_file),
@@ -187,6 +190,8 @@ main(void)
     char storage[256] = {0}, socket_path[104] = {0};
     char readonly_path[104] = {0}, readonly_lock_path[112] = {0};
     char config_text[1200], response[IPC_RESPONSE_SIZE];
+    char inventory_path[512], inventory_fixture[1024], expected_lan[1024];
+    time_t test_now;
     struct stat readonly_stat;
     int readonly_paths_reserved = 0;
     pid_t child = -1;
@@ -224,6 +229,29 @@ main(void)
 
     if (mkdir(storage, 0700) != 0 ||
         write_text_file(ssh_log, "") != 0)
+        goto cleanup;
+    test_now = time(NULL);
+    if (test_now <= 90000 ||
+        snprintf(inventory_path, sizeof(inventory_path),
+            "%s/network_devices.list", storage) >= (int)sizeof(inventory_path) ||
+        snprintf(inventory_fixture, sizeof(inventory_fixture),
+            "wlan0 10.26.48.23 02:00:00:00:00:01 %lld %lld 4 4c64485f47617374656e 10.26.48.0 23 observed 0\\n"
+            "wlan0 10.26.48.24 02:00:00:00:00:01 %lld %lld 6 4c64485f47617374656e 10.26.48.0 23 observed 0\\n"
+            "wlan0 10.26.48.25 02:00:00:00:00:02 %lld %lld 2 4c64485f47617374656e 10.26.48.0 23 observed 0\\n",
+            (long long)(test_now - 3600), (long long)(test_now - 600),
+            (long long)(test_now - 1800), (long long)(test_now - 120),
+            (long long)(test_now - 90000), (long long)(test_now - 600)) >=
+            (int)sizeof(inventory_fixture) ||
+        write_text_file(inventory_path, inventory_fixture) != 0 ||
+        chmod(inventory_path, 0600) != 0)
+        goto cleanup;
+    if (snprintf(expected_lan, sizeof(expected_lan),
+            "OK schema=3 lan_offset=0 lan_matched=2 lan_ip_records=3 lan_next=end lan_records="
+            "02:00:00:00:00:01@10.26.48.24@%lld@%lld@10@2@ONLINE@2@1@0@RECURRENT;"
+            "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\\n",
+            (long long)(test_now - 3600), (long long)(test_now - 120),
+            (long long)(test_now - 90000), (long long)(test_now - 600)) >=
+            (int)sizeof(expected_lan))
         goto cleanup;
 
     if (snprintf(config_text, sizeof(config_text),
@@ -315,7 +343,7 @@ main(void)
 
     /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
     if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
-            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\n") != 0)
+            expected_lan) != 0)
         rc = 1;
 
     /* Monitor-only must reject all PF/address-management mutations. */
