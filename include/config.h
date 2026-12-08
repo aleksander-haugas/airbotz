@@ -47,6 +47,9 @@ struct ab_config {
     char network_interfaces[256];
     unsigned network_capture_buffer_bytes;
     int network_scan_detection_enabled;
+    int desktop_notifications_enabled;
+    char notification_fifo_path[512];
+    unsigned notification_uid;
     unsigned network_scan_window_seconds;
     unsigned network_slow_scan_window_seconds;
     unsigned network_slow_scan_unique_ports_threshold;

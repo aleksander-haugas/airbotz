@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdint.h>
+#include <limits.h>
 
 static int valid_pf_table(const char *s) {
     size_t i, n;
@@ -739,6 +740,41 @@ int config_load(const char *path, struct ab_config *c) {
             }
             if (x < 4096 || x > 1048576) { fclose(f); return -1; }
             c->network_capture_buffer_bytes = (unsigned)x;
+        } else if (!strcmp(k, "desktop_notifications_enabled")) {
+            bit = UINT64_C(1) << 57;
+            if (seen & bit) { fclose(f); return -1; }
+            seen |= bit;
+            if (!strcmp(v, "true")) c->desktop_notifications_enabled = 1;
+            else if (!strcmp(v, "false")) c->desktop_notifications_enabled = 0;
+            else { fclose(f); return -1; }
+        } else if (!strcmp(k, "notification_fifo_path")) {
+            bit = UINT64_C(1) << 58;
+            if ((seen & bit) || !*v || v[0] != '/' ||
+                v[strlen(v) - 1] == '/' ||
+                strstr(v, "/../") != NULL || strstr(v, "/./") != NULL ||
+                strlen(v) >= sizeof(c->notification_fifo_path)) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
+            snprintf(c->notification_fifo_path,
+                     sizeof(c->notification_fifo_path), "%s", v);
+        } else if (!strcmp(k, "notification_uid")) {
+            const char *digit;
+            unsigned long x = 0;
+            bit = UINT64_C(1) << 59;
+            if ((seen & bit) || !*v) { fclose(f); return -1; }
+            seen |= bit;
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9' ||
+                    x > (UINT_MAX - (unsigned long)(*digit - '0')) / 10UL) {
+                    fclose(f);
+                    return -1;
+                }
+                x = x * 10UL + (unsigned long)(*digit - '0');
+            }
+            if (x == 0) { fclose(f); return -1; }
+            c->notification_uid = (unsigned)x;
         } else if (!strcmp(k, "integrity_signature_required")) {
             bit = UINT64_C(1) << 55;
             if (seen & bit) { fclose(f); return -1; }
@@ -789,6 +825,12 @@ int config_load(const char *path, struct ab_config *c) {
 
     if (c->integrity_signature_required &&
         (!(seen & (UINT64_C(1) << 56)) || !c->integrity_public_key[0]))
+        return -1;
+
+    if (c->desktop_notifications_enabled &&
+        (!c->network_capture_enabled || !c->network_scan_detection_enabled ||
+         !(seen & (UINT64_C(1) << 58)) || !c->notification_fifo_path[0] ||
+         !(seen & (UINT64_C(1) << 59)) || c->notification_uid == 0))
         return -1;
 
     /* These operational switches must come from the active config file. */

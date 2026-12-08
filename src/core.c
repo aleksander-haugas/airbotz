@@ -17,6 +17,7 @@
 #include "network_ipv6_udp_scan.h"
 #include "arp_gateway.h"
 #include "path_security.h"
+#include "notify_publisher.h"
 
 #include <sys/socket.h>
 #include <sys/ioctl.h>
@@ -90,6 +91,33 @@ struct network_capture_slot {
     uint64_t tcp_packets;
     uint64_t udp_packets;
 };
+
+/*
+ * Desktop notifications are an optional, one-way presentation channel.
+ * Packet addresses are taken from the observed event; no local DHCP address
+ * or LAN membership is treated as a trust decision.
+ */
+static void
+network_scan_notification_publish(const char *rule, const char *severity,
+    const char *source, const char *destination, unsigned port,
+    const char *protocol, const char *interface_name)
+{
+    char record[512];
+    int length;
+
+    if (!cfg.desktop_notifications_enabled || !rule || !severity ||
+        !source || !destination || !protocol || !interface_name ||
+        port > 65535)
+        return;
+    length = snprintf(record, sizeof(record),
+        "SCAN_ALERT|%s|%s|%s|%s|%u|%s|%s",
+        rule, severity, source, destination, port, protocol, interface_name);
+    if (length < 0 || (size_t)length >= sizeof(record))
+        return;
+    (void)notify_publisher_send(cfg.notification_fifo_path,
+        (uid_t)cfg.notification_uid, record);
+}
+
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
 static size_t network_slot_count;
 static size_t network_configured_count;
@@ -4669,6 +4697,9 @@ network_scan_horizontal_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->host_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_scan_notification_publish(signature, "medium", source,
+                first_target, ip->destination_port,
+                ip->protocol == 6 ? "tcp" : "udp", interface_name);
             network_finding_record(interface_name, source, source_mac,
                                    "network_horizontal_scan", "medium", "moderate");
         }
@@ -4759,6 +4790,9 @@ network_scan_distributed_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->source_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_scan_notification_publish(signature, "high", first_source,
+                destination, ip->destination_port,
+                ip->protocol == 6 ? "tcp" : "udp", interface_name);
             network_finding_record(interface_name, first_source, source_mac,
                                    "network_distributed_scan", "high", "moderate");
         }
@@ -5013,6 +5047,9 @@ network_slow_scan_observe(const char *interface_name,
             entry->port_count, entry->packets,
             (long long)(now->tv_sec - entry->first_seen.tv_sec),
             cfg.network_slow_scan_window_seconds);
+        network_scan_notification_publish("slow_vertical_scan", "medium",
+            source, destination, ip->destination_port,
+            ip->protocol == 6 ? "tcp" : "udp", interface_name);
         network_finding_record(interface_name, source, source_mac,
                                "network_slow_vertical_scan", "medium", "moderate");
     }
@@ -5106,6 +5143,9 @@ network_slow_fragment_observe(const char *interface_name,
             entry->packets,
             (long long)(now.tv_sec - entry->first_seen.tv_sec),
             cfg.network_slow_scan_window_seconds);
+        network_scan_notification_publish("slow_fragmented_vertical_scan",
+            "medium", source, destination, ip->fragment_destination_port,
+            ip->protocol == 6 ? "tcp" : "udp", interface_name);
         network_finding_record(interface_name, source, source_mac,
             "network_slow_fragmented_vertical_scan", "medium", "moderate");
     }
@@ -5190,6 +5230,9 @@ network_slow_horizontal_observe(const char *interface_name,
             entry->host_count, entry->packets,
             (long long)(now->tv_sec - entry->first_seen.tv_sec),
             cfg.network_slow_scan_window_seconds);
+        network_scan_notification_publish("slow_horizontal_scan", "medium",
+            source, first_target, ip->destination_port,
+            ip->protocol == 6 ? "tcp" : "udp", interface_name);
         network_finding_record(interface_name, source, source_mac,
             "network_slow_horizontal_scan", "medium", "moderate");
     }
@@ -5275,6 +5318,9 @@ network_slow_distributed_observe(const char *interface_name,
             entry->source_count, entry->packets,
             (long long)(now->tv_sec - entry->first_seen.tv_sec),
             cfg.network_slow_scan_window_seconds);
+        network_scan_notification_publish("slow_distributed_scan", "medium",
+            first_source, destination, ip->destination_port,
+            ip->protocol == 6 ? "tcp" : "udp", interface_name);
         network_finding_record(interface_name, first_source, source_mac,
             "network_slow_distributed_scan", "medium", "moderate");
     }
@@ -5400,6 +5446,9 @@ network_scan_observe(const char *interface_name,
                 ip->protocol == 6 ? "tcp" : "udp", ip->tcp_flags,
                 entry->port_count, entry->packets,
                 cfg.network_scan_window_seconds);
+            network_scan_notification_publish(signature, "medium", source,
+                destination, ip->destination_port,
+                ip->protocol == 6 ? "tcp" : "udp", interface_name);
             network_finding_record(interface_name, source, source_mac,
                                    "network_vertical_scan", "medium", "moderate");
         }
@@ -5839,6 +5888,8 @@ network_ipv6_udp_scan_alert_observe(const char *interface_name,
         "SCAN_ALERT rule=udp6_vertical_scan severity=medium confidence=moderate geometry=vertical interface=%s source=%s source_mac=%s destination=%s unique_ports=%u packets=%u window_seconds=%u evidence=distinct_udp_destination_ports action=alert_only",
         interface_name, source_text, source_mac, destination_text,
         result.unique_ports, result.packets, cfg.network_scan_window_seconds);
+    network_scan_notification_publish("udp6_vertical_scan", "medium",
+        source_text, destination_text, 0, "udp", interface_name);
     network_ipv6_finding_record(interface_name, result.source,
         result.source_mac, "udp6_vertical_scan", "medium", "moderate");
 }
@@ -6214,6 +6265,9 @@ network_tcp_connect_observe(const char *interface_name,
                     destination_known ? "yes" : "no", syn_scan->port_count,
                     campaign->port_count, campaign->handshakes,
                     cfg.network_scan_window_seconds);
+                network_scan_notification_publish("tcp_connect_scan_compatible",
+                    "medium", source, destination, campaign->ports[0],
+                    "tcp", interface_name);
                 network_finding_record(interface_name, source, source_mac,
                                        "tcp_connect_scan", "medium", "strong");
             }
@@ -6311,6 +6365,9 @@ network_ipv6_tcp_scan_observe(const char *interface_name,
         "SCAN_ALERT rule=tcp6_syn_vertical_scan_compatible severity=medium confidence=moderate geometry=vertical interface=%s source=%s source_mac=%s destination=%s tcp_flags=0x02 unique_ports=%u packets=%u window_seconds=%u evidence=distinct_tcp_syn_destination_ports action=alert_only",
         interface_name, source_text, source_mac, destination_text,
         entry->port_count, entry->packets, cfg.network_scan_window_seconds);
+    network_scan_notification_publish("tcp6_syn_vertical_scan_compatible",
+        "medium", source_text, destination_text, entry->ports[0],
+        "tcp", interface_name);
     network_ipv6_finding_record(interface_name, entry->source,
         entry->source_mac, "tcp6_syn_vertical_scan", "medium", "moderate");
     entry->alerted = 1;
@@ -6476,6 +6533,9 @@ network_ipv6_tcp_horizontal_observe(const char *interface_name,
         interface_name, source_text, source_mac, (unsigned)entry->destination_port,
         first_destination, entry->destination_count, entry->packets,
         cfg.network_scan_window_seconds);
+    network_scan_notification_publish("tcp6_syn_horizontal_scan_compatible",
+        "medium", source_text, first_destination, entry->destination_port,
+        "tcp", interface_name);
     network_ipv6_finding_record(interface_name, entry->source,
         entry->source_mac, "tcp6_syn_horizontal_scan", "medium", "moderate");
     entry->alerted = 1;
@@ -6705,6 +6765,9 @@ network_ipv6_tcp_distributed_observe(const char *interface_name,
         interface_name, destination_text, (unsigned)entry->destination_port,
         first_source_text, source_mac, entry->source_count, entry->packets,
         cfg.network_scan_window_seconds);
+    network_scan_notification_publish("tcp6_syn_distributed_scan_compatible",
+        "medium", first_source_text, destination_text, entry->destination_port,
+        "tcp", interface_name);
     network_ipv6_finding_record(interface_name, entry->sources[0],
         entry->first_source_mac, "tcp6_syn_distributed_scan", "medium", "moderate");
     entry->alerted = 1;
