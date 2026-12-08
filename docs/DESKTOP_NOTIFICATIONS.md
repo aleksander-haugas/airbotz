@@ -15,7 +15,29 @@ causes the event to be dropped rather than delaying packet processing. Exact
 duplicate records are suppressed for 30 seconds in a bounded in-memory cache.
 The publisher has no read path and cannot receive commands.
 
-This change provides the tested publisher primitive only. It is not enabled
-by default and is not yet wired to scan detection call sites; no configuration
-or running-service behavior changes until that integration is separately
-implemented and validated.
+## Enablement
+
+Notifications are disabled by default. To enable them, add these settings to
+the root-owned AirBotz configuration. Replace the path and UID with the values
+for the unprivileged desktop account:
+
+```ini
+desktop_notifications_enabled=true
+notification_fifo_path=/var/run/xdg/USER/airbotz-notify.fifo
+notification_uid=1001
+```
+
+The feature requires network capture and scan detection to be enabled as well.
+The desktop agent must be running as that user with the FIFO inside their
+0700-owned runtime directory. The configured FIFO basename must be
+`airbotz-notify.fifo`, matching the listener.
+
+If the FIFO is absent, its permissions are unexpected, or the desktop session
+is closed, notifications are dropped and packet detection continues normally.
+Port 0 means the detector did not provide one destination port (for example,
+a multi-port IPv6 UDP campaign).
+
+Notifications are informational only. The channel never changes PF policy,
+blocks traffic, or treats LAN membership, RFC1918 addresses, or known MAC
+addresses as proof of trust. Packet source and destination addresses come
+from each observed event; no DHCP address is hardcoded.

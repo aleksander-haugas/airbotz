@@ -751,6 +751,9 @@ int config_load(const char *path, struct ab_config *c) {
             bit = UINT64_C(1) << 58;
             if ((seen & bit) || !*v || v[0] != '/' ||
                 v[strlen(v) - 1] == '/' ||
+                strlen(v) < sizeof("/airbotz-notify.fifo") - 1 ||
+                strcmp(v + strlen(v) - (sizeof("/airbotz-notify.fifo") - 1),
+                       "/airbotz-notify.fifo") != 0 ||
                 strstr(v, "/../") != NULL || strstr(v, "/./") != NULL ||
                 strlen(v) >= sizeof(c->notification_fifo_path)) {
                 fclose(f);

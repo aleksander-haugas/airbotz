@@ -192,48 +192,48 @@ main(void)
     assert(cfg.desktop_notifications_enabled == 0 &&
            cfg.notification_fifo_path[0] == '\0' &&
            cfg.notification_uid == 0);
-    assert(load_text("desktop_notifications_enabled=true\\n",
-                     sizeof("desktop_notifications_enabled=true\\n") - 1,
+    assert(load_text("desktop_notifications_enabled=true\n",
+                     sizeof("desktop_notifications_enabled=true\n") - 1,
                      &cfg) == -1);
-    assert(load_text("desktop_notifications_enabled=true\\n"
-                     "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\\n"
-                     "notification_uid=1001\\n",
-                     sizeof("desktop_notifications_enabled=true\\n"
-                            "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\\n"
-                            "notification_uid=1001\\n") - 1, &cfg) == -1);
-    assert(load_text("network_capture_enabled=true\\n"
-                     "network_interfaces=em0\\n"
-                     "network_capture_buffer_bytes=65535\\n"
-                     "network_scan_detection_enabled=true\\n"
-                     "network_scan_window_seconds=60\\n"
-                     "network_scan_unique_ports_threshold=8\\n"
-                     "network_scan_unique_hosts_threshold=8\\n"
-                     "network_scan_unique_sources_threshold=5\\n"
-                     "desktop_notifications_enabled=true\\n"
-                     "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\\n"
-                     "notification_uid=1001\\n",
-                     sizeof("network_capture_enabled=true\\n"
-                            "network_interfaces=em0\\n"
-                            "network_capture_buffer_bytes=65535\\n"
-                            "network_scan_detection_enabled=true\\n"
-                            "network_scan_window_seconds=60\\n"
-                            "network_scan_unique_ports_threshold=8\\n"
-                            "network_scan_unique_hosts_threshold=8\\n"
-                            "network_scan_unique_sources_threshold=5\\n"
-                            "desktop_notifications_enabled=true\\n"
-                            "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\\n"
-                            "notification_uid=1001\\n") - 1, &cfg) == 0);
+    assert(load_text("desktop_notifications_enabled=true\n"
+                     "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\n"
+                     "notification_uid=1001\n",
+                     sizeof("desktop_notifications_enabled=true\n"
+                            "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\n"
+                            "notification_uid=1001\n") - 1, &cfg) == -1);
+    assert(load_text("network_capture_enabled=true\n"
+                     "network_interfaces=em0\n"
+                     "network_capture_buffer_bytes=65535\n"
+                     "network_scan_detection_enabled=true\n"
+                     "network_scan_window_seconds=60\n"
+                     "network_scan_unique_ports_threshold=8\n"
+                     "network_scan_unique_hosts_threshold=8\n"
+                     "network_scan_unique_sources_threshold=5\n"
+                     "desktop_notifications_enabled=true\n"
+                     "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\n"
+                     "notification_uid=1001\n",
+                     sizeof("network_capture_enabled=true\n"
+                            "network_interfaces=em0\n"
+                            "network_capture_buffer_bytes=65535\n"
+                            "network_scan_detection_enabled=true\n"
+                            "network_scan_window_seconds=60\n"
+                            "network_scan_unique_ports_threshold=8\n"
+                            "network_scan_unique_hosts_threshold=8\n"
+                            "network_scan_unique_sources_threshold=5\n"
+                            "desktop_notifications_enabled=true\n"
+                            "notification_fifo_path=/var/run/xdg/test/airbotz-notify.fifo\n"
+                            "notification_uid=1001\n") - 1, &cfg) == 0);
     assert(cfg.desktop_notifications_enabled == 1 &&
            cfg.notification_uid == 1001 &&
            strcmp(cfg.notification_fifo_path,
                   "/var/run/xdg/test/airbotz-notify.fifo") == 0);
-    assert(load_text("desktop_notifications_enabled=false\\n"
-                     "notification_fifo_path=relative/fifo\\n",
-                     sizeof("desktop_notifications_enabled=false\\n"
-                            "notification_fifo_path=relative/fifo\\n") - 1,
+    assert(load_text("desktop_notifications_enabled=false\n"
+                     "notification_fifo_path=relative/fifo\n",
+                     sizeof("desktop_notifications_enabled=false\n"
+                            "notification_fifo_path=relative/fifo\n") - 1,
                      &cfg) == -1);
-    assert(load_text("notification_uid=0\\n",
-                     sizeof("notification_uid=0\\n") - 1, &cfg) == -1);
+    assert(load_text("notification_uid=0\n",
+                     sizeof("notification_uid=0\n") - 1, &cfg) == -1);
     assert(load_text("integrity_signature_required=true\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\n",
                      sizeof("integrity_signature_required=true\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\n") - 1,
                      &cfg) == 0);
