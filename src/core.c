@@ -9818,7 +9818,93 @@ handle_readonly_status(const char *request, char *response,
     char full[IPC_RESPONSE_SIZE], *save = NULL, *token;
     size_t used = 0, i;
 
-    if (!request || strcmp(request, "STATUS") != 0) {
+    if (!request) {
+        (void)snprintf(response, response_size, "ERROR command not allowed\n");
+        return -1;
+    }
+    if (strncmp(request, "LAN_PAGE ", 9) == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        size_t indices[NETWORK_DEVICE_INVENTORY_MAX];
+        size_t matches = 0, emitted = 0, j;
+        const struct airbotz_network_context *network_context =
+            network_slot_count > 0 ? &network_slots[0].network_context : NULL;
+        errno = 0;
+        offset = strtoul(request + 9, &end, 10);
+        if (errno != 0 || !end || *end != '\0' || request[9] == '-' ||
+            offset > NETWORK_DEVICE_INVENTORY_MAX || !network_context ||
+            !network_context->interface_name[0] ||
+            !network_context->ipv4_network[0]) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid LAN page request or network context unavailable\n");
+            return -1;
+        }
+        for (j = 0; j < network_device_inventory_count; j++) {
+            const struct storage_network_device *device =
+                &network_device_inventory[j];
+            if (strcmp(device->interface_name,
+                       network_context->interface_name) == 0 &&
+                airbotz_ipv4_in_subnet(device->ipv4,
+                    network_context->ipv4_network,
+                    network_context->ipv4_prefix))
+                indices[matches++] = j;
+        }
+        for (j = 1; j < matches; j++) {
+            size_t value = indices[j], k = j;
+            while (k > 0) {
+                const struct storage_network_device *left =
+                    &network_device_inventory[indices[k - 1]];
+                const struct storage_network_device *right =
+                    &network_device_inventory[value];
+                int order = strcmp(left->mac, right->mac);
+                if (order == 0) order = strcmp(left->ipv4, right->ipv4);
+                if (order <= 0) break;
+                indices[k] = indices[k - 1];
+                k--;
+            }
+            indices[k] = value;
+        }
+        if ((size_t)offset > matches) {
+            (void)snprintf(response, response_size,
+                "ERROR LAN page offset exceeds match count %zu\n", matches);
+            return -1;
+        }
+        {
+            int n = snprintf(response, response_size,
+                "OK schema=1 lan_offset=%lu lan_matched=%zu lan_next=",
+                offset, matches);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used = (size_t)n;
+        }
+        if ((size_t)offset + 25U < matches) {
+            int n = snprintf(response + used, response_size - used,
+                "%zu lan_records=", (size_t)offset + 25U);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        } else {
+            int n = snprintf(response + used, response_size - used,
+                "end lan_records=");
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        for (j = (size_t)offset; j < matches && emitted < 25U;
+             j++, emitted++) {
+            const struct storage_network_device *device =
+                &network_device_inventory[indices[j]];
+            int n = snprintf(response + used, response_size - used,
+                "%s%s@%s@%lld@%lld@%llu",
+                emitted ? ";" : "", device->mac, device->ipv4,
+                (long long)device->first_seen, (long long)device->last_seen,
+                (unsigned long long)device->observations);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        if (used + 2U > response_size) return -1;
+        response[used++] = '\n';
+        response[used] = '\0';
+        return 0;
+    }
+    if (strcmp(request, "STATUS") != 0) {
         (void)snprintf(response, response_size, "ERROR command not allowed\n");
         return -1;
     }
