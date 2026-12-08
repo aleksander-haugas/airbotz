@@ -54,7 +54,7 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
     struct stat st, dir_st;
     char lock_path[sizeof(ro_path) + 8];
     mode_t old_mask;
-    int fd, n;
+    int fd, n, bound = 0;
 
     if (!path || path[0] != '/' || strlen(path) >= sizeof(address.sun_path) ||
         allowed_uid == 0 || !handler || geteuid() != 0 || ro_listener >= 0)
@@ -118,6 +118,8 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
     old_mask = umask(0777);
     n = bind(ro_listener, (struct sockaddr *)&address, sizeof(address));
     umask(old_mask);
+    if (n == 0)
+        bound = 1;
     if (n != 0 || chown(path, allowed_uid, (gid_t)-1) != 0 ||
         chmod(path, 0600) != 0 || listen(ro_listener, 4) != 0)
         goto fail;
@@ -149,7 +151,7 @@ fail:
             close(ro_listener);
             ro_listener = -1;
         }
-        if (lstat(path, &st) == 0 && S_ISSOCK(st.st_mode) &&
+        if (bound && lstat(path, &st) == 0 && S_ISSOCK(st.st_mode) &&
             st.st_uid == allowed_uid)
             (void)unlink(path);
         if (ro_lock >= 0) {
