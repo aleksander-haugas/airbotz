@@ -778,6 +778,22 @@ int config_load(const char *path, struct ab_config *c) {
             }
             if (x == 0) { fclose(f); return -1; }
             c->notification_uid = (unsigned)x;
+        } else if (!strcmp(k, "readonly_socket_uid")) {
+            const char *digit;
+            unsigned long x = 0;
+            bit = UINT64_C(1) << 60;
+            if ((seen & bit) || !*v) { fclose(f); return -1; }
+            seen |= bit;
+            for (digit = v; *digit; digit++) {
+                if (*digit < '0' || *digit > '9' ||
+                    x > (UINT_MAX - (unsigned long)(*digit - '0')) / 10UL) {
+                    fclose(f);
+                    return -1;
+                }
+                x = x * 10UL + (unsigned long)(*digit - '0');
+            }
+            if (x == 0) { fclose(f); return -1; }
+            c->readonly_socket_uid = (unsigned)x;
         } else if (!strcmp(k, "integrity_signature_required")) {
             bit = UINT64_C(1) << 55;
             if (seen & bit) { fclose(f); return -1; }
