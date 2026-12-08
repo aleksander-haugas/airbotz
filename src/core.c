@@ -3764,17 +3764,62 @@ network_device_inventory_lookup(const char *interface_name, const char *ipv4,
 }
 
 static void
+network_device_set_network(struct storage_network_device *entry,
+    const struct airbotz_network_context *context, const char *source)
+{
+    size_t i, length;
+
+    if (!entry)
+        return;
+    snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "-");
+    snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "-");
+    entry->network_prefix = 0;
+    snprintf(entry->network_source, sizeof(entry->network_source), "%s",
+             source ? source : "unknown");
+    if (!context)
+        return;
+    if (context->ipv4_network[0]) {
+        snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s",
+                 context->ipv4_network);
+        entry->network_prefix = context->ipv4_prefix;
+    }
+    length = strnlen(context->ssid, sizeof(context->ssid));
+    if (length > 0 && length <= AIRBOTZ_NETWORK_SSID_MAX - 1) {
+        for (i = 0; i < length; i++)
+            (void)snprintf(entry->network_ssid_hex + i * 2U,
+                sizeof(entry->network_ssid_hex) - i * 2U, "%02x",
+                (unsigned char)context->ssid[i]);
+        entry->network_ssid_hex[length * 2U] = '\0';
+    }
+}
+
+static void
 network_device_inventory_observe(const char *interface_name,
                                  const struct net_arp_observation *arp)
 {
     struct storage_network_device *entry = NULL;
-    size_t i, oldest = 0;
+    struct storage_network_device network_identity;
+    size_t i, oldest = 0, slot_index;
     time_t now = time(NULL);
     char ip[INET_ADDRSTRLEN], mac[18];
 
     if (!interface_name || !arp || now <= 0 ||
         inet_ntop(AF_INET, arp->sender_ipv4, ip, sizeof(ip)) == NULL)
         return;
+    memset(&network_identity, 0, sizeof(network_identity));
+    snprintf(network_identity.network_ssid_hex,
+             sizeof(network_identity.network_ssid_hex), "-");
+    snprintf(network_identity.network_ipv4,
+             sizeof(network_identity.network_ipv4), "-");
+    snprintf(network_identity.network_source,
+             sizeof(network_identity.network_source), "unknown");
+    for (slot_index = 0; slot_index < network_slot_count; slot_index++) {
+        if (strcmp(network_slots[slot_index].name, interface_name) == 0) {
+            network_device_set_network(&network_identity,
+                &network_slots[slot_index].network_context, "observed");
+            break;
+        }
+    }
     (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
         arp->sender_mac[0], arp->sender_mac[1], arp->sender_mac[2],
         arp->sender_mac[3], arp->sender_mac[4], arp->sender_mac[5]);
@@ -3783,7 +3828,10 @@ network_device_inventory_observe(const char *interface_name,
         struct storage_network_device *candidate = &network_device_inventory[i];
         if (strcmp(candidate->interface_name, interface_name) == 0 &&
             strcmp(candidate->ipv4, ip) == 0 &&
-            strcmp(candidate->mac, mac) == 0) {
+            strcmp(candidate->mac, mac) == 0 &&
+            strcmp(candidate->network_ssid_hex, network_identity.network_ssid_hex) == 0 &&
+            strcmp(candidate->network_ipv4, network_identity.network_ipv4) == 0 &&
+            candidate->network_prefix == network_identity.network_prefix) {
             entry = candidate;
             break;
         }
@@ -3803,6 +3851,13 @@ network_device_inventory_observe(const char *interface_name,
                  interface_name);
         snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ip);
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+        snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "%s",
+                 network_identity.network_ssid_hex);
+        snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s",
+                 network_identity.network_ipv4);
+        entry->network_prefix = network_identity.network_prefix;
+        snprintf(entry->network_source, sizeof(entry->network_source), "%s",
+                 network_identity.network_source);
         entry->first_seen = now;
         entry->observations = 1;
     } else if (entry->observations < UINT64_MAX) {
@@ -4416,21 +4471,32 @@ static int
 network_device_inventory_restore(void)
 {
     size_t count = 0, i, used = 0;
+    int migrated = 0;
     if (storage_load_network_devices(network_device_inventory,
             NETWORK_DEVICE_INVENTORY_MAX, &count) != 0)
         return -1;
 
     /*
-     * Normalize legacy rows before the inventory is exposed. The stable
-     * identity of an ARP observation is interface + IPv4 + MAC; exact
-     * duplicates are merged, while a different MAC for a reused IP remains
-     * a separate historical mapping.
+     * Old records did not store network identity. The operator has confirmed
+     * that the existing inventory belongs to one LAN, so assign the current
+     * read-only interface context once and persist it as legacy_assumed.
+     * Future observations are tagged independently as observed.
      */
     for (i = 0; i < count; i++) {
         struct storage_network_device current = network_device_inventory[i];
         unsigned octets[6];
         char extra;
         size_t j;
+        if (strcmp(current.network_source, "unknown") == 0 ||
+            !current.network_source[0]) {
+            struct airbotz_network_context context;
+            if (airbotz_network_context_read(current.interface_name,
+                    &context) == 0 && context.ipv4_network[0]) {
+                network_device_set_network(&current, &context,
+                                           "legacy_assumed");
+                migrated = 1;
+            }
+        }
         if (sscanf(current.mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
                 &octets[0], &octets[1], &octets[2],
                 &octets[3], &octets[4], &octets[5], &extra) != 6)
@@ -4444,7 +4510,10 @@ network_device_inventory_restore(void)
             struct storage_network_device *known = &network_device_inventory[j];
             if (strcmp(known->interface_name, current.interface_name) == 0 &&
                 strcmp(known->ipv4, current.ipv4) == 0 &&
-                strcmp(known->mac, current.mac) == 0)
+                strcmp(known->mac, current.mac) == 0 &&
+                strcmp(known->network_ssid_hex, current.network_ssid_hex) == 0 &&
+                strcmp(known->network_ipv4, current.network_ipv4) == 0 &&
+                known->network_prefix == current.network_prefix)
                 break;
         }
         if (j < used) {
@@ -4462,8 +4531,8 @@ network_device_inventory_restore(void)
         network_device_inventory[used++] = current;
     }
     network_device_inventory_count = used;
-    network_device_inventory_dirty = (used != count);
-    network_device_inventory_last_save = time(NULL);
+    network_device_inventory_dirty = (used != count) || migrated;
+    network_device_inventory_last_save = migrated ? 0 : time(NULL);
     return 0;
 }
 
@@ -8925,6 +8994,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         struct arp_mac_group {
             char mac[18];
             char latest_ipv4[16];
+            char latest_network_ssid_hex[65];
+            char latest_network_ipv4[16];
+            unsigned latest_network_prefix;
+            char latest_network_source[16];
             time_t first_seen, last_seen;
             uint64_t observations;
             size_t ip_records;
@@ -8953,6 +9026,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 memset(&groups[group_count], 0, sizeof(groups[group_count]));
                 snprintf(groups[group_count].mac, sizeof(groups[group_count].mac), "%s", device->mac);
                 snprintf(groups[group_count].latest_ipv4, sizeof(groups[group_count].latest_ipv4), "%s", device->ipv4);
+                snprintf(groups[group_count].latest_network_ssid_hex, sizeof(groups[group_count].latest_network_ssid_hex), "%s", device->network_ssid_hex);
+                snprintf(groups[group_count].latest_network_ipv4, sizeof(groups[group_count].latest_network_ipv4), "%s", device->network_ipv4);
+                groups[group_count].latest_network_prefix = device->network_prefix;
+                snprintf(groups[group_count].latest_network_source, sizeof(groups[group_count].latest_network_source), "%s", device->network_source);
                 groups[group_count].first_seen = device->first_seen;
                 groups[group_count].last_seen = device->last_seen;
                 groups[group_count].observations = device->observations;
@@ -8964,6 +9041,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 if (device->last_seen > g->last_seen) {
                     g->last_seen = device->last_seen;
                     snprintf(g->latest_ipv4, sizeof(g->latest_ipv4), "%s", device->ipv4);
+                    snprintf(g->latest_network_ssid_hex, sizeof(g->latest_network_ssid_hex), "%s", device->network_ssid_hex);
+                    snprintf(g->latest_network_ipv4, sizeof(g->latest_network_ipv4), "%s", device->network_ipv4);
+                    g->latest_network_prefix = device->network_prefix;
+                    snprintf(g->latest_network_source, sizeof(g->latest_network_source), "%s", device->network_source);
                 }
                 if (UINT64_MAX - g->observations < device->observations) g->observations = UINT64_MAX;
                 else g->observations += device->observations;
@@ -9002,9 +9083,12 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             const struct arp_mac_group *g = &groups[j];
             const char *state = g->last_seen <= now && now - g->last_seen < 300 ? "ONLINE" : "OFFLINE";
             int n = snprintf(response + used, response_size - used,
-                "device mac=%s latest_ipv4=%s ip_records=%zu first_seen=%lld last_seen=%lld observations=%llu state=%s\n",
-                g->mac, g->latest_ipv4, g->ip_records, (long long)g->first_seen,
-                (long long)g->last_seen, (unsigned long long)g->observations, state);
+                "device mac=%s latest_ipv4=%s ip_records=%zu network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu state=%s\n",
+                g->mac, g->latest_ipv4, g->ip_records,
+                g->latest_network_ssid_hex, g->latest_network_ipv4,
+                g->latest_network_prefix, g->latest_network_source,
+                (long long)g->first_seen, (long long)g->last_seen,
+                (unsigned long long)g->observations, state);
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
@@ -9065,9 +9149,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (strcasecmp(d->mac, tokens[1]) != 0) continue;
             if (skipped++ < (size_t)offset) continue;
             n = snprintf(response + used_local, response_size - used_local,
-                "ip interface=%s ipv4=%s first_seen=%lld last_seen=%lld observations=%llu\n",
-                d->interface_name, d->ipv4, (long long)d->first_seen,
-                (long long)d->last_seen, (unsigned long long)d->observations);
+                "ip interface=%s ipv4=%s network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu\n",
+                d->interface_name, d->ipv4, d->network_ssid_hex,
+                d->network_ipv4, d->network_prefix, d->network_source,
+                (long long)d->first_seen, (long long)d->last_seen,
+                (unsigned long long)d->observations);
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
             used_local += (size_t)n;
             emitted++;
