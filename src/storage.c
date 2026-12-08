@@ -1129,7 +1129,7 @@ storage_load_network_devices(struct storage_network_device *entries,
     char ssid_hex[65], network_ipv4[16], network_source[16];
     long long first_seen, last_seen;
     unsigned long long observations;
-    unsigned network_prefix;
+    unsigned network_prefix, reappearances;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1157,12 +1157,13 @@ storage_load_network_devices(struct storage_network_device *entries,
         network_ipv4[0] = '\0';
         network_source[0] = '\0';
         network_prefix = 0;
+        reappearances = 0;
         fields = sscanf(line,
-            "%15s %15s %17s %lld %lld %llu %64s %15s %u %15s %c",
+            "%15s %15s %17s %lld %lld %llu %64s %15s %u %15s %u %c",
             interface_name, ipv4, mac, &first_seen, &last_seen,
             &observations, ssid_hex, network_ipv4, &network_prefix,
-            network_source, &extra);
-        if ((fields != 6 && fields != 10) || used >= capacity) {
+            network_source, &reappearances, &extra);
+        if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1177,6 +1178,8 @@ storage_load_network_devices(struct storage_network_device *entries,
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s", network_ipv4);
             snprintf(entry->network_source, sizeof(entry->network_source), "%s", network_source);
             entry->network_prefix = network_prefix;
+            if (fields == 11)
+                entry->reappearances = (uint32_t)reappearances;
         } else {
             snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "-");
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "-");
@@ -1219,14 +1222,15 @@ write_network_devices(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_network_device *entry = &snapshot->entries[i];
         if (!valid_network_device(entry) ||
-            fprintf(f, "%s %s %s %lld %lld %llu %s %s %u %s\n",
+            fprintf(f, "%s %s %s %lld %lld %llu %s %s %u %s %u\n",
                     entry->interface_name, entry->ipv4, entry->mac,
                     (long long)entry->first_seen, (long long)entry->last_seen,
                     (unsigned long long)entry->observations,
                     entry->network_ssid_hex[0] ? entry->network_ssid_hex : "-",
                     entry->network_ipv4[0] ? entry->network_ipv4 : "-",
                     entry->network_prefix,
-                    entry->network_source[0] ? entry->network_source : "unknown") < 0)
+                    entry->network_source[0] ? entry->network_source : "unknown",
+                    (unsigned)entry->reappearances) < 0)
             return -1;
     }
     return 0;
