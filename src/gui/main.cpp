@@ -1,14 +1,19 @@
 #include <QApplication>
 #include <QFrame>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocalSocket>
 #include <QMainWindow>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <unistd.h>
 
 class AirBotzWindow final : public QMainWindow {
 public:
@@ -49,7 +54,7 @@ public:
             if (i == 0) button->setChecked(true);
         }
         side->addStretch();
-        auto *version = new QLabel(QStringLiteral("Interfaz inicial · Qt 6"), sidebar);
+        auto *version = new QLabel(QStringLiteral("Qt 6 · consulta local"), sidebar);
         version->setObjectName(QStringLiteral("muted"));
         side->addWidget(version);
 
@@ -62,11 +67,11 @@ public:
         page_title_->setObjectName(QStringLiteral("pageTitle"));
         top->addWidget(page_title_);
         top->addStretch();
-        auto *connection = new QLabel(QStringLiteral("DAEMON · SIN CONEXIÓN"), content);
-        connection->setObjectName(QStringLiteral("connectionState"));
-        top->addWidget(connection);
+        connection_state_ = new QLabel(QStringLiteral("DAEMON · SIN CONEXIÓN"), content);
+        connection_state_->setObjectName(QStringLiteral("connectionState"));
+        top->addWidget(connection_state_);
         content_layout->addLayout(top);
-        auto *description = new QLabel(QStringLiteral("Panel de supervisión local. La consulta segura al daemon se integrará en la siguiente fase."), content);
+        auto *description = new QLabel(QStringLiteral("Supervisión local mediante un canal IPC independiente y limitado a consultas de estado."), content);
         description->setObjectName(QStringLiteral("muted"));
         description->setWordWrap(true);
         content_layout->addWidget(description);
@@ -78,11 +83,11 @@ public:
         pages_layout->setContentsMargins(0, 0, 4, 0);
         pages_layout->setSpacing(14);
         stack_->addWidget(make_overview());
-        stack_->addWidget(make_placeholder(QStringLiteral("Alertas"), QStringLiteral("Los eventos recientes aparecerán aquí cuando se conecte la fuente de consulta de solo lectura."), QStringLiteral("No se muestran eventos simulados.")));
+        stack_->addWidget(make_placeholder(QStringLiteral("Alertas"), QStringLiteral("Los eventos recientes se incorporarán en una fase posterior mediante una consulta específica de solo lectura."), QStringLiteral("No se muestran eventos simulados.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Red"), QStringLiteral("Actividad de interfaces, observaciones ARP/IPv6 y patrones de escaneo."), QStringLiteral("Los dispositivos de la red se tratarán como no confiables por defecto; conocer una IP o MAC no la convierte en segura.")));
-        stack_->addWidget(make_placeholder(QStringLiteral("Auditoría"), QStringLiteral("Resultados de controles del host, con estado, severidad, evidencia y recomendación."), QStringLiteral("La GUI solo presentará resultados. La ejecución de auditorías privilegiadas seguirá bajo control del daemon.")));
+        stack_->addWidget(make_placeholder(QStringLiteral("Auditoría"), QStringLiteral("Resultados de controles del host, con estado, severidad, evidencia y recomendación."), QStringLiteral("La ejecución de auditorías privilegiadas no está disponible por el canal gráfico.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Integridad"), QStringLiteral("Estado del baseline, última verificación y cambios detectados."), QStringLiteral("La actualización del baseline seguirá siendo una operación administrativa explícita.")));
-        stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta primera versión no modifica archivos, PF, servicios ni políticas.")));
+        stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta interfaz no modifica archivos, PF, servicios ni políticas.")));
         pages_layout->addWidget(stack_);
         scroll->setWidget(pages_widget);
         content_layout->addWidget(scroll, 1);
@@ -105,9 +110,48 @@ public:
             QLabel#panelBody { color: #cbd5e1; }
             QScrollArea { background: transparent; }
         )"));
+
+        socket_ = new QLocalSocket(this);
+        connect(socket_, &QLocalSocket::connected, this, [this]() {
+            const QByteArray request("STATUS\n");
+            if (socket_->write(request) != request.size() || !socket_->flush()) {
+                socket_->abort();
+                mark_disconnected();
+            }
+        });
+        connect(socket_, &QLocalSocket::readyRead, this, [this]() {
+            socket_buffer_.append(socket_->readAll());
+            if (socket_buffer_.size() > 4096) {
+                socket_->abort();
+                mark_disconnected();
+                return;
+            }
+            const qsizetype newline = socket_buffer_.indexOf('\n');
+            if (newline >= 0) {
+                const QByteArray line = socket_buffer_.left(newline);
+                socket_buffer_.clear();
+                apply_status(line);
+            }
+        });
+        connect(socket_, &QLocalSocket::errorOccurred, this,
+                [this](QLocalSocket::LocalSocketError) {
+            socket_buffer_.clear();
+            if (!status_received_)
+                mark_disconnected();
+        });
+        refresh_timer_ = new QTimer(this);
+        refresh_timer_->setInterval(2000);
+        connect(refresh_timer_, &QTimer::timeout, this, [this]() {
+            refresh_status();
+        });
+        refresh_timer_->start();
+        refresh_status();
     }
+
 private:
-    QWidget *make_panel(const QString &title, const QString &value, const QString &body) {
+    QWidget *make_panel(const QString &title, const QString &value,
+                        const QString &body, QLabel **value_out = nullptr,
+                        QLabel **body_out = nullptr) {
         auto *panel = new QFrame();
         panel->setObjectName(QStringLiteral("panel"));
         auto *box = new QVBoxLayout(panel);
@@ -121,6 +165,8 @@ private:
         auto *detail = new QLabel(body, panel);
         detail->setObjectName(QStringLiteral("panelBody"));
         detail->setWordWrap(true);
+        if (value_out) *value_out = main;
+        if (body_out) *body_out = detail;
         box->addWidget(heading);
         box->addWidget(main);
         box->addWidget(detail);
@@ -135,12 +181,12 @@ private:
         layout->setSpacing(14);
         auto *grid = new QHBoxLayout();
         grid->setSpacing(14);
-        grid->addWidget(make_panel(QStringLiteral("SERVICIO"), QStringLiteral("Sin consultar"), QStringLiteral("El estado real aparecerá al habilitar la API de lectura.")));
-        grid->addWidget(make_panel(QStringLiteral("CAPTURA DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Interfaces y contadores BPF; sin inferir actividad.")));
-        grid->addWidget(make_panel(QStringLiteral("PF"), QStringLiteral("Sin consultar"), QStringLiteral("Estado y resumen de reglas en modo observacional.")));
+        grid->addWidget(make_panel(QStringLiteral("SERVICIO"), QStringLiteral("Sin consultar"), QStringLiteral("Estado del proceso AirBotz."), &service_value_));
+        grid->addWidget(make_panel(QStringLiteral("CAPTURA DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Estado BPF y paquetes observados."), &network_value_));
+        grid->addWidget(make_panel(QStringLiteral("PF"), QStringLiteral("Sin consultar"), QStringLiteral("Estado observado del filtro."), &pf_value_));
         layout->addLayout(grid);
-        layout->addWidget(make_panel(QStringLiteral("ESTADO DE LA INTEGRACIÓN"), QStringLiteral("Conexión de solo lectura pendiente"), QStringLiteral("La interfaz gráfica todavía no consulta el socket administrativo. Se añadirá un canal independiente, con permisos y comandos estrictamente de lectura.")));
-        layout->addWidget(make_panel(QStringLiteral("PRINCIPIOS DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("La ventana se ejecuta como usuario de escritorio. No cambia PF, no bloquea direcciones, no inicia ni detiene servicios y no escribe la configuración.")));
+        layout->addWidget(make_panel(QStringLiteral("RESUMEN DE ACTIVIDAD"), QStringLiteral("Esperando estado"), QStringLiteral("Las métricas aparecerán cuando el daemon responda por el socket de solo lectura."), nullptr, &summary_body_));
+        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El socket acepta únicamente STATUS. No permite bloquear IP, modificar PF, iniciar auditorías ni cambiar configuración.")));
         layout->addStretch();
         return page;
     }
@@ -149,14 +195,73 @@ private:
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(14);
-        layout->addWidget(make_panel(title.toUpper(), QStringLiteral("Pendiente de conexión"), description));
+        layout->addWidget(make_panel(title.toUpper(), QStringLiteral("Pendiente"), description));
         layout->addWidget(make_panel(QStringLiteral("LÍMITE OPERATIVO"), QStringLiteral("Solo lectura"), boundary));
         layout->addStretch();
         return page;
     }
+    void refresh_status() {
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        if (socket_->state() != QLocalSocket::UnconnectedState)
+            socket_->abort();
+        socket_buffer_.clear();
+        status_received_ = false;
+        socket_->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void mark_disconnected() {
+        connection_state_->setText(QStringLiteral("DAEMON · SIN CONEXIÓN"));
+        service_value_->setText(QStringLiteral("Sin conexión"));
+        network_value_->setText(QStringLiteral("—"));
+        pf_value_->setText(QStringLiteral("—"));
+        summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
+        status_received_ = false;
+    }
+    void apply_status(const QByteArray &line) {
+        const QString text = QString::fromUtf8(line);
+        const QStringList fields = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
+            !fields.at(1).startsWith(QStringLiteral("schema="))) {
+            mark_disconnected();
+            return;
+        }
+        QHash<QString, QString> values;
+        for (qsizetype i = 1; i < fields.size(); ++i) {
+            const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+            if (equals > 0)
+                values.insert(fields.at(i).left(equals),
+                              fields.at(i).mid(equals + 1));
+        }
+        connection_state_->setText(QStringLiteral("DAEMON · CONECTADO"));
+        service_value_->setText(QStringLiteral("Activo"));
+        network_value_->setText(values.value(QStringLiteral("network_capture"),
+                                              QStringLiteral("Desconocido")));
+        pf_value_->setText(values.value(QStringLiteral("pf"),
+                                         QStringLiteral("Desconocido")));
+        summary_body_->setText(
+            QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP: %5   ·   Bloqueo SSH: %6")
+            .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
+                 values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")),
+                 values.value(QStringLiteral("ssh_auth_failures"), QStringLiteral("—")),
+                 values.value(QStringLiteral("ssh_bruteforce_findings"), QStringLiteral("—")),
+                 values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")),
+                 values.value(QStringLiteral("ssh_auto_blocking"), QStringLiteral("—"))));
+        status_received_ = true;
+    }
+
     QStackedWidget *stack_ = nullptr;
     QLabel *page_title_ = nullptr;
+    QLabel *connection_state_ = nullptr;
+    QLabel *service_value_ = nullptr;
+    QLabel *network_value_ = nullptr;
+    QLabel *pf_value_ = nullptr;
+    QLabel *summary_body_ = nullptr;
+    QLocalSocket *socket_ = nullptr;
+    QTimer *refresh_timer_ = nullptr;
+    QByteArray socket_buffer_;
+    bool status_received_ = false;
 };
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("AirBotz"));
