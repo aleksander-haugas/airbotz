@@ -1,45 +1,52 @@
 # AirBotz Interfaces
 
-AirBotz has three independent runtime components:
+AirBotz has four independent runtime components:
 
-1. **Core daemon** (managed by the FreeBSD rc.d service): packet observation,
-   SSH monitoring, audit jobs, persistence and configured PF response. It
-   does not require either interface to be open.
-2. **Terminal CLI** (`airbotz-cli`): an explicit wrapper for the existing
-   administrative command interface. It exits with usage information when
-   invoked without a command; it never starts a foreground daemon by accident.
-3. **Desktop session agent** (`airbotz-gui`): runs as the logged-in,
-   unprivileged KDE user. At this stage it provides desktop scan notifications
-   only. It is not yet the full graphical dashboard.
+1. **Core daemon** (airbotz): packet observation, SSH monitoring, audit jobs,
+   persistence and configured PF response. It does not require either interface
+   to be open.
+2. **Terminal CLI** (airbotz-cli): explicit terminal/admin entry point.
+3. **Notification agent** (airbotz-notify-agent): unprivileged KDE session
+   process that listens on the validated private FIFO and displays scan alerts.
+4. **Qt 6 dashboard** (airbotz-gui): optional unprivileged graphical client.
+   It is a separate process and is not required by the daemon or CLI.
 
 ## Independent operation
 
-- Run `airbotz-cli status` or another supported CLI command without launching
-  the desktop agent.
-- Run `airbotz-gui` from a KDE terminal to listen for notifications.
-- Run `airbotz-gui --test` to test notification presentation.
-- The daemon continues when the CLI exits or the desktop agent is closed.
-- The CLI remains usable when KDE is not running.
+- Run airbotz-cli status without launching KDE.
+- Run airbotz-notify-agent to listen for desktop notifications.
+- Run airbotz-notify-agent --test to test notification presentation.
+- Build the optional dashboard with make gui, then install it separately
+  with make install-gui.
+- Run airbotz-gui from the logged-in desktop user.
+- The daemon continues when the CLI exits, the dashboard closes or the
+  notification agent is stopped.
 
-The existing `airbotz` executable and root-only administrative IPC socket
-retain their current behavior. The GUI agent does not access that socket, does
-not receive PF permissions, and cannot issue administrative commands. Its
-private FIFO is one-way and accepts only validated notification records.
+## Security boundary
+
+The existing administrative Unix socket remains root-only and retains its
+peer-credential checks. The Qt dashboard does not connect to that socket,
+invoke sudo/doas, or reuse administrative CLI commands.
+
+The first Qt milestone contains navigation and truthful placeholder states.
+A separate read-only IPC contract and daemon endpoint must be designed and
+tested before live status is shown. The dashboard does not modify PF, block
+addresses, start/stop services or rewrite configuration.
+
+The notification agent remains independent. Closing the dashboard does not
+stop notification delivery, and disabling Qt does not affect the daemon,
+terminal CLI or notification agent.
 
 ## Installation layout
 
-- `PREFIX/sbin/airbotz`: daemon and existing CLI command implementation.
-- `BINDIR/airbotz-cli`: terminal-only entry point.
-- `BINDIR/airbotz-gui`: unprivileged KDE notification-agent entry point.
-- `LIBEXECDIR/airbotz-notify.sh`: notification frontend.
+- PREFIX/sbin/airbotz: daemon and CLI command implementation.
+- BINDIR/airbotz-cli: terminal-only entry point.
+- LIBEXECDIR/airbotz-notify.sh: notification frontend.
+- BINDIR/airbotz-notify-agent: unprivileged notification listener launcher.
+- LIBEXECDIR/airbotz-dashboard: optional Qt 6 dashboard binary.
+- BINDIR/airbotz-gui: optional unprivileged dashboard launcher.
 
-The Makefile install target stages these files; uninstall removes only these
-managed launchers and frontend. It does not alter live configuration, daemon
-state, PF rules, or the running service.
-
-## Future GUI
-
-The full dashboard will be a separate user process and will consume a
-purpose-built, read-only status/event interface. It will not reuse or weaken
-the root-only administrative IPC channel. The terminal CLI and daemon remain
-fully usable without that dashboard.
+The normal make install does not require Qt 6 and installs no dashboard.
+make install-gui installs the optional GUI. Uninstall removes only managed
+program files and launchers; it does not alter live configuration, daemon
+state, PF rules or the running service.
