@@ -53,7 +53,14 @@ contains_all_status_fields(const char *response)
         "network_ipv6_udp_scan_evictions=0",
         "network_ipv6_udp_scan_mac_resets=0",
         "network_ipv6_udp_scan_threshold_alerts=0",
-        "network_ipv6_udp_scan_active=0"
+        "network_ipv6_udp_scan_active=0",
+        "network_context_interface=",
+        "network_context_ipv4=",
+        "network_context_network=",
+        "network_context_prefix=",
+        "network_context_ssid_hex=",
+        "network_context_bssid=",
+        "network_context_wireless="
     };
     size_t i;
 
