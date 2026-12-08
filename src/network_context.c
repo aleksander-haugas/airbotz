@@ -69,6 +69,7 @@ read_wireless_context(const char *name,
     memset(&request, 0, sizeof(request));
     (void)snprintf(request.i_name, sizeof(request.i_name), "%s", name);
     request.i_type = IEEE80211_IOC_SSID;
+    request.i_val = -1; /* request the currently active SSID */
     request.i_len = sizeof(ssid);
     request.i_data = ssid;
     memset(ssid, 0, sizeof(ssid));
