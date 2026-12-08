@@ -450,7 +450,7 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, populated schema 3 LAN grouping/classification, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, schema 3 LAN grouping/pagination, per-MAC history, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {
