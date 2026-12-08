@@ -339,7 +339,7 @@ int config_load(const char *path, struct ab_config *c) {
     c->network_scan_unique_ports_threshold = 8;
     c->network_scan_unique_hosts_threshold = 8;
     c->network_scan_unique_sources_threshold = 5;
-    c->network_device_active_seconds = 86400;
+    c->network_device_active_seconds = 300;
     c->network_risk_decay_half_life_seconds = 604800;
     c->integrity_signature_required = 0;
     c->integrity_public_key[0] = '\0';
