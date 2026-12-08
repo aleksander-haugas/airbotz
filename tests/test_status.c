@@ -379,7 +379,7 @@ main(void)
                 readonly_child_request(readonly_path, "LAN_PAGE 1\n",
                     expected_page_one) != 0 ||
                 readonly_child_request(readonly_path, "LAN_PAGE 2\n",
-                    "ERROR LAN page offset exceeds device count 2\n") != 0)
+                    "OK schema=3 lan_offset=2 lan_matched=2 lan_ip_records=4 lan_next=end lan_records=\n") != 0)
                 rc = 1;
         }
     }
