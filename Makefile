@@ -168,6 +168,9 @@ test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/te
 
 	./tests/test_notify_publisher
 
+test-notify-publisher: tests/test_notify_publisher
+	./tests/test_notify_publisher
+
 test-notify-frontend:
 	sh tests/test_notify_frontend.sh
 
