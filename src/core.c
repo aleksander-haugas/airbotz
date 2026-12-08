@@ -10123,7 +10123,8 @@ handle_readonly_status(const char *request, char *response,
             time_t first_seen;
             time_t last_seen;
             uint64_t observations;
-            size_t ip_records;
+            uint32_t reappearances;
+            size_t ip_records, ip_count, network_count;
         } groups[NETWORK_DEVICE_INVENTORY_MAX];
         char *end = NULL;
         unsigned long offset;
@@ -10167,6 +10168,7 @@ handle_readonly_status(const char *request, char *response,
                 groups[group_count].first_seen = device->first_seen;
                 groups[group_count].last_seen = device->last_seen;
                 groups[group_count].observations = device->observations;
+                groups[group_count].reappearances = device->reappearances;
                 groups[group_count].ip_records = 1;
                 group_count++;
             } else {
@@ -10182,8 +10184,38 @@ handle_readonly_status(const char *request, char *response,
                     group->observations = UINT64_MAX;
                 else
                     group->observations += device->observations;
+                if (UINT32_MAX - group->reappearances < device->reappearances)
+                    group->reappearances = UINT32_MAX;
+                else
+                    group->reappearances += device->reappearances;
                 if (group->ip_records < SIZE_MAX)
                     group->ip_records++;
+            }
+        }
+
+        /* Count distinct addresses and network contexts per MAC. */
+        for (j = 0; j < group_count; j++) {
+            size_t a, b;
+            for (a = 0; a < network_device_inventory_count; a++) {
+                const struct storage_network_device *d = &network_device_inventory[a];
+                int seen_ip = 0, seen_network = 0;
+                if (strcmp(d->mac, groups[j].mac) != 0)
+                    continue;
+                for (b = 0; b < a; b++) {
+                    const struct storage_network_device *prior = &network_device_inventory[b];
+                    if (strcmp(prior->mac, d->mac) != 0)
+                        continue;
+                    if (strcmp(prior->ipv4, d->ipv4) == 0)
+                        seen_ip = 1;
+                    if (strcmp(prior->network_ssid_hex, d->network_ssid_hex) == 0 &&
+                        strcmp(prior->network_ipv4, d->network_ipv4) == 0 &&
+                        prior->network_prefix == d->network_prefix)
+                        seen_network = 1;
+                }
+                if (!seen_ip && groups[j].ip_count < SIZE_MAX)
+                    groups[j].ip_count++;
+                if (!seen_network && groups[j].network_count < SIZE_MAX)
+                    groups[j].network_count++;
             }
         }
 
@@ -10205,7 +10237,7 @@ handle_readonly_status(const char *request, char *response,
         }
         {
             int n = snprintf(response, response_size,
-                "OK schema=2 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_next=",
+                "OK schema=3 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_next=",
                 offset, group_count, network_device_inventory_count);
             if (n < 0 || (size_t)n >= response_size) return -1;
             used = (size_t)n;
@@ -10227,11 +10259,15 @@ handle_readonly_status(const char *request, char *response,
             const char *state = group->last_seen <= now &&
                 now - group->last_seen < 300 ? "ONLINE" : "OFFLINE";
             int n = snprintf(response + used, response_size - used,
-                "%s%s@%s@%lld@%lld@%llu@%zu@%s",
+                "%s%s@%s@%lld@%lld@%llu@%zu@%s@%zu@%zu@%u@%s",
                 emitted ? ";" : "", group->mac, group->latest_ipv4,
                 (long long)group->first_seen, (long long)group->last_seen,
                 (unsigned long long)group->observations,
-                group->ip_records, state);
+                group->ip_records, state, group->ip_count,
+                group->network_count, (unsigned)group->reappearances,
+                group->reappearances > 0 ? "REAPPEARED" :
+                (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" :
+                 (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" : "KNOWN")));
             if (n < 0 || (size_t)n >= response_size - used) return -1;
             used += (size_t)n;
         }
