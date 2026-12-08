@@ -368,6 +368,20 @@ main(void)
             fprintf(stderr, "LAN_PAGE test client failed (stage code %d)\n", lan_rc);
             rc = 1;
         }
+        if (rc == 0) {
+            static const char page_one[] =
+                "OK schema=3 lan_offset=1 lan_matched=2 lan_ip_records=4 lan_next=end lan_records="
+                "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n";
+            char expected_page_one[512];
+            if (snprintf(expected_page_one, sizeof(expected_page_one),
+                    page_one, (long long)(test_now - 90000),
+                    (long long)(test_now - 600)) >= (int)sizeof(expected_page_one) ||
+                readonly_child_request(readonly_path, "LAN_PAGE 1\n",
+                    expected_page_one) != 0 ||
+                readonly_child_request(readonly_path, "LAN_PAGE 2\n",
+                    "ERROR LAN page offset exceeds device count 2\n") != 0)
+                rc = 1;
+        }
     }
 
     /* Monitor-only must reject all PF/address-management mutations. */
