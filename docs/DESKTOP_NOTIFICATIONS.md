@@ -1,8 +1,8 @@
 # Desktop Notifications
 
-Status: frontend prototype only. The KDE Plasma notification presentation has
-been verified manually with `notify-send`; the repository frontend validates
-and renders a bounded event record, but it is not yet connected to the daemon.
+Status: KDE frontend and private FIFO listener prototype. The frontend has been
+verified manually with `notify-send`; the FIFO listener is deliberately not
+yet connected to the daemon.
 
 ## Frontend
 
@@ -32,25 +32,32 @@ Validate input handling without displaying a notification:
 make test-notify-frontend
 ```
 
-A synthetic record can be rendered in dry-run mode:
+## Private FIFO listener
+
+Start the listener from the user's KDE terminal:
 
 ```sh
-printf '%s\\n' 'SCAN_ALERT|tcp_syn_vertical_scan|medium|10.26.48.19|10.26.48.64|2222|tcp|wlan0' | \
-    sh tools/airbotz-notify.sh --stdin --dry-run
+sh tools/airbotz-notify.sh --listen
 ```
 
-## Security boundary and remaining work
+It creates `$XDG_RUNTIME_DIR/airbotz-notify.fifo` as a user-owned FIFO with
+mode `0600`. It verifies that the runtime directory belongs to the current
+user and has mode `0700`. The process remains in the foreground and displays
+only validated notification records. Stop it with Ctrl-C; its exit handler
+removes the FIFO only if it is still a FIFO owned by the current user.
 
-The input format is an internal frontend contract, not a transport. Do not pipe
-the root-only AirBotz log into this program or relax its permissions: that log
-may contain authentication metadata. Do not expose the existing administrative
-IPC socket to desktop users.
+The daemon publisher is not implemented yet. The next stage will verify the
+FIFO identity again from the root process, open it with nonblocking/no-follow
+semantics, and drop events if no listener is present. It must never block packet
+capture.
 
-The next integration stage must add a separate, read-only event channel with
-strict peer identity/permissions, bounded buffering, disconnect handling and
-rate limiting. The daemon should publish only validated `SCAN_ALERT` metadata,
-not arbitrary log lines. The desktop agent must remain unprivileged. No
-notification may change PF state or trigger automatic network blocking.
+## Security boundary
+
+Do not pipe the root-only AirBotz log into this program or relax its
+permissions: that log may contain authentication metadata. Do not expose the
+existing administrative IPC socket to desktop users. The FIFO is a one-way
+notification channel, not a command interface. No notification may change PF
+state or trigger automatic network blocking.
 
 No daemon integration, autostart entry, installation rule or runtime service
-change is included in this prototype.
+change is included in this stage.

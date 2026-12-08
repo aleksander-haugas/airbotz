@@ -5,8 +5,8 @@
 # Input protocol (one bounded record per line):
 # SCAN_ALERT|rule|severity|source|destination|port|protocol|interface
 #
-# This program has no privileged operations. Its future event source must be
-# a separately permissioned, read-only AirBotz notification channel.
+# --listen creates a private FIFO in the current user's XDG_RUNTIME_DIR.
+# The daemon-side writer is a separate, read-only, nonblocking publisher.
 
 PATH=/bin:/usr/bin:/usr/local/bin
 export PATH
@@ -16,7 +16,7 @@ set -f
 
 usage()
 {
-    echo "Usage: $0 --test | --stdin [--dry-run]" >&2
+    echo "Usage: $0 --test | --stdin [--dry-run] | --listen" >&2
     exit 2
 }
 
@@ -66,7 +66,6 @@ handle_record()
 
     old_ifs=$IFS
     IFS='|'
-    # The ninth field detects unexpected trailing fields.
     set -- $record
     IFS=$old_ifs
 
@@ -105,7 +104,20 @@ Acción: solo observación; sin bloqueo."
     emit_notification "$title" "$body"
 }
 
+cleanup_fifo()
+{
+    if [ -n "$fifo" ] && [ -p "$fifo" ]; then
+        fifo_owner=$(stat -f '%u' "$fifo" 2>/dev/null || echo invalid)
+        if [ "$fifo_owner" = "$uid" ]; then
+            rm -f "$fifo"
+        fi
+    fi
+}
+
 dry_run=0
+fifo=
+uid=$(id -u)
+
 case "$1" in
     --test)
         [ "$#" -eq 1 ] || usage
@@ -120,7 +132,48 @@ case "$1" in
             *) usage ;;
         esac
         ;;
-    *) usage ;;
+    --listen)
+        [ "$#" -eq 1 ] || usage
+        [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] || {
+            echo "AirBotz: XDG_RUNTIME_DIR no está disponible" >&2
+            exit 1
+        }
+        runtime_owner=$(stat -f '%u' "$XDG_RUNTIME_DIR" 2>/dev/null || echo invalid)
+        runtime_mode=$(stat -f '%Lp' "$XDG_RUNTIME_DIR" 2>/dev/null || echo invalid)
+        [ "$runtime_owner" = "$uid" ] && [ "$runtime_mode" = "700" ] || {
+            echo "AirBotz: directorio de sesión con propietario o permisos inesperados" >&2
+            exit 1
+        }
+        fifo="$XDG_RUNTIME_DIR/airbotz-notify.fifo"
+        if [ -e "$fifo" ] || [ -L "$fifo" ]; then
+            [ -p "$fifo" ] || {
+                echo "AirBotz: el canal existente no es un FIFO" >&2
+                exit 1
+            }
+            fifo_owner=$(stat -f '%u' "$fifo" 2>/dev/null || echo invalid)
+            fifo_mode=$(stat -f '%Lp' "$fifo" 2>/dev/null || echo invalid)
+            [ "$fifo_owner" = "$uid" ] && [ "$fifo_mode" = "600" ] || {
+                echo "AirBotz: FIFO existente con propietario o permisos inesperados" >&2
+                exit 1
+            }
+        else
+            mkfifo -m 600 "$fifo" || exit 1
+        fi
+        trap cleanup_fifo EXIT HUP INT TERM
+        # Keep a read/write descriptor open so short daemon writes do not
+        # terminate the reader at EOF between separate notification events.
+        exec 3<> "$fifo" || exit 1
+        echo "AirBotz: escuchando notificaciones en $fifo"
+        while IFS= read -r line <&3; do
+            if ! handle_record "$line"; then
+                echo "AirBotz: registro de notificación rechazado" >&2
+            fi
+        done
+        exit 0
+        ;;
+    *)
+        usage
+        ;;
 esac
 
 while IFS= read -r line; do
