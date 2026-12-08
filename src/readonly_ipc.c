@@ -249,12 +249,13 @@ readonly_ipc_process(void)
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000L;
     }
-    while (used < 7) {
+    while (used < sizeof(request) - 1U) {
+        char byte;
         if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
             close(client);
             return 0;
         }
-        n = recv(client, request + used, 7 - used, 0);
+        n = recv(client, &byte, 1, 0);
         if (n < 0 && (errno == EINTR || errno == EAGAIN ||
                       errno == EWOULDBLOCK))
             continue;
@@ -262,17 +263,36 @@ readonly_ipc_process(void)
             close(client);
             return 0;
         }
-        used += (size_t)n;
+        if (byte == '\0' || byte == '\r') {
+            close(client);
+            return 0;
+        }
+        if (byte == '\n')
+            break;
+        request[used++] = byte;
     }
-    request[used] = '\0';
-    if (used != 7 || memcmp(request, "STATUS\n", 7) != 0) {
+    if (used == 0 || used >= sizeof(request) - 1U) {
         close(client);
         return 0;
     }
+    request[used] = '\0';
+    {
+        char extra;
+        n = recv(client, &extra, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (n > 0) {
+            close(client);
+            return 0;
+        }
+        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK &&
+            errno != EINTR) {
+            close(client);
+            return 0;
+        }
+    }
     memset(response, 0, sizeof(response));
-    if (ro_handler("STATUS", response, sizeof(response), ro_context) != 0 &&
+    if (ro_handler(request, response, sizeof(response), ro_context) != 0 &&
         response[0] == '\0')
-        (void)snprintf(response, sizeof(response), "ERROR status unavailable\n");
+        (void)snprintf(response, sizeof(response), "ERROR request unavailable\n");
     length = strnlen(response, sizeof(response));
     if (length == sizeof(response)) length--;
     if (clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
