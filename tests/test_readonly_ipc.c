@@ -1,0 +1,147 @@
+#include "readonly_ipc.h"
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <errno.h>
+
+#define TEST_UID ((uid_t)65534)
+#define TEST_GID ((gid_t)65534)
+
+static unsigned handler_calls;
+
+static int
+test_handler(const char *request, char *response, size_t size, void *context)
+{
+    (void)context;
+    handler_calls++;
+    if (strcmp(request, "STATUS") != 0)
+        return -1;
+    return snprintf(response, size, "OK schema=1\n") < (int)size ? 0 : -1;
+}
+
+static int
+client_child(const char *path, int gate_fd, const char *request,
+             const char *expected)
+{
+    int fd, status = 1;
+    struct sockaddr_un address;
+    char buffer[128];
+    ssize_t n;
+
+    if (setgid(TEST_GID) != 0 || setuid(TEST_UID) != 0)
+        _exit(10);
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        _exit(11);
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+            (int)sizeof(address.sun_path) ||
+        connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        write(fd, request, strlen(request)) != (ssize_t)strlen(request) ||
+        shutdown(fd, SHUT_WR) != 0)
+        _exit(12);
+    if (write(gate_fd, "R", 1) != 1)
+        _exit(13);
+    close(gate_fd);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    if (n > 0) {
+        buffer[n] = '\0';
+        if (expected && strcmp(buffer, expected) == 0)
+            status = 0;
+    } else if (n == 0 && expected == NULL) {
+        status = 0;
+    }
+    close(fd);
+    _exit(status);
+}
+
+static int
+run_child_request(const char *path, const char *request,
+                  const char *expected)
+{
+    int gate[2], status;
+    pid_t child;
+    char ready;
+
+    if (pipe(gate) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+    if (child == 0) {
+        close(gate[0]);
+        client_child(path, gate[1], request, expected);
+    }
+    close(gate[1]);
+    if (read(gate[0], &ready, 1) != 1) {
+        close(gate[0]);
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    close(gate[0]);
+    if (readonly_ipc_process() != 0 ||
+        waitpid(child, &status, 0) < 0 ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return 0;
+}
+
+int
+main(void)
+{
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + 8];
+    struct stat st;
+
+    if (geteuid() != 0) {
+        puts("SKIP: read-only IPC credential test requires root");
+        return 0;
+    }
+    if (snprintf(path, sizeof(path),
+                 "/var/run/airbotz-readonly-test-%ld.sock",
+                 (long)getpid()) >= (int)sizeof(path) ||
+        snprintf(lock_path, sizeof(lock_path), "%s.lock", path) >=
+            (int)sizeof(lock_path))
+        return 1;
+    if (readonly_ipc_init(path, TEST_UID, test_handler, NULL) != 0) {
+        perror("readonly_ipc_init");
+        return 1;
+    }
+    if (lstat(path, &st) != 0 || !S_ISSOCK(st.st_mode) ||
+        st.st_uid != TEST_UID || (st.st_mode & 0777) != 0600) {
+        readonly_ipc_shutdown();
+        return 1;
+    }
+    if (run_child_request(path, "STATUS\n", "OK schema=1\n") != 0 ||
+        handler_calls != 1) {
+        readonly_ipc_shutdown();
+        return 1;
+    }
+    if (run_child_request(path, "ADMIN\n", NULL) != 0 ||
+        handler_calls != 1) {
+        readonly_ipc_shutdown();
+        return 1;
+    }
+    readonly_ipc_shutdown();
+    if (lstat(path, &st) == 0 || errno != ENOENT) {
+        (void)unlink(path);
+        (void)unlink(lock_path);
+        return 1;
+    }
+    (void)unlink(lock_path);
+    puts("PASS: dashboard IPC enforces UID ownership, peer credentials and STATUS-only requests");
+    return 0;
+}
