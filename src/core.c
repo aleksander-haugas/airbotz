@@ -10493,6 +10493,8 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    /* Commit the one-time legacy network attribution before starting capture. */
+    network_device_inventory_flush(1);
     if (ipv6_device_inventory_restore() != 0) {
         logger_log("ERROR", "Could not restore IPv6 device inventory");
         core_shutdown();
