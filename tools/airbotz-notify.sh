@@ -159,7 +159,8 @@ case "$1" in
         else
             mkfifo -m 600 "$fifo" || exit 1
         fi
-        trap cleanup_fifo EXIT HUP INT TERM
+        trap cleanup_fifo EXIT
+        trap 'exit 0' HUP INT TERM
         # Keep a read/write descriptor open so short daemon writes do not
         # terminate the reader at EOF between separate notification events.
         exec 3<> "$fifo" || exit 1
