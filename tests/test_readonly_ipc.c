@@ -131,7 +131,7 @@ main(void)
         readonly_ipc_shutdown();
         return 1;
     }
-    if (run_child_request(path, "ADMIN\n", NULL) != 0 ||
+    if (run_child_request(path, "ADMIN!\n", NULL) != 0 ||
         handler_calls != 1) {
         readonly_ipc_shutdown();
         return 1;
