@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #ifndef O_NOFOLLOW
-#define O_NOFOLLOW 0
+#error "AirBotz notification publisher requires O_NOFOLLOW support"
 #endif
 
 #define NOTIFY_RECORD_MAX 512
@@ -28,9 +28,49 @@ static struct notify_dedupe_entry dedupe[NOTIFY_DEDUPE_SLOTS];
 static unsigned dedupe_next;
 
 static int
+valid_token(const char *value)
+{
+    const unsigned char *p = (const unsigned char *)value;
+
+    if (!*p)
+        return 0;
+    for (; *p; p++) {
+        if (!((*p >= 'A' && *p <= 'Z') ||
+              (*p >= 'a' && *p <= 'z') ||
+              (*p >= '0' && *p <= '9') ||
+              *p == '_' || *p == '.' || *p == '-'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
+valid_address(const char *value)
+{
+    const unsigned char *p = (const unsigned char *)value;
+
+    if (strcmp(value, "unknown") == 0)
+        return 1;
+    if (!*p)
+        return 0;
+    for (; *p; p++) {
+        if (!((*p >= '0' && *p <= '9') ||
+              (*p >= 'a' && *p <= 'f') ||
+              (*p >= 'A' && *p <= 'F') ||
+              *p == ':' || *p == '.'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
 valid_record(const char *record, size_t *length)
 {
+    char copy[NOTIFY_RECORD_MAX + 1];
+    char *fields[8];
+    char *cursor, *separator;
     size_t n, i;
+    unsigned long port = 0;
 
     if (!record)
         return 0;
@@ -43,8 +83,40 @@ valid_record(const char *record, size_t *length)
         if (c < 0x20 || c > 0x7e)
             return 0;
     }
-    if (strncmp(record, "SCAN_ALERT|", 11) != 0)
+
+    memcpy(copy, record, n + 1);
+    cursor = copy;
+    for (i = 0; i < 7; i++) {
+        separator = strchr(cursor, '|');
+        if (!separator)
+            return 0;
+        *separator = '\0';
+        fields[i] = cursor;
+        cursor = separator + 1;
+    }
+    if (strchr(cursor, '|'))
         return 0;
+    fields[7] = cursor;
+
+    if (strcmp(fields[0], "SCAN_ALERT") != 0 ||
+        !valid_token(fields[1]) ||
+        (strcmp(fields[2], "medium") != 0 &&
+         strcmp(fields[2], "high") != 0) ||
+        !valid_address(fields[3]) || !valid_address(fields[4]) ||
+        !*fields[5] || strlen(fields[5]) > 5 ||
+        (strcmp(fields[6], "tcp") != 0 &&
+         strcmp(fields[6], "udp") != 0 &&
+         strcmp(fields[6], "icmp") != 0 &&
+         strcmp(fields[6], "icmp6") != 0) ||
+        !valid_token(fields[7]))
+        return 0;
+    for (cursor = fields[5]; *cursor; cursor++) {
+        if (*cursor < '0' || *cursor > '9')
+            return 0;
+        port = port * 10UL + (unsigned long)(*cursor - '0');
+        if (port > 65535UL)
+            return 0;
+    }
     *length = n;
     return 1;
 }
@@ -62,7 +134,6 @@ dedupe_seen(const char *record, const struct timespec *now)
         age = now->tv_sec - entry->sent_at.tv_sec;
         if (age >= 0 && age < NOTIFY_DEDUPE_SECONDS)
             return 1;
-        entry->sent_at = *now;
         return 0;
     }
     return 0;
