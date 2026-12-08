@@ -178,7 +178,6 @@ readonly_ipc_process(void)
             return 0;
         return -1;
     }
-#ifdef SO_NOSIGPIPE
     if (fcntl(client, F_SETFD, FD_CLOEXEC) != 0) {
         close(client);
         return 0;
