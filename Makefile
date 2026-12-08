@@ -35,8 +35,6 @@ airbotz: $(OBJ)
 tests/test_notify_publisher: tests/test_notify_publisher.c src/notify_publisher.c include/notify_publisher.h
 	$(CC) $(CFLAGS) -o $@ tests/test_notify_publisher.c src/notify_publisher.c
 
-test-notify-publisher: tests/test_notify_publisher
-	./tests/test_notify_publisher
 
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
@@ -168,7 +166,6 @@ test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/te
 	./tests/test_integrity_profile
 	sh tests/test_notify_frontend.sh
 
-test-notify-publisher: tests/test_notify_publisher
 	./tests/test_notify_publisher
 
 test-notify-frontend:

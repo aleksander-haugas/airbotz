@@ -73,7 +73,7 @@ dedupe_remember(const char *record, const struct timespec *now)
 {
     struct notify_dedupe_entry *entry = &dedupe[dedupe_next];
     dedupe_next = (dedupe_next + 1) % NOTIFY_DEDUPE_SLOTS;
-    (void)strlcpy(entry->record, record, sizeof(entry->record));
+    memcpy(entry->record, record, strlen(record) + 1);
     entry->sent_at = *now;
     entry->used = 1;
 }
@@ -100,10 +100,11 @@ notify_publisher_send(const char *fifo_path, uid_t target_uid,
     if (dedupe_seen(record, &now))
         return 0;
 
-    if (strlcpy(parent, fifo_path, sizeof(parent)) >= sizeof(parent)) {
+    if (strlen(fifo_path) >= sizeof(parent)) {
         errno = ENAMETOOLONG;
         return -1;
     }
+    memcpy(parent, fifo_path, strlen(fifo_path) + 1);
     slash = strrchr(parent, '/');
     if (!slash || slash[1] == '\0') {
         errno = EINVAL;
