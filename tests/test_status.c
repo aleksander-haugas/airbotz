@@ -314,8 +314,8 @@ main(void)
     }
 
     /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
-    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\\n",
-            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\\n") != 0)
+    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
+            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\n") != 0)
         rc = 1;
 
     /* Monitor-only must reject all PF/address-management mutations. */
