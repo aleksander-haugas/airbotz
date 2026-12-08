@@ -4532,6 +4532,9 @@ network_device_inventory_restore(void)
                 known->observations = UINT64_MAX;
             else
                 known->observations += current.observations;
+            if (strcmp(current.network_source, "observed") == 0)
+                snprintf(known->network_source,
+                         sizeof(known->network_source), "observed");
             continue;
         }
         network_device_inventory[used++] = current;
