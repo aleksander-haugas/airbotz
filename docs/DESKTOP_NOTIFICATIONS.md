@@ -45,11 +45,11 @@ enable packet capture or scan detection implicitly.
 2. Start the user agent in a terminal in that KDE session:
 
    ```sh
-   airbotz-gui --listen
+   airbotz-notify-agent
    ```
 
-   This launcher is installed by `make install`. For a source-tree-only test,
-   use `sh tools/airbotz-notify.sh --listen`. Do not run either command with
+   This notification-agent launcher is installed by `make install`. For a source-tree-only test,
+   use `airbotz-notify-agent`. Do not run either command with
    `sudo`. Keep it running; it creates
    `$XDG_RUNTIME_DIR/airbotz-notify.fifo`.
 
@@ -102,8 +102,8 @@ blocks traffic, or treats LAN membership, RFC1918 addresses or known MAC
 addresses as proof of trust. It does not notify for every packet; it forwards
 scan findings at the points where the detection engine records them.
 
-The GUI agent is currently a notification frontend, not a dashboard. The CLI
-and GUI launchers are separate, and the daemon can operate without the GUI.
+The notification agent is separate from the optional Qt 6 dashboard (airbotz-gui).
+The CLI, dashboard and notification agent can each be used independently.
 
 ## Tests
 
