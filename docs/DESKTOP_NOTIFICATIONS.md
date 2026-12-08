@@ -3,7 +3,7 @@
 The daemon-side publisher is a best-effort, one-way event writer. It never
 starts a desktop process and never waits for a GUI reader.
 
-The publisher accepts only bounded printable `SCAN_ALERT|` records. It opens
+The publisher accepts only bounded printable `SCAN_ALERT|` records with exactly eight fields, validated severity, address characters, protocol, interface token, and a numeric port in range. It opens
 the configured FIFO relative to a validated parent directory, requires the
 parent to be owned by the configured desktop UID with mode 0700, and requires
 the FIFO to be owned by that UID with mode 0600. It uses nonblocking,

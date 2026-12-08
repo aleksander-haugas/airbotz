@@ -69,17 +69,17 @@ main(void)
 
     if (notify_publisher_send(fifo, getuid(),
         "SCAN_ALERT|bad|critical|192.0.2.1|192.0.2.2|80|tcp|em0") != -1) {
-        fprintf(stderr, "invalid severity was accepted\\n");
+        fprintf(stderr, "invalid severity was accepted\n");
         return 1;
     }
     if (notify_publisher_send(fifo, getuid(),
         "SCAN_ALERT|bad|medium|192.0.2.1|192.0.2.2|99999|tcp|em0") != -1) {
-        fprintf(stderr, "invalid port was accepted\\n");
+        fprintf(stderr, "invalid port was accepted\n");
         return 1;
     }
     if (notify_publisher_send(fifo, getuid(),
         "SCAN_ALERT|bad|medium|192.0.2.1|192.0.2.2|80|tcp|em0|extra") != -1) {
-        fprintf(stderr, "extra field was accepted\\n");
+        fprintf(stderr, "extra field was accepted\n");
         return 1;
     }
 
