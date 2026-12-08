@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDateTime>
+#include <QHeaderView>
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
@@ -11,6 +12,9 @@
 #include <QStackedWidget>
 #include <QStringList>
 #include <QTimer>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QAbstractItemView>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -273,7 +277,35 @@ private:
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
-        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Historial completo de dispositivos de esta red, agrupado por MAC. ONLINE si se observó en los últimos 5 minutos; OFFLINE en caso contrario. Fechas en hora local."), &network_lan_devices_value_, &network_lan_devices_body_));
+        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario histórico persistente. ONLINE = visto hace menos de 5 minutos; OFFLINE = sin observaciones durante 5 minutos o más. La tabla permanece visible mientras se actualizan las métricas."), &network_lan_devices_value_, &network_lan_devices_body_));
+        lan_table_ = new QTableWidget(page);
+        lan_table_->setColumnCount(7);
+        lan_table_->setHorizontalHeaderLabels({
+            QStringLiteral("MAC"), QStringLiteral("Estado"),
+            QStringLiteral("IP más reciente"), QStringLiteral("IPs"),
+            QStringLiteral("Primera detección"), QStringLiteral("Última detección"),
+            QStringLiteral("Observaciones")});
+        lan_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        lan_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        lan_table_->setSelectionMode(QAbstractItemView::SingleSelection);
+        lan_table_->setAlternatingRowColors(true);
+        lan_table_->setSortingEnabled(true);
+        lan_table_->verticalHeader()->setVisible(false);
+        lan_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+        lan_table_->setMinimumHeight(300);
+        lan_table_->setStyleSheet(QStringLiteral(
+            "QTableWidget { background: #101a2a; alternate-background-color: #17263a; "
+            "gridline-color: #2b3a50; border: 1px solid #2b3a50; border-radius: 8px; }"
+            "QHeaderView::section { background: #243247; color: #e2e8f0; "
+            "padding: 8px; border: 0; border-right: 1px solid #34445b; }"
+            "QTableWidget::item { padding: 6px; }"));
+        layout->addWidget(lan_table_, 1);
         auto *lanControls = new QHBoxLayout();
         lan_prev_ = new QPushButton(QStringLiteral("Anterior"));
         lan_next_ = new QPushButton(QStringLiteral("Siguiente"));
@@ -381,7 +413,7 @@ private:
                     static_cast<qint64>(last)).toLocalTime().toString(
                         QStringLiteral("yyyy-MM-dd HH:mm:ss"));
                 rendered.append(QStringLiteral(
-                    "%1 · %2\n  Última IP: %3 (%4 registros IP)\n  Primera: %5\n  Última: %6\n  Observaciones: %7")
+                    "%1 · %2 · %3 · %4 · %5 · %6 · %7")
                     .arg(columns.at(0), columns.at(6), columns.at(1),
                          QString::number(addressCount), firstText, lastText,
                          QString::number(observations)));
@@ -390,9 +422,58 @@ private:
         network_lan_devices_value_->setText(QStringLiteral(
             "%1 dispositivos MAC · %2 registros IP históricos")
             .arg(QString::number(lan_matched_), QString::number(ipRecords)));
-        network_lan_devices_body_->setText(rendered.isEmpty()
-            ? QStringLiteral("No hay dispositivos en esta página del historial.")
-            : rendered.join(QStringLiteral("\n\n")));
+        network_lan_devices_body_->setText(QStringLiteral(
+            "Página %1 · %2 MAC mostradas · fechas en hora local")
+            .arg(QString::number((lan_offset_ / 25) + 1),
+                 QString::number(rendered.size())));
+        lan_table_->setSortingEnabled(false);
+        lan_table_->setRowCount(0);
+        const QString recordsForTable = values.value(QStringLiteral("lan_records"));
+        if (!recordsForTable.isEmpty()) {
+            const QStringList rows = recordsForTable.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            for (const QString &row : rows) {
+                const QStringList columns = row.split(QLatin1Char('@'));
+                if (columns.size() != 7) continue;
+                bool firstOk = false, lastOk = false, observationsOk = false;
+                bool addressCountOk = false;
+                const qulonglong first = columns.at(2).toULongLong(&firstOk);
+                const qulonglong last = columns.at(3).toULongLong(&lastOk);
+                const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
+                const qulonglong addressCount = columns.at(5).toULongLong(&addressCountOk);
+                if (!firstOk || !lastOk || !observationsOk || !addressCountOk)
+                    continue;
+                const QString firstText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(first)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                const QString lastText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(last)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                const int rowIndex = lan_table_->rowCount();
+                lan_table_->insertRow(rowIndex);
+                const QStringList cells = {
+                    columns.at(0), columns.at(6), columns.at(1),
+                    QString::number(addressCount), firstText, lastText,
+                    QString::number(observations)};
+                for (int column = 0; column < cells.size(); ++column) {
+                    auto *item = new QTableWidgetItem(cells.at(column));
+                    if (column == 1) {
+                        item->setTextAlignment(Qt::AlignCenter);
+                        if (columns.at(6) == QStringLiteral("ONLINE"))
+                            item->setForeground(QColor(QStringLiteral("#4ade80")));
+                        else
+                            item->setForeground(QColor(QStringLiteral("#fbbf24")));
+                    }
+                    if (column == 0 || column == 2)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    if (column >= 3)
+                        item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                    lan_table_->setItem(rowIndex, column, item);
+                }
+            }
+        }
+        lan_table_->setSortingEnabled(true);
+        if (lan_table_->rowCount() == 0)
+            network_lan_devices_body_->setText(QStringLiteral("No hay dispositivos en esta página del historial."));
         const size_t pageRows = rows_count(records);
         lan_page_value_->setText(QStringLiteral("%1–%2 de %3 MAC")
             .arg(QString::number(lan_matched_ == 0 ? 0 : lan_offset_ + 1),
@@ -434,7 +515,7 @@ private:
         network_context_value_->setText(QStringLiteral("—"));
         network_context_body_->setText(QStringLiteral("—"));
         network_lan_devices_value_->setText(QStringLiteral("—"));
-        network_lan_devices_body_->setText(QStringLiteral("—"));
+        network_lan_devices_body_->setText(QStringLiteral("Daemon desconectado; se conserva la última página cargada."));
         lan_page_value_->setText(QStringLiteral("Página —"));
         lan_prev_->setEnabled(false);
         lan_next_->setEnabled(false);
@@ -489,11 +570,7 @@ private:
         network_context_value_->setText(QStringLiteral("%1 · %2").arg(contextSsid.isEmpty() ? QStringLiteral("SSID no disponible") : contextSsid, values.value(QStringLiteral("network_context_bssid"), QStringLiteral("BSSID no disponible"))));
         network_context_body_->setText(QStringLiteral("%1 · %2/%3 · BSSID de la interfaz observadora").arg(values.value(QStringLiteral("network_context_interface"), QStringLiteral("—")), values.value(QStringLiteral("network_context_network"), QStringLiteral("—")), values.value(QStringLiteral("network_context_prefix"), QStringLiteral("—"))));
         network_lan_devices_value_->setText(QStringLiteral("%1 MAC · %2 registros IP").arg(values.value(QStringLiteral("network_lan_device_groups"), QStringLiteral("0")), values.value(QStringLiteral("network_lan_records"), QStringLiteral("0"))));
-        QString lanSummary = values.value(QStringLiteral("network_lan_devices"), QStringLiteral("-"));
-        lanSummary.replace(QLatin1Char(';'), QStringLiteral("\n"));
-        lanSummary.replace(QLatin1Char('@'), QStringLiteral("  ·  "));
-        lanSummary.replace(QLatin1Char('+'), QStringLiteral(", "));
-        network_lan_devices_body_->setText(lanSummary == QStringLiteral("-") ? QStringLiteral("No hay observaciones ARP en la subred actual.") : lanSummary);
+        /* LAN history is rendered by LAN_PAGE and must not be overwritten by STATUS polling. */
         summary_body_->setText(
             QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP activos: %5   ·   Inventario ARP: %6   ·   Bloqueo SSH: %7")
             .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
@@ -538,6 +615,7 @@ private:
     QLabel *network_context_body_ = nullptr;
     QLabel *network_lan_devices_value_ = nullptr;
     QLabel *network_lan_devices_body_ = nullptr;
+    QTableWidget *lan_table_ = nullptr;
     QLocalSocket *socket_ = nullptr;
     QLocalSocket *lan_socket_ = nullptr;
     QPushButton *lan_prev_ = nullptr;
