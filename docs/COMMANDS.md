@@ -693,3 +693,18 @@ Para mantener este manual sincronizado con el código, las fuentes autoritativas
 - `src/integrity_profile.c` y `include/integrity_baseline.h`: perfil y operaciones del baseline.
 - `tools/airbotz-integrity-sign.c`: sintaxis y comportamiento de firma Ed25519.
 - `Makefile`: objetivos de compilación, pruebas e instalación.
+
+
+### Clasificación del inventario por MAC
+
+La consulta agrupada `arp devices list [offset]` añade campos calculados sin modificar la identidad persistida:
+
+- `classification=NEW`: primera observación dentro de las últimas 24 horas.
+- `classification=KNOWN`: dispositivo histórico con pocas observaciones y sin reapariciones registradas.
+- `classification=RECURRENT`: diez o más observaciones o más de una IP histórica.
+- `classification=REAPPEARED`: se volvió a observar tras al menos cinco minutos sin observaciones.
+- `ip_count`: número de direcciones IPv4 distintas asociadas a la MAC.
+- `network_count`: número de identidades de red distintas observadas para la MAC.
+- `reappearances`: contador de reapariciones detectadas pasivamente.
+
+La clasificación es orientativa. Una MAC aleatoria/privada puede cambiar y representar otro dispositivo; la MAC por sí sola no prueba identidad física. Las observaciones en otra red se conservan como registros separados por contexto, sin atribuirles actividad que no se haya observado.
