@@ -7597,6 +7597,14 @@ network_capture_init(void)
         memset(slot, 0, sizeof(*slot));
         slot->descriptor = -1;
         snprintf(slot->name, sizeof(slot->name), "%s", name);
+        memset(&slot->network_context, 0, sizeof(slot->network_context));
+        if (airbotz_network_context_read(slot->name,
+                &slot->network_context) != 0)
+            (void)snprintf(slot->network_context.interface_name,
+                sizeof(slot->network_context.interface_name), "%s", slot->name);
+        (void)clock_gettime(CLOCK_MONOTONIC,
+                            &slot->network_context_refresh_after);
+        slot->network_context_refresh_after.tv_sec += 30;
         (void)network_capture_slot_open(slot, 0);
     }
     if (network_slot_count == 0)
