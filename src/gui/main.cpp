@@ -306,8 +306,8 @@ private:
         auto *details = new QHBoxLayout();
         details->setSpacing(14);
         details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
-        details->addWidget(make_panel(QStringLiteral("VECINOS ARP ACTIVOS"), QStringLiteral("Sin consultar"), QStringLiteral("Entradas de la tabla ARP en memoria del daemon; no equivale al inventario histórico."), &network_arp_neighbors_value_));
-        details->addWidget(make_panel(QStringLiteral("INVENTARIO ARP PERSISTENTE"), QStringLiteral("Sin consultar"), QStringLiteral("Dispositivos únicos observados y guardados; incluye entradas históricas."), &network_arp_inventory_value_));
+        details->addWidget(make_panel(QStringLiteral("VECINOS ARP EN CACHÉ"), QStringLiteral("Sin consultar"), QStringLiteral("Vecinos presentes en la caché ARP actual del sistema/daemon. Es una fotografía temporal, no el inventario histórico."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
@@ -740,10 +740,9 @@ private:
         const QString contextSsid = QString::fromUtf8(QByteArray::fromHex(values.value(QStringLiteral("network_context_ssid_hex")).toLatin1()));
         network_context_value_->setText(QStringLiteral("%1 · %2").arg(contextSsid.isEmpty() ? QStringLiteral("SSID no disponible") : contextSsid, values.value(QStringLiteral("network_context_bssid"), QStringLiteral("BSSID no disponible"))));
         network_context_body_->setText(QStringLiteral("%1 · %2/%3 · BSSID de la interfaz observadora").arg(values.value(QStringLiteral("network_context_interface"), QStringLiteral("—")), values.value(QStringLiteral("network_context_network"), QStringLiteral("—")), values.value(QStringLiteral("network_context_prefix"), QStringLiteral("—"))));
-        network_lan_devices_value_->setText(QStringLiteral("%1 MAC · %2 registros IP").arg(values.value(QStringLiteral("network_lan_device_groups"), QStringLiteral("0")), values.value(QStringLiteral("network_lan_records"), QStringLiteral("0"))));
         /* LAN history is rendered by LAN_PAGE and must not be overwritten by STATUS polling. */
         summary_body_->setText(
-            QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP activos: %5   ·   Inventario ARP: %6   ·   Bloqueo SSH: %7")
+            QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos en caché ARP: %5   ·   Registros IP históricos: %6   ·   Bloqueo SSH: %7")
             .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
                  values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")),
                  values.value(QStringLiteral("ssh_auth_failures"), QStringLiteral("—")),
