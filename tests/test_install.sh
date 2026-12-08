@@ -22,6 +22,7 @@ sample="$stage$prefix/etc/airbotz/airbotz.conf.sample"
 rc_script="$stage$rcdir/airbotz"
 cli_launcher="$stage$prefix/bin/airbotz-cli"
 notify_launcher="$stage$prefix/bin/airbotz-notify-agent"
+gui_launcher="$stage$prefix/bin/airbotz-gui"
 notify_frontend="$stage$prefix/libexec/airbotz/airbotz-notify.sh"
 persistent_dir="$stage/var/db/airbotz"
 mkdir -p "$persistent_dir"
@@ -38,6 +39,10 @@ for file in "$binary" "$sample" "$rc_script" "$cli_launcher" "$notify_launcher" 
     fi
 done
 
+if [ -e "$gui_launcher" ]; then
+    echo "FAIL: normal install unexpectedly installed the optional Qt dashboard" >&2
+    exit 1
+fi
 if [ -e "$stage$prefix/etc/airbotz/airbotz.conf" ]; then
     echo "FAIL: install created a live configuration instead of a sample" >&2
     exit 1
@@ -87,7 +92,7 @@ printf '%s\n' 'enable_pf=false' > "$live_config"
 
 make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" uninstall
 
-for file in "$binary" "$sample" "$rc_script" "$cli_launcher" "$notify_launcher" "$notify_frontend"; do
+for file in "$binary" "$sample" "$rc_script" "$cli_launcher" "$notify_launcher" "$notify_frontend" "$gui_launcher"; do
     if [ -e "$file" ]; then
         echo "FAIL: uninstall left managed file $file" >&2
         exit 1
