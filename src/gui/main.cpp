@@ -688,6 +688,12 @@ private:
         lan_page_attempted_ = false;
         if (lan_socket_->state() != QLocalSocket::UnconnectedState)
             lan_socket_->abort();
+        if (lan_detail_socket_->state() != QLocalSocket::UnconnectedState)
+            lan_detail_socket_->abort();
+        lan_detail_prev_->setEnabled(false);
+        lan_detail_next_->setEnabled(false);
+        lan_detail_status_->setText(QStringLiteral("Daemon desconectado; se conserva el historial ya consultado."));
+        lan_detail_received_ = false;
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
