@@ -7445,7 +7445,7 @@ core_test_notify_scan_event(const char *fifo_path, uid_t target_uid)
     unsigned char frame[14 + 20 + 20];
     struct net_capture_packet packet;
     char log_path[] = "/tmp/airbotz-core-notify-log.XXXXXX";
-    int log_fd, i;
+    int log_fd, i, fifo_path_length;
 
     if (!fifo_path || !*fifo_path)
         return -1;
@@ -7454,9 +7454,10 @@ core_test_notify_scan_event(const char *fifo_path, uid_t target_uid)
     cfg.network_scan_detection_enabled = 1;
     cfg.desktop_notifications_enabled = 1;
     cfg.notification_uid = (unsigned)target_uid;
-    if (snprintf(cfg.notification_fifo_path,
-            sizeof(cfg.notification_fifo_path), "%s", fifo_path) < 0 ||
-        strlen(fifo_path) >= sizeof(cfg.notification_fifo_path))
+    fifo_path_length = snprintf(cfg.notification_fifo_path,
+        sizeof(cfg.notification_fifo_path), "%s", fifo_path);
+    if (fifo_path_length < 0 ||
+        (size_t)fifo_path_length >= sizeof(cfg.notification_fifo_path))
         return -1;
     cfg.network_scan_window_seconds = 60;
     cfg.network_slow_scan_window_seconds = 7200;
