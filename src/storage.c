@@ -1078,20 +1078,35 @@ valid_network_device(const struct storage_network_device *entry)
 {
     unsigned char address[4];
     unsigned mac[6];
-    char extra;
-    size_t i, n;
+    size_t i, n, ssid_length;
 
     if (!entry || !entry->interface_name[0] || !entry->ipv4[0] ||
         !entry->mac[0] || entry->first_seen <= 0 ||
         entry->last_seen < entry->first_seen || entry->observations == 0 ||
         inet_pton(AF_INET, entry->ipv4, address) != 1 ||
-        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
-               &extra) != 6 || strlen(entry->mac) != 17 ||
+        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x",
+               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5]) != 6 ||
+        strlen(entry->mac) != 17 ||
         entry->mac[2] != ':' || entry->mac[5] != ':' ||
         entry->mac[8] != ':' || entry->mac[11] != ':' ||
-        entry->mac[14] != ':')
+        entry->mac[14] != ':' || entry->network_prefix > 32 ||
+        (strcmp(entry->network_source, "observed") != 0 &&
+         strcmp(entry->network_source, "legacy_assumed") != 0 &&
+         strcmp(entry->network_source, "unknown") != 0) ||
+        (strcmp(entry->network_ipv4, "-") != 0 &&
+         inet_pton(AF_INET, entry->network_ipv4, address) != 1))
         return 0;
+    if (strcmp(entry->network_ipv4, "-") == 0 &&
+        entry->network_prefix != 0)
+        return 0;
+    if (strcmp(entry->network_ssid_hex, "-") != 0) {
+        ssid_length = strlen(entry->network_ssid_hex);
+        if (ssid_length == 0 || ssid_length > 64 || (ssid_length % 2) != 0)
+            return 0;
+        for (i = 0; i < ssid_length; i++)
+            if (!isxdigit((unsigned char)entry->network_ssid_hex[i]))
+                return 0;
+    }
     n = strlen(entry->interface_name);
     if (n >= sizeof(entry->interface_name))
         return 0;
@@ -1110,9 +1125,11 @@ int
 storage_load_network_devices(struct storage_network_device *entries,
                              size_t capacity, size_t *count)
 {
-    char line[160], interface_name[16], ipv4[16], mac[18], extra;
+    char line[256], interface_name[16], ipv4[16], mac[18], extra;
+    char ssid_hex[65], network_ipv4[16], network_source[16];
     long long first_seen, last_seen;
     unsigned long long observations;
+    unsigned network_prefix;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1135,9 +1152,17 @@ storage_load_network_devices(struct storage_network_device *entries,
     }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_network_device *entry;
-        if (sscanf(line, "%15s %15s %17s %lld %lld %llu %c",
-                   interface_name, ipv4, mac, &first_seen, &last_seen,
-                   &observations, &extra) != 6 || used >= capacity) {
+        int fields;
+        ssid_hex[0] = '\0';
+        network_ipv4[0] = '\0';
+        network_source[0] = '\0';
+        network_prefix = 0;
+        fields = sscanf(line,
+            "%15s %15s %17s %lld %lld %llu %64s %15s %u %15s %c",
+            interface_name, ipv4, mac, &first_seen, &last_seen,
+            &observations, ssid_hex, network_ipv4, &network_prefix,
+            network_source, &extra);
+        if ((fields != 6 && fields != 10) || used >= capacity) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1147,6 +1172,17 @@ storage_load_network_devices(struct storage_network_device *entries,
         snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
         snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ipv4);
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
+        if (fields == 10) {
+            snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "%s", ssid_hex);
+            snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s", network_ipv4);
+            snprintf(entry->network_source, sizeof(entry->network_source), "%s", network_source);
+            entry->network_prefix = network_prefix;
+        } else {
+            snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "-");
+            snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "-");
+            snprintf(entry->network_source, sizeof(entry->network_source), "unknown");
+            entry->network_prefix = 0;
+        }
         entry->first_seen = (time_t)first_seen;
         entry->last_seen = (time_t)last_seen;
         entry->observations = (uint64_t)observations;
@@ -1183,10 +1219,14 @@ write_network_devices(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_network_device *entry = &snapshot->entries[i];
         if (!valid_network_device(entry) ||
-            fprintf(f, "%s %s %s %lld %lld %llu\n",
+            fprintf(f, "%s %s %s %lld %lld %llu %s %s %u %s\n",
                     entry->interface_name, entry->ipv4, entry->mac,
                     (long long)entry->first_seen, (long long)entry->last_seen,
-                    (unsigned long long)entry->observations) < 0)
+                    (unsigned long long)entry->observations,
+                    entry->network_ssid_hex[0] ? entry->network_ssid_hex : "-",
+                    entry->network_ipv4[0] ? entry->network_ipv4 : "-",
+                    entry->network_prefix,
+                    entry->network_source[0] ? entry->network_source : "unknown") < 0)
             return -1;
     }
     return 0;
