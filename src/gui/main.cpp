@@ -303,10 +303,15 @@ private:
         grid->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador del proceso."), &network_packets_value_));
         grid->addWidget(make_panel(QStringLiteral("DETECCIONES DE ESCANEO"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento."), &network_findings_value_));
         layout->addLayout(grid);
+        auto *presence = new QHBoxLayout();
+        presence->setSpacing(14);
+        presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS ONLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC únicas observadas pasivamente durante los últimos 5 minutos."), &network_online_devices_value_));
+        presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS OFFLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC del inventario histórico sin observaciones durante los últimos 5 minutos."), &network_offline_devices_value_));
+        layout->addLayout(presence);
         auto *details = new QHBoxLayout();
         details->setSpacing(14);
         details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
-        details->addWidget(make_panel(QStringLiteral("VECINOS ARP EN CACHÉ"), QStringLiteral("Sin consultar"), QStringLiteral("Vecinos presentes en la caché ARP actual del sistema/daemon. Es una fotografía temporal, no el inventario histórico."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("VECINOS ARP EN CACHÉ"), QStringLiteral("Sin consultar"), QStringLiteral("Entradas IPv4→MAC temporales que FreeBSD mantiene para enviar tráfico local. No representa todos los equipos conectados ni determina ONLINE/OFFLINE."), &network_arp_neighbors_value_));
         details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
@@ -465,7 +470,7 @@ private:
         const QString response = QString::fromUtf8(line);
         const QStringList fields = response.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
-            fields.at(1) != QStringLiteral("schema=3")) {
+            fields.at(1) != QStringLiteral("schema=4")) {
             network_lan_devices_body_->setText(QStringLiteral("El daemon rechazó la consulta de inventario LAN o utiliza un protocolo antiguo."));
             return;
         }
@@ -476,16 +481,22 @@ private:
                 values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
         }
         bool offsetOk = false, matchedOk = false, ipRecordsOk = false;
+        bool onlineOk = false, offlineOk = false;
         const qulonglong offset = values.value(QStringLiteral("lan_offset")).toULongLong(&offsetOk);
         const qulonglong matched = values.value(QStringLiteral("lan_matched")).toULongLong(&matchedOk);
         const qulonglong ipRecords = values.value(QStringLiteral("lan_ip_records")).toULongLong(&ipRecordsOk);
-        if (!offsetOk || !matchedOk || !ipRecordsOk ||
-            offset > 4096ULL || matched > 4096ULL || ipRecords > 4096ULL) {
+        const qulonglong online = values.value(QStringLiteral("lan_online")).toULongLong(&onlineOk);
+        const qulonglong offline = values.value(QStringLiteral("lan_offline")).toULongLong(&offlineOk);
+        if (!offsetOk || !matchedOk || !ipRecordsOk || !onlineOk || !offlineOk ||
+            offset > 4096ULL || matched > 4096ULL || ipRecords > 4096ULL ||
+            online > matched || offline > matched || online + offline != matched) {
             network_lan_devices_body_->setText(QStringLiteral("Metadatos de paginación no válidos."));
             return;
         }
         lan_offset_ = static_cast<size_t>(offset);
         lan_matched_ = static_cast<size_t>(matched);
+        network_online_devices_value_->setText(QString::number(online));
+        network_offline_devices_value_->setText(QString::number(offline));
         const QString records = values.value(QStringLiteral("lan_records"));
         network_lan_devices_value_->setText(QStringLiteral(
             "%1 dispositivos MAC · %2 registros IP históricos")
@@ -680,6 +691,8 @@ private:
         network_context_value_->setText(QStringLiteral("—"));
         network_context_body_->setText(QStringLiteral("—"));
         network_lan_devices_value_->setText(QStringLiteral("—"));
+        network_online_devices_value_->setText(QStringLiteral("—"));
+        network_offline_devices_value_->setText(QStringLiteral("—"));
         network_lan_devices_body_->setText(QStringLiteral("Daemon desconectado; se conserva la última página cargada."));
         lan_page_value_->setText(QStringLiteral("Página —"));
         lan_prev_->setEnabled(false);
@@ -778,6 +791,8 @@ private:
     QLabel *network_packets_value_ = nullptr;
     QLabel *network_findings_value_ = nullptr;
     QLabel *network_scan_enabled_value_ = nullptr;
+    QLabel *network_online_devices_value_ = nullptr;
+    QLabel *network_offline_devices_value_ = nullptr;
     QLabel *network_arp_neighbors_value_ = nullptr;
     QLabel *network_arp_inventory_value_ = nullptr;
     QLabel *arp_gateway_state_value_ = nullptr;
