@@ -4,6 +4,8 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <signal.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -11,6 +13,60 @@
 #include <string.h>
 #include <errno.h>
 #include <time.h>
+
+#define TEST_READONLY_UID ((uid_t)65534)
+
+static int
+readonly_child_request(const char *path, const char *request,
+                       const char *expected)
+{
+    pid_t child;
+    int status;
+
+    child = fork();
+    if (child < 0)
+        return -1;
+    if (child == 0) {
+        struct sockaddr_un address;
+        char response[1024];
+        size_t used = 0;
+        int fd;
+        ssize_t n;
+
+        if (setgid((gid_t)65534) != 0 || setuid(TEST_READONLY_UID) != 0)
+            _exit(10);
+        fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0)
+            _exit(11);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+                (int)sizeof(address.sun_path) ||
+            connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            write(fd, request, strlen(request)) != (ssize_t)strlen(request) ||
+            shutdown(fd, SHUT_WR) != 0) {
+            close(fd);
+            _exit(12);
+        }
+        while ((n = read(fd, response + used,
+                         sizeof(response) - 1U - used)) > 0) {
+            used += (size_t)n;
+            if (used >= sizeof(response) - 1U) {
+                close(fd);
+                _exit(13);
+            }
+        }
+        close(fd);
+        if (n < 0)
+            _exit(14);
+        response[used] = '\0';
+        _exit(strcmp(response, expected) == 0 ? 0 : 15);
+    }
+    if (waitpid(child, &status, 0) != child ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return 0;
+}
 
 static int
 write_text_file(const char *path, const char *contents)
@@ -129,7 +185,10 @@ main(void)
     char base[] = "/tmp/airbotz-status.XXXXXX";
     char config[256] = {0}, ssh_log[256] = {0}, log_file[256] = {0};
     char storage[256] = {0}, socket_path[104] = {0};
+    char readonly_path[104] = {0}, readonly_lock_path[112] = {0};
     char config_text[1200], response[IPC_RESPONSE_SIZE];
+    struct stat readonly_stat;
+    int readonly_paths_reserved = 0;
     pid_t child = -1;
     struct timespec pause = {0, 20000000L};
     int status, attempt, rc = 1, child_started = 0;
@@ -151,8 +210,17 @@ main(void)
         snprintf(storage, sizeof(storage), "%s/db", base) >=
             (int)sizeof(storage) ||
         snprintf(socket_path, sizeof(socket_path), "%s/control.sock", base) >=
-            (int)sizeof(socket_path))
+            (int)sizeof(socket_path) ||
+        snprintf(readonly_path, sizeof(readonly_path),
+            "/var/run/airbotz-readonly-%u.sock", (unsigned)TEST_READONLY_UID) >=
+            (int)sizeof(readonly_path) ||
+        snprintf(readonly_lock_path, sizeof(readonly_lock_path), "%s.lock",
+            readonly_path) >= (int)sizeof(readonly_lock_path))
         goto cleanup;
+    if (lstat(readonly_path, &readonly_stat) == 0 || errno != ENOENT ||
+        lstat(readonly_lock_path, &readonly_stat) == 0 || errno != ENOENT)
+        goto cleanup;
+    readonly_paths_reserved = 1;
 
     if (mkdir(storage, 0700) != 0 ||
         write_text_file(ssh_log, "") != 0)
@@ -163,12 +231,14 @@ main(void)
             "log_file=%s\n"
             "storage_dir=%s\n"
             "socket_path=%s\n"
+            "readonly_socket_uid=%u\n"
             "pf_temp_table=airbotz_test_temp\n"
             "pf_perm_table=airbotz_test_perm\n"
             "poll_interval=1\n"
             "enable_pf=false\n"
             "automatic_blocking=false\n",
-            ssh_log, log_file, storage, socket_path) >=
+            ssh_log, log_file, storage, socket_path,
+            (unsigned)TEST_READONLY_UID) >=
             (int)sizeof(config_text) ||
         write_text_file(config, config_text) != 0)
         goto cleanup;
@@ -220,6 +290,11 @@ main(void)
             rc = 1;
     }
 
+    /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
+    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
+            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 lan_next=end lan_records=\n") != 0)
+        rc = 1;
+
     /* Monitor-only must reject all PF/address-management mutations. */
     if (rc == 0) {
         static const char *const mutations[] = {
@@ -254,6 +329,7 @@ main(void)
     {
         struct stat socket_stat;
         if (lstat(socket_path, &socket_stat) == 0 || errno != ENOENT ||
+            lstat(readonly_path, &socket_stat) == 0 || errno != ENOENT ||
             !log_contains_stop_record(log_file))
             rc = 1;
     }
@@ -267,6 +343,10 @@ cleanup:
         (void)waitpid(child, NULL, 0);
     }
     cleanup_test_files(base, config, ssh_log, log_file, storage, socket_path);
+    if (readonly_paths_reserved) {
+        (void)unlink(readonly_path);
+        (void)unlink(readonly_lock_path);
+    }
     if (rc != 0)
         fprintf(stderr, "FAIL: isolated daemon STATUS integration (errno=%d: %s)\n",
                 errno, strerror(errno));
