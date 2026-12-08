@@ -1,8 +1,8 @@
-#include "readonly_ipc.h"
-
 #ifdef _POSIX_C_SOURCE
 #undef _POSIX_C_SOURCE
 #endif
+
+#include "readonly_ipc.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
