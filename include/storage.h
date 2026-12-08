@@ -95,6 +95,11 @@ struct storage_network_device {
     char interface_name[16];
     char ipv4[16];
     char mac[18];
+    /* SSID is stored as lowercase hexadecimal so persistence stays token-safe. */
+    char network_ssid_hex[65];
+    char network_ipv4[16];
+    unsigned network_prefix;
+    char network_source[16]; /* observed, legacy_assumed, or unknown */
     time_t first_seen;
     time_t last_seen;
     uint64_t observations;
