@@ -9066,6 +9066,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         char *end = NULL;
         unsigned long offset;
         size_t group_count = 0, emitted = 0, j, k;
+        size_t online_count = 0, offline_count = 0;
         time_t now = time(NULL);
 
         errno = 0;
@@ -10307,6 +10308,13 @@ handle_readonly_status(const char *request, char *response,
             }
             groups[k] = value;
         }
+        for (j = 0; j < group_count; j++) {
+            if (groups[j].last_seen <= now &&
+                now - groups[j].last_seen < 300)
+                online_count++;
+            else
+                offline_count++;
+        }
         if ((size_t)offset > group_count) {
             (void)snprintf(response, response_size,
                 "ERROR LAN page offset exceeds device count %zu\n",
@@ -10315,8 +10323,9 @@ handle_readonly_status(const char *request, char *response,
         }
         {
             int n = snprintf(response, response_size,
-                "OK schema=3 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_next=",
-                offset, group_count, network_device_inventory_count);
+                "OK schema=4 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_online=%zu lan_offline=%zu lan_next=",
+                offset, group_count, network_device_inventory_count,
+                online_count, offline_count);
             if (n < 0 || (size_t)n >= response_size) return -1;
             used = (size_t)n;
         }
