@@ -51,6 +51,9 @@
 static struct ab_config cfg;
 static struct address_manager addresses;
 static volatile sig_atomic_t stopping;
+#ifdef AIRBOTZ_NOTIFICATION_TESTING
+static int notification_test_last_publish_result = -99;
+#endif
 static int logger_ready;
 static int pf_ready;
 static int ssh_ready;
@@ -115,8 +118,15 @@ network_scan_notification_publish(const char *rule, const char *severity,
         rule, severity, source, destination, port, protocol, interface_name);
     if (length < 0 || (size_t)length >= sizeof(record))
         return;
-    (void)notify_publisher_send(cfg.notification_fifo_path,
-        (uid_t)cfg.notification_uid, record);
+    {
+        int publish_result = notify_publisher_send(cfg.notification_fifo_path,
+            (uid_t)cfg.notification_uid, record);
+#ifdef AIRBOTZ_NOTIFICATION_TESTING
+        notification_test_last_publish_result = publish_result;
+#else
+        (void)publish_result;
+#endif
+    }
 }
 
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
@@ -7415,6 +7425,96 @@ network_packet_received(const char *interface_name,
         }
     }
 }
+
+
+#ifdef AIRBOTZ_NOTIFICATION_TESTING
+/*
+ * Exercise the production packet callback and scan detector with synthetic
+ * Ethernet/IPv4/TCP SYN packets. This hook is compiled into tests only.
+ */
+static void
+notification_test_put16(unsigned char *p, unsigned value)
+{
+    p[0] = (unsigned char)(value >> 8);
+    p[1] = (unsigned char)value;
+}
+
+int
+core_test_notify_scan_event(const char *fifo_path, uid_t target_uid)
+{
+    unsigned char frame[14 + 20 + 20];
+    struct net_capture_packet packet;
+    char log_path[] = "/tmp/airbotz-core-notify-log.XXXXXX";
+    int log_fd, i;
+
+    if (!fifo_path || !*fifo_path || target_uid == 0)
+        return -1;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.network_capture_enabled = 1;
+    cfg.network_scan_detection_enabled = 1;
+    cfg.desktop_notifications_enabled = 1;
+    cfg.notification_uid = (unsigned)target_uid;
+    if (snprintf(cfg.notification_fifo_path,
+            sizeof(cfg.notification_fifo_path), "%s", fifo_path) < 0 ||
+        strlen(fifo_path) >= sizeof(cfg.notification_fifo_path))
+        return -1;
+    cfg.network_scan_window_seconds = 60;
+    cfg.network_slow_scan_window_seconds = 7200;
+    cfg.network_slow_scan_unique_ports_threshold = 8;
+    cfg.network_scan_unique_ports_threshold = 2;
+    cfg.network_scan_unique_hosts_threshold = 8;
+    cfg.network_scan_unique_sources_threshold = 5;
+
+    log_fd = mkstemp(log_path);
+    if (log_fd < 0)
+        return -1;
+    if (close(log_fd) != 0 || logger_init(log_path) != 0) {
+        (void)unlink(log_path);
+        return -1;
+    }
+
+    memset(network_slots, 0, sizeof(network_slots));
+    network_slot_count = 1;
+    network_slots[0].descriptor = -1;
+    (void)snprintf(network_slots[0].name,
+                   sizeof(network_slots[0].name), "%s", "test0");
+    notification_test_last_publish_result = -99;
+
+    memset(&packet, 0, sizeof(packet));
+    packet.data = frame;
+    packet.captured_length = sizeof(frame);
+    packet.wire_length = sizeof(frame);
+    packet.link_type = 1U;
+
+    for (i = 0; i < 2; i++) {
+        memset(frame, 0, sizeof(frame));
+        /* Unicast Ethernet header. */
+        frame[0] = 0x02; frame[5] = 0x02;
+        frame[6] = 0x02; frame[11] = 0x01;
+        notification_test_put16(frame + 12, 0x0800);
+        /* IPv4 header: 198.51.100.10 -> 192.0.2.20. */
+        frame[14] = 0x45;
+        notification_test_put16(frame + 16, 40);
+        frame[22] = 64;
+        frame[23] = 6;
+        frame[26] = 198; frame[27] = 51; frame[28] = 100; frame[29] = 10;
+        frame[30] = 192; frame[31] = 0; frame[32] = 2; frame[33] = 20;
+        /* TCP SYN to two distinct destination ports. */
+        notification_test_put16(frame + 34, 40000);
+        notification_test_put16(frame + 36, (unsigned)(2222 + i));
+        frame[46] = 0x50;
+        frame[47] = 0x02;
+        network_packet_received("test0", &packet, NULL);
+    }
+
+    logger_close();
+    (void)unlink(log_path);
+    network_slot_count = 0;
+    if (notification_test_last_publish_result != 1)
+        return -1;
+    return 0;
+}
+#endif
 
 #define NETWORK_CAPTURE_RETRY_SECONDS 10
 
