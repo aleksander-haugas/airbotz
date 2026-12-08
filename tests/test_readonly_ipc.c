@@ -23,9 +23,12 @@ test_handler(const char *request, char *response, size_t size, void *context)
 {
     (void)context;
     handler_calls++;
-    if (strcmp(request, "STATUS") != 0)
-        return -1;
-    return snprintf(response, size, "OK schema=1\n") < (int)size ? 0 : -1;
+    if (strcmp(request, "STATUS") == 0)
+        return snprintf(response, size, "OK schema=1\n") < (int)size ? 0 : -1;
+    if (strcmp(request, "LAN_PAGE 0") == 0)
+        return snprintf(response, size,
+            "OK schema=1 lan_offset=0 lan_matched=0 lan_next=end lan_records=\n") < (int)size ? 0 : -1;
+    return -1;
 }
 
 static int
@@ -131,8 +134,14 @@ main(void)
         readonly_ipc_shutdown();
         return 1;
     }
+    if (run_child_request(path, "LAN_PAGE 0\n",
+            "OK schema=1 lan_offset=0 lan_matched=0 lan_next=end lan_records=\n") != 0 ||
+        handler_calls != 2) {
+        readonly_ipc_shutdown();
+        return 1;
+    }
     if (run_child_request(path, "ADMIN!\n", NULL) != 0 ||
-        handler_calls != 1) {
+        handler_calls != 2) {
         readonly_ipc_shutdown();
         return 1;
     }
@@ -171,6 +180,6 @@ main(void)
         return 1;
     }
     (void)unlink(lock_path);
-    puts("PASS: dashboard IPC enforces UID ownership, peer credentials and STATUS-only requests");
+    puts("PASS: dashboard IPC enforces UID ownership, peer credentials and bounded STATUS/LAN_PAGE read-only requests");
     return 0;
 }
