@@ -34,7 +34,11 @@ UID of the desktop account to enable it. The daemon creates
 `/var/run/airbotz-readonly-UID.sock`, owned by that UID with mode 0600, and
 checks peer credentials after accepting each connection. The endpoint accepts
 only one framed `STATUS` request and returns an allow-listed summary; all
-other commands are rejected. The default UID is zero (disabled).
+other commands are rejected. The network summary includes the first configured
+capture interface's current IPv4 subnet and, when available, SSID/BSSID. The
+BSSID describes the observer interface's current access point, not the AP used
+by each remote device. This context is refreshed periodically. The default UID
+is zero (disabled).
 
 The dashboard does not connect to the administrative socket, invoke sudo/doas,
 modify PF, block addresses, start/stop services or rewrite configuration.
