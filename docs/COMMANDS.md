@@ -703,8 +703,8 @@ La consulta agrupada `arp devices list [offset]` añade campos calculados sin mo
 - `classification=KNOWN`: dispositivo histórico con pocas observaciones y sin reapariciones registradas.
 - `classification=RECURRENT`: diez o más observaciones o más de una IP histórica.
 - `classification=REAPPEARED`: se volvió a observar tras al menos cinco minutos sin observaciones.
-- `ip_count`: número de direcciones IPv4 distintas asociadas a la MAC.
-- `network_count`: número de identidades de red distintas observadas para la MAC.
+- `ip_count`: número de direcciones IPv4 distintas asociadas a la MAC; `ip_changed=yes` indica más de una IP histórica.
+- `network_count`: número de identidades de red distintas observadas para la MAC; `network_changed=yes` indica más de una red.
 - `reappearances`: contador de reapariciones detectadas pasivamente.
 
 La clasificación es orientativa. Una MAC aleatoria/privada puede cambiar y representar otro dispositivo; la MAC por sí sola no prueba identidad física. Las observaciones en otra red se conservan como registros separados por contexto, sin atribuirles actividad que no se haya observado.
