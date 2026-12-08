@@ -146,7 +146,7 @@ main(int argc, char **argv)
         return 2;
     }
     if (test_core_scan_detection_to_fifo() != 0) {
-        fprintf(stderr, "FAIL: core scan detection to FIFO integration\\n");
+        fprintf(stderr, "FAIL: core scan detection to FIFO integration\n");
         return 1;
     }
     puts("PASS: synthetic TCP SYN scan traversed packet parser, detector and notification FIFO");
