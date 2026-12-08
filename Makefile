@@ -16,8 +16,8 @@ all: airbotz airbotz-integrity-sign
 # The daemon's POSIX feature-test macro is intentionally not propagated to Qt:
 # FreeBSD libc++ expects BSD-visible declarations such as isascii().
 gui:
-	@pkg-config --exists Qt6Widgets || { echo "Qt 6 Widgets development files not found (pkg-config Qt6Widgets)" >&2; exit 1; }
-	$(CXX) $(CXXFLAGS) -U_POSIX_C_SOURCE -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets` -o airbotz-dashboard src/gui/main.cpp `pkg-config --libs Qt6Widgets`
+	@pkg-config --exists Qt6Widgets Qt6Network || { echo "Qt 6 Widgets/Network development files not found (pkg-config Qt6Widgets Qt6Network)" >&2; exit 1; }
+	$(CXX) $(CXXFLAGS) -U_POSIX_C_SOURCE -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets Qt6Network` -o airbotz-dashboard src/gui/main.cpp `pkg-config --libs Qt6Widgets Qt6Network`
 
 # Offline Ed25519 detached signatures for exported integrity manifests.
 airbotz-integrity-sign: tools/airbotz-integrity-sign.c
