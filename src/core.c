@@ -7938,8 +7938,10 @@ append_network_device_row(char *response, size_t response_size, size_t *used,
     if (*used >= response_size)
         return -1;
     n = snprintf(response + *used, response_size - *used,
-                 "interface=%s ipv4=%s mac=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%s\n",
+                 "interface=%s ipv4=%s mac=%s network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%s last_seen=%s observations=%llu state=%s age_seconds=%s\n",
                  device->interface_name, device->ipv4, device->mac,
+                 device->network_ssid_hex, device->network_ipv4,
+                 device->network_prefix, device->network_source,
                  first, last, (unsigned long long)device->observations,
                  state, age_text);
     if (n < 0 || (size_t)n >= response_size - *used)
