@@ -100,6 +100,7 @@ struct storage_network_device {
     char network_ipv4[16];
     unsigned network_prefix;
     char network_source[16]; /* observed, legacy_assumed, or unknown */
+    uint32_t reappearances; /* passive observations after >=5 min unseen */
     time_t first_seen;
     time_t last_seen;
     uint64_t observations;
