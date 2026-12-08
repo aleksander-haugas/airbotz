@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QDateTime>
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
@@ -272,7 +273,7 @@ private:
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
-        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario persistente de la subred IPv4 actual. Las direcciones se agrupan por MAC; primera y última observación son marcas temporales Unix."), &network_lan_devices_value_, &network_lan_devices_body_));
+        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario persistente de la subred IPv4 actual. Las direcciones se agrupan por MAC; fechas en hora local del equipo."), &network_lan_devices_value_, &network_lan_devices_body_));
         auto *lanControls = new QHBoxLayout();
         lan_prev_ = new QPushButton(QStringLiteral("Anterior"));
         lan_next_ = new QPushButton(QStringLiteral("Siguiente"));
@@ -368,9 +369,15 @@ private:
                 const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
                 if (!firstOk || !lastOk || !observationsOk)
                     continue;
+                const QString firstText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(first)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                const QString lastText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(last)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
                 byMac[columns.at(0)].append(
                     QStringLiteral("%1 · primera %2 · última %3 · observaciones %4")
-                    .arg(columns.at(1), QString::number(first), QString::number(last),
+                    .arg(columns.at(1), firstText, lastText,
                          QString::number(observations)));
             }
         }
