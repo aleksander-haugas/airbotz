@@ -7447,7 +7447,7 @@ core_test_notify_scan_event(const char *fifo_path, uid_t target_uid)
     char log_path[] = "/tmp/airbotz-core-notify-log.XXXXXX";
     int log_fd, i;
 
-    if (!fifo_path || !*fifo_path || target_uid == 0)
+    if (!fifo_path || !*fifo_path)
         return -1;
     memset(&cfg, 0, sizeof(cfg));
     cfg.network_capture_enabled = 1;
