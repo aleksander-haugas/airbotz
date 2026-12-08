@@ -1173,7 +1173,7 @@ storage_load_network_devices(struct storage_network_device *entries,
         snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
         snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ipv4);
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
-        if (fields == 10) {
+        if (fields >= 10) {
             snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "%s", ssid_hex);
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s", network_ipv4);
             snprintf(entry->network_source, sizeof(entry->network_source), "%s", network_source);
