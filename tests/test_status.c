@@ -255,7 +255,7 @@ main(void)
         chmod(inventory_path, 0600) != 0)
         goto cleanup;
     if (snprintf(expected_lan, sizeof(expected_lan),
-            "OK schema=3 lan_offset=0 lan_matched=2 lan_ip_records=4 lan_next=end lan_records="
+            "OK schema=4 lan_offset=0 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
             "02:00:00:00:00:01@10.26.48.24@%lld@%lld@13@3@ONLINE@3@2@1@REAPPEARED;"
             "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n",
             (long long)(test_now - 3600), (long long)(test_now - 120),
@@ -370,7 +370,7 @@ main(void)
         }
         if (rc == 0) {
             static const char page_one[] =
-                "OK schema=3 lan_offset=1 lan_matched=2 lan_ip_records=4 lan_next=end lan_records="
+                "OK schema=4 lan_offset=1 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
                 "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n";
             char expected_page_one[512];
             if (snprintf(expected_page_one, sizeof(expected_page_one),
@@ -379,7 +379,7 @@ main(void)
                 readonly_child_request(readonly_path, "LAN_PAGE 1\n",
                     expected_page_one) != 0 ||
                 readonly_child_request(readonly_path, "LAN_PAGE 2\n",
-                    "OK schema=3 lan_offset=2 lan_matched=2 lan_ip_records=4 lan_next=end lan_records=\n") != 0)
+                    "OK schema=4 lan_offset=2 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=\n") != 0)
                 rc = 1;
             if (rc == 0) {
                 char expected_device[2048];
