@@ -699,10 +699,12 @@ Para mantener este manual sincronizado con el código, las fuentes autoritativas
 
 La consulta agrupada `arp devices list [offset]` añade campos calculados sin modificar la identidad persistida:
 
-- `classification=NEW`: primera observación dentro de las últimas 24 horas.
+- `classification=REAPPEARED`: se volvió a observar tras al menos cinco minutos sin observaciones (prioridad más alta).
+- `classification=RECURRENT`: diez o más observaciones o más de una IP histórica, salvo que haya reapariciones registradas.
+- `classification=NEW`: primera observación dentro de las últimas 24 horas y todavía sin patrón recurrente.
 - `classification=KNOWN`: dispositivo histórico con pocas observaciones y sin reapariciones registradas.
-- `classification=RECURRENT`: diez o más observaciones o más de una IP histórica.
-- `classification=REAPPEARED`: se volvió a observar tras al menos cinco minutos sin observaciones.
+
+La prioridad aplicada es `REAPPEARED > RECURRENT > NEW > KNOWN`.
 - `ip_count`: número de direcciones IPv4 distintas asociadas a la MAC; `ip_changed=yes` indica más de una IP histórica.
 - `network_count`: número de identidades de red distintas observadas para la MAC; `network_changed=yes` indica más de una red.
 - `reappearances`: contador de reapariciones detectadas pasivamente.
