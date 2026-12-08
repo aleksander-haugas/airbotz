@@ -9117,29 +9117,33 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         /* Count distinct IPs and network identities per MAC without merging
          * the underlying per-network records. */
-        for (j = 0; j < group_count; j++) {
-            size_t a, b;
-            for (a = 0; a < network_device_inventory_count; a++) {
-                const struct storage_network_device *d = &network_device_inventory[a];
-                int seen_ip = 0, seen_network = 0;
-                if (strcmp(d->mac, groups[j].mac) != 0)
-                    continue;
-                for (b = 0; b < a; b++) {
-                    const struct storage_network_device *p = &network_device_inventory[b];
-                    if (strcmp(p->mac, d->mac) != 0)
-                        continue;
-                    if (strcmp(p->ipv4, d->ipv4) == 0)
-                        seen_ip = 1;
-                    if (strcmp(p->network_ssid_hex, d->network_ssid_hex) == 0 &&
-                        strcmp(p->network_ipv4, d->network_ipv4) == 0 &&
-                        p->network_prefix == d->network_prefix)
-                        seen_network = 1;
+        for (j = 0; j < network_device_inventory_count; j++) {
+            const struct storage_network_device *d = &network_device_inventory[j];
+            size_t group_index = group_count, prior_index, k;
+            int seen_ip = 0, seen_network = 0;
+            for (k = 0; k < group_count; k++) {
+                if (strcmp(groups[k].mac, d->mac) == 0) {
+                    group_index = k;
+                    break;
                 }
-                if (!seen_ip && groups[j].ip_count < SIZE_MAX)
-                    groups[j].ip_count++;
-                if (!seen_network && groups[j].network_count < SIZE_MAX)
-                    groups[j].network_count++;
             }
+            if (group_index == group_count)
+                continue;
+            for (prior_index = 0; prior_index < j; prior_index++) {
+                const struct storage_network_device *prior = &network_device_inventory[prior_index];
+                if (strcmp(prior->mac, d->mac) != 0)
+                    continue;
+                if (strcmp(prior->ipv4, d->ipv4) == 0)
+                    seen_ip = 1;
+                if (strcmp(prior->network_ssid_hex, d->network_ssid_hex) == 0 &&
+                    strcmp(prior->network_ipv4, d->network_ipv4) == 0 &&
+                    prior->network_prefix == d->network_prefix)
+                    seen_network = 1;
+            }
+            if (!seen_ip && groups[group_index].ip_count < SIZE_MAX)
+                groups[group_index].ip_count++;
+            if (!seen_network && groups[group_index].network_count < SIZE_MAX)
+                groups[group_index].network_count++;
         }
         for (j = 1; j < group_count; j++) {
             struct arp_mac_group value = groups[j];
@@ -10194,29 +10198,33 @@ handle_readonly_status(const char *request, char *response,
         }
 
         /* Count distinct addresses and network contexts per MAC. */
-        for (j = 0; j < group_count; j++) {
-            size_t a, b;
-            for (a = 0; a < network_device_inventory_count; a++) {
-                const struct storage_network_device *d = &network_device_inventory[a];
-                int seen_ip = 0, seen_network = 0;
-                if (strcmp(d->mac, groups[j].mac) != 0)
-                    continue;
-                for (b = 0; b < a; b++) {
-                    const struct storage_network_device *prior = &network_device_inventory[b];
-                    if (strcmp(prior->mac, d->mac) != 0)
-                        continue;
-                    if (strcmp(prior->ipv4, d->ipv4) == 0)
-                        seen_ip = 1;
-                    if (strcmp(prior->network_ssid_hex, d->network_ssid_hex) == 0 &&
-                        strcmp(prior->network_ipv4, d->network_ipv4) == 0 &&
-                        prior->network_prefix == d->network_prefix)
-                        seen_network = 1;
+        for (j = 0; j < network_device_inventory_count; j++) {
+            const struct storage_network_device *d = &network_device_inventory[j];
+            size_t group_index = group_count, prior_index, k;
+            int seen_ip = 0, seen_network = 0;
+            for (k = 0; k < group_count; k++) {
+                if (strcmp(groups[k].mac, d->mac) == 0) {
+                    group_index = k;
+                    break;
                 }
-                if (!seen_ip && groups[j].ip_count < SIZE_MAX)
-                    groups[j].ip_count++;
-                if (!seen_network && groups[j].network_count < SIZE_MAX)
-                    groups[j].network_count++;
             }
+            if (group_index == group_count)
+                continue;
+            for (prior_index = 0; prior_index < j; prior_index++) {
+                const struct storage_network_device *prior = &network_device_inventory[prior_index];
+                if (strcmp(prior->mac, d->mac) != 0)
+                    continue;
+                if (strcmp(prior->ipv4, d->ipv4) == 0)
+                    seen_ip = 1;
+                if (strcmp(prior->network_ssid_hex, d->network_ssid_hex) == 0 &&
+                    strcmp(prior->network_ipv4, d->network_ipv4) == 0 &&
+                    prior->network_prefix == d->network_prefix)
+                    seen_network = 1;
+            }
+            if (!seen_ip && groups[group_index].ip_count < SIZE_MAX)
+                groups[group_index].ip_count++;
+            if (!seen_network && groups[group_index].network_count < SIZE_MAX)
+                groups[group_index].network_count++;
         }
 
         /* Stable MAC ordering makes pagination predictable. */
