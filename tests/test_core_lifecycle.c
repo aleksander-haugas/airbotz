@@ -96,7 +96,7 @@ static int
 test_core_scan_detection_to_fifo(void)
 {
     char directory[] = "/tmp/airbotz-core-notify.XXXXXX";
-    char fifo_path[512], record[512];
+    char fifo_path[512] = { 0 }, record[512];
     int reader = -1, rc = -1;
     ssize_t length;
 
@@ -124,7 +124,7 @@ test_core_scan_detection_to_fifo(void)
 done:
     if (reader >= 0)
         close(reader);
-    (void)unlink(fifo_path);
+    if (fifo_path[0])\n        (void)unlink(fifo_path);
     (void)rmdir(directory);
     return rc;
 }
