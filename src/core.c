@@ -9652,8 +9652,13 @@ handle_readonly_status(const char *request, char *response,
     static const char *const allowed[] = {
         "pf=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
         "ssh_bruteforce_findings=", "ssh_password_spray_findings=",
+        "ssh_invalid_account_enumeration_findings=",
+        "ssh_success_after_failure_findings=", "ssh_detection_partial=",
         "network_capture=", "network_packets=", "network_scan_findings=",
         "network_scan_enabled=", "network_arp_neighbor_count=",
+        "network_ipv6_udp_scan_threshold_alerts=",
+        "network_ipv6_udp_scan_active=", "network_kernel_dropped=",
+        "network_truncated_packets=", "network_read_errors=",
         "arp_gateway_state="
     };
     char full[IPC_RESPONSE_SIZE], *save = NULL, *token;
