@@ -62,10 +62,11 @@ readonly_child_request(const char *path, const char *request,
         response[used] = '\0';
         _exit(strcmp(response, expected) == 0 ? 0 : 15);
     }
-    if (waitpid(child, &status, 0) != child ||
-        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
-        return -1;
-    return 0;
+    if (waitpid(child, &status, 0) != child)
+        return 20;
+    if (!WIFEXITED(status))
+        return 21;
+    return WEXITSTATUS(status);
 }
 
 static int
@@ -348,9 +349,14 @@ main(void)
 
     /* Exercise the real core LAN_PAGE handler over its separate UID socket. */
     if (rc == 0) failure_stage = "real schema-3 LAN_PAGE response";
-    if (rc == 0 && readonly_child_request(readonly_path, "LAN_PAGE 0\n",
-            expected_lan) != 0)
-        rc = 1;
+    if (rc == 0) {
+        int lan_rc = readonly_child_request(readonly_path, "LAN_PAGE 0\n",
+                                            expected_lan);
+        if (lan_rc != 0) {
+            fprintf(stderr, "LAN_PAGE test client failed (stage code %d)\n", lan_rc);
+            rc = 1;
+        }
+    }
 
     /* Monitor-only must reject all PF/address-management mutations. */
     if (rc == 0) failure_stage = "monitor-only mutation rejection";
