@@ -279,14 +279,16 @@ private:
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
-        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario histórico persistente. ONLINE = visto hace menos de 5 minutos; OFFLINE = sin observaciones durante 5 minutos o más. La tabla permanece visible mientras se actualizan las métricas."), &network_lan_devices_value_, &network_lan_devices_body_));
+        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario histórico pasivo agrupado por MAC. Incluye cambios de IP/red y reapariciones tras 5 minutos sin observaciones. ONLINE = observado en los últimos 5 minutos; OFFLINE = no observado recientemente."), &network_lan_devices_value_, &network_lan_devices_body_));
         lan_table_ = new QTableWidget(page);
-        lan_table_->setColumnCount(7);
+        lan_table_->setColumnCount(11);
         lan_table_->setHorizontalHeaderLabels({
             QStringLiteral("MAC"), QStringLiteral("Estado"),
-            QStringLiteral("IP más reciente"), QStringLiteral("IPs"),
-            QStringLiteral("Primera detección"), QStringLiteral("Última detección"),
-            QStringLiteral("Observaciones")});
+            QStringLiteral("Clasificación"), QStringLiteral("IP más reciente"),
+            QStringLiteral("IPs distintas"), QStringLiteral("Redes"),
+            QStringLiteral("Reapariciones"), QStringLiteral("Primera detección"),
+            QStringLiteral("Última detección"), QStringLiteral("Observaciones"),
+            QStringLiteral("Registros IP")});
         lan_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         lan_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         lan_table_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -299,7 +301,9 @@ private:
         lan_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
         lan_table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
         lan_table_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
-        lan_table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+        for (int column = 6; column < 10; ++column)
+            lan_table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+        lan_table_->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Stretch);
         lan_table_->setMinimumHeight(300);
         lan_table_->setStyleSheet(QStringLiteral(
             "QTableWidget { background: #101a2a; alternate-background-color: #17263a; "
@@ -368,7 +372,7 @@ private:
         const QString response = QString::fromUtf8(line);
         const QStringList fields = response.split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
-            fields.at(1) != QStringLiteral("schema=2")) {
+            fields.at(1) != QStringLiteral("schema=3")) {
             network_lan_devices_body_->setText(QStringLiteral("El daemon rechazó la consulta de inventario LAN o utiliza un protocolo antiguo."));
             return;
         }
@@ -395,18 +399,23 @@ private:
             const QStringList rows = records.split(QLatin1Char(';'), Qt::SkipEmptyParts);
             for (const QString &row : rows) {
                 const QStringList columns = row.split(QLatin1Char('@'));
-                if (columns.size() != 7 || columns.at(0).size() != 17 ||
+                if (columns.size() != 11 || columns.at(0).size() != 17 ||
                     columns.at(1).isEmpty() ||
                     (columns.at(6) != QStringLiteral("ONLINE") &&
                      columns.at(6) != QStringLiteral("OFFLINE")))
                     continue;
                 bool firstOk = false, lastOk = false, observationsOk = false;
                 bool addressCountOk = false;
+                bool ipCountOk = false, networkCountOk = false, reappearancesOk = false;
                 const qulonglong first = columns.at(2).toULongLong(&firstOk);
                 const qulonglong last = columns.at(3).toULongLong(&lastOk);
                 const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
                 const qulonglong addressCount = columns.at(5).toULongLong(&addressCountOk);
-                if (!firstOk || !lastOk || !observationsOk || !addressCountOk)
+                const qulonglong ipCount = columns.at(7).toULongLong(&ipCountOk);
+                const qulonglong networkCount = columns.at(8).toULongLong(&networkCountOk);
+                const qulonglong reappearances = columns.at(9).toULongLong(&reappearancesOk);
+                if (!firstOk || !lastOk || !observationsOk || !addressCountOk ||
+                    !ipCountOk || !networkCountOk || !reappearancesOk)
                     continue;
                 const QString firstText = QDateTime::fromSecsSinceEpoch(
                     static_cast<qint64>(first)).toLocalTime().toString(
@@ -415,10 +424,9 @@ private:
                     static_cast<qint64>(last)).toLocalTime().toString(
                         QStringLiteral("yyyy-MM-dd HH:mm:ss"));
                 rendered.append(QStringLiteral(
-                    "%1 · %2 · %3 · %4 · %5 · %6 · %7")
-                    .arg(columns.at(0), columns.at(6), columns.at(1),
-                         QString::number(addressCount), firstText, lastText,
-                         QString::number(observations)));
+                    "%1 · %2 · %3 · %4 IP · %5 redes · %6 reapariciones")
+                    .arg(columns.at(0), columns.at(6), columns.at(10),
+                         columns.at(7), columns.at(8), columns.at(9)));
             }
         }
         network_lan_devices_value_->setText(QStringLiteral(
@@ -435,7 +443,7 @@ private:
             const QStringList rows = recordsForTable.split(QLatin1Char(';'), Qt::SkipEmptyParts);
             for (const QString &row : rows) {
                 const QStringList columns = row.split(QLatin1Char('@'));
-                if (columns.size() != 7) continue;
+                if (columns.size() != 11) continue;
                 bool firstOk = false, lastOk = false, observationsOk = false;
                 bool addressCountOk = false;
                 const qulonglong first = columns.at(2).toULongLong(&firstOk);
@@ -453,9 +461,10 @@ private:
                 const int rowIndex = lan_table_->rowCount();
                 lan_table_->insertRow(rowIndex);
                 const QStringList cells = {
-                    columns.at(0), columns.at(6), columns.at(1),
-                    QString::number(addressCount), firstText, lastText,
-                    QString::number(observations)};
+                    columns.at(0), columns.at(6), columns.at(10), columns.at(1),
+                    QString::number(ipCount), QString::number(networkCount),
+                    QString::number(reappearances), firstText, lastText,
+                    QString::number(observations), QString::number(addressCount)};
                 for (int column = 0; column < cells.size(); ++column) {
                     auto *item = new QTableWidgetItem(cells.at(column));
                     if (column == 1) {
@@ -465,9 +474,9 @@ private:
                         else
                             item->setForeground(QColor(QStringLiteral("#fbbf24")));
                     }
-                    if (column == 0 || column == 2)
+                    if (column == 0 || column == 3)
                         item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                    if (column >= 3)
+                    if (column >= 4 && column != 7 && column != 8)
                         item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
                     lan_table_->setItem(rowIndex, column, item);
                 }
