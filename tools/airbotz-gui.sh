@@ -1,5 +1,7 @@
 #!/bin/sh
 # Unprivileged KDE notification agent; not the future full graphical dashboard.
+PATH=/bin:/usr/bin:/usr/local/bin
+export PATH
 NOTIFY_FRONTEND="@PREFIX@/libexec/airbotz/airbotz-notify.sh"
 
 if [ "$(id -u)" -eq 0 ]; then

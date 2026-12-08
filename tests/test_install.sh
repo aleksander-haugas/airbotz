@@ -78,6 +78,8 @@ check_mode "$notify_frontend" 555
 grep -F 'airbotz_prefix="/opt/airbotz"' "$rc_script" >/dev/null
 grep -F 'airbotz_enable:="NO"' "$rc_script" >/dev/null
 grep -F 'airbotz_pidfile:="/var/run/airbotz.pid"' "$rc_script" >/dev/null
+grep -F 'AIRBOTZ_BIN="/opt/airbotz/sbin/airbotz"' "$cli_launcher" >/dev/null
+grep -F 'NOTIFY_FRONTEND="/opt/airbotz/libexec/airbotz/airbotz-notify.sh"' "$gui_launcher" >/dev/null
 
 # A pre-existing live configuration is operator data and must survive uninstall.
 live_config="$stage$prefix/etc/airbotz/airbotz.conf"
