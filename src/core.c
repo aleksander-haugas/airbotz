@@ -10111,7 +10111,8 @@ handle_readonly_status(const char *request, char *response,
         "network_ipv6_udp_scan_threshold_alerts=",
         "network_ipv6_udp_scan_active=", "network_kernel_dropped=",
         "network_truncated_packets=", "network_read_errors=",
-        "arp_gateway_state="
+        "arp_gateway_state=", "arp_gateway_ip=", "arp_gateway_mac=",
+        "arp_gateway_changes="
     };
     char full[IPC_RESPONSE_SIZE], *save = NULL, *token;
     size_t used = 0, i;
