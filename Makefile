@@ -15,7 +15,7 @@ all: airbotz airbotz-integrity-sign
 # Optional Qt 6 dashboard; excluded from the default build and test suite.
 gui:
 	@pkg-config --exists Qt6Widgets || { echo "Qt 6 Widgets development files not found (pkg-config Qt6Widgets)" >&2; exit 1; }
-	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC $(pkg-config --cflags Qt6Widgets) -o airbotz-dashboard src/gui/main.cpp $(pkg-config --libs Qt6Widgets)
+	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets` -o airbotz-dashboard src/gui/main.cpp `pkg-config --libs Qt6Widgets`
 
 # Offline Ed25519 detached signatures for exported integrity manifests.
 airbotz-integrity-sign: tools/airbotz-integrity-sign.c
