@@ -12,6 +12,7 @@ PATH=/bin:/usr/bin:/usr/local/bin
 export PATH
 LC_ALL=C
 export LC_ALL
+set -f
 
 usage()
 {
@@ -105,23 +106,21 @@ Acción: solo observación; sin bloqueo."
 }
 
 dry_run=0
-case "$#" in
-    1)
-        [ "$1" = "--test" ] || usage
+case "$1" in
+    --test)
+        [ "$#" -eq 1 ] || usage
         emit_notification "AirBotz — Notificaciones activas" \
             "Prueba local de KDE Plasma. No se ha detectado ni generado tráfico."
         exit $?
         ;;
-    2)
-        [ "$1" = "--stdin" ] && [ "$2" = "--dry-run" ] || usage
-        dry_run=1
+    --stdin)
+        case "$#" in
+            1) ;;
+            2) [ "$2" = "--dry-run" ] || usage; dry_run=1 ;;
+            *) usage ;;
+        esac
         ;;
-    1)
-        [ "$1" = "--stdin" ] || usage
-        ;;
-    *)
-        usage
-        ;;
+    *) usage ;;
 esac
 
 while IFS= read -r line; do
