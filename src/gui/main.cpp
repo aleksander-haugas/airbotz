@@ -240,6 +240,7 @@ private:
         details->addWidget(make_panel(QStringLiteral("INVENTARIO ARP PERSISTENTE"), QStringLiteral("Sin consultar"), QStringLiteral("Dispositivos únicos observados y guardados; incluye entradas históricas."), &network_arp_inventory_value_));
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
+        layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
         auto *health = new QHBoxLayout();
         health->setSpacing(14);
         health->addWidget(make_panel(QStringLiteral("ESCANEOS UDP IPv6"), QStringLiteral("Sin consultar"), QStringLiteral("Cruces de umbral detectados."), &network_ipv6_udp_alerts_value_));
@@ -288,6 +289,8 @@ private:
         network_arp_neighbors_value_->setText(QStringLiteral("—"));
         network_arp_inventory_value_->setText(QStringLiteral("—"));
         arp_gateway_state_value_->setText(QStringLiteral("—"));
+        network_context_value_->setText(QStringLiteral("—"));
+        network_context_body_->setText(QStringLiteral("—"));
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
@@ -331,6 +334,9 @@ private:
         network_arp_neighbors_value_->setText(values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")));
         network_arp_inventory_value_->setText(values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")));
         arp_gateway_state_value_->setText(values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("—")));
+        const QString contextSsid = QString::fromUtf8(QByteArray::fromHex(values.value(QStringLiteral("network_context_ssid_hex")).toLatin1()));
+        network_context_value_->setText(QStringLiteral("%1 · %2").arg(contextSsid.isEmpty() ? QStringLiteral("SSID no disponible") : contextSsid, values.value(QStringLiteral("network_context_bssid"), QStringLiteral("BSSID no disponible"))));
+        network_context_body_->setText(QStringLiteral("%1 · %2/%3 · BSSID de la interfaz observadora").arg(values.value(QStringLiteral("network_context_interface"), QStringLiteral("—")), values.value(QStringLiteral("network_context_network"), QStringLiteral("—")), values.value(QStringLiteral("network_context_prefix"), QStringLiteral("—"))));
         summary_body_->setText(
             QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP activos: %5   ·   Inventario ARP: %6   ·   Bloqueo SSH: %7")
             .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
@@ -369,6 +375,8 @@ private:
     QLabel *network_arp_neighbors_value_ = nullptr;
     QLabel *network_arp_inventory_value_ = nullptr;
     QLabel *arp_gateway_state_value_ = nullptr;
+    QLabel *network_context_value_ = nullptr;
+    QLabel *network_context_body_ = nullptr;
     QLocalSocket *socket_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
     QByteArray socket_buffer_;
