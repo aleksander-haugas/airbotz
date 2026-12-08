@@ -16,6 +16,7 @@
 #include "net_capture.h"
 #include "net_packet.h"
 #include "network_ipv6_udp_scan.h"
+#include "network_context.h"
 #include "arp_gateway.h"
 #include "path_security.h"
 #include "notify_publisher.h"
@@ -65,6 +66,8 @@ struct network_capture_slot {
     int descriptor;
     size_t read_buffer_size;
     char name[16];
+    struct airbotz_network_context network_context;
+    struct timespec network_context_refresh_after;
     struct timespec retry_after;
     struct timespec state_check_after;
     int interface_state_known;
