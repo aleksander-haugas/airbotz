@@ -9015,7 +9015,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         unsigned long offset = 0;
         size_t j, matches = 0, skipped = 0, emitted = 0, used_local = 0;
         if (strlen(tokens[1]) != 17) {
-            snprintf(response, response_size, "ERROR invalid MAC address\\n");
+            snprintf(response, response_size, "ERROR invalid MAC address\n");
             return -1;
         }
         for (j = 0; j < 17; j++) {
@@ -9023,16 +9023,16 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (j % 3 != 2 && !((tokens[1][j] >= '0' && tokens[1][j] <= '9') ||
                  (tokens[1][j] >= 'a' && tokens[1][j] <= 'f') ||
                  (tokens[1][j] >= 'A' && tokens[1][j] <= 'F')))) {
-                snprintf(response, response_size, "ERROR invalid MAC address\\n");
+                snprintf(response, response_size, "ERROR invalid MAC address\n");
                 return -1;
             }
         }
         if (count == 3) {
             errno = 0;
             offset = strtoul(tokens[2], &end, 10);
-            if (errno != 0 || !end || end == tokens[2] || *end != '\\0' ||
+            if (errno != 0 || !end || end == tokens[2] || *end != '\0' ||
                 tokens[2][0] == '-' || offset > NETWORK_DEVICE_INVENTORY_MAX) {
-                snprintf(response, response_size, "ERROR invalid MAC history offset\\n");
+                snprintf(response, response_size, "ERROR invalid MAC history offset\n");
                 return -1;
             }
         }
@@ -9040,7 +9040,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (strcasecmp(network_device_inventory[j].mac, tokens[1]) == 0)
                 matches++;
         if ((size_t)offset > matches) {
-            snprintf(response, response_size, "ERROR MAC history offset exceeds record count %zu\\n", matches);
+            snprintf(response, response_size, "ERROR MAC history offset exceeds record count %zu\n", matches);
             return -1;
         }
         {
@@ -9051,11 +9051,11 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         if ((size_t)offset + 25U < matches) {
             int n = snprintf(response + used_local, response_size - used_local,
-                "%zu\\n", (size_t)offset + 25U);
+                "%zu\n", (size_t)offset + 25U);
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
             used_local += (size_t)n;
         } else {
-            int n = snprintf(response + used_local, response_size - used_local, "end\\n");
+            int n = snprintf(response + used_local, response_size - used_local, "end\n");
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
             used_local += (size_t)n;
         }
@@ -9065,7 +9065,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             if (strcasecmp(d->mac, tokens[1]) != 0) continue;
             if (skipped++ < (size_t)offset) continue;
             n = snprintf(response + used_local, response_size - used_local,
-                "ip interface=%s ipv4=%s first_seen=%lld last_seen=%lld observations=%llu\\n",
+                "ip interface=%s ipv4=%s first_seen=%lld last_seen=%lld observations=%llu\n",
                 d->interface_name, d->ipv4, (long long)d->first_seen,
                 (long long)d->last_seen, (unsigned long long)d->observations);
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
@@ -9073,7 +9073,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
             emitted++;
         }
         if (matches == 0)
-            snprintf(response + used_local, response_size - used_local, "No inventory entries for MAC\\n");
+            snprintf(response + used_local, response_size - used_local, "No inventory entries for MAC\n");
         return 0;
     }
     if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_LIST") == 0) {
