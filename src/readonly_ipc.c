@@ -54,7 +54,7 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
     struct stat st, dir_st;
     char lock_path[sizeof(ro_path) + 8];
     mode_t old_mask;
-    int fd, n, bound = 0;
+    int n, bound = 0;
 
     if (!path || path[0] != '/' || strlen(path) >= sizeof(address.sun_path) ||
         allowed_uid == 0 || !handler || geteuid() != 0 || ro_listener >= 0)
