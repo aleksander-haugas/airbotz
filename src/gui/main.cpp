@@ -182,6 +182,38 @@ public:
                 network_lan_devices_body_->setText(QStringLiteral("No se pudo consultar la página del inventario LAN."));
             lan_page_received_ = false;
         });
+        lan_detail_socket_ = new QLocalSocket(this);
+        connect(lan_detail_socket_, &QLocalSocket::connected, this, [this]() {
+            const QByteArray request = QByteArray("LAN_DEVICE ") +
+                selected_mac_.toUtf8() + QByteArray(" ") +
+                QByteArray::number(lan_detail_offset_) + QByteArray("\n");
+            if (lan_detail_socket_->write(request) != request.size() ||
+                !lan_detail_socket_->flush()) {
+                lan_detail_socket_->abort();
+                lan_detail_status_->setText(QStringLiteral("No se pudo enviar la consulta del historial."));
+            }
+        });
+        connect(lan_detail_socket_, &QLocalSocket::readyRead, this, [this]() {
+            lan_detail_socket_buffer_.append(lan_detail_socket_->readAll());
+            if (lan_detail_socket_buffer_.size() > 4096) {
+                lan_detail_socket_->abort();
+                lan_detail_status_->setText(QStringLiteral("Respuesta del historial demasiado grande; consulta descartada."));
+                return;
+            }
+            const qsizetype newline = lan_detail_socket_buffer_.indexOf('\n');
+            if (newline >= 0) {
+                const QByteArray line = lan_detail_socket_buffer_.left(newline);
+                lan_detail_socket_buffer_.clear();
+                apply_lan_device_page(line);
+                lan_detail_socket_->disconnectFromServer();
+            }
+        });
+        connect(lan_detail_socket_, &QLocalSocket::errorOccurred, this,
+                [this](QLocalSocket::LocalSocketError) {
+            if (!lan_detail_received_)
+                lan_detail_status_->setText(QStringLiteral("No se pudo consultar el historial del dispositivo."));
+            lan_detail_received_ = false;
+        });
         refresh_timer_->start();
         refresh_status();
     }
@@ -328,6 +360,67 @@ private:
             refresh_lan_page();
         });
         layout->addLayout(lanControls);
+        layout->addWidget(make_panel(QStringLiteral("HISTORIAL DEL DISPOSITIVO SELECCIONADO"),
+            QStringLiteral("Selecciona una MAC"), QStringLiteral("Consulta histórica de IP, red, interfaz y fechas. La selección solo consulta datos ya observados."), nullptr, &lan_detail_status_));
+        lan_detail_table_ = new QTableWidget(page);
+        lan_detail_table_->setColumnCount(10);
+        lan_detail_table_->setHorizontalHeaderLabels({
+            QStringLiteral("Interfaz"), QStringLiteral("IPv4"),
+            QStringLiteral("Primera detección"), QStringLiteral("Última detección"),
+            QStringLiteral("Observaciones"), QStringLiteral("SSID"),
+            QStringLiteral("Red"), QStringLiteral("Prefijo"),
+            QStringLiteral("Origen"), QStringLiteral("Reapariciones")});
+        lan_detail_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        lan_detail_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        lan_detail_table_->setSelectionMode(QAbstractItemView::SingleSelection);
+        lan_detail_table_->setAlternatingRowColors(true);
+        lan_detail_table_->verticalHeader()->setVisible(false);
+        lan_detail_table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        lan_detail_table_->horizontalHeader()->setStretchLastSection(true);
+        lan_detail_table_->setMinimumHeight(190);
+        lan_detail_table_->setStyleSheet(QStringLiteral(
+            "QTableWidget { background: #101a2a; alternate-background-color: #17263a; "
+            "gridline-color: #2b3a50; border: 1px solid #2b3a50; border-radius: 8px; }"
+            "QHeaderView::section { background: #243247; color: #e2e8f0; "
+            "padding: 8px; border: 0; border-right: 1px solid #34445b; }"
+            "QTableWidget::item { padding: 6px; }"));
+        layout->addWidget(lan_detail_table_);
+        auto *detailControls = new QHBoxLayout();
+        lan_detail_prev_ = new QPushButton(QStringLiteral("Historial anterior"));
+        lan_detail_next_ = new QPushButton(QStringLiteral("Historial siguiente"));
+        lan_detail_page_ = new QLabel(QStringLiteral("Registros —"));
+        lan_detail_prev_->setEnabled(false);
+        lan_detail_next_->setEnabled(false);
+        detailControls->addWidget(lan_detail_prev_);
+        detailControls->addWidget(lan_detail_page_);
+        detailControls->addWidget(lan_detail_next_);
+        detailControls->addStretch();
+        layout->addLayout(detailControls);
+        connect(lan_table_, &QTableWidget::itemSelectionChanged, this, [this]() {
+            const int row = lan_table_->currentRow();
+            if (row < 0 || !lan_table_->item(row, 0))
+                return;
+            const QString mac = lan_table_->item(row, 0)->text();
+            if (mac == selected_mac_)
+                return;
+            selected_mac_ = mac;
+            lan_detail_offset_ = 0;
+            lan_detail_table_->setRowCount(0);
+            lan_detail_status_->setText(QStringLiteral("Consultando historial de %1…").arg(selected_mac_));
+            refresh_lan_device();
+        });
+        connect(lan_detail_prev_, &QPushButton::clicked, this, [this]() {
+            if (lan_detail_offset_ >= 8) {
+                lan_detail_offset_ -= 8;
+                refresh_lan_device();
+            }
+        });
+        connect(lan_detail_next_, &QPushButton::clicked, this, [this]() {
+            if (lan_detail_offset_ + 8 < lan_detail_count_) {
+                lan_detail_offset_ += 8;
+                refresh_lan_device();
+            }
+        });
         connect(lan_prev_, &QPushButton::clicked, this, [this]() {
             if (lan_offset_ >= 25) { lan_offset_ -= 25; refresh_lan_page(); }
         });
@@ -469,6 +562,97 @@ private:
         if (records.isEmpty()) return 0;
         return static_cast<size_t>(records.count(QLatin1Char(';')) + 1);
     }
+    void refresh_lan_device() {
+        if (selected_mac_.isEmpty())
+            return;
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        if (lan_detail_socket_->state() != QLocalSocket::UnconnectedState)
+            lan_detail_socket_->abort();
+        lan_detail_socket_buffer_.clear();
+        lan_detail_received_ = false;
+        lan_detail_socket_->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void apply_lan_device_page(const QByteArray &line) {
+        const QString response = QString::fromUtf8(line);
+        const QStringList fields = response.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
+            fields.at(1) != QStringLiteral("schema=1")) {
+            lan_detail_status_->setText(QStringLiteral("El daemon rechazó la consulta o utiliza un protocolo incompatible."));
+            return;
+        }
+        QHash<QString, QString> values;
+        for (qsizetype i = 1; i < fields.size(); ++i) {
+            const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+            if (equals > 0)
+                values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+        }
+        bool offsetOk = false, countOk = false;
+        const qulonglong offset = values.value(QStringLiteral("device_offset")).toULongLong(&offsetOk);
+        const qulonglong count = values.value(QStringLiteral("device_records")).toULongLong(&countOk);
+        if (!offsetOk || !countOk || offset > 512ULL || count > 512ULL ||
+            values.value(QStringLiteral("device_mac")) != selected_mac_) {
+            lan_detail_status_->setText(QStringLiteral("Metadatos del historial no válidos."));
+            return;
+        }
+        lan_detail_offset_ = static_cast<size_t>(offset);
+        lan_detail_count_ = static_cast<size_t>(count);
+        const QString rowsText = values.value(QStringLiteral("device_rows"));
+        lan_detail_table_->setRowCount(0);
+        if (!rowsText.isEmpty()) {
+            const QStringList rows = rowsText.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            for (const QString &row : rows) {
+                const QStringList columns = row.split(QLatin1Char('@'));
+                if (columns.size() != 10)
+                    continue;
+                bool firstOk = false, lastOk = false, observationsOk = false;
+                bool prefixOk = false, reappearancesOk = false;
+                const qulonglong first = columns.at(2).toULongLong(&firstOk);
+                const qulonglong last = columns.at(3).toULongLong(&lastOk);
+                const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
+                const uint prefix = columns.at(7).toUInt(&prefixOk);
+                const qulonglong reappearances = columns.at(9).toULongLong(&reappearancesOk);
+                if (!firstOk || !lastOk || !observationsOk || !prefixOk ||
+                    !reappearancesOk)
+                    continue;
+                const QString ssid = QString::fromUtf8(
+                    QByteArray::fromHex(columns.at(5).toLatin1()));
+                const QString firstText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(first)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                const QString lastText = QDateTime::fromSecsSinceEpoch(
+                    static_cast<qint64>(last)).toLocalTime().toString(
+                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+                const QStringList cells = {
+                    columns.at(0), columns.at(1), firstText, lastText,
+                    QString::number(observations),
+                    ssid.isEmpty() || columns.at(5) == QStringLiteral("-") ?
+                        QStringLiteral("—") : ssid,
+                    columns.at(6), QString::number(prefix), columns.at(8),
+                    QString::number(reappearances)};
+                const int rowIndex = lan_detail_table_->rowCount();
+                lan_detail_table_->insertRow(rowIndex);
+                for (int column = 0; column < cells.size(); ++column) {
+                    auto *item = new QTableWidgetItem(cells.at(column));
+                    if (column == 1 || column == 6)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    if (column == 4 || column == 7 || column == 9)
+                        item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                    lan_detail_table_->setItem(rowIndex, column, item);
+                }
+            }
+        }
+        const size_t pageRows = rows_count(rowsText);
+        lan_detail_status_->setText(QStringLiteral("%1 · %2 registros IP históricos · origen observado o atribución histórica indicada")
+            .arg(selected_mac_, QString::number(lan_detail_count_)));
+        lan_detail_page_->setText(QStringLiteral("%1–%2 de %3 registros")
+            .arg(QString::number(lan_detail_count_ == 0 ? 0 : lan_detail_offset_ + 1),
+                 QString::number(lan_detail_offset_ + pageRows),
+                 QString::number(lan_detail_count_)));
+        lan_detail_prev_->setEnabled(lan_detail_offset_ > 0);
+        lan_detail_next_->setEnabled(lan_detail_offset_ + 8 < lan_detail_count_);
+        lan_detail_received_ = true;
+    }
     void mark_disconnected() {
         connection_state_->setText(QStringLiteral("DAEMON · SIN CONEXIÓN"));
         service_value_->setText(QStringLiteral("Sin conexión"));
@@ -597,15 +781,26 @@ private:
     QLabel *network_lan_devices_value_ = nullptr;
     QLabel *network_lan_devices_body_ = nullptr;
     QTableWidget *lan_table_ = nullptr;
+    QTableWidget *lan_detail_table_ = nullptr;
+    QLabel *lan_detail_status_ = nullptr;
+    QLabel *lan_detail_page_ = nullptr;
     QLocalSocket *socket_ = nullptr;
     QLocalSocket *lan_socket_ = nullptr;
+    QLocalSocket *lan_detail_socket_ = nullptr;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
     QPushButton *lan_refresh_ = nullptr;
     QLabel *lan_page_value_ = nullptr;
+    QPushButton *lan_detail_prev_ = nullptr;
+    QPushButton *lan_detail_next_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
     QByteArray socket_buffer_;
     QByteArray lan_socket_buffer_;
+    QByteArray lan_detail_socket_buffer_;
+    QString selected_mac_;
+    size_t lan_detail_offset_ = 0;
+    size_t lan_detail_count_ = 0;
+    bool lan_detail_received_ = false;
     size_t lan_offset_ = 0;
     size_t lan_matched_ = 0;
     bool status_received_ = false;
