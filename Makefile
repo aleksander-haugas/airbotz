@@ -13,9 +13,11 @@ OBJ=$(SRC:.c=.o)
 all: airbotz airbotz-integrity-sign
 
 # Optional Qt 6 dashboard; excluded from the default build and test suite.
+# The daemon's POSIX feature-test macro is intentionally not propagated to Qt:
+# FreeBSD libc++ expects BSD-visible declarations such as isascii().
 gui:
 	@pkg-config --exists Qt6Widgets || { echo "Qt 6 Widgets development files not found (pkg-config Qt6Widgets)" >&2; exit 1; }
-	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets` -o airbotz-dashboard src/gui/main.cpp `pkg-config --libs Qt6Widgets`
+	$(CXX) $(CXXFLAGS) -U_POSIX_C_SOURCE -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets` -o airbotz-dashboard src/gui/main.cpp `pkg-config --libs Qt6Widgets`
 
 # Offline Ed25519 detached signatures for exported integrity manifests.
 airbotz-integrity-sign: tools/airbotz-integrity-sign.c
@@ -134,7 +136,7 @@ tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/pf/pf_
 	$(CC) $(CFLAGS) -DAUDIT_ENGINE_TESTING -o $@ tests/test_audit_engine.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
 
 tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
-	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
+	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
 
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
