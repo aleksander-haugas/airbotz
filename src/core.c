@@ -9831,7 +9831,7 @@ handle_readonly_status(const char *request, char *response,
             network_slot_count > 0 ? &network_slots[0].network_context : NULL;
         errno = 0;
         offset = strtoul(request + 9, &end, 10);
-        if (errno != 0 || !end || *end != '\0' || request[9] == '-' ||
+        if (errno != 0 || !end || end == request + 9 || *end != '\0' || request[9] == '-' ||
             offset > NETWORK_DEVICE_INVENTORY_MAX || !network_context ||
             !network_context->interface_name[0] ||
             !network_context->ipv4_network[0]) {
