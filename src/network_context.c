@@ -61,6 +61,8 @@ read_wireless_context(const char *name,
     unsigned char ssid[AIRBOTZ_NETWORK_SSID_MAX];
     unsigned char bssid[6];
     int fd;
+    size_t i;
+    unsigned char nonzero = 0;
 
     fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0)
@@ -88,8 +90,11 @@ read_wireless_context(const char *name,
     request.i_len = sizeof(bssid);
     request.i_data = bssid;
     if (ioctl(fd, SIOCG80211, &request) == 0 &&
-        request.i_len == sizeof(bssid) &&
-        (bssid[0] & 1U) == 0) {
+        request.i_len == sizeof(bssid) && (bssid[0] & 1U) == 0) {
+        for (i = 0; i < sizeof(bssid); i++)
+            nonzero |= bssid[i];
+    }
+    if (nonzero != 0) {
         (void)snprintf(context->bssid, sizeof(context->bssid),
             "%02x:%02x:%02x:%02x:%02x:%02x",
             bssid[0], bssid[1], bssid[2],
