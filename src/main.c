@@ -254,7 +254,7 @@ run_client(int argc, char **argv, const char *config_path)
              strcmp(argv[3], "list-filtered") == 0) ||
             (argc == 5 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "devices") == 0 &&
-             (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "risk") == 0)) ||
+             (strcmp(argv[3], "show") == 0 || strcmp(argv[3], "show-mac") == 0 || strcmp(argv[3], "risk") == 0)) ||
             (argc == 4 && strcmp(argv[1], "arp") == 0 &&
              strcmp(argv[2], "trusted") == 0 &&
              strcmp(argv[3], "list") == 0) ||
@@ -318,7 +318,7 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list") == 0) {
-        snprintf(request, sizeof(request), "ARP_DEVICES_LIST 0");
+        snprintf(request, sizeof(request), "ARP_DEVICES_GROUPED 0");
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list") == 0) {
@@ -331,7 +331,7 @@ run_client(int argc, char **argv, const char *config_path)
             fprintf(stderr, "Invalid inventory offset (0-512)\n");
             return 2;
         }
-        n = snprintf(request, sizeof(request), "ARP_DEVICES_LIST %lu", offset);
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_GROUPED %lu", offset);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc >= 4 && argc <= 8 &&
                strcmp(argv[1], "arp") == 0 &&
@@ -364,6 +364,11 @@ run_client(int argc, char **argv, const char *config_path)
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_FILTER %lu %s %s %s",
                      offset, interface_name, mac, order);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+    } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
+               strcmp(argv[2], "devices") == 0 &&
+               strcmp(argv[3], "show-mac") == 0) {
+        n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW_MAC %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
@@ -514,6 +519,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp devices list [offset]\n"
             "  %s arp devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
             "  %s arp devices show <ipv4>\n"
+            "  %s arp devices show-mac <mac>\n"
             "  %s arp devices risk <ipv4>\n"
             "  %s ipv6 devices list [offset]\n"
             "  %s ipv6 devices list-filtered [offset] [interface|-] [mac|-] [recent|oldest]\n"
@@ -533,7 +539,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
