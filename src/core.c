@@ -9177,8 +9177,10 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (g->first_seen <= now && now - g->first_seen <= 86400 ? "NEW" :
                  (g->observations >= 10 || g->ip_count > 1 ? "RECURRENT" : "KNOWN"));
             int n = snprintf(response + used, response_size - used,
-                "device mac=%s latest_ipv4=%s ip_records=%zu ip_count=%zu network_count=%zu network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu reappearances=%u classification=%s state=%s\n",
-                g->mac, g->latest_ipv4, g->ip_records, g->ip_count, g->network_count,
+                "device mac=%s latest_ipv4=%s ip_records=%zu ip_count=%zu ip_changed=%s network_count=%zu network_changed=%s network_ssid_hex=%s network_ipv4=%s network_prefix=%u network_source=%s first_seen=%lld last_seen=%lld observations=%llu reappearances=%u classification=%s state=%s\n",
+                g->mac, g->latest_ipv4, g->ip_records, g->ip_count,
+                g->ip_count > 1 ? "yes" : "no", g->network_count,
+                g->network_count > 1 ? "yes" : "no",
                 g->latest_network_ssid_hex, g->latest_network_ipv4,
                 g->latest_network_prefix, g->latest_network_source,
                 (long long)g->first_seen, (long long)g->last_seen,
