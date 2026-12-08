@@ -381,7 +381,7 @@ private:
                     static_cast<qint64>(last)).toLocalTime().toString(
                         QStringLiteral("yyyy-MM-dd HH:mm:ss"));
                 rendered.append(QStringLiteral(
-                    "%1 · %2\\n  Última IP: %3 (%4 registros IP)\\n  Primera: %5\\n  Última: %6\\n  Observaciones: %7")
+                    "%1 · %2\n  Última IP: %3 (%4 registros IP)\n  Primera: %5\n  Última: %6\n  Observaciones: %7")
                     .arg(columns.at(0), columns.at(6), columns.at(1),
                          QString::number(addressCount), firstText, lastText,
                          QString::number(observations)));
@@ -392,7 +392,7 @@ private:
             .arg(QString::number(lan_matched_), QString::number(ipRecords)));
         network_lan_devices_body_->setText(rendered.isEmpty()
             ? QStringLiteral("No hay dispositivos en esta página del historial.")
-            : rendered.join(QStringLiteral("\\n\\n")));
+            : rendered.join(QStringLiteral("\n\n")));
         const size_t pageRows = rows_count(records);
         lan_page_value_->setText(QStringLiteral("%1–%2 de %3 MAC")
             .arg(QString::number(lan_matched_ == 0 ? 0 : lan_offset_ + 1),
