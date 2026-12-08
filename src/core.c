@@ -3775,14 +3775,13 @@ network_device_set_network(struct storage_network_device *entry,
     snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "-");
     entry->network_prefix = 0;
     snprintf(entry->network_source, sizeof(entry->network_source), "%s",
-             source ? source : "unknown");
-    if (!context)
+             context && context->ipv4_network[0] && source ?
+                 source : "unknown");
+    if (!context || !context->ipv4_network[0])
         return;
-    if (context->ipv4_network[0]) {
-        snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s",
-                 context->ipv4_network);
-        entry->network_prefix = context->ipv4_prefix;
-    }
+    snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s",
+             context->ipv4_network);
+    entry->network_prefix = context->ipv4_prefix;
     length = strnlen(context->ssid, sizeof(context->ssid));
     if (length > 0 && length <= AIRBOTZ_NETWORK_SSID_MAX - 1) {
         for (i = 0; i < length; i++)
@@ -3860,8 +3859,15 @@ network_device_inventory_observe(const char *interface_name,
                  network_identity.network_source);
         entry->first_seen = now;
         entry->observations = 1;
-    } else if (entry->observations < UINT64_MAX) {
-        entry->observations++;
+    } else {
+        if (entry->observations < UINT64_MAX)
+            entry->observations++;
+        /* A fresh passive observation corroborates a formerly assumed row. */
+        if (strcmp(entry->network_source, "observed") != 0 &&
+            strcmp(network_identity.network_source, "observed") == 0) {
+            snprintf(entry->network_source, sizeof(entry->network_source),
+                     "observed");
+        }
     }
     entry->last_seen = now;
     network_device_inventory_dirty = 1;
