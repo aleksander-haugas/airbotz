@@ -41,3 +41,11 @@ Notifications are informational only. The channel never changes PF policy,
 blocks traffic, or treats LAN membership, RFC1918 addresses, or known MAC
 addresses as proof of trust. Packet source and destination addresses come
 from each observed event; no DHCP address is hardcoded.
+
+## Integration test
+
+Run `make test-notify-integration` to exercise the daemon-side publisher and
+the frontend parser over a disposable FIFO. The frontend runs in dry-run mode:
+the test validates the rendered notification text without invoking DBus,
+showing a desktop popup, changing configuration, or contacting the running
+AirBotz daemon.
