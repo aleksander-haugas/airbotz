@@ -95,6 +95,8 @@ main(void)
         "poll_interval=2\npoll_interval=3\n",
         "enable_pf=true\nenable_pf=false\n",
         "automatic_blocking=true\nautomatic_blocking=false\n",
+        "desktop_notifications_enabled=true\ndesktop_notifications_enabled=false\n",
+        "notification_uid=1001\nnotification_uid=1002\n",
         "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n",
         "ssh_block_threshold=8\nssh_block_threshold=9\n",
         "ssh_block_window_seconds=300\nssh_block_window_seconds=400\n",

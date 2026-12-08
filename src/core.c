@@ -19,6 +19,7 @@
 #include "path_security.h"
 #include "notify_publisher.h"
 
+#include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
