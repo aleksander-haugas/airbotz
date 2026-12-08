@@ -8921,6 +8921,140 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         }
         return 0;
     }
+    if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_GROUPED") == 0) {
+        struct arp_mac_group {
+            char mac[18];
+            char latest_ipv4[16];
+            time_t first_seen, last_seen;
+            uint64_t observations;
+            size_t ip_records;
+        } groups[NETWORK_DEVICE_INVENTORY_MAX];
+        char *end = NULL;
+        unsigned long offset;
+        size_t group_count = 0, emitted = 0, j, k;
+        time_t now = time(NULL);
+
+        errno = 0;
+        offset = strtoul(tokens[1], &end, 10);
+        if (errno != 0 || !end || end == tokens[1] || *end != '\0' ||
+            tokens[1][0] == '-' || offset > NETWORK_DEVICE_INVENTORY_MAX ||
+            now <= 0) {
+            snprintf(response, response_size,
+                     "ERROR invalid grouped inventory offset or clock unavailable\n");
+            return -1;
+        }
+        for (j = 0; j < network_device_inventory_count; j++) {
+            const struct storage_network_device *device = &network_device_inventory[j];
+            size_t found = group_count;
+            for (k = 0; k < group_count; k++)
+                if (strcmp(groups[k].mac, device->mac) == 0) { found = k; break; }
+            if (found == group_count) {
+                if (group_count >= NETWORK_DEVICE_INVENTORY_MAX) return -1;
+                memset(&groups[group_count], 0, sizeof(groups[group_count]));
+                snprintf(groups[group_count].mac, sizeof(groups[group_count].mac), "%s", device->mac);
+                snprintf(groups[group_count].latest_ipv4, sizeof(groups[group_count].latest_ipv4), "%s", device->ipv4);
+                groups[group_count].first_seen = device->first_seen;
+                groups[group_count].last_seen = device->last_seen;
+                groups[group_count].observations = device->observations;
+                groups[group_count].ip_records = 1;
+                group_count++;
+            } else {
+                struct arp_mac_group *g = &groups[found];
+                if (device->first_seen < g->first_seen) g->first_seen = device->first_seen;
+                if (device->last_seen > g->last_seen) {
+                    g->last_seen = device->last_seen;
+                    snprintf(g->latest_ipv4, sizeof(g->latest_ipv4), "%s", device->ipv4);
+                }
+                if (UINT64_MAX - g->observations < device->observations) g->observations = UINT64_MAX;
+                else g->observations += device->observations;
+                if (g->ip_records < SIZE_MAX) g->ip_records++;
+            }
+        }
+        for (j = 1; j < group_count; j++) {
+            struct arp_mac_group value = groups[j];
+            k = j;
+            while (k > 0 && strcmp(groups[k - 1].mac, value.mac) > 0) {
+                groups[k] = groups[k - 1]; k--;
+            }
+            groups[k] = value;
+        }
+        if ((size_t)offset > group_count) {
+            snprintf(response, response_size, "ERROR grouped inventory offset exceeds device count %zu\n", group_count);
+            return -1;
+        }
+        {
+            int n = snprintf(response, response_size,
+                "OK devices=%zu ip_records=%zu offset=%lu next=",
+                group_count, network_device_inventory_count, offset);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used = (size_t)n;
+        }
+        if ((size_t)offset + 25U < group_count) {
+            int n = snprintf(response + used, response_size - used, "%zu\n", (size_t)offset + 25U);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        } else {
+            int n = snprintf(response + used, response_size - used, "end\n");
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        for (j = (size_t)offset; j < group_count && emitted < 25U; j++, emitted++) {
+            const struct arp_mac_group *g = &groups[j];
+            const char *state = g->last_seen <= now && now - g->last_seen < 300 ? "ONLINE" : "OFFLINE";
+            int n = snprintf(response + used, response_size - used,
+                "device mac=%s latest_ipv4=%s ip_records=%zu first_seen=%lld last_seen=%lld observations=%llu state=%s\n",
+                g->mac, g->latest_ipv4, g->ip_records, (long long)g->first_seen,
+                (long long)g->last_seen, (unsigned long long)g->observations, state);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+            used += (size_t)n;
+        }
+        return 0;
+    }
+    if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_SHOW_MAC") == 0) {
+        size_t j, matches = 0;
+        if (strlen(tokens[1]) != 17) {
+            snprintf(response, response_size, "ERROR invalid MAC address\n");
+            return -1;
+        }
+        for (j = 0; j < 17; j++) {
+            if ((j % 3 == 2 && tokens[1][j] != ':') ||
+                (j % 3 != 2 && !((tokens[1][j] >= '0' && tokens[1][j] <= '9') ||
+                 (tokens[1][j] >= 'a' && tokens[1][j] <= 'f') ||
+                 (tokens[1][j] >= 'A' && tokens[1][j] <= 'F'))) {
+                snprintf(response, response_size, "ERROR invalid MAC address\n");
+                return -1;
+            }
+        }
+        {
+            int n = snprintf(response, response_size, "OK mac=%s\n", tokens[1]);
+            if (n < 0 || (size_t)n >= response_size) return -1;
+            used = (size_t)n;
+        }
+        for (j = 0; j < network_device_inventory_count; j++) {
+            const struct storage_network_device *d = &network_device_inventory[j];
+            int n;
+            if (strcasecmp(d->mac, tokens[1]) != 0) continue;
+            n = snprintf(response + used, response_size - used,
+                "ip interface=%s ipv4=%s first_seen=%lld last_seen=%lld observations=%llu\n",
+                d->interface_name, d->ipv4, (long long)d->first_seen,
+                (long long)d->last_seen, (unsigned long long)d->observations);
+            if (n < 0 || (size_t)n >= response_size - used) {
+                snprintf(response, response_size, "ERROR MAC history exceeds response capacity\n");
+                return -1;
+            }
+            used += (size_t)n;
+            matches++;
+        }
+        if (matches == 0) {
+            snprintf(response + used, response_size - used, "No inventory entries for MAC\n");
+            return 0;
+        }
+        {
+            int n = snprintf(response + used, response_size - used, "ip_records=%zu\n", matches);
+            if (n < 0 || (size_t)n >= response_size - used) return -1;
+        }
+        return 0;
+    }
     if (count == 2 && strcmp(tokens[0], "ARP_DEVICES_LIST") == 0) {
         char *end = NULL;
         unsigned long offset;
