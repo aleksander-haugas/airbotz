@@ -144,6 +144,37 @@ public:
         connect(refresh_timer_, &QTimer::timeout, this, [this]() {
             refresh_status();
         });
+        lan_socket_ = new QLocalSocket(this);
+        connect(lan_socket_, &QLocalSocket::connected, this, [this]() {
+            const QByteArray request = QByteArray("LAN_PAGE ") +
+                QByteArray::number(lan_offset_) + QByteArray("\\n");
+            if (lan_socket_->write(request) != request.size() ||
+                !lan_socket_->flush()) {
+                lan_socket_->abort();
+                network_lan_devices_body_->setText(QStringLiteral("No se pudo enviar la consulta del inventario."));
+            }
+        });
+        connect(lan_socket_, &QLocalSocket::readyRead, this, [this]() {
+            lan_socket_buffer_.append(lan_socket_->readAll());
+            if (lan_socket_buffer_.size() > 4096) {
+                lan_socket_->abort();
+                network_lan_devices_body_->setText(QStringLiteral("Respuesta del inventario demasiado grande; consulta descartada."));
+                return;
+            }
+            const qsizetype newline = lan_socket_buffer_.indexOf('\\n');
+            if (newline >= 0) {
+                const QByteArray line = lan_socket_buffer_.left(newline);
+                lan_socket_buffer_.clear();
+                apply_lan_page(line);
+                lan_socket_->disconnectFromServer();
+            }
+        });
+        connect(lan_socket_, &QLocalSocket::errorOccurred, this,
+                [this](QLocalSocket::LocalSocketError) {
+            if (!lan_page_received_)
+                network_lan_devices_body_->setText(QStringLiteral("No se pudo consultar la página del inventario LAN."));
+            lan_page_received_ = false;
+        });
         refresh_timer_->start();
         refresh_status();
     }
@@ -241,7 +272,24 @@ private:
         details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
-        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Se muestran hasta 12 MAC observadas recientemente en la subred IPv4 actual de la interfaz. Cada MAC puede incluir varias IP históricas."), &network_lan_devices_value_, &network_lan_devices_body_));
+        layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario persistente de la subred IPv4 actual. Las direcciones se agrupan por MAC; primera y última observación son marcas temporales Unix."), &network_lan_devices_value_, &network_lan_devices_body_));
+        auto *lanControls = new QHBoxLayout();
+        lan_prev_ = new QPushButton(QStringLiteral("Anterior"));
+        lan_next_ = new QPushButton(QStringLiteral("Siguiente"));
+        lan_page_value_ = new QLabel(QStringLiteral("Página —"));
+        lan_prev_->setEnabled(false);
+        lan_next_->setEnabled(false);
+        lanControls->addWidget(lan_prev_);
+        lanControls->addWidget(lan_page_value_);
+        lanControls->addWidget(lan_next_);
+        lanControls->addStretch();
+        layout->addLayout(lanControls);
+        connect(lan_prev_, &QPushButton::clicked, this, [this]() {
+            if (lan_offset_ >= 25) { lan_offset_ -= 25; refresh_lan_page(); }
+        });
+        connect(lan_next_, &QPushButton::clicked, this, [this]() {
+            if (lan_offset_ + 25 < lan_matched_) { lan_offset_ += 25; refresh_lan_page(); }
+        });
         auto *health = new QHBoxLayout();
         health->setSpacing(14);
         health->addWidget(make_panel(QStringLiteral("ESCANEOS UDP IPv6"), QStringLiteral("Sin consultar"), QStringLiteral("Cruces de umbral detectados."), &network_ipv6_udp_alerts_value_));
@@ -265,6 +313,82 @@ private:
         socket_buffer_.clear();
         status_received_ = false;
         socket_->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void refresh_lan_page() {
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        if (lan_socket_->state() != QLocalSocket::UnconnectedState)
+            lan_socket_->abort();
+        lan_socket_buffer_.clear();
+        lan_page_received_ = false;
+        lan_socket_->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void apply_lan_page(const QByteArray &line) {
+        const QString response = QString::fromUtf8(line);
+        const QStringList fields = response.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
+            fields.at(1) != QStringLiteral("schema=1")) {
+            network_lan_devices_body_->setText(QStringLiteral("El daemon rechazó la consulta de inventario LAN."));
+            return;
+        }
+        QHash<QString, QString> values;
+        for (qsizetype i = 1; i < fields.size(); ++i) {
+            const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+            if (equals > 0)
+                values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+        }
+        bool offsetOk = false, matchedOk = false;
+        const qulonglong offset = values.value(QStringLiteral("lan_offset")).toULongLong(&offsetOk);
+        const qulonglong matched = values.value(QStringLiteral("lan_matched")).toULongLong(&matchedOk);
+        if (!offsetOk || !matchedOk || offset > NETWORK_PAGE_MAX || matched > NETWORK_PAGE_MAX) {
+            network_lan_devices_body_->setText(QStringLiteral("Metadatos de paginación no válidos."));
+            return;
+        }
+        lan_offset_ = static_cast<size_t>(offset);
+        lan_matched_ = static_cast<size_t>(matched);
+        QStringList rendered;
+        QHash<QString, QStringList> byMac;
+        const QString records = values.value(QStringLiteral("lan_records"));
+        if (!records.isEmpty()) {
+            const QStringList rows = records.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+            for (const QString &row : rows) {
+                const QStringList columns = row.split(QLatin1Char('@'));
+                if (columns.size() != 5 || columns.at(0).size() != 17 ||
+                    columns.at(1).isEmpty())
+                    continue;
+                bool firstOk = false, lastOk = false, observationsOk = false;
+                const qulonglong first = columns.at(2).toULongLong(&firstOk);
+                const qulonglong last = columns.at(3).toULongLong(&lastOk);
+                const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
+                if (!firstOk || !lastOk || !observationsOk)
+                    continue;
+                byMac[columns.at(0)].append(
+                    QStringLiteral("%1 · primera %2 · última %3 · observaciones %4")
+                    .arg(columns.at(1), QString::number(first), QString::number(last),
+                         QString::number(observations)));
+            }
+        }
+        QStringList macs = byMac.keys();
+        macs.sort();
+        for (const QString &mac : macs) {
+            rendered.append(QStringLiteral("%1\\n  %2").arg(mac, byMac.value(mac).join(QStringLiteral("\\n  "))));
+        }
+        network_lan_devices_value_->setText(QStringLiteral("%1 MAC en esta página · %2 registros IP en la LAN")
+            .arg(QString::number(macs.size()), QString::number(lan_matched_)));
+        network_lan_devices_body_->setText(rendered.isEmpty()
+            ? QStringLiteral("No hay más observaciones ARP en esta página.")
+            : rendered.join(QStringLiteral("\\n")));
+        lan_page_value_->setText(QStringLiteral("%1–%2 de %3").arg(
+            QString::number(lan_matched_ == 0 ? 0 : lan_offset_ + 1),
+            QString::number(lan_offset_ + rows_count(records)),
+            QString::number(lan_matched_)));
+        lan_prev_->setEnabled(lan_offset_ > 0);
+        lan_next_->setEnabled(lan_offset_ + 25 < lan_matched_);
+        lan_page_received_ = true;
+    }
+    static size_t rows_count(const QString &records) {
+        if (records.isEmpty()) return 0;
+        return static_cast<size_t>(records.count(QLatin1Char(';')) + 1);
     }
     void mark_disconnected() {
         connection_state_->setText(QStringLiteral("DAEMON · SIN CONEXIÓN"));
@@ -294,6 +418,9 @@ private:
         network_context_body_->setText(QStringLiteral("—"));
         network_lan_devices_value_->setText(QStringLiteral("—"));
         network_lan_devices_body_->setText(QStringLiteral("—"));
+        lan_page_value_->setText(QStringLiteral("Página —"));
+        lan_prev_->setEnabled(false);
+        lan_next_->setEnabled(false);
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
@@ -389,9 +516,17 @@ private:
     QLabel *network_lan_devices_value_ = nullptr;
     QLabel *network_lan_devices_body_ = nullptr;
     QLocalSocket *socket_ = nullptr;
+    QLocalSocket *lan_socket_ = nullptr;
+    QPushButton *lan_prev_ = nullptr;
+    QPushButton *lan_next_ = nullptr;
+    QLabel *lan_page_value_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
     QByteArray socket_buffer_;
+    QByteArray lan_socket_buffer_;
+    size_t lan_offset_ = 0;
+    size_t lan_matched_ = 0;
     bool status_received_ = false;
+    bool lan_page_received_ = false;
 };
 
 int main(int argc, char **argv) {
