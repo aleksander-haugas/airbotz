@@ -8,7 +8,7 @@ AirBotz is not a replacement for a full network IDS such as Suricata/Zeek, a vul
 
 ## Independent terminal and desktop interfaces
 
-The daemon runs independently of both user interfaces. Use `airbotz-cli` for terminal administration and `airbotz-gui` for the unprivileged KDE notification agent. The latter currently provides scan popups; the full dashboard is planned as a separate read-only client. See [docs/INTERFACES.md](docs/INTERFACES.md) and [docs/DESKTOP_NOTIFICATIONS.md](docs/DESKTOP_NOTIFICATIONS.md).
+The daemon runs independently of its interfaces. Use `airbotz-cli` for terminal administration, `airbotz-notify-agent` for KDE scan popups, and the optional Qt 6 `airbotz-gui` dashboard. The initial dashboard milestone provides navigation and explicit not-yet-connected states; live status awaits a separate read-only IPC endpoint. See [docs/INTERFACES.md](docs/INTERFACES.md), [docs/GUI_QT6.md](docs/GUI_QT6.md) and [docs/DESKTOP_NOTIFICATIONS.md](docs/DESKTOP_NOTIFICATIONS.md).
 
 ## Current project status
 
