@@ -136,6 +136,34 @@ main(void)
         readonly_ipc_shutdown();
         return 1;
     }
+    /* Root can traverse the 0600 socket, but peer credentials still deny it. */
+    {
+        int fd;
+        struct sockaddr_un address;
+        char reply[32];
+        ssize_t n;
+        fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) {
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        (void)snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
+        if (connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            write(fd, "STATUS\\n", 7) != 7 || shutdown(fd, SHUT_WR) != 0 ||
+            readonly_ipc_process() != 0) {
+            close(fd);
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        n = read(fd, reply, sizeof(reply));
+        close(fd);
+        if (n != 0 || handler_calls != 1) {
+            readonly_ipc_shutdown();
+            return 1;
+        }
+    }
     readonly_ipc_shutdown();
     if (lstat(path, &st) == 0 || errno != ENOENT) {
         (void)unlink(path);
