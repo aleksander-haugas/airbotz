@@ -166,7 +166,7 @@ sudo airbotz status
 
 Envía una petición de solo consulta al socket IPC y devuelve una respuesta de estado con información del daemon, PF, gestión de direcciones, SSH y captura de red.
 
-El inventario `arp devices list` agrupa el histórico por MAC. `arp devices show-mac <mac>` muestra cada asociación IP/interfaz con primera y última observación, número de observaciones y contexto de red. `network_ssid_hex` es el SSID codificado en hexadecimal; `network_ipv4` y `network_prefix` identifican la subred local observada. `network_source=observed` indica que la asociación se obtuvo durante captura pasiva; `legacy_assumed` identifica registros antiguos atribuidos una sola vez al contexto actual por confirmación del operador; `unknown` significa que no pudo determinarse.
+El inventario `arp devices list` agrupa el histórico por MAC. `arp devices show-mac <mac>` muestra cada asociación IP/interfaz con primera y última observación, número de observaciones y contexto de red. `network_ssid_hex` es el SSID codificado en hexadecimal; `network_ipv4` y `network_prefix` identifican la subred local observada. `network_source=observed` indica que la asociación se obtuvo durante captura pasiva; `legacy_assumed` identifica registros antiguos atribuidos una sola vez al contexto de red configurado actual (se prefiere WLAN cuando está disponible) por confirmación del operador; `unknown` significa que no pudo determinarse.
 
 La atribución histórica `legacy_assumed` no es una prueba retrospectiva de que cada dispositivo transmitiera en esa red; refleja la confirmación operativa del administrador. Las observaciones futuras actualizan la atribución a `observed`. No se envían solicitudes ARP, ICMP ni sondas de red.
 
