@@ -28,10 +28,18 @@ The existing administrative Unix socket remains root-only and retains its
 peer-credential checks. The Qt dashboard does not connect to that socket,
 invoke sudo/doas, or reuse administrative CLI commands.
 
-The first Qt milestone contains navigation and truthful placeholder states.
-A separate read-only IPC contract and daemon endpoint must be designed and
-tested before live status is shown. The dashboard does not modify PF, block
-addresses, start/stop services or rewrite configuration.
+The dashboard uses a dedicated optional read-only Unix socket, separate from
+the root-only administrative socket. Set `readonly_socket_uid` to the numeric
+UID of the desktop account to enable it. The daemon creates
+`/var/run/airbotz-readonly-UID.sock`, owned by that UID with mode 0600, and
+checks peer credentials after accepting each connection. The endpoint accepts
+only one framed `STATUS` request and returns an allow-listed summary; all
+other commands are rejected. The default UID is zero (disabled).
+
+The dashboard does not connect to the administrative socket, invoke sudo/doas,
+modify PF, block addresses, start/stop services or rewrite configuration.
+Privileged audit execution and administrative operations remain unavailable
+through the dashboard socket.
 
 The notification agent remains independent. Closing the dashboard does not
 stop notification delivery, and disabling Qt does not affect the daemon,
