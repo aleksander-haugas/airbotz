@@ -75,7 +75,7 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
         errno = ENAMETOOLONG;
         return -1;
     }
-    ro_lock = open(lock_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    ro_lock = open(lock_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0600);
     if (ro_lock < 0)
         return -1;
     if (fstat(ro_lock, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -111,6 +111,7 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
 
     ro_listener = socket(AF_UNIX, SOCK_STREAM, 0);
     if (ro_listener < 0) goto fail;
+    if (fcntl(ro_listener, F_SETFD, FD_CLOEXEC) != 0) goto fail;
     memset(&address, 0, sizeof(address));
     address.sun_family = AF_UNIX;
     (void)snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
@@ -176,6 +177,11 @@ readonly_ipc_process(void)
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
             return 0;
         return -1;
+    }
+#ifdef SO_NOSIGPIPE
+    if (fcntl(client, F_SETFD, FD_CLOEXEC) != 0) {
+        close(client);
+        return 0;
     }
 #ifdef SO_NOSIGPIPE
     {
