@@ -9066,7 +9066,6 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
         char *end = NULL;
         unsigned long offset;
         size_t group_count = 0, emitted = 0, j, k;
-        size_t online_count = 0, offline_count = 0;
         time_t now = time(NULL);
 
         errno = 0;
@@ -10204,6 +10203,7 @@ handle_readonly_status(const char *request, char *response,
         char *end = NULL;
         unsigned long offset;
         size_t group_count = 0, emitted = 0, j, k;
+        size_t online_count = 0, offline_count = 0;
         time_t now = time(NULL);
 
         errno = 0;
