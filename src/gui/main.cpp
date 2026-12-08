@@ -83,8 +83,8 @@ public:
         pages_layout->setContentsMargins(0, 0, 4, 0);
         pages_layout->setSpacing(14);
         stack_->addWidget(make_overview());
-        stack_->addWidget(make_placeholder(QStringLiteral("Alertas"), QStringLiteral("Los eventos recientes se incorporarán en una fase posterior mediante una consulta específica de solo lectura."), QStringLiteral("No se muestran eventos simulados.")));
-        stack_->addWidget(make_placeholder(QStringLiteral("Red"), QStringLiteral("Actividad de interfaces, observaciones ARP/IPv6 y patrones de escaneo."), QStringLiteral("Los dispositivos de la red se tratarán como no confiables por defecto; conocer una IP o MAC no la convierte en segura.")));
+        stack_->addWidget(make_alerts_page());
+        stack_->addWidget(make_network_page());
         stack_->addWidget(make_placeholder(QStringLiteral("Auditoría"), QStringLiteral("Resultados de controles del host, con estado, severidad, evidencia y recomendación."), QStringLiteral("La ejecución de auditorías privilegiadas no está disponible por el canal gráfico.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Integridad"), QStringLiteral("Estado del baseline, última verificación y cambios detectados."), QStringLiteral("La actualización del baseline seguirá siendo una operación administrativa explícita.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta interfaz no modifica archivos, PF, servicios ni políticas.")));
@@ -200,6 +200,43 @@ private:
         layout->addStretch();
         return page;
     }
+    QWidget *make_alerts_page() {
+        auto *page = new QWidget();
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(14);
+        auto *grid = new QHBoxLayout();
+        grid->setSpacing(14);
+        grid->addWidget(make_panel(QStringLiteral("FALLOS DE AUTENTICACIÓN SSH"), QStringLiteral("Sin consultar"), QStringLiteral("Contador acumulado del proceso."), &ssh_failures_value_));
+        grid->addWidget(make_panel(QStringLiteral("HALLAZGOS DE FUERZA BRUTA"), QStringLiteral("Sin consultar"), QStringLiteral("Detecciones acumuladas."), &ssh_bruteforce_value_));
+        grid->addWidget(make_panel(QStringLiteral("HALLAZGOS PASSWORD SPRAY"), QStringLiteral("Sin consultar"), QStringLiteral("Detecciones acumuladas."), &ssh_spray_value_));
+        layout->addLayout(grid);
+        layout->addWidget(make_panel(QStringLiteral("ORIGEN DE EVENTOS SSH"), QStringLiteral("Sin consultar"), QStringLiteral("Fuente de registros configurada."), &ssh_source_value_));
+        layout->addWidget(make_panel(QStringLiteral("ALCANCE DE ESTA VISTA"), QStringLiteral("Contadores, no historial"), QStringLiteral("Esta versión muestra métricas agregadas. No presenta direcciones IP, usuarios ni una cronología de eventos; el historial requerirá un endpoint de consulta separado.")));
+        layout->addStretch();
+        return page;
+    }
+    QWidget *make_network_page() {
+        auto *page = new QWidget();
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(14);
+        auto *grid = new QHBoxLayout();
+        grid->setSpacing(14);
+        grid->addWidget(make_panel(QStringLiteral("CAPTURA DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Estado observado de la captura BPF."), &network_capture_value_));
+        grid->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador del proceso."), &network_packets_value_));
+        grid->addWidget(make_panel(QStringLiteral("DETECCIONES DE ESCANEO"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento."), &network_findings_value_));
+        layout->addLayout(grid);
+        auto *details = new QHBoxLayout();
+        details->setSpacing(14);
+        details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
+        details->addWidget(make_panel(QStringLiteral("VECINOS ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Número de vecinos observados."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
+        layout->addLayout(details);
+        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE INTERPRETACIÓN"), QStringLiteral("Observación, no confianza"), QStringLiteral("Los hallazgos son indicadores de actividad; no prueban por sí solos que un dispositivo sea malicioso. La detección de red no aplica bloqueos PF.")));
+        layout->addStretch();
+        return page;
+    }
     void refresh_status() {
         const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
             .arg(static_cast<qulonglong>(getuid()));
@@ -214,6 +251,16 @@ private:
         service_value_->setText(QStringLiteral("Sin conexión"));
         network_value_->setText(QStringLiteral("—"));
         pf_value_->setText(QStringLiteral("—"));
+        ssh_failures_value_->setText(QStringLiteral("—"));
+        ssh_bruteforce_value_->setText(QStringLiteral("—"));
+        ssh_spray_value_->setText(QStringLiteral("—"));
+        ssh_source_value_->setText(QStringLiteral("—"));
+        network_capture_value_->setText(QStringLiteral("—"));
+        network_packets_value_->setText(QStringLiteral("—"));
+        network_findings_value_->setText(QStringLiteral("—"));
+        network_scan_enabled_value_->setText(QStringLiteral("—"));
+        network_arp_neighbors_value_->setText(QStringLiteral("—"));
+        arp_gateway_state_value_->setText(QStringLiteral("—"));
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
     }
@@ -238,6 +285,16 @@ private:
                                               QStringLiteral("Desconocido")));
         pf_value_->setText(values.value(QStringLiteral("pf"),
                                          QStringLiteral("Desconocido")));
+        ssh_failures_value_->setText(values.value(QStringLiteral("ssh_auth_failures"), QStringLiteral("—")));
+        ssh_bruteforce_value_->setText(values.value(QStringLiteral("ssh_bruteforce_findings"), QStringLiteral("—")));
+        ssh_spray_value_->setText(values.value(QStringLiteral("ssh_password_spray_findings"), QStringLiteral("—")));
+        ssh_source_value_->setText(values.value(QStringLiteral("ssh_source"), QStringLiteral("—")));
+        network_capture_value_->setText(values.value(QStringLiteral("network_capture"), QStringLiteral("—")));
+        network_packets_value_->setText(values.value(QStringLiteral("network_packets"), QStringLiteral("—")));
+        network_findings_value_->setText(values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")));
+        network_scan_enabled_value_->setText(values.value(QStringLiteral("network_scan_enabled"), QStringLiteral("—")));
+        network_arp_neighbors_value_->setText(values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")));
+        arp_gateway_state_value_->setText(values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("—")));
         summary_body_->setText(
             QStringLiteral("Paquetes: %1   ·   Hallazgos de red: %2   ·   Fallos SSH: %3   ·   Fuerza bruta: %4   ·   Vecinos ARP: %5   ·   Bloqueo SSH: %6")
             .arg(values.value(QStringLiteral("network_packets"), QStringLiteral("—")),
@@ -256,6 +313,16 @@ private:
     QLabel *network_value_ = nullptr;
     QLabel *pf_value_ = nullptr;
     QLabel *summary_body_ = nullptr;
+    QLabel *ssh_failures_value_ = nullptr;
+    QLabel *ssh_bruteforce_value_ = nullptr;
+    QLabel *ssh_spray_value_ = nullptr;
+    QLabel *ssh_source_value_ = nullptr;
+    QLabel *network_capture_value_ = nullptr;
+    QLabel *network_packets_value_ = nullptr;
+    QLabel *network_findings_value_ = nullptr;
+    QLabel *network_scan_enabled_value_ = nullptr;
+    QLabel *network_arp_neighbors_value_ = nullptr;
+    QLabel *arp_gateway_state_value_ = nullptr;
     QLocalSocket *socket_ = nullptr;
     QTimer *refresh_timer_ = nullptr;
     QByteArray socket_buffer_;
