@@ -6,6 +6,10 @@ AirBotz is a native C security daemon for FreeBSD. It combines SSH authenticatio
 
 AirBotz is not a replacement for a full network IDS such as Suricata/Zeek, a vulnerability scanner, or a rootkit signature database. The project deliberately distinguishes implemented code, operationally validated behavior, and remaining work.
 
+## Independent terminal and desktop interfaces
+
+The daemon runs independently of both user interfaces. Use `airbotz-cli` for terminal administration and `airbotz-gui` for the unprivileged KDE notification agent. The latter currently provides scan popups; the full dashboard is planned as a separate read-only client. See [docs/INTERFACES.md](docs/INTERFACES.md) and [docs/DESKTOP_NOTIFICATIONS.md](docs/DESKTOP_NOTIFICATIONS.md).
+
 ## Current project status
 
 The active development branch is `rebuild/minimal-pf-ssh`. The current operator validation environment is FreeBSD 15.1-RELEASE-p8 amd64.

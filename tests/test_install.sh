@@ -20,6 +20,9 @@ rcdir=/usr/local/etc/rc.d
 binary="$stage$prefix/sbin/airbotz"
 sample="$stage$prefix/etc/airbotz/airbotz.conf.sample"
 rc_script="$stage$rcdir/airbotz"
+cli_launcher="$stage$prefix/bin/airbotz-cli"
+gui_launcher="$stage$prefix/bin/airbotz-gui"
+notify_frontend="$stage$prefix/libexec/airbotz/airbotz-notify.sh"
 persistent_dir="$stage/var/db/airbotz"
 mkdir -p "$persistent_dir"
 chmod 0700 "$persistent_dir"
@@ -28,7 +31,7 @@ chmod 0600 "$persistent_dir/permanent.list"
 
 make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" install
 
-for file in "$binary" "$sample" "$rc_script"; do
+for file in "$binary" "$sample" "$rc_script" "$cli_launcher" "$gui_launcher" "$notify_frontend"; do
     if [ ! -f "$file" ]; then
         echo "FAIL: staged install is missing $file" >&2
         exit 1
@@ -68,6 +71,9 @@ check_mode()
 check_mode "$binary" 555
 check_mode "$sample" 640
 check_mode "$rc_script" 555
+check_mode "$cli_launcher" 555
+check_mode "$gui_launcher" 555
+check_mode "$notify_frontend" 555
 
 grep -F 'airbotz_prefix="/opt/airbotz"' "$rc_script" >/dev/null
 grep -F 'airbotz_enable:="NO"' "$rc_script" >/dev/null
@@ -79,7 +85,7 @@ printf '%s\n' 'enable_pf=false' > "$live_config"
 
 make -C "$repo_dir" DESTDIR="$stage" PREFIX="$prefix" RCDIR="$rcdir" uninstall
 
-for file in "$binary" "$sample" "$rc_script"; do
+for file in "$binary" "$sample" "$rc_script" "$cli_launcher" "$gui_launcher" "$notify_frontend"; do
     if [ -e "$file" ]; then
         echo "FAIL: uninstall left managed file $file" >&2
         exit 1
