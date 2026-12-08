@@ -244,17 +244,19 @@ main(void)
         snprintf(inventory_fixture, sizeof(inventory_fixture),
             "wlan0 10.26.48.23 02:00:00:00:00:01 %lld %lld 4 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
             "wlan0 10.26.48.24 02:00:00:00:00:01 %lld %lld 6 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
+            "wlan0 192.0.2.10 02:00:00:00:00:01 %lld %lld 3 4f74686572 192.0.2.0 24 observed 1\n"
             "wlan0 10.26.48.25 02:00:00:00:00:02 %lld %lld 2 4c64485f47617374656e 10.26.48.0 23 observed 0\n",
             (long long)(test_now - 3600), (long long)(test_now - 600),
             (long long)(test_now - 1800), (long long)(test_now - 120),
+            (long long)(test_now - 3000), (long long)(test_now - 700),
             (long long)(test_now - 90000), (long long)(test_now - 600)) >=
             (int)sizeof(inventory_fixture) ||
         write_text_file(inventory_path, inventory_fixture) != 0 ||
         chmod(inventory_path, 0600) != 0)
         goto cleanup;
     if (snprintf(expected_lan, sizeof(expected_lan),
-            "OK schema=3 lan_offset=0 lan_matched=2 lan_ip_records=3 lan_next=end lan_records="
-            "02:00:00:00:00:01@10.26.48.24@%lld@%lld@10@2@ONLINE@2@1@0@RECURRENT;"
+            "OK schema=3 lan_offset=0 lan_matched=2 lan_ip_records=4 lan_next=end lan_records="
+            "02:00:00:00:00:01@10.26.48.24@%lld@%lld@13@3@ONLINE@3@2@1@REAPPEARED;"
             "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n",
             (long long)(test_now - 3600), (long long)(test_now - 120),
             (long long)(test_now - 90000), (long long)(test_now - 600)) >=
@@ -310,8 +312,12 @@ main(void)
     if (rc == 0) {
         if (ipc_client_request(socket_path, "ARP_DEVICES_GROUPED 0", response,
                                sizeof(response)) != 0 ||
-            strncmp(response, "OK devices=2 ip_records=3 offset=0 next=end\n",
-                    strlen("OK devices=2 ip_records=3 offset=0 next=end\n")) != 0)
+            strncmp(response, "OK devices=2 ip_records=4 offset=0 next=end\n",
+                    strlen("OK devices=2 ip_records=4 offset=0 next=end\n")) != 0 ||
+            !strstr(response, "mac=02:00:00:00:00:01") ||
+            !strstr(response, "ip_count=3") ||
+            !strstr(response, "network_count=2 network_changed=yes") ||
+            !strstr(response, "reappearances=1 classification=REAPPEARED"))
             rc = 1;
         if (ipc_client_request(socket_path,
                 "ARP_DEVICES_SHOW_MAC 02:00:00:00:00:01 0", response,
