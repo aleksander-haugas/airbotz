@@ -134,7 +134,11 @@ dedupe_seen(const char *record, const struct timespec *now)
         age = now->tv_sec - entry->sent_at.tv_sec;
         if (age >= 0 && age < NOTIFY_DEDUPE_SECONDS)
             return 1;
-        return 0;
+        /*
+         * An expired older slot must not hide a newer successful delivery
+         * of the same record elsewhere in the ring.
+         */
+        entry->used = 0;
     }
     return 0;
 }
