@@ -311,9 +311,9 @@ private:
         auto *details = new QHBoxLayout();
         details->setSpacing(14);
         details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
-        details->addWidget(make_panel(QStringLiteral("VECINOS ARP EN CACHÉ"), QStringLiteral("Sin consultar"), QStringLiteral("Entradas IPv4→MAC temporales que FreeBSD mantiene para enviar tráfico local. No representa todos los equipos conectados ni determina ONLINE/OFFLINE."), &network_arp_neighbors_value_));
+        details->addWidget(make_panel(QStringLiteral("OBSERVACIONES ARP DE AIRBOTZ"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones IPv4→MAC aprendidas por AirBotz al observar paquetes ARP. No es el contenido de arp -an ni un recuento de todos los equipos conectados."), &network_arp_neighbors_value_));
         details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
-        details->addWidget(make_panel(QStringLiteral("ESTADO DEL GATEWAY ARP"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de observación del gateway."), &arp_gateway_state_value_));
+        details->addWidget(make_panel(QStringLiteral("GATEWAY PREDETERMINADO"), QStringLiteral("Sin consultar"), QStringLiteral("IP y MAC obtenidas leyendo la ruta por defecto y la caché ARP local; sin enviar consultas a la red."), &arp_gateway_state_value_, &arp_gateway_body_));
         layout->addLayout(details);
         layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
         layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario histórico pasivo agrupado por MAC. Incluye cambios de IP/red y reapariciones tras 5 minutos sin observaciones. ONLINE = observado en los últimos 5 minutos; OFFLINE = no observado recientemente."), &network_lan_devices_value_, &network_lan_devices_body_));
@@ -688,6 +688,7 @@ private:
         network_arp_neighbors_value_->setText(QStringLiteral("—"));
         network_arp_inventory_value_->setText(QStringLiteral("—"));
         arp_gateway_state_value_->setText(QStringLiteral("—"));
+        arp_gateway_body_->setText(QStringLiteral("—"));
         network_context_value_->setText(QStringLiteral("—"));
         network_context_body_->setText(QStringLiteral("—"));
         network_lan_devices_value_->setText(QStringLiteral("—"));
@@ -749,7 +750,8 @@ private:
         network_scan_enabled_value_->setText(values.value(QStringLiteral("network_scan_enabled"), QStringLiteral("—")));
         network_arp_neighbors_value_->setText(values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")));
         network_arp_inventory_value_->setText(values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")));
-        arp_gateway_state_value_->setText(values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("—")));
+        arp_gateway_state_value_->setText(QStringLiteral("%1 · %2").arg(values.value(QStringLiteral("arp_gateway_ip"), QStringLiteral("IP —")), values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("estado —"))));
+        arp_gateway_body_->setText(QStringLiteral("MAC %1 · cambios detectados: %2").arg(values.value(QStringLiteral("arp_gateway_mac"), QStringLiteral("—")), values.value(QStringLiteral("arp_gateway_changes"), QStringLiteral("—"))));
         const QString contextSsid = QString::fromUtf8(QByteArray::fromHex(values.value(QStringLiteral("network_context_ssid_hex")).toLatin1()));
         network_context_value_->setText(QStringLiteral("%1 · %2").arg(contextSsid.isEmpty() ? QStringLiteral("SSID no disponible") : contextSsid, values.value(QStringLiteral("network_context_bssid"), QStringLiteral("BSSID no disponible"))));
         network_context_body_->setText(QStringLiteral("%1 · %2/%3 · BSSID de la interfaz observadora").arg(values.value(QStringLiteral("network_context_interface"), QStringLiteral("—")), values.value(QStringLiteral("network_context_network"), QStringLiteral("—")), values.value(QStringLiteral("network_context_prefix"), QStringLiteral("—"))));
@@ -796,6 +798,7 @@ private:
     QLabel *network_arp_neighbors_value_ = nullptr;
     QLabel *network_arp_inventory_value_ = nullptr;
     QLabel *arp_gateway_state_value_ = nullptr;
+    QLabel *arp_gateway_body_ = nullptr;
     QLabel *network_context_value_ = nullptr;
     QLabel *network_context_body_ = nullptr;
     QLabel *network_lan_devices_value_ = nullptr;
