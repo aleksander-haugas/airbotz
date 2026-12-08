@@ -203,14 +203,14 @@ main(void)
     if (rc == 0) {
         if (ipc_client_request(socket_path, "ARP_DEVICES_GROUPED 0", response,
                                sizeof(response)) != 0 ||
-            strncmp(response, "OK devices=0 ip_records=0 offset=0 next=end\\n",
-                    strlen("OK devices=0 ip_records=0 offset=0 next=end\\n")) != 0)
+            strncmp(response, "OK devices=0 ip_records=0 offset=0 next=end\n",
+                    strlen("OK devices=0 ip_records=0 offset=0 next=end\n")) != 0)
             rc = 1;
         if (ipc_client_request(socket_path,
                 "ARP_DEVICES_SHOW_MAC 02:00:00:00:00:01 0", response,
                 sizeof(response)) != 0 ||
-            strncmp(response, "OK mac=02:00:00:00:00:01 ip_records=0 offset=0 next=end\\n",
-                    strlen("OK mac=02:00:00:00:00:01 ip_records=0 offset=0 next=end\\n")) != 0 ||
+            strncmp(response, "OK mac=02:00:00:00:00:01 ip_records=0 offset=0 next=end\n",
+                    strlen("OK mac=02:00:00:00:00:01 ip_records=0 offset=0 next=end\n")) != 0 ||
             !strstr(response, "No inventory entries for MAC"))
             rc = 1;
         if (ipc_client_request(socket_path, "ARP_DEVICES_SHOW_MAC invalid 0",
