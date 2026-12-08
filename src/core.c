@@ -3792,6 +3792,46 @@ network_device_set_network(struct storage_network_device *entry,
     }
 }
 
+static int
+network_device_legacy_context_read(struct airbotz_network_context *context)
+{
+    char interfaces[sizeof(cfg.network_interfaces)], *save = NULL, *name;
+    struct airbotz_network_context first, candidate;
+    int have_first = 0;
+
+    if (!context)
+        return -1;
+    snprintf(interfaces, sizeof(interfaces), "%s", cfg.network_interfaces);
+    for (name = strtok_r(interfaces, ",", &save); name;
+         name = strtok_r(NULL, ",", &save)) {
+        size_t length;
+        while (*name == ' ' || *name == '\t')
+            name++;
+        length = strlen(name);
+        while (length > 0 &&
+               (name[length - 1] == ' ' || name[length - 1] == '\t'))
+            name[--length] = '\0';
+        if (!*name)
+            continue;
+        memset(&candidate, 0, sizeof(candidate));
+        if (airbotz_network_context_read(name, &candidate) != 0)
+            continue;
+        if (candidate.wireless_context_available) {
+            *context = candidate;
+            return 0;
+        }
+        if (!have_first) {
+            first = candidate;
+            have_first = 1;
+        }
+    }
+    if (have_first) {
+        *context = first;
+        return 0;
+    }
+    return -1;
+}
+
 static void
 network_device_inventory_observe(const char *interface_name,
                                  const struct net_arp_observation *arp)
@@ -4477,31 +4517,32 @@ static int
 network_device_inventory_restore(void)
 {
     size_t count = 0, i, used = 0;
-    int migrated = 0;
+    int migrated = 0, have_legacy_context;
+    struct airbotz_network_context legacy_context;
     if (storage_load_network_devices(network_device_inventory,
             NETWORK_DEVICE_INVENTORY_MAX, &count) != 0)
         return -1;
+    memset(&legacy_context, 0, sizeof(legacy_context));
+    have_legacy_context =
+        network_device_legacy_context_read(&legacy_context) == 0;
 
     /*
      * Old records did not store network identity. The operator has confirmed
      * that the existing inventory belongs to one LAN, so assign the current
-     * read-only interface context once and persist it as legacy_assumed.
-     * Future observations are tagged independently as observed.
+     * preferred configured network context (wireless when available) once
+     * to every legacy row. This is a one-time assumption, not packet evidence.
      */
     for (i = 0; i < count; i++) {
         struct storage_network_device current = network_device_inventory[i];
         unsigned octets[6];
         char extra;
         size_t j;
-        if (strcmp(current.network_source, "unknown") == 0 ||
-            !current.network_source[0]) {
-            struct airbotz_network_context context;
-            if (airbotz_network_context_read(current.interface_name,
-                    &context) == 0 && context.ipv4_network[0]) {
-                network_device_set_network(&current, &context,
-                                           "legacy_assumed");
-                migrated = 1;
-            }
+        if ((strcmp(current.network_source, "unknown") == 0 ||
+             !current.network_source[0]) &&
+            have_legacy_context && legacy_context.ipv4_network[0]) {
+            network_device_set_network(&current, &legacy_context,
+                                       "legacy_assumed");
+            migrated = 1;
         }
         if (sscanf(current.mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
                 &octets[0], &octets[1], &octets[2],
