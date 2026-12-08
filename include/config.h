@@ -7,6 +7,7 @@ struct ab_config {
     char integrity_public_key[512];
     int integrity_signature_required;
     char socket_path[104];
+    unsigned readonly_socket_uid;
     char pf_temp_table[64];
     char pf_perm_table[64];
     unsigned poll_interval;
