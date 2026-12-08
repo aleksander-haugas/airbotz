@@ -199,6 +199,17 @@ main(void)
         (void)nanosleep(&pause, NULL);
     }
 
+    /* The dashboard LAN page has an explicit, versioned schema. */
+    if (rc == 0) {
+        static const char expected_lan[] =
+            "OK schema=3 lan_offset=0 lan_matched=0 lan_ip_records=0 "
+            "lan_next=end lan_records=\n";
+        if (ipc_client_request(socket_path, "LAN_PAGE 0", response,
+                               sizeof(response)) != 0 ||
+            strcmp(response, expected_lan) != 0)
+            rc = 1;
+    }
+
     /* Grouped and per-MAC inventory queries are read-only and bounded. */
     if (rc == 0) {
         if (ipc_client_request(socket_path, "ARP_DEVICES_GROUPED 0", response,
