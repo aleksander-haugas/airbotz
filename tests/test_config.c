@@ -234,6 +234,15 @@ main(void)
                      sizeof("desktop_notifications_enabled=false\n"
                             "notification_fifo_path=relative/fifo\n") - 1,
                      &cfg) == -1);
+    assert(load_text("notification_fifo_path=/var/run/xdg/user/../other/airbotz-notify.fifo\n",
+                     sizeof("notification_fifo_path=/var/run/xdg/user/../other/airbotz-notify.fifo\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("notification_fifo_path=/var/run/xdg/user/./airbotz-notify.fifo\n",
+                     sizeof("notification_fifo_path=/var/run/xdg/user/./airbotz-notify.fifo\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("notification_fifo_path=/var/run/xdg/user/events.fifo\n",
+                     sizeof("notification_fifo_path=/var/run/xdg/user/events.fifo\n") - 1,
+                     &cfg) == -1);
     assert(load_text("notification_uid=0\n",
                      sizeof("notification_uid=0\n") - 1, &cfg) == -1);
     assert(load_text("integrity_signature_required=true\nintegrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\n",
