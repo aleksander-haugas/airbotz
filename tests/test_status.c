@@ -60,10 +60,7 @@ contains_all_status_fields(const char *response)
         "network_context_prefix=",
         "network_context_ssid_hex=",
         "network_context_bssid=",
-        "network_context_wireless=",
-        "network_lan_device_groups=",
-        "network_lan_records=",
-        "network_lan_devices="
+        "network_context_wireless="
     };
     size_t i;
 
@@ -71,6 +68,11 @@ contains_all_status_fields(const char *response)
         if (!strstr(response, fields[i]))
             return 0;
     }
+    /* Detailed LAN inventory belongs to ARP inventory queries, not STATUS. */
+    if (strstr(response, "network_lan_device_groups=") ||
+        strstr(response, "network_lan_records=") ||
+        strstr(response, "network_lan_devices="))
+        return 0;
     return 1;
 }
 
