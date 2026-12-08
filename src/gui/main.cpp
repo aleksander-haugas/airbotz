@@ -393,49 +393,14 @@ private:
         }
         lan_offset_ = static_cast<size_t>(offset);
         lan_matched_ = static_cast<size_t>(matched);
-        QStringList rendered;
         const QString records = values.value(QStringLiteral("lan_records"));
-        if (!records.isEmpty()) {
-            const QStringList rows = records.split(QLatin1Char(';'), Qt::SkipEmptyParts);
-            for (const QString &row : rows) {
-                const QStringList columns = row.split(QLatin1Char('@'));
-                if (columns.size() != 11 || columns.at(0).size() != 17 ||
-                    columns.at(1).isEmpty() ||
-                    (columns.at(6) != QStringLiteral("ONLINE") &&
-                     columns.at(6) != QStringLiteral("OFFLINE")))
-                    continue;
-                bool firstOk = false, lastOk = false, observationsOk = false;
-                bool addressCountOk = false;
-                bool ipCountOk = false, networkCountOk = false, reappearancesOk = false;
-                const qulonglong first = columns.at(2).toULongLong(&firstOk);
-                const qulonglong last = columns.at(3).toULongLong(&lastOk);
-                const qulonglong observations = columns.at(4).toULongLong(&observationsOk);
-                const qulonglong addressCount = columns.at(5).toULongLong(&addressCountOk);
-                const qulonglong ipCount = columns.at(7).toULongLong(&ipCountOk);
-                const qulonglong networkCount = columns.at(8).toULongLong(&networkCountOk);
-                const qulonglong reappearances = columns.at(9).toULongLong(&reappearancesOk);
-                if (!firstOk || !lastOk || !observationsOk || !addressCountOk ||
-                    !ipCountOk || !networkCountOk || !reappearancesOk)
-                    continue;
-                const QString firstText = QDateTime::fromSecsSinceEpoch(
-                    static_cast<qint64>(first)).toLocalTime().toString(
-                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-                const QString lastText = QDateTime::fromSecsSinceEpoch(
-                    static_cast<qint64>(last)).toLocalTime().toString(
-                        QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-                rendered.append(QStringLiteral(
-                    "%1 · %2 · %3 · %4 IP · %5 redes · %6 reapariciones")
-                    .arg(columns.at(0), columns.at(6), columns.at(10),
-                         columns.at(7), columns.at(8), columns.at(9)));
-            }
-        }
         network_lan_devices_value_->setText(QStringLiteral(
             "%1 dispositivos MAC · %2 registros IP históricos")
             .arg(QString::number(lan_matched_), QString::number(ipRecords)));
         network_lan_devices_body_->setText(QStringLiteral(
             "Página %1 · %2 MAC mostradas · fechas en hora local")
             .arg(QString::number((lan_offset_ / 25) + 1),
-                 QString::number(rendered.size())));
+                 QString::number(rows_count(records))));
         lan_table_->setSortingEnabled(false);
         lan_table_->setRowCount(0);
         const QString recordsForTable = values.value(QStringLiteral("lan_records"));
