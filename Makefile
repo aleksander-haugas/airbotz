@@ -5,7 +5,7 @@ RCDIR?=/usr/local/etc/rc.d
 CC?=cc
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz airbotz-integrity-sign
@@ -31,6 +31,12 @@ airbotz: $(OBJ)
 
 .c.o:
 	$(CC) $(CFLAGS) -c $< -o $@
+
+tests/test_notify_publisher: tests/test_notify_publisher.c src/notify_publisher.c include/notify_publisher.h
+	$(CC) $(CFLAGS) -o $@ tests/test_notify_publisher.c src/notify_publisher.c
+
+test-notify-publisher: tests/test_notify_publisher
+	./tests/test_notify_publisher
 
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
@@ -161,6 +167,9 @@ test: airbotz airbotz-integrity-sign tests/test_pf_rules tests/test_ssh tests/te
 	./tests/test_integrity_compare
 	./tests/test_integrity_profile
 	sh tests/test_notify_frontend.sh
+
+test-notify-publisher: tests/test_notify_publisher
+	./tests/test_notify_publisher
 
 test-notify-frontend:
 	sh tests/test_notify_frontend.sh
