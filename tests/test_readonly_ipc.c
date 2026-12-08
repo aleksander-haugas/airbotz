@@ -168,7 +168,7 @@ main(void)
         }
         n = read(fd, reply, sizeof(reply));
         close(fd);
-        if (n != 0 || handler_calls != 1) {
+        if (n != 0 || handler_calls != 3) {
             readonly_ipc_shutdown();
             return 1;
         }
