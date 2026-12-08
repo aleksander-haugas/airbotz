@@ -208,6 +208,7 @@ int main(void)
         snprintf(devices[0].network_ipv4, sizeof(devices[0].network_ipv4), "10.26.48.0");
         devices[0].network_prefix = 23;
         snprintf(devices[0].network_source, sizeof(devices[0].network_source), "observed");
+        devices[0].reappearances = 7;
         devices[0].first_seen = 1000;
         devices[0].last_seen = 2000;
         devices[0].observations = 4;
@@ -219,6 +220,7 @@ int main(void)
         assert(strcmp(loaded_devices[0].network_ipv4, "10.26.48.0") == 0);
         assert(loaded_devices[0].network_prefix == 23);
         assert(strcmp(loaded_devices[0].network_source, "observed") == 0);
+        assert(loaded_devices[0].reappearances == 7);
 
         snprintf(path, sizeof(path), "%s/network_devices.list", dir);
         write_bytes(path,
@@ -229,6 +231,7 @@ int main(void)
         assert(device_count == 1);
         assert(strcmp(loaded_devices[0].network_source, "unknown") == 0);
         assert(strcmp(loaded_devices[0].network_ipv4, "-") == 0);
+        assert(loaded_devices[0].reappearances == 0);
         assert(unlink(path) == 0);
     }
 
