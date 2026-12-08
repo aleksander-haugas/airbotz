@@ -190,6 +190,7 @@ main(void)
     assert(strcmp(cfg.pf_perm_table, "airbotz_perm") == 0);
     assert(cfg.poll_interval == 1 && cfg.enable_pf == 0 &&
            cfg.automatic_blocking == 0);
+    assert(cfg.network_device_active_seconds == 300);
     assert(cfg.integrity_signature_required == 0 &&
            cfg.integrity_public_key[0] == '\0');
     assert(cfg.desktop_notifications_enabled == 0 &&
