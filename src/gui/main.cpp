@@ -572,9 +572,9 @@ private:
         toolbar->addWidget(audit_page_label_);
         toolbar->addWidget(auditNext);
         layout->addLayout(toolbar);
-        connect(refreshAudit, &QPushButton::clicked, this, [this]() { audit_offset_ = 0; request_audit_page(); });
-        connect(auditPrev, &QPushButton::clicked, this, [this]() { if (audit_offset_ > 0) { --audit_offset_; request_audit_page(); } });
-        connect(auditNext, &QPushButton::clicked, this, [this]() { if (audit_offset_ + 1 < audit_total_) { ++audit_offset_; request_audit_page(); } });
+        connect(refreshAudit, &QPushButton::clicked, this, [this]() { audit_offset_ = 0; request_audit_batch(); });
+        connect(auditPrev, &QPushButton::clicked, this, [this]() { if (audit_offset_ >= 8) { audit_offset_ -= 8; request_audit_batch(); } });
+        connect(auditNext, &QPushButton::clicked, this, [this]() { if (audit_offset_ + 8 < audit_total_) { audit_offset_ += 8; request_audit_batch(); } });
         audit_prev_button_ = auditPrev;
         audit_next_button_ = auditNext;
         auto *areasTitle = new QLabel(QStringLiteral("Áreas de control"), page);
@@ -600,8 +600,20 @@ private:
         audit_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         audit_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         audit_table_->setAlternatingRowColors(true);
-        audit_table_->setMaximumHeight(105);
+        audit_table_->setMinimumHeight(260);
+        audit_table_->setMaximumHeight(390);
+        audit_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+        audit_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
         layout->addWidget(audit_table_);
+        connect(audit_table_, &QTableWidget::itemSelectionChanged, this, [this]() {
+            const int row = audit_table_->currentRow();
+            if (row < 0 || !audit_table_->item(row, 0)) return;
+            bool ok = false;
+            const size_t selected = audit_table_->item(row, 0)->data(Qt::UserRole).toULongLong(&ok);
+            if (!ok) return;
+            audit_selected_offset_ = selected;
+            request_audit_page();
+        });
         layout->addWidget(make_panel(QStringLiteral("COMPROBACIÓN"), QStringLiteral("—"), QStringLiteral("Resumen del control."), &audit_summary_value_));
         layout->addWidget(make_panel(QStringLiteral("EVIDENCIA"), QStringLiteral("—"), QStringLiteral("Evidencia registrada por el control."), &audit_evidence_value_));
         layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
@@ -810,6 +822,103 @@ private:
         layout->addStretch();
         return page;
     }
+    void request_audit_batch() {
+        audit_batch_start_ = audit_offset_;
+        audit_batch_next_ = audit_offset_;
+        audit_batch_end_ = audit_offset_ + 8;
+        audit_table_->setRowCount(0);
+        audit_summary_value_->setText(QStringLiteral("Selecciona un control para consultar su detalle."));
+        audit_evidence_value_->setText(QStringLiteral("—"));
+        audit_recommendation_value_->setText(QStringLiteral("—"));
+        audit_page_label_->setText(QStringLiteral("Consultando controles…"));
+        request_audit_batch_item();
+    }
+    void request_audit_batch_item() {
+        if (audit_batch_next_ >= audit_total_ || audit_batch_next_ >= audit_batch_end_) {
+            audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
+                QStringLiteral("Controles %1–%2 de %3")
+                    .arg(audit_batch_start_ + 1)
+                    .arg(audit_batch_start_ + static_cast<size_t>(audit_table_->rowCount()))
+                    .arg(audit_total_));
+            audit_prev_button_->setEnabled(audit_batch_start_ > 0);
+            audit_next_button_->setEnabled(audit_batch_start_ + 8 < audit_total_);
+            if (audit_table_->rowCount() > 0) {
+                audit_table_->selectRow(0);
+            } else {
+                audit_result_value_->setText(QStringLiteral("—"));
+                audit_summary_value_->setText(QStringLiteral("No existe un resultado de auditoría en memoria."));
+            }
+            return;
+        }
+        const size_t requested = audit_batch_next_;
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        auto *auditSocket = new QLocalSocket(this);
+        auditSocket->setProperty("responseBuffer", QByteArray());
+        connect(auditSocket, &QLocalSocket::connected, this, [auditSocket, requested]() {
+            const QByteArray request = QByteArray("AUDIT_PAGE ") + QByteArray::number(requested) + QByteArray("\\n");
+            if (auditSocket->write(request) != request.size() || !auditSocket->flush()) auditSocket->abort();
+        });
+        connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this, requested]() {
+            QByteArray buffer = auditSocket->property("responseBuffer").toByteArray();
+            buffer.append(auditSocket->readAll());
+            if (buffer.size() > 8192) {
+                audit_page_label_->setText(QStringLiteral("Respuesta demasiado grande"));
+                auditSocket->abort(); auditSocket->deleteLater(); return;
+            }
+            const qsizetype newline = buffer.indexOf('\\n');
+            if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
+            const QStringList fields = QString::fromUtf8(buffer.left(newline)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> values;
+            for (qsizetype i = 1; i < fields.size(); ++i) {
+                const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+                if (equals > 0) values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+            }
+            const QString record = values.value(QStringLiteral("audit_record"));
+            if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") || record.isEmpty() || record == QStringLiteral("none")) {
+                audit_page_label_->setText(QStringLiteral("No se pudo cargar el control %1").arg(requested + 1));
+                auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
+            }
+            const QStringList recordFields = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> item;
+            for (const QString &field : recordFields) {
+                const qsizetype equals = field.indexOf(QLatin1Char('='));
+                if (equals > 0) item.insert(field.left(equals), field.mid(equals + 1));
+            }
+            const int row = audit_table_->rowCount();
+            audit_table_->insertRow(row);
+            const QStringList cells = {
+                item.value(QStringLiteral("check"), QStringLiteral("—")),
+                item.value(QStringLiteral("category"), QStringLiteral("—")),
+                item.value(QStringLiteral("status"), QStringLiteral("INFO")).toUpper(),
+                item.value(QStringLiteral("severity"), QStringLiteral("INFO")).toUpper(),
+                item.value(QStringLiteral("duration_ms"), QStringLiteral("—")) + QStringLiteral(" ms")
+            };
+            for (int column = 0; column < cells.size(); ++column) {
+                auto *cell = new QTableWidgetItem(cells.at(column));
+                if (column == 0) cell->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if (column == 2 || column == 3) {
+                    const QString state = cells.at(column);
+                    const QColor color = state == QStringLiteral("PASS") || state == QStringLiteral("OK") ? QColor(QStringLiteral("#4ade80")) :
+                        state == QStringLiteral("WARN") ? QColor(QStringLiteral("#fbbf24")) :
+                        state == QStringLiteral("ERROR") || state == QStringLiteral("FAIL") ? QColor(QStringLiteral("#f87171")) :
+                        QColor(QStringLiteral("#94a3b8"));
+                    cell->setForeground(color);
+                }
+                audit_table_->setItem(row, column, cell);
+            }
+            audit_table_->item(row, 0)->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(requested));
+            audit_batch_next_ = requested + 1;
+            auditSocket->disconnectFromServer(); auditSocket->deleteLater();
+            request_audit_batch_item();
+        });
+        connect(auditSocket, &QLocalSocket::errorOccurred, this,
+                [auditSocket, this](QLocalSocket::LocalSocketError) {
+            audit_page_label_->setText(QStringLiteral("Error al consultar los controles de auditoría."));
+            auditSocket->deleteLater();
+        });
+        auditSocket->connectToServer(path, QIODevice::ReadWrite);
+    }
     void request_audit_page() {
         const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
             .arg(static_cast<qulonglong>(getuid()));
@@ -817,84 +926,51 @@ private:
         auditSocket->setProperty("responseBuffer", QByteArray());
         connect(auditSocket, &QLocalSocket::connected, this, [auditSocket, this]() {
             const QByteArray request = QByteArray("AUDIT_PAGE ") +
-                QByteArray::number(audit_offset_) + QByteArray("\n");
-            if (auditSocket->write(request) != request.size() || !auditSocket->flush())
-                auditSocket->abort();
+                QByteArray::number(audit_selected_offset_) + QByteArray("\\n");
+            if (auditSocket->write(request) != request.size() || !auditSocket->flush()) auditSocket->abort();
         });
         connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this]() {
             QByteArray buffer = auditSocket->property("responseBuffer").toByteArray();
             buffer.append(auditSocket->readAll());
             if (buffer.size() > 8192) {
-                audit_page_label_->setText(QStringLiteral("Respuesta demasiado grande"));
+                audit_summary_value_->setText(QStringLiteral("Respuesta demasiado grande"));
                 auditSocket->abort(); auditSocket->deleteLater(); return;
             }
-            const qsizetype newline = buffer.indexOf('\n');
+            const qsizetype newline = buffer.indexOf('\\n');
             if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
-            apply_audit_page(buffer.left(newline));
+            const QStringList fields = QString::fromUtf8(buffer.left(newline)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> values;
+            for (qsizetype i = 1; i < fields.size(); ++i) {
+                const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+                if (equals > 0) values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+            }
+            const QString record = values.value(QStringLiteral("audit_record"));
+            if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") || record.isEmpty() || record == QStringLiteral("none")) {
+                audit_summary_value_->setText(QStringLiteral("No se pudo consultar el detalle del control."));
+                auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
+            }
+            QHash<QString, QString> item;
+            const QStringList recordFields = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            for (const QString &field : recordFields) {
+                const qsizetype equals = field.indexOf(QLatin1Char('='));
+                if (equals > 0) item.insert(field.left(equals), field.mid(equals + 1));
+            }
+            const QString status = item.value(QStringLiteral("status"), QStringLiteral("INFO"));
+            const QString severity = item.value(QStringLiteral("severity"), QStringLiteral("INFO"));
+            audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
+            audit_summary_value_->setText(item.value(QStringLiteral("summary"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
+            audit_evidence_value_->setText(item.value(QStringLiteral("evidence"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
+            audit_recommendation_value_->setText(item.value(QStringLiteral("recommendation"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
             auditSocket->disconnectFromServer(); auditSocket->deleteLater();
         });
         connect(auditSocket, &QLocalSocket::errorOccurred, this,
                 [auditSocket, this](QLocalSocket::LocalSocketError) {
-            audit_page_label_->setText(QStringLiteral("No se pudo consultar el informe de auditoría."));
+            audit_summary_value_->setText(QStringLiteral("No se pudo consultar el detalle del control."));
             auditSocket->deleteLater();
         });
-        audit_page_label_->setText(QStringLiteral("Consultando…"));
         auditSocket->connectToServer(path, QIODevice::ReadWrite);
     }
-    void apply_audit_page(const QByteArray &line) {
-        const QStringList fields = QString::fromUtf8(line).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
-            fields.at(1) != QStringLiteral("schema=1")) {
-            audit_page_label_->setText(QStringLiteral("Respuesta de auditoría no válida")); return;
-        }
-        QHash<QString, QString> values;
-        for (qsizetype i = 1; i < fields.size(); ++i) {
-            const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
-            if (equals > 0) values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
-        }
-        bool totalOk = false;
-        const qulonglong total = values.value(QStringLiteral("audit_total")).toULongLong(&totalOk);
-        if (!totalOk || total > 1024) { audit_page_label_->setText(QStringLiteral("Metadatos no válidos")); return; }
-        audit_total_ = static_cast<size_t>(total);
-        audit_total_value_->setText(QString::number(audit_total_));
-        const QString state = values.value(QStringLiteral("audit_state"));
-        audit_state_value_->setText(state == QStringLiteral("complete") ? QStringLiteral("Completada") :
-            state == QStringLiteral("running") ? QStringLiteral("En ejecución") : QStringLiteral("Sin ejecución"));
-        audit_prev_button_->setEnabled(audit_offset_ > 0);
-        audit_next_button_->setEnabled(audit_offset_ + 1 < audit_total_);
-        audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
-            QStringLiteral("Control %1 de %2 · PASS %3 · WARN %4 · FAIL %5 · ERROR %6")
-                .arg(audit_offset_ + 1).arg(audit_total_)
-                .arg(values.value(QStringLiteral("audit_pass"), QStringLiteral("0")))
-                .arg(values.value(QStringLiteral("audit_warn"), QStringLiteral("0")))
-                .arg(values.value(QStringLiteral("audit_fail"), QStringLiteral("0")))
-                .arg(values.value(QStringLiteral("audit_error"), QStringLiteral("0"))));
-        if (state != QStringLiteral("complete") || values.value(QStringLiteral("audit_record")) == QStringLiteral("none")) {
-            audit_table_->setRowCount(0); audit_result_value_->setText(QStringLiteral("—"));
-            audit_summary_value_->setText(state == QStringLiteral("running") ?
-                QStringLiteral("Auditoría en ejecución; vuelve a consultar más tarde.") :
-                QStringLiteral("No existe un resultado de auditoría en memoria."));
-            audit_evidence_value_->setText(QStringLiteral("—"));
-            audit_recommendation_value_->setText(QStringLiteral("—")); return;
-        }
-        const QString check = values.value(QStringLiteral("check"));
-        const QString category = values.value(QStringLiteral("category"));
-        const QString status = values.value(QStringLiteral("status"));
-        const QString severity = values.value(QStringLiteral("severity"));
-        const QString duration = values.value(QStringLiteral("duration_ms"));
-        audit_table_->setRowCount(1);
-        const QStringList columns = {check, category, status, severity,
-            duration.isEmpty() ? QStringLiteral("—") : duration + QStringLiteral(" ms")};
-        for (int column = 0; column < columns.size(); ++column) {
-            auto *item = new QTableWidgetItem(columns.at(column));
-            if (column == 0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-            audit_table_->setItem(0, column, item);
-        }
-        audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
-        audit_summary_value_->setText(values.value(QStringLiteral("summary"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
-        audit_evidence_value_->setText(values.value(QStringLiteral("evidence"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
-        audit_recommendation_value_->setText(values.value(QStringLiteral("recommendation"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
-    }
+    void apply_audit_page(const QByteArray &) {}
     void refresh_status() {
         const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
             .arg(static_cast<qulonglong>(getuid()));
@@ -1290,6 +1366,10 @@ private:
     QPushButton *audit_next_button_ = nullptr;
     size_t audit_offset_ = 0;
     size_t audit_total_ = 0;
+    size_t audit_batch_start_ = 0;
+    size_t audit_batch_next_ = 0;
+    size_t audit_batch_end_ = 0;
+    size_t audit_selected_offset_ = 0;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
     QPushButton *lan_refresh_ = nullptr;
