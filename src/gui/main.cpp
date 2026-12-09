@@ -87,8 +87,11 @@ airbotz_tray_icon(const QString &state)
         painter.drawLine(QPointF(32, 24), QPointF(32, 38));
         painter.drawPoint(QPointF(32, 45));
     } else if (state == QStringLiteral("idle")) {
-        painter.drawArc(QRectF(13, 13, 38, 38), 45 * 16, 270 * 16);
-        painter.drawLine(QPointF(32, 8), QPointF(32, 28));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(accent);
+        painter.drawEllipse(QRectF(17, 12, 32, 40));
+        painter.setBrush(QColor(QStringLiteral("#111827")));
+        painter.drawEllipse(QRectF(29, 7, 28, 34));
     } else {
         QPainterPath octagon;
         octagon.moveTo(22, 10);
