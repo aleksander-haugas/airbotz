@@ -556,10 +556,27 @@ private:
         layout->addLayout(intro);
         auto *summary = new QHBoxLayout();
         summary->setSpacing(14);
-        summary->addWidget(make_panel(QStringLiteral("ÚLTIMA AUDITORÍA"), QStringLiteral("Sin ejecutar"), QStringLiteral("No hay una ejecución consultada en esta interfaz.")));
-        summary->addWidget(make_panel(QStringLiteral("CONTROLES REGISTRADOS"), QStringLiteral("58"), QStringLiteral("Controles disponibles en el catálogo compilado.")));
-        summary->addWidget(make_panel(QStringLiteral("RESULTADOS"), QStringLiteral("Pendientes"), QStringLiteral("PASS, WARN, FAIL, ERROR, SKIP e INFO.")));
+        summary->addWidget(make_panel(QStringLiteral("ÚLTIMA AUDITORÍA"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la última ejecución disponible."), &audit_state_value_));
+        summary->addWidget(make_panel(QStringLiteral("CONTROLES REGISTRADOS"), QStringLiteral("—"), QStringLiteral("Resultados de la última ejecución."), &audit_total_value_));
+        summary->addWidget(make_panel(QStringLiteral("RESULTADO ACTUAL"), QStringLiteral("—"), QStringLiteral("Estado y severidad del control seleccionado."), &audit_result_value_));
         layout->addLayout(summary);
+        auto *toolbar = new QHBoxLayout();
+        auto *refreshAudit = new QPushButton(QStringLiteral("Consultar última auditoría"), page);
+        auto *auditPrev = new QPushButton(QStringLiteral("Anterior"), page);
+        auto *auditNext = new QPushButton(QStringLiteral("Siguiente"), page);
+        audit_page_label_ = new QLabel(QStringLiteral("Sin datos"), page);
+        audit_page_label_->setObjectName(QStringLiteral("muted"));
+        toolbar->addWidget(refreshAudit);
+        toolbar->addStretch();
+        toolbar->addWidget(auditPrev);
+        toolbar->addWidget(audit_page_label_);
+        toolbar->addWidget(auditNext);
+        layout->addLayout(toolbar);
+        connect(refreshAudit, &QPushButton::clicked, this, [this]() { audit_offset_ = 0; request_audit_page(); });
+        connect(auditPrev, &QPushButton::clicked, this, [this]() { if (audit_offset_ > 0) { --audit_offset_; request_audit_page(); } });
+        connect(auditNext, &QPushButton::clicked, this, [this]() { if (audit_offset_ + 1 < audit_total_) { ++audit_offset_; request_audit_page(); } });
+        audit_prev_button_ = auditPrev;
+        audit_next_button_ = auditNext;
         auto *areasTitle = new QLabel(QStringLiteral("Áreas de control"), page);
         areasTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
         layout->addWidget(areasTitle);
@@ -570,41 +587,25 @@ private:
         areas->addWidget(make_panel(QStringLiteral("SSH"), QStringLiteral("Acceso remoto"), QStringLiteral("OpenSSH, permisos, claves, algoritmos y PAM.")));
         areas->addWidget(make_panel(QStringLiteral("NETWORK"), QStringLiteral("Red y firewall"), QStringLiteral("Estado runtime de PF, reglas y tablas inventariadas en solo lectura.")));
         layout->addLayout(areas);
-        auto *catalogTitle = new QLabel(QStringLiteral("Controles de referencia"), page);
-        catalogTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
-        layout->addWidget(catalogTitle);
-        auto *catalog = new QTableWidget(page);
-        catalog->setColumnCount(3);
-        catalog->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Área"), QStringLiteral("Comprobación")});
-        const QStringList rows = {
-            QStringLiteral("SYS-PLATFORM-001@SYSTEM@Sistema operativo, release y arquitectura"),
-            QStringLiteral("SYS-SERVICES-001@SYSTEM@Servicios configurados y sockets en escucha"),
-            QStringLiteral("SYS-AUDIT-001@SYSTEM@Configuración BSM y condición de auditoría del kernel"),
-            QStringLiteral("SYS-AUDIT-002@SYSTEM@Proceso auditd y metadatos de trails"),
-            QStringLiteral("AUTH-ACCOUNTS-001@ACCOUNTS@Cuentas y UID privilegiados"),
-            QStringLiteral("AUTH-SSH-001@SSH@Política efectiva de OpenSSH"),
-            QStringLiteral("NET-PF-001@NETWORK@Estado y reglas runtime de PF (solo lectura)")
-        };
-        catalog->setRowCount(rows.size());
-        for (int row = 0; row < rows.size(); ++row) {
-            const QStringList cells = rows.at(row).split(QLatin1Char('@'));
-            for (int column = 0; column < cells.size(); ++column) {
-                auto *item = new QTableWidgetItem(cells.at(column));
-                if (column == 0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                catalog->setItem(row, column, item);
-            }
-        }
-        catalog->verticalHeader()->setVisible(false);
-        catalog->horizontalHeader()->setStretchLastSection(true);
-        catalog->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-        catalog->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-        catalog->setSelectionBehavior(QAbstractItemView::SelectRows);
-        catalog->setSelectionMode(QAbstractItemView::SingleSelection);
-        catalog->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        catalog->setAlternatingRowColors(true);
-        catalog->setMinimumHeight(260);
-        layout->addWidget(catalog);
-        layout->addWidget(make_panel(QStringLiteral("EJECUCIÓN ADMINISTRATIVA"), QStringLiteral("CLI · sudo airbotz audit"), QStringLiteral("La interfaz gráfica permanece en solo lectura. Ejecutar o cancelar auditorías sigue siendo una acción explícita desde la CLI; aquí no se inicia ningún control.")));
+        auto *resultsTitle = new QLabel(QStringLiteral("Resultado del control"), page);
+        resultsTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        layout->addWidget(resultsTitle);
+        audit_table_ = new QTableWidget(page);
+        audit_table_->setColumnCount(5);
+        audit_table_->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Área"), QStringLiteral("Estado"), QStringLiteral("Severidad"), QStringLiteral("Duración")});
+        audit_table_->verticalHeader()->setVisible(false);
+        audit_table_->horizontalHeader()->setStretchLastSection(true);
+        audit_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+        audit_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        audit_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        audit_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        audit_table_->setAlternatingRowColors(true);
+        audit_table_->setMaximumHeight(105);
+        layout->addWidget(audit_table_);
+        layout->addWidget(make_panel(QStringLiteral("COMPROBACIÓN"), QStringLiteral("—"), QStringLiteral("Resumen del control."), &audit_summary_value_));
+        layout->addWidget(make_panel(QStringLiteral("EVIDENCIA"), QStringLiteral("—"), QStringLiteral("Evidencia registrada por el control."), &audit_evidence_value_));
+        layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
+        layout->addWidget(make_panel(QStringLiteral("EJECUCIÓN ADMINISTRATIVA"), QStringLiteral("CLI · sudo airbotz audit"), QStringLiteral("La GUI solo consulta el último informe; no inicia auditorías ni modifica controles.")));
         layout->addStretch();
         return page;
     }
@@ -808,6 +809,86 @@ private:
         layout->addWidget(make_panel(QStringLiteral("LÍMITE DE INTERPRETACIÓN"), QStringLiteral("Observación, no confianza"), QStringLiteral("Los hallazgos son indicadores de actividad; no prueban por sí solos que un dispositivo sea malicioso. La detección de red no aplica bloqueos PF. Los contadores de descarte del kernel pueden no estar disponibles en todas las interfaces.")));
         layout->addStretch();
         return page;
+    }
+    void request_audit_page() {
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        auto *auditSocket = new QLocalSocket(this);
+        auditSocket->setProperty("responseBuffer", QByteArray());
+        connect(auditSocket, &QLocalSocket::connected, this, [auditSocket, this]() {
+            const QByteArray request = QByteArray("AUDIT_PAGE ") +
+                QByteArray::number(audit_offset_) + QByteArray("\n");
+            if (auditSocket->write(request) != request.size() || !auditSocket->flush())
+                auditSocket->abort();
+        });
+        connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this]() {
+            QByteArray buffer = auditSocket->property("responseBuffer").toByteArray();
+            buffer.append(auditSocket->readAll());
+            if (buffer.size() > 8192) {
+                audit_page_label_->setText(QStringLiteral("Respuesta demasiado grande"));
+                auditSocket->abort(); auditSocket->deleteLater(); return;
+            }
+            const qsizetype newline = buffer.indexOf('\n');
+            if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
+            apply_audit_page(buffer.left(newline));
+            auditSocket->disconnectFromServer(); auditSocket->deleteLater();
+        });
+        connect(auditSocket, &QLocalSocket::errorOccurred, this,
+                [auditSocket, this](QLocalSocket::LocalSocketError) {
+            audit_page_label_->setText(QStringLiteral("No se pudo consultar el informe de auditoría."));
+            auditSocket->deleteLater();
+        });
+        audit_page_label_->setText(QStringLiteral("Consultando…"));
+        auditSocket->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void apply_audit_page(const QByteArray &line) {
+        const QStringList fields = QString::fromUtf8(line).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") ||
+            fields.at(1) != QStringLiteral("schema=1")) {
+            audit_page_label_->setText(QStringLiteral("Respuesta de auditoría no válida")); return;
+        }
+        QHash<QString, QString> values;
+        for (qsizetype i = 1; i < fields.size(); ++i) {
+            const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
+            if (equals > 0) values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+        }
+        bool totalOk = false;
+        const qulonglong total = values.value(QStringLiteral("audit_total")).toULongLong(&totalOk);
+        if (!totalOk || total > 1024) { audit_page_label_->setText(QStringLiteral("Metadatos no válidos")); return; }
+        audit_total_ = static_cast<size_t>(total);
+        audit_total_value_->setText(QString::number(audit_total_));
+        const QString state = values.value(QStringLiteral("audit_state"));
+        audit_state_value_->setText(state == QStringLiteral("complete") ? QStringLiteral("Completada") :
+            state == QStringLiteral("running") ? QStringLiteral("En ejecución") : QStringLiteral("Sin ejecución"));
+        audit_prev_button_->setEnabled(audit_offset_ > 0);
+        audit_next_button_->setEnabled(audit_offset_ + 1 < audit_total_);
+        audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
+            QStringLiteral("Control %1 de %2").arg(audit_offset_ + 1).arg(audit_total_));
+        if (state != QStringLiteral("complete") || values.value(QStringLiteral("audit_record")) == QStringLiteral("none")) {
+            audit_table_->setRowCount(0); audit_result_value_->setText(QStringLiteral("—"));
+            audit_summary_value_->setText(state == QStringLiteral("running") ?
+                QStringLiteral("Auditoría en ejecución; vuelve a consultar más tarde.") :
+                QStringLiteral("No existe un resultado de auditoría en memoria."));
+            audit_evidence_value_->setText(QStringLiteral("—"));
+            audit_recommendation_value_->setText(QStringLiteral("—")); return;
+        }
+        const QString check = values.value(QStringLiteral("check"));
+        const QString category = values.value(QStringLiteral("category"));
+        const QString status = values.value(QStringLiteral("status"));
+        const QString severity = values.value(QStringLiteral("severity"));
+        const QString duration = values.value(QStringLiteral("duration_ms"));
+        audit_table_->setRowCount(1);
+        const QStringList columns = {check, category, status, severity,
+            duration.isEmpty() ? QStringLiteral("—") : duration + QStringLiteral(" ms")};
+        for (int column = 0; column < columns.size(); ++column) {
+            auto *item = new QTableWidgetItem(columns.at(column));
+            if (column == 0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            audit_table_->setItem(0, column, item);
+        }
+        audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
+        audit_summary_value_->setText(values.value(QStringLiteral("summary"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
+        audit_evidence_value_->setText(values.value(QStringLiteral("evidence"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
+        audit_recommendation_value_->setText(values.value(QStringLiteral("recommendation"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
     }
     void refresh_status() {
         const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
@@ -1192,6 +1273,18 @@ private:
     QLocalSocket *socket_ = nullptr;
     QLocalSocket *lan_socket_ = nullptr;
     QLocalSocket *lan_detail_socket_ = nullptr;
+    QLabel *audit_state_value_ = nullptr;
+    QLabel *audit_total_value_ = nullptr;
+    QLabel *audit_result_value_ = nullptr;
+    QLabel *audit_summary_value_ = nullptr;
+    QLabel *audit_evidence_value_ = nullptr;
+    QLabel *audit_recommendation_value_ = nullptr;
+    QLabel *audit_page_label_ = nullptr;
+    QTableWidget *audit_table_ = nullptr;
+    QPushButton *audit_prev_button_ = nullptr;
+    QPushButton *audit_next_button_ = nullptr;
+    size_t audit_offset_ = 0;
+    size_t audit_total_ = 0;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
     QPushButton *lan_refresh_ = nullptr;
