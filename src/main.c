@@ -251,9 +251,9 @@ run_vulnerability_correlate(const char *config_path)
         stream_context.parse_issue_samples);
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s topic=%s\n",
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s topic=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
-            m->origin, m->topic);
+            m->origin, m->range[0] ? m->range : "unbounded", m->topic);
     }
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
