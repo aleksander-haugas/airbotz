@@ -1133,6 +1133,23 @@ main(void)
     assert(audit_engine_selection_matches(58, "system", NULL));
     assert(audit_engine_selection_matches(58, NULL, "SYS-PKG-002"));
     {
+        int rc = audit_engine_run_check(58, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        assert(strcmp(result.check_id, "SYS-PKG-002") == 0);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_ERROR ||
+               result.status == AUDIT_STATUS_SKIP);
+        if (result.status == AUDIT_STATUS_PASS ||
+            result.status == AUDIT_STATUS_WARN) {
+            assert(strstr(result.evidence, "database_available=1") != NULL);
+            assert(strstr(result.evidence, "cve_count=") != NULL);
+            assert(strstr(result.evidence, "packages=") != NULL);
+            assert(strstr(result.evidence, "cves=") != NULL);
+        }
+    }
+    {
         int rc = audit_engine_run_check(51, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
                result.status == AUDIT_STATUS_SKIP);
