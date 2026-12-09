@@ -5732,12 +5732,14 @@ check_package_vulnerabilities(struct audit_check_result *result)
         (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
         (char *)"LC_ALL=C", NULL
     };
-    char output[16384];
+    char output[262144];
     size_t used = 0, vulnerable_packages = 0, cve_count = 0;
+    size_t package_samples = 0, cve_samples = 0;
     char packages[180] = "", cves[180] = "";
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
-    int output_truncated = 0;
+    int output_truncated = 0, package_samples_truncated = 0;
+    int cve_samples_truncated = 0;
     pid_t child;
     struct stat db_stat;
     struct timespec started, current;
@@ -5869,41 +5871,50 @@ check_package_vulnerabilities(struct audit_check_result *result)
         for (line = strtok_r(output, "\n", &save); line;
              line = strtok_r(NULL, "\n", &save)) {
             char *vulnerable = strstr(line, " is vulnerable:");
-            char *cve = strstr(line, "CVE-");
+            char *cve;
             if (vulnerable && vulnerable > line) {
                 size_t len = (size_t)(vulnerable - line);
                 if (len < 64) {
-                    if (vulnerable_packages < 20) {
-                        char name[64];
-                        size_t have = strlen(packages);
-                        memcpy(name, line, len); name[len] = '\0';
-                        if (have && have + 1 < sizeof(packages))
-                            strlcat(packages, ",", sizeof(packages));
-                        if (strlen(packages) + strlen(name) < sizeof(packages))
-                            strlcat(packages, name, sizeof(packages));
+                    char name[64];
+                    size_t have = strlen(packages);
+                    memcpy(name, line, len); name[len] = '\0';
+                    if (package_samples < 8 &&
+                        strlen(name) + have + (have ? 1U : 0U) < sizeof(packages)) {
+                        if (have) strlcat(packages, ",", sizeof(packages));
+                        strlcat(packages, name, sizeof(packages));
+                        package_samples++;
                     } else {
-                        output_truncated = 1;
+                        package_samples_truncated = 1;
                     }
                     vulnerable_packages++;
                 }
             }
-            if (cve && strncmp(cve, "CVE-", 4) == 0) {
+            /*
+             * pkg audit can print several CVE identifiers on one advisory
+             * line. Count every identifier, but retain only a small, valid
+             * sample that fits the fixed IPC evidence record.
+             */
+            for (cve = strstr(line, "CVE-"); cve; ) {
                 char id[32];
                 size_t len = 0, have = strlen(cves);
                 while (cve[len] && (isalnum((unsigned char)cve[len]) ||
                        cve[len] == '-') && len + 1 < sizeof(id)) len++;
                 if (len >= 12 && len < sizeof(id)) {
-                    if (cve_count < 20) {
-                        memcpy(id, cve, len); id[len] = '\0';
-                        if (have && have + 1 < sizeof(cves))
-                            strlcat(cves, ",", sizeof(cves));
-                        if (strlen(cves) + strlen(id) < sizeof(cves))
-                            strlcat(cves, id, sizeof(cves));
+                    memcpy(id, cve, len); id[len] = '\0';
+                    if (cve_samples < 4 &&
+                        strlen(id) + have + (have ? 1U : 0U) < sizeof(cves)) {
+                        if (have) strlcat(cves, ",", sizeof(cves));
+                        strlcat(cves, id, sizeof(cves));
+                        cve_samples++;
                     } else {
-                        output_truncated = 1;
+                        cve_samples_truncated = 1;
                     }
                     cve_count++;
+                    cve += len;
+                } else {
+                    cve += 4;
                 }
+                cve = strstr(cve, "CVE-");
             }
         }
     }
@@ -5939,10 +5950,11 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "no_known_package_vulnerabilities_in_local_database");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;output_truncated=%d;exit_code=%d",
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves_sample=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
              db_age_days, (unsigned long)vulnerable_packages,
              (unsigned long)cve_count, packages[0] ? packages : "none",
-             cves[0] ? cves : "none", output_truncated,
+             cves[0] ? cves : "none", package_samples_truncated,
+             cve_samples_truncated, output_truncated,
              WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     snprintf(result->expected, sizeof(result->expected),
              "installed_packages_have_no_known_advisories_in_a_recent_vulnerability_database");
