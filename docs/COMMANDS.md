@@ -124,6 +124,7 @@ airbotz [-c <config>] audit --check <check-id>
 airbotz [-c <config>] audit refresh-vulnerabilities
 airbotz [-c <config>] audit refresh-kev
 airbotz [-c <config>] vulnerability inventory
+airbotz [-c <config>] vulnerability correlate
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
 airbotz [-c <config>] ip add <address> permanent
@@ -215,6 +216,36 @@ El resultado se valida y publica atómicamente en:
 Incluye nombre, versión y origen de cada paquete, además de versión de formato, fecha de captura y número de registros. El fichero se crea con permisos root-only. Si la consulta falla, excede 60 segundos/8 MiB o produce registros inválidos/incompletos, AirBotz conserva la instantánea anterior y devuelve error; no publica un inventario parcial.
 
 Esta orden no ejecuta auditorías ni necesita que el daemon esté activo. Es la base local para correlacionar después paquetes con VuXML/CVE y, en capas separadas, KEV y EPSS. Las actualizaciones de esos catálogos siguen siendo acciones explícitas independientes.
+
+### Correlación local de paquetes con VuXML/CVE
+
+```sh
+sudo airbotz vulnerability correlate
+```
+
+Esta operación requiere root y utiliza únicamente la instantánea local
+`<storage_dir>/package-inventory.db` y la base VuXML local
+`/var/db/pkg/vuln.xml`. No realiza conexiones de red ni modifica paquetes,
+catálogos o configuración. Para cada origen exacto de paquete evalúa todos
+los límites de versión de VuXML mediante `pkg version -t`, usando la
+semántica nativa de versiones de FreeBSD.
+
+La salida distingue:
+
+- `AFFECTED`: paquete instalado cuyo origen coincide y cuya versión satisface
+  todos los límites del aviso. Muestra CVE, ID VuXML, paquete, versión y tema.
+- `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
+- `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
+  como afectado ni como limpio.
+- `input_incomplete` / `output_truncated`: indican que no puede garantizarse
+  que la correlación esté completa.
+
+Códigos de salida: `0` correlación completa sin paquetes afectados;
+`10` uno o más avisos afectan a paquetes instalados; `12` falta información,
+hay errores de comparación o la correlación es incompleta. Si se actualizan
+paquetes, vuelve a generar el inventario antes de correlacionar. La operación
+no reemplaza `pkg audit`: presenta la relación explícita paquete/origen/
+versión/VuXML/CVE para su revisión.
 
 ## 7. Auditoría del host
 
