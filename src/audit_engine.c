@@ -5,6 +5,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "audit_engine.h"
+#include "vulnerability_inventory.h"
 #include "integrity_baseline.h"
 #include "integrity_compare.h"
 #include "integrity_signature.h"
@@ -5799,65 +5800,27 @@ cisa_json_object_end(const char *object, const char *limit)
     return limit;
 }
 
-static int
-cisa_cve_in_range(const char *start, const char *end, const char *cve)
-{
-    size_t n;
-    const char *p;
-    if (!start || !end || !cve || !*cve || start >= end)
-        return 0;
-    n = strlen(cve);
-    for (p = start; p < end; ) {
-        const char *hit = strstr(p, cve);
-        if (!hit || hit >= end || (size_t)(end - hit) < n)
-            break;
-        if ((hit == start || hit[-1] == ',') &&
-            (hit + n == end || hit[n] == ','))
-            return 1;
-        p = hit + 1;
-    }
-    return 0;
-}
-
 static void
 cisa_packages_for_cve(const char *evidence, const char *cve,
-    char *out, size_t capacity)
+    char *out, size_t capacity, int *incomplete)
 {
-    const char *p;
-    const char *limit;
-    size_t used = 0;
-    if (!out || capacity == 0) return;
-    out[0] = '\0';
-    if (!evidence || !cve || !*cve) return;
+    const char *p, *limit;
+    if (out && capacity > 0) out[0] = '\0';
+    if (incomplete) *incomplete = 0;
+    if (!evidence || !cve || !out || capacity == 0) {
+        if (incomplete) *incomplete = 1;
+        return;
+    }
     p = strstr(evidence, "package_advisories=");
-    if (!p) return;
+    if (!p) {
+        if (incomplete) *incomplete = 1;
+        return;
+    }
     p += strlen("package_advisories=");
     limit = strchr(p, ';');
     if (!limit) limit = p + strlen(p);
-    while (p < limit) {
-        const char *sep = memchr(p, '|', (size_t)(limit - p));
-        const char *end = sep ? sep : limit;
-        const char *at1 = memchr(p, '@', (size_t)(end - p));
-        const char *at2;
-        if (!at1) break;
-        at2 = memchr(at1 + 1, '@', (size_t)(end - at1 - 1));
-        if (!at2) break;
-        {
-            size_t package_len = (size_t)(at1 - p);
-            if (cisa_cve_in_range(at1 + 1, at2, cve) &&
-                package_len > 0 && package_len < 160 &&
-                used < capacity - 1) {
-                int n = snprintf(out + used, capacity - used,
-                    "%s%.*s", used ? "," : "",
-                    (int)package_len, p);
-                if (n > 0 && (size_t)n < capacity - used)
-                    used += (size_t)n;
-                else
-                    break;
-            }
-        }
-        p = sep ? sep + 1 : limit;
-    }
+    (void)vulnerability_inventory_packages_for_cve(p, (size_t)(limit - p),
+        cve, out, capacity, incomplete);
 }
 #endif
 
@@ -5875,7 +5838,7 @@ check_cisa_kev(struct audit_check_result *result)
     char *catalog = NULL;
     size_t i, size, used = 0, entries = 0, matches = 0;
     char matched[8192] = "";
-    char details[12000] = "";
+    char details[32768] = "";
     size_t details_used = 0, detail_records = 0;
     int details_truncated = 0, package_associations_incomplete = 0;
     int fd = -1, rc = -1, truncated = 0, match_list_truncated = 0;
@@ -6016,9 +5979,10 @@ check_cisa_kev(struct audit_check_result *result)
                                 char vendor[128] = "";
                                 char product[128] = "";
                                 char vuln_name[160] = "";
-                                char action[768] = "";
-                                char description[384] = "";
+                                char action[2048] = "";
+                                char description[768] = "";
                                 char packages[512] = "";
+                                int package_mapping_incomplete = 0;
                                 int detail_n;
                                 while (object > catalog && object[-1] != '{')
                                     object--;
@@ -6048,7 +6012,10 @@ check_cisa_kev(struct audit_check_result *result)
                                     "shortDescription", description, sizeof(description)) == 2)
                                     details_truncated = 1;
                                 cisa_packages_for_cve(pkg_result->evidence, id,
-                                    packages, sizeof(packages));
+                                    packages, sizeof(packages),
+                                    &package_mapping_incomplete);
+                                if (package_mapping_incomplete)
+                                    package_associations_incomplete = 1;
                                 detail_n = snprintf(details + details_used,
                                     sizeof(details) - details_used,
                                     "%s%s~%s~%s~%s~%s~%s~%s~%s~%s",
