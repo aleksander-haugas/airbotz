@@ -12,6 +12,7 @@
 
 
 #include <sys/stat.h>
+#include <sys/resource.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -469,6 +470,11 @@ run_epss_refresh(void)
     child = fork();
     if (child < 0) goto out;
     if (child == 0) {
+        struct rlimit file_limit;
+        file_limit.rlim_cur = 64U * 1024U * 1024U;
+        file_limit.rlim_max = 64U * 1024U * 1024U;
+        if (setrlimit(RLIMIT_FSIZE, &file_limit) != 0)
+            _exit(126);
         fexecve(fetch_fd, fetch_argv, envp);
         _exit(127);
     }
@@ -510,6 +516,11 @@ run_epss_refresh(void)
     child = fork();
     if (child < 0) goto out;
     if (child == 0) {
+        struct rlimit file_limit;
+        file_limit.rlim_cur = 128U * 1024U * 1024U;
+        file_limit.rlim_max = 128U * 1024U * 1024U;
+        if (setrlimit(RLIMIT_FSIZE, &file_limit) != 0)
+            _exit(126);
         (void)dup2(output_fd, STDOUT_FILENO);
         fexecve(gzip_fd, gzip_argv, envp);
         _exit(127);
