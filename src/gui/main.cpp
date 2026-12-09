@@ -1210,17 +1210,30 @@ private:
                     }
                 }
                 const QStringList records = advisoryData.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+                QHash<QString, QStringList> packageCves, packageUrls;
+                QStringList packageOrder;
                 for (const QString &record : records) {
                     const QStringList parts = record.split(QLatin1Char('@'));
                     if (parts.size() != 3 || parts.at(0).isEmpty()) continue;
+                    const QString package = parts.at(0);
+                    if (!packageCves.contains(package)) packageOrder.append(package);
+                    if (parts.at(1) != QStringLiteral("none")) {
+                        for (const QString &cve : parts.at(1).split(QLatin1Char(','), Qt::SkipEmptyParts))
+                            if (!packageCves[package].contains(cve)) packageCves[package].append(cve);
+                    }
+                    if (parts.at(2) != QStringLiteral("none")) {
+                        for (const QString &url : parts.at(2).split(QLatin1Char(','), Qt::SkipEmptyParts))
+                            if (!packageUrls[package].contains(url)) packageUrls[package].append(url);
+                    }
+                }
+                for (const QString &package : packageOrder) {
                     const int row = audit_package_table_->rowCount();
                     audit_package_table_->insertRow(row);
-                    const QStringList cves = parts.at(1) == QStringLiteral("none") ? QStringList() : parts.at(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
-                    auto *packageCell = new QTableWidgetItem(parts.at(0));
-                    packageCell->setData(Qt::UserRole, parts.at(1));
-                    packageCell->setData(Qt::UserRole + 1, parts.at(2));
+                    auto *packageCell = new QTableWidgetItem(package);
+                    packageCell->setData(Qt::UserRole, packageCves.value(package).join(QLatin1Char(',')));
+                    packageCell->setData(Qt::UserRole + 1, packageUrls.value(package).join(QLatin1Char(',')));
                     audit_package_table_->setItem(row, 0, packageCell);
-                    audit_package_table_->setItem(row, 1, new QTableWidgetItem(QString::number(cves.size())));
+                    audit_package_table_->setItem(row, 1, new QTableWidgetItem(QString::number(packageCves.value(package).size())));
                 }
                 if (audit_package_table_->rowCount() > 0) {
                     audit_package_table_->selectRow(0);
