@@ -1144,9 +1144,10 @@ main(void)
     check = audit_engine_check_at(58);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PKG-002") == 0);
-    assert(strcmp(check->category, "system") == 0);
+    assert(strcmp(check->category, "vulnerability") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(58, "system", NULL));
+    assert(audit_engine_selection_matches(58, "vulnerability", NULL));
+    assert(!audit_engine_selection_matches(58, "system", NULL));
     assert(audit_engine_selection_matches(58, NULL, "SYS-PKG-002"));
     {
         int rc = audit_engine_run_check(58, &result);
@@ -1173,9 +1174,10 @@ main(void)
     check = audit_engine_check_at(59);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PKG-003") == 0);
-    assert(strcmp(check->category, "system") == 0);
+    assert(strcmp(check->category, "vulnerability") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(59, "system", NULL));
+    assert(audit_engine_selection_matches(59, "vulnerability", NULL));
+    assert(!audit_engine_selection_matches(59, "system", NULL));
     assert(audit_engine_selection_matches(59, NULL, "SYS-PKG-003"));
     {
         int rc = audit_engine_run_check(59, &result);
