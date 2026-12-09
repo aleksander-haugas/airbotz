@@ -8292,7 +8292,8 @@ audit_worker_start(const char *category_filter, const char *check_filter)
      */
     audit_worker_timeout_seconds =
         (check_filter && (strcmp(check_filter, "SYS-PKG-001") == 0 ||
-                          strcmp(check_filter, "SYS-PKG-002") == 0)) ? 90U :
+                          strcmp(check_filter, "SYS-PKG-002") == 0 ||
+                          strcmp(check_filter, "SYS-PKG-003") == 0)) ? 90U :
         ((check_filter && strcmp(check_filter, "SYS-INTEGRITY-001") == 0) ||
          (category_filter && strcmp(category_filter, "system") == 0) ||
          (!category_filter && !check_filter)) ? 300U : 15U;
