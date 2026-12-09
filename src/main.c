@@ -573,8 +573,8 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s status\n"
             "  %s audit\n"
             "  %s audit --category <name>\n"
-            "  %s audit --check <check-id>\\n"
-            "  %s audit refresh-vulnerabilities  (explicit pkg audit -F database update)\\n"
+            "  %s audit --check <check-id>\n"
+            "  %s audit refresh-vulnerabilities  (explicit pkg audit -F database update)\n"
             "  %s audit cancel\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
@@ -601,7 +601,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0],
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
