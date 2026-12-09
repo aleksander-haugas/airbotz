@@ -5735,9 +5735,9 @@ check_package_vulnerabilities(struct audit_check_result *result)
     char *output = NULL;
     size_t used = 0, vulnerable_packages = 0, cve_count = 0;
     size_t cve_unique_count = 0, package_samples = 0, cve_samples = 0;
-    char packages[1024] = "", cves[32768] = "";
+    char packages[1024] = "", cves[8192] = "";
     char *package_advisories = NULL;
-    char current_package[128] = "", advisory_cves[4096] = "";
+    char current_package[128] = "", advisory_cves[8192] = "";
     char advisory_urls[2048] = "";
     int package_advisories_truncated = 0;
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
@@ -5799,7 +5799,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
      * worker's comparatively small FreeBSD process stack.
      */
     output = malloc(262144U);
-    package_advisories = calloc(24576U, 1U);
+    package_advisories = calloc(49152U, 1U);
     if (!output || !package_advisories) {
         free(output);
         free(package_advisories);
@@ -5906,11 +5906,11 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 if (current_package[0]) {
                     size_t adv_used = strlen(package_advisories);
                     int n = snprintf(package_advisories + adv_used,
-                        24576U - adv_used, "%s%s@%s@%s",
+                        49152U - adv_used, "%s%s@%s@%s",
                         adv_used ? "|" : "", current_package,
                         advisory_cves[0] ? advisory_cves : "none",
                         advisory_urls[0] ? advisory_urls : "none");
-                    if (n < 0 || (size_t)n >= 24576U - adv_used)
+                    if (n < 0 || (size_t)n >= 49152U - adv_used)
                         package_advisories_truncated = 1;
                 }
                 current_package[0] = '\0';
@@ -5971,7 +5971,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
                     }
                     if (!already_seen) {
                         cve_unique_count++;
-                        if (cve_samples < 2048 &&
+                        if (cve_samples < 512 &&
                             strlen(id) + have + (have ? 1U : 0U) < sizeof(cves)) {
                             if (have) strlcat(cves, ",", sizeof(cves));
                             strlcat(cves, id, sizeof(cves));
@@ -6008,11 +6008,11 @@ check_package_vulnerabilities(struct audit_check_result *result)
         if (current_package[0]) {
             size_t adv_used = strlen(package_advisories);
             int n = snprintf(package_advisories + adv_used,
-                24576U - adv_used, "%s%s@%s@%s",
+                49152U - adv_used, "%s%s@%s@%s",
                 adv_used ? "|" : "", current_package,
                 advisory_cves[0] ? advisory_cves : "none",
                 advisory_urls[0] ? advisory_urls : "none");
-            if (n < 0 || (size_t)n >= 24576U - adv_used)
+            if (n < 0 || (size_t)n >= 49152U - adv_used)
                 package_advisories_truncated = 1;
         }
     }
