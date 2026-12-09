@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define IPC_RESPONSE_SIZE 65536
+#define IPC_RESPONSE_SIZE 262144
 
 typedef int (*ipc_request_handler)(const char *request, char *response,
                                    size_t response_size, void *context);
