@@ -297,8 +297,7 @@ run_vulnerability_correlate(const char *config_path)
         if (strcmp(priority, "known_exploited") == 0) priority_known_exploited++;
         else if (strcmp(priority, "elevated") == 0) priority_elevated++;
         else if (strcmp(priority, "moderate") == 0) priority_moderate++;
-        else if (strcmp(priority, "lower") == 0) priority_lower++;
-        else if (strcmp(priority, "not_scored") == 0) priority_not_scored++;
+        else if (strcmp(priority, "lower") == 0) priority_lower++;        else if (strcmp(priority, "not_scored") == 0) priority_not_scored++;
         else priority_unknown++;
     }
     /*
@@ -365,9 +364,12 @@ run_vulnerability_correlate(const char *config_path)
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
         size_t j, k, package_cves = 0, package_kev = 0, package_epss = 0;
-        int seen_package = 0;
-        double max_epss = -1.0;
+        int seen_package = 0, top_rank = -1;
+        double max_epss = -1.0, top_score = -1.0;
         char max_epss_text[32] = "unknown";
+        char top_cve[64] = "none", top_vid[64] = "none";
+        char top_range[512] = "unknown", top_priority[32] = "unknown";
+        char top_kev[16] = "unknown", top_epss[32] = "unknown";
         for (j = 0; j < i; j++)
             if (strcmp(matches[j].package_name, m->package_name) == 0 &&
                 strcmp(matches[j].package_version, m->package_version) == 0) {
@@ -380,6 +382,9 @@ run_vulnerability_correlate(const char *config_path)
             const struct vulnerability_correlation_match *candidate = &matches[j];
             struct vulnerability_epss_record package_epss_record;
             int duplicate_cve = 0, package_kev_state, package_epss_state;
+            const char *candidate_priority;
+            int candidate_rank;
+            double candidate_score = -1.0;
             if (strcmp(candidate->package_name, m->package_name) != 0 ||
                 strcmp(candidate->package_version, m->package_version) != 0)
                 continue;
@@ -403,18 +408,57 @@ run_vulnerability_correlate(const char *config_path)
                 package_kev++;
             if (package_epss_state == 1) {
                 char *score_end = NULL;
-                double score = strtod(package_epss_record.score, &score_end);
-                package_epss++;
-                if (score_end && *score_end == '\0' && score >= max_epss) {
-                    max_epss = score;
-                    (void)snprintf(max_epss_text, sizeof(max_epss_text), "%s",
-                        package_epss_record.score);
+                errno = 0;
+                candidate_score = strtod(package_epss_record.score, &score_end);
+                if (errno == 0 && score_end && *score_end == '\0' &&
+                    candidate_score >= 0.0 && candidate_score <= 1.0) {
+                    package_epss++;
+                    if (candidate_score > max_epss) {
+                        max_epss = candidate_score;
+                        (void)snprintf(max_epss_text, sizeof(max_epss_text), "%s",
+                            package_epss_record.score);
+                    }
+                } else {
+                    candidate_score = -1.0;
                 }
             }
+            candidate_priority = vulnerability_priority_label(
+                package_kev_state, package_epss_state,
+                package_epss_state == 1 ? &package_epss_record : NULL);
+            if (strcmp(candidate_priority, "known_exploited") == 0)
+                candidate_rank = 5;
+            else if (strcmp(candidate_priority, "elevated") == 0)
+                candidate_rank = 4;
+            else if (strcmp(candidate_priority, "moderate") == 0)
+                candidate_rank = 3;
+            else if (strcmp(candidate_priority, "lower") == 0)
+                candidate_rank = 2;
+            else if (strcmp(candidate_priority, "not_scored") == 0)
+                candidate_rank = 1;
+            else
+                candidate_rank = 0;
+            if (candidate_rank > top_rank ||
+                (candidate_rank == top_rank && candidate_score > top_score)) {
+                top_rank = candidate_rank;
+                top_score = candidate_score;
+                (void)snprintf(top_cve, sizeof(top_cve), "%s", candidate->cve);
+                (void)snprintf(top_vid, sizeof(top_vid), "%s", candidate->vid);
+                (void)snprintf(top_range, sizeof(top_range), "%s",
+                    candidate->range[0] ? candidate->range : "unbounded");
+                (void)snprintf(top_priority, sizeof(top_priority), "%s",
+                    candidate_priority);
+                (void)snprintf(top_kev, sizeof(top_kev), "%s",
+                    package_kev_state == 1 ? "listed" :
+                    package_kev_state == 0 ? "not_listed" : "unknown");
+                (void)snprintf(top_epss, sizeof(top_epss), "%s",
+                    package_epss_state == 1 ? package_epss_record.score :
+                    package_epss_state == 0 ? "not_scored" : "unknown");
+            }
         }
-        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s\n",
+        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s top_cve=%s top_priority=%s top_kev=%s top_epss=%s top_vuxml=%s top_range=%s\n",
             m->package_name, m->package_version, package_cves, package_kev,
-            package_epss, max_epss_text);
+            package_epss, max_epss_text, top_cve, top_priority, top_kev,
+            top_epss, top_vid, top_range);
     }
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
@@ -597,8 +641,7 @@ run_epss_refresh(void)
     if (compressed_fd < 0 || output_fd < 0 ||
         fchmod(compressed_fd, 0600) != 0 || fchmod(output_fd, 0600) != 0)
         goto out;
-    close(compressed_fd); compressed_fd = -1;
-    fetch_fd = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
+    close(compressed_fd); compressed_fd = -1;    fetch_fd = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
     if (fetch_fd < 0 || fstat(fetch_fd, &fst) != 0 ||
         !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
         (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
@@ -897,8 +940,7 @@ run_vulnerability_inventory(const char *config_path)
             packages[i].name, packages[i].version, packages[i].origin);
         size_t off = 0;
         if (n < 0 || (size_t)n >= sizeof(line))
-            goto out;
-        while (off < (size_t)n) {
+            goto out;        while (off < (size_t)n) {
             ssize_t w = write(output_fd, line + off, (size_t)n - off);
             if (w > 0) off += (size_t)w;
             else if (w < 0 && errno == EINTR) continue;
@@ -1197,8 +1239,7 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
             operation, result.scan.entries,
             (unsigned long long)result.scan.bytes_hashed) != 0) {
             perror("Baseline changed, but completion audit record was not durable");
-            exit_code = 1;
-        } else {
+            exit_code = 1;        } else {
             exit_code = 0;
         }
     }
@@ -1497,8 +1538,7 @@ run_client(int argc, char **argv, const char *config_path)
                      argv[5], argv[6]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 6 && strcmp(argv[1], "ipv6") == 0 &&
-               strcmp(argv[2], "routers") == 0 &&
-               strcmp(argv[3], "trusted") == 0 &&
+               strcmp(argv[2], "routers") == 0 &&               strcmp(argv[3], "trusted") == 0 &&
                strcmp(argv[4], "remove") == 0) {
         n = snprintf(request, sizeof(request), "IPV6_TRUSTED_REMOVE %s", argv[5]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
