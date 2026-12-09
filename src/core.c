@@ -10372,6 +10372,8 @@ handle_readonly_status(const char *request, char *response,
         unsigned long offset;
         const char *line;
         size_t total = 0, index = 0;
+        size_t pass_count = 0, warn_count = 0, fail_count = 0;
+        size_t error_count = 0, info_count = 0;
         audit_worker_poll();
         errno = 0;
         offset = strtoul(request + 11, &end, 10);
@@ -10397,16 +10399,32 @@ handle_readonly_status(const char *request, char *response,
         while (*line) {
             const char *next = strchr(line, '\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
-            if (length >= 7 && strncmp(line, "schema=", 7) == 0)
+            if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
+                (length >= 6 && strncmp(line, "check=", 6) == 0)) {
+                char record[4096], *save = NULL, *field;
+                size_t copy = length < sizeof(record) - 1 ? length : sizeof(record) - 1;
+                memcpy(record, line, copy);
+                record[copy] = '\0';
                 total++;
-            if (!next)
-                break;
+                for (field = strtok_r(record, " ", &save); field;
+                     field = strtok_r(NULL, " ", &save)) {
+                    if (strncmp(field, "status=", 7) != 0) continue;
+                    field += 7;
+                    if (strcmp(field, "pass") == 0 || strcmp(field, "ok") == 0) pass_count++;
+                    else if (strcmp(field, "warn") == 0 || strcmp(field, "warning") == 0) warn_count++;
+                    else if (strcmp(field, "fail") == 0) fail_count++;
+                    else if (strcmp(field, "error") == 0) error_count++;
+                    else if (strcmp(field, "info") == 0) info_count++;
+                    break;
+                }
+            }
+            if (!next) break;
             line = next + 1;
         }
         if (offset >= total) {
             (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_record=none\n",
-                total, offset);
+                "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_record=none\n",
+                total, offset, pass_count, warn_count, fail_count, error_count, info_count);
             return 0;
         }
         line = audit_worker_report;
@@ -10416,8 +10434,9 @@ handle_readonly_status(const char *request, char *response,
             if (length >= 7 && strncmp(line, "schema=", 7) == 0) {
                 if (index++ == (size_t)offset) {
                     int n = snprintf(response, response_size,
-                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_record=%.*s\n",
-                        total, offset, (int)length, line);
+                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_record=%.*s\n",
+                        total, offset, pass_count, warn_count, fail_count, error_count, info_count,
+                        (int)length, line);
                     if (n < 0 || (size_t)n >= response_size)
                         return -1;
                     return 0;
