@@ -244,6 +244,14 @@ La salida distingue:
   descarga ni refresca ese catálogo: `unknown` significa que falta o no se
   pudo validar, nunca equivale a `not_listed`. `kev_match_records` cuenta las
   relaciones CVE/paquete marcadas en KEV dentro de la salida almacenada.
+- Cada línea también muestra `epss`, `epss_percentile` y `epss_date` cuando
+  existe un registro válido en `/var/db/airbotz/epss.json`. `not_scored`
+  significa que el catálogo local válido no contiene ese CVE; `unknown`
+  indica que el catálogo no está disponible o no pudo validarse. EPSS es una
+  estimación de probabilidad de explotación durante los próximos 30 días, no
+  una probabilidad de compromiso del equipo. Esta correlación solo lee el
+  archivo local y nunca lo descarga ni actualiza. `epss_match_records`
+  cuenta relaciones CVE/paquete con puntuación EPSS disponible.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
