@@ -164,19 +164,19 @@ public:
         page_title_ = new QLabel(QStringLiteral("Resumen"), content);
         page_title_->setObjectName(QStringLiteral("pageTitle"));
         top->addWidget(page_title_);
-        capture_state_ = new QLabel(QStringLiteral("CAPTURA PASIVA · DISABLED"), content);
+        top->addStretch();
+        capture_state_ = new QLabel(QStringLiteral("CAPTURA · DISABLED"), content);
         capture_state_->setObjectName(QStringLiteral("statusBadge"));
         top->addWidget(capture_state_);
-        scan_state_ = new QLabel(QStringLiteral("DETECCIÓN DE ESCANEOS · DISABLED"), content);
+        scan_state_ = new QLabel(QStringLiteral("ESCANEOS · DISABLED"), content);
         scan_state_->setObjectName(QStringLiteral("statusBadge"));
         top->addWidget(scan_state_);
-        top->addStretch();
-        connection_state_ = new QLabel(QStringLiteral("DAEMON · DESCONECTADO"), content);
+        connection_state_ = new QLabel(QStringLiteral("DAEMON · OFFLINE"), content);
         connection_state_->setObjectName(QStringLiteral("statusBadge"));
         top->addWidget(connection_state_);
-        set_status_badge(capture_state_, QStringLiteral("CAPTURA PASIVA · DISABLED"), false);
-        set_status_badge(scan_state_, QStringLiteral("DETECCIÓN DE ESCANEOS · DISABLED"), false);
-        set_status_badge(connection_state_, QStringLiteral("DAEMON · DESCONECTADO"), false, true);
+        set_status_badge(capture_state_, QStringLiteral("CAPTURA · DISABLED"), false);
+        set_status_badge(scan_state_, QStringLiteral("ESCANEOS · DISABLED"), false);
+        set_status_badge(connection_state_, QStringLiteral("DAEMON · OFFLINE"), false, true);
         content_layout->addLayout(top);
         auto *description = new QLabel(QStringLiteral("Supervisión local mediante un canal IPC independiente y limitado a consultas de estado."), content);
         description->setObjectName(QStringLiteral("muted"));
@@ -343,8 +343,8 @@ private:
             enabled ? QStringLiteral("#166534") : QStringLiteral("#854d0e");
         label->setStyleSheet(QStringLiteral(
             "QLabel { color: %1; background: %2; border: 1px solid %3; "
-            "border-radius: 12px; padding: 7px 10px; font-size: 10px; "
-            "font-weight: 800; }").arg(foreground, background, border));
+            "border-radius: 9px; padding: 4px 7px; font-size: 9px; "
+            "font-weight: 700; }").arg(foreground, background, border));
     }
 
     static bool status_is_enabled(const QString &value) {
@@ -1028,17 +1028,17 @@ private:
                 values.insert(fields.at(i).left(equals),
                               fields.at(i).mid(equals + 1));
         }
-        set_status_badge(connection_state_, QStringLiteral("DAEMON · CONECTADO"), true);
+        set_status_badge(connection_state_, QStringLiteral("DAEMON · ONLINE"), true);
         const QString captureStatus = values.value(QStringLiteral("network_capture"));
         const bool captureEnabled = status_is_enabled(captureStatus);
         set_status_badge(capture_state_,
-            QStringLiteral("CAPTURA PASIVA · %1").arg(captureEnabled ?
+            QStringLiteral("CAPTURA · %1").arg(captureEnabled ?
                 QStringLiteral("ACTIVE") : QStringLiteral("DISABLED")),
             captureEnabled);
         const QString scanStatus = values.value(QStringLiteral("network_scan_enabled"));
         const bool scanEnabled = status_is_enabled(scanStatus);
         set_status_badge(scan_state_,
-            QStringLiteral("DETECCIÓN DE ESCANEOS · %1").arg(scanEnabled ?
+            QStringLiteral("ESCANEOS · %1").arg(scanEnabled ?
                 QStringLiteral("ENABLED") : QStringLiteral("DISABLED")),
             scanEnabled);
         update_tray_state(values);
