@@ -232,8 +232,14 @@ semántica nativa de versiones de FreeBSD.
 
 La salida distingue:
 
-- `AFFECTED`: paquete instalado cuyo origen coincide y cuya versión satisface
-  todos los límites del aviso. Muestra CVE, ID VuXML, paquete, versión y tema.
+- `AFFECTED`: paquete instalado cuyo origen (o nombre de paquete en
+  avisos VuXML antiguos) coincide y cuya versión satisface todos los límites
+  del aviso. Cada línea muestra CVE, ID VuXML, paquete, versión, origen,
+  rango exacto declarado y tema. El rango se conserva en formato
+  `operador:versión;operador:versión`; `unbounded` indica que el aviso no
+  declaró una restricción de versión. Las revisiones de versión FreeBSD,
+  incluidas las comas, se preservan literalmente y se comparan con
+  `pkg version -t`.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
