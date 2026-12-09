@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <time.h>
+#include <limits.h>
 
 #if defined(__FreeBSD__)
 static int
@@ -29,7 +30,7 @@ run_cisa_kev_refresh(void)
     static const char *url =
         "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
     const char *directory = "/var/db/airbotz";
-    char temporary[PATH_MAX], final_path[PATH_MAX];
+    char temporary[PATH_MAX] = {0}, final_path[PATH_MAX] = {0};
     int dirfd = -1, fd = -1, executable = -1, status = 0, rc = 12;
     pid_t child;
     struct stat dst, fst;
