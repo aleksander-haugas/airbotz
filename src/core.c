@@ -8347,10 +8347,10 @@ audit_worker_launch_pending(void)
             audit_worker_check[0] ? audit_worker_check : NULL);
         if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
             (void)snprintf(report, IPC_RESPONSE_SIZE,
-                           "ERROR audit report incomplete or failed\\n");
-        else if (report[0] == '\\0')
+                           "ERROR audit report incomplete or failed\n");
+        else if (report[0] == '\0')
             (void)snprintf(report, IPC_RESPONSE_SIZE,
-                           "ERROR audit worker could not produce a report\\n");
+                           "ERROR audit worker could not produce a report\n");
         used = strnlen(report, IPC_RESPONSE_SIZE);
         while (offset < used) {
             written = write(pipefd[1], report + offset, used - offset);
