@@ -5941,8 +5941,11 @@ check_package_vulnerabilities(struct audit_check_result *result)
     snprintf(result->recommendation, sizeof(result->recommendation),
              vulnerable_packages || cve_count ?
              "review_each_advisory_and_update_affected_packages_from_trusted_repositories" :
-             (db_age_days > 30 || output_truncated) ?
-             "refresh_vulnerability_database_with_explicit_pkg_audit_F" : "none");
+             (WIFEXITED(status) && WEXITSTATUS(status) == 1) ?
+             "review_unparsed_pkg_audit_findings" :
+             db_age_days > 30 ?
+             "refresh_vulnerability_database_with_explicit_pkg_audit_F" :
+             output_truncated ? "review_truncated_pkg_audit_output" : "none");
     snprintf(result->source, sizeof(result->source),
              "fexecve:/usr/local/sbin/pkg audit");
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
