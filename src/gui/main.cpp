@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QAction>
+#include <QCloseEvent>
 #include <QDateTime>
 #include <QColor>
 #include <QHeaderView>
@@ -10,7 +12,12 @@
 #include <QLabel>
 #include <QLocalSocket>
 #include <QMainWindow>
+#include <QMenu>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
 #include <QPushButton>
+#include <QSystemTrayIcon>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QStringList>
@@ -22,6 +29,86 @@
 #include <QWidget>
 
 #include <unistd.h>
+
+static QIcon
+airbotz_tray_icon(const QString &state)
+{
+    QPixmap pixmap(64, 64);
+    pixmap.fill(Qt::transparent);
+    pixmap.setDevicePixelRatio(2.0);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(QStringLiteral("#111827")));
+    painter.drawEllipse(QRectF(5, 5, 54, 54));
+
+    QColor accent(QStringLiteral("#94a3b8"));
+    if (state == QStringLiteral("secured"))
+        accent = QColor(QStringLiteral("#22c55e"));
+    else if (state == QStringLiteral("working"))
+        accent = QColor(QStringLiteral("#3b82f6"));
+    else if (state == QStringLiteral("alert"))
+        accent = QColor(QStringLiteral("#ef4444"));
+    else if (state == QStringLiteral("idle"))
+        accent = QColor(QStringLiteral("#9ca3af"));
+    else if (state == QStringLiteral("error"))
+        accent = QColor(QStringLiteral("#f97316"));
+
+    QPen pen(accent, 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+
+    if (state == QStringLiteral("secured")) {
+        QPainterPath shield;
+        shield.moveTo(32, 11);
+        shield.lineTo(49, 18);
+        shield.lineTo(47, 37);
+        shield.cubicTo(45, 46, 38, 51, 32, 54);
+        shield.cubicTo(26, 51, 19, 46, 17, 37);
+        shield.lineTo(15, 18);
+        shield.closeSubpath();
+        painter.drawPath(shield);
+        painter.drawLine(QPointF(23, 32), QPointF(29, 38));
+        painter.drawLine(QPointF(29, 38), QPointF(42, 25));
+    } else if (state == QStringLiteral("working")) {
+        painter.drawEllipse(QRectF(15, 15, 34, 34));
+        painter.drawEllipse(QRectF(24, 24, 16, 16));
+        painter.drawLine(QPointF(32, 8), QPointF(32, 15));
+        painter.drawLine(QPointF(32, 32), QPointF(47, 20));
+        painter.drawLine(QPointF(32, 49), QPointF(32, 56));
+        painter.drawLine(QPointF(8, 32), QPointF(15, 32));
+        painter.drawLine(QPointF(49, 32), QPointF(56, 32));
+    } else if (state == QStringLiteral("alert")) {
+        QPainterPath triangle;
+        triangle.moveTo(32, 10);
+        triangle.lineTo(55, 51);
+        triangle.lineTo(9, 51);
+        triangle.closeSubpath();
+        painter.drawPath(triangle);
+        painter.drawLine(QPointF(32, 24), QPointF(32, 38));
+        painter.drawPoint(QPointF(32, 45));
+    } else if (state == QStringLiteral("idle")) {
+        painter.drawArc(QRectF(13, 13, 38, 38), 45 * 16, 270 * 16);
+        painter.drawLine(QPointF(32, 8), QPointF(32, 28));
+    } else {
+        QPainterPath octagon;
+        octagon.moveTo(22, 10);
+        octagon.lineTo(42, 10);
+        octagon.lineTo(54, 22);
+        octagon.lineTo(54, 42);
+        octagon.lineTo(42, 54);
+        octagon.lineTo(22, 54);
+        octagon.lineTo(10, 42);
+        octagon.lineTo(10, 22);
+        octagon.closeSubpath();
+        painter.drawPath(octagon);
+        painter.drawLine(QPointF(23, 23), QPointF(41, 41));
+        painter.drawLine(QPointF(41, 23), QPointF(23, 41));
+    }
+
+    painter.end();
+    return QIcon(pixmap);
+}
 
 class AirBotzWindow final : public QMainWindow {
 public:
@@ -102,6 +189,7 @@ public:
         layout->addWidget(sidebar);
         layout->addWidget(content, 1);
         setCentralWidget(root);
+        setup_tray();
         setStyleSheet(QStringLiteral(R"(
             QMainWindow, QWidget { background: #111827; color: #e5e7eb; font-family: sans-serif; font-size: 14px; }
             #sidebar { background: #0b1220; border-right: 1px solid #263244; }
@@ -219,7 +307,119 @@ public:
         refresh_status();
     }
 
+protected:
+    void closeEvent(QCloseEvent *event) override {
+        if (tray_available_) {
+            hide();
+            event->ignore();
+            return;
+        }
+        QMainWindow::closeEvent(event);
+    }
+
 private:
+    void setup_tray() {
+        tray_available_ = QSystemTrayIcon::isSystemTrayAvailable();
+        tray_ = new QSystemTrayIcon(this);
+        tray_menu_ = new QMenu(this);
+        tray_open_action_ = tray_menu_->addAction(QStringLiteral("Abrir AirBotz"));
+        connect(tray_open_action_, &QAction::triggered, this, [this]() {
+            show_dashboard();
+        });
+        tray_menu_->addSeparator();
+        tray_status_action_ = tray_menu_->addAction(QStringLiteral("Estado: iniciando…"));
+        tray_status_action_->setEnabled(false);
+        tray_activity_action_ = tray_menu_->addAction(QStringLiteral("Alertas: comprobando…"));
+        tray_activity_action_->setEnabled(false);
+        tray_menu_->addSeparator();
+        tray_alerts_action_ = tray_menu_->addAction(QStringLiteral("Ver alertas"));
+        connect(tray_alerts_action_, &QAction::triggered, this, [this]() {
+            stack_->setCurrentIndex(1);
+            page_title_->setText(QStringLiteral("Alertas"));
+            for (auto *item : findChildren<QPushButton *>(QStringLiteral("navButton")))
+                item->setChecked(item->text() == QStringLiteral("Alertas"));
+            show_dashboard();
+        });
+        tray_menu_->addSeparator();
+        QAction *quit_action = tray_menu_->addAction(QStringLiteral("Salir de AirBotz (solo interfaz)"));
+        connect(quit_action, &QAction::triggered, qApp, &QApplication::quit);
+
+        tray_->setContextMenu(tray_menu_);
+        tray_->setIcon(airbotz_tray_icon(QStringLiteral("error")));
+        tray_->setToolTip(QStringLiteral("AirBotz · conectando con el daemon"));
+        connect(tray_, &QSystemTrayIcon::activated, this,
+                [this](QSystemTrayIcon::ActivationReason reason) {
+            if (reason == QSystemTrayIcon::Trigger ||
+                reason == QSystemTrayIcon::DoubleClick ||
+                reason == QSystemTrayIcon::MiddleClick)
+                show_dashboard();
+        });
+        if (tray_available_) {
+            tray_->show();
+            QApplication::setQuitOnLastWindowClosed(false);
+        }
+    }
+
+    void show_dashboard() {
+        show();
+        raise();
+        activateWindow();
+    }
+
+    void set_tray_state(const QString &state, const QString &label,
+                        const QString &activity) {
+        if (!tray_)
+            return;
+        tray_->setIcon(airbotz_tray_icon(state));
+        tray_->setToolTip(QStringLiteral("AirBotz · %1").arg(label));
+        if (tray_status_action_)
+            tray_status_action_->setText(QStringLiteral("Estado: %1").arg(label));
+        if (tray_activity_action_)
+            tray_activity_action_->setText(activity);
+    }
+
+    void update_tray_state(const QHash<QString, QString> &values) {
+        const QStringList finding_keys = {
+            QStringLiteral("network_scan_findings"),
+            QStringLiteral("network_findings_retained"),
+            QStringLiteral("ipv6_network_findings_retained"),
+            QStringLiteral("network_ipv6_udp_scan_threshold_alerts"),
+            QStringLiteral("ssh_bruteforce_findings"),
+            QStringLiteral("ssh_password_spray_findings"),
+            QStringLiteral("ssh_invalid_account_enumeration_findings"),
+            QStringLiteral("ssh_success_after_failure_findings")
+        };
+        bool findings = false;
+        for (const QString &key : finding_keys) {
+            bool ok = false;
+            const qulonglong count = values.value(key).toULongLong(&ok);
+            if (ok && count > 0) {
+                findings = true;
+                break;
+            }
+        }
+
+        if (findings) {
+            set_tray_state(QStringLiteral("alert"),
+                QStringLiteral("Alert · acción requerida"),
+                QStringLiteral("Hallazgos desde el inicio: revisar"));
+        } else if (values.value(QStringLiteral("audit_worker_active")) ==
+                   QStringLiteral("yes")) {
+            set_tray_state(QStringLiteral("working"),
+                QStringLiteral("Scanning · trabajando"),
+                QStringLiteral("Auditoría en ejecución"));
+        } else if (values.value(QStringLiteral("network_capture")) ==
+                   QStringLiteral("active")) {
+            set_tray_state(QStringLiteral("secured"),
+                QStringLiteral("Secured · activo"),
+                QStringLiteral("Sin hallazgos detectados desde el inicio"));
+        } else {
+            set_tray_state(QStringLiteral("idle"),
+                QStringLiteral("Idle · standby"),
+                QStringLiteral("Daemon conectado; monitorización en espera"));
+        }
+    }
+
     QWidget *make_panel(const QString &title, const QString &value,
                         const QString &body, QLabel **value_out = nullptr,
                         QLabel **body_out = nullptr) {
@@ -722,6 +922,9 @@ private:
         lan_detail_received_ = false;
         summary_body_->setText(QStringLiteral("No se ha podido consultar el socket de solo lectura. Comprueba que readonly_socket_uid coincide con tu UID y que el daemon está ejecutándose."));
         status_received_ = false;
+        set_tray_state(QStringLiteral("error"),
+            QStringLiteral("Daemon sin conexión"),
+            QStringLiteral("No se puede consultar el estado del daemon"));
     }
     void apply_status(const QByteArray &line) {
         const QString text = QString::fromUtf8(line);
@@ -739,6 +942,7 @@ private:
                               fields.at(i).mid(equals + 1));
         }
         connection_state_->setText(QStringLiteral("DAEMON · CONECTADO"));
+        update_tray_state(values);
         service_value_->setText(QStringLiteral("Activo"));
         network_value_->setText(values.value(QStringLiteral("network_capture"),
                                               QStringLiteral("Desconocido")));
@@ -782,6 +986,13 @@ private:
             refresh_lan_page();
     }
 
+    QSystemTrayIcon *tray_ = nullptr;
+    QMenu *tray_menu_ = nullptr;
+    QAction *tray_open_action_ = nullptr;
+    QAction *tray_status_action_ = nullptr;
+    QAction *tray_activity_action_ = nullptr;
+    QAction *tray_alerts_action_ = nullptr;
+    bool tray_available_ = false;
     QStackedWidget *stack_ = nullptr;
     QLabel *page_title_ = nullptr;
     QLabel *connection_state_ = nullptr;
