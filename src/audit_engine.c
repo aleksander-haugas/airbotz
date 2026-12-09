@@ -5808,6 +5808,13 @@ check_cisa_kev(struct audit_check_result *result)
     }
     field = strstr(pkg_result->evidence, "cve_samples_truncated=");
     if (field) truncated = atoi(field + strlen("cve_samples_truncated=")) != 0;
+    field = strstr(pkg_result->evidence, "output_truncated=");
+    if (field && atoi(field + strlen("output_truncated=")) != 0)
+        truncated = 1;
+    field = strstr(pkg_result->evidence, "vulnerable_packages=");
+    if (field && atoi(field + strlen("vulnerable_packages=")) > 0 &&
+        (!cves[0] || strcmp(cves, "none") == 0))
+        truncated = 1;
     field = strstr(catalog, "\"cveID\"");
     while (field) {
         char id[32];
@@ -5859,7 +5866,7 @@ check_cisa_kev(struct audit_check_result *result)
     }
     age_days = (long)((now - st.st_mtime) / 86400);
     snprintf(result->evidence, sizeof(result->evidence),
-             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;package_cve_samples_truncated=%d",
+             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;package_cve_inventory_incomplete=%d",
              age_days, (unsigned long)entries, (unsigned long)matches,
              used ? matched : "none", match_list_truncated, truncated);
     if (matches) {
