@@ -426,7 +426,7 @@ run_epss_refresh(void)
     struct stat dst, fst;
     struct timespec start, now, pause = {0, 100000000L};
     char *const fetch_argv[] = {
-        (char *)"fetch", (char *)"-q", (char *)"-T", (char *)"120",
+        (char *)"fetch", (char *)"-4", (char *)"-q", (char *)"-T", (char *)"120",
         (char *)"-o", compressed, (char *)url, NULL
     };
     char *const gzip_argv[] = {
