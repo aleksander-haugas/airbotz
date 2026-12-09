@@ -413,9 +413,8 @@ out:
 static int
 run_epss_refresh(void)
 {
-    static const char *url =
-        "https://epss.cyentia.com/epss_scores-current.csv.gz";
     const char *directory = "/var/db/airbotz";
+    char url[256] = {0}, date[16] = {0};
     char compressed[PATH_MAX] = {0}, temporary[PATH_MAX] = {0};
     char final_path[PATH_MAX] = {0};
     char *csv = NULL;
@@ -424,10 +423,12 @@ run_epss_refresh(void)
     int fetch_fd = -1, gzip_fd = -1, status = 0, rc = 12;
     pid_t child = -1;
     struct stat dst, fst;
+    struct tm utc_date;
+    time_t wall_clock;
     struct timespec start, now, pause = {0, 100000000L};
     char *const fetch_argv[] = {
         (char *)"fetch", (char *)"-4", (char *)"-q", (char *)"-T", (char *)"120",
-        (char *)"-o", compressed, (char *)url, NULL
+        (char *)"-o", compressed, url, NULL
     };
     char *const gzip_argv[] = {
         (char *)"gzip", (char *)"-dc", compressed, NULL
@@ -437,6 +438,15 @@ run_epss_refresh(void)
         (char *)"LC_ALL=C", NULL
     };
 
+    wall_clock = time(NULL);
+    if (wall_clock == (time_t)-1 || !gmtime_r(&wall_clock, &utc_date) ||
+        strftime(date, sizeof(date), "%Y-%m-%d", &utc_date) == 0 ||
+        snprintf(url, sizeof(url),
+            "https://epss.empiricalsecurity.com/epss_scores-%s.csv.gz",
+            date) >= (int)sizeof(url)) {
+        fprintf(stderr, "Cannot determine the UTC date for the EPSS catalog URL\\n");
+        goto out;
+    }
     if (getuid() != 0 || geteuid() != 0) {
         fprintf(stderr, "EPSS refresh requires real and effective UID 0. Use: sudo airbotz vulnerability refresh-epss\n");
         return 12;
