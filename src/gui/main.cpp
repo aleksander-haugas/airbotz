@@ -147,7 +147,13 @@ static QString audit_summary_text(const QString &id, const QString &raw)
         {QStringLiteral("SYS-INTEGRITY-001"), QStringLiteral("La comparación con la línea base detectó archivos añadidos o modificados. Pueden ser cambios legítimos tras actualizaciones; identifícalos antes de aceptar una nueva línea base.")},
         {QStringLiteral("SYS-SERVICES-001"), QStringLiteral("Inventaría scripts de servicios, servicios habilitados y sockets en escucha. No afirma que todos estén activos ni atribuye cada socket a un servicio rc.d.")},
         {QStringLiteral("SYS-AUDIT-001"), QStringLiteral("Comprueba la configuración de auditoría BSM de FreeBSD y si está habilitada para el arranque.")},
-        {QStringLiteral("SYS-AUDIT-002"), QStringLiteral("Comprueba si auditd está ejecutándose y si existen registros BSM. No lee el contenido de esos registros.")}
+        {QStringLiteral("SYS-AUDIT-002"), QStringLiteral("Comprueba si auditd está ejecutándose y si existen registros BSM. No lee el contenido de esos registros.")},
+        {QStringLiteral("daemon_ipc"), QStringLiteral("Confirma que el daemon atiende las consultas de solo lectura del panel. No ejecuta acciones administrativas desde la GUI.")},
+        {QStringLiteral("effective_configuration"), QStringLiteral("Muestra el estado efectivo de la captura de red según la configuración cargada por el daemon.")},
+        {QStringLiteral("pf"), QStringLiteral("Estado operativo de PF informado por el kernel. No sustituye a la comprobación de que el ruleset pueda inventariarse.")},
+        {QStringLiteral("network_capture"), QStringLiteral("Indica si las interfaces configuradas para observación pasiva tienen una captura activa.")},
+        {QStringLiteral("ssh_log"), QStringLiteral("Comprueba que el archivo de registro SSH configurado existe, es regular y no permite escritura al grupo o a otros usuarios.")},
+        {QStringLiteral("storage_directory"), QStringLiteral("Comprueba que el directorio de almacenamiento existe, pertenece a root y no permite escritura al grupo o a otros usuarios.")}
     };
     if (map.contains(id)) return map.value(id);
     QString text = raw;
@@ -1307,7 +1313,12 @@ private:
                 audit_summary_value_->setText(QStringLiteral("No se pudo consultar el detalle del control."));
                 auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
             }
-            const QHash<QString, QString> item = values;
+            QHash<QString, QString> item = values;
+            if (item.value(QStringLiteral("check")).isEmpty()) {
+                const QString rawRecord = item.value(QStringLiteral("audit_record"));
+                if (rawRecord.startsWith(QStringLiteral("check=")))
+                    item.insert(QStringLiteral("check"), rawRecord.mid(6));
+            }
             const QString status = item.value(QStringLiteral("status"), QStringLiteral("INFO"));
             const QString severity = item.value(QStringLiteral("severity"), QStringLiteral("INFO"));
             audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
