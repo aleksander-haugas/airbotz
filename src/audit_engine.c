@@ -5915,12 +5915,13 @@ check_package_vulnerabilities(struct audit_check_result *result)
                     }
                     cve_count++;
                     if (!already_seen) {
+                        cve_unique_count++;
                         if (cve_samples < 2048 &&
                             strlen(id) + have + (have ? 1U : 0U) < sizeof(cves)) {
                             if (have) strlcat(cves, ",", sizeof(cves));
                             strlcat(cves, id, sizeof(cves));
                             cve_samples++;
-                            cve_unique_count++;
+                            have = strlen(cves);
                         } else {
                             cve_samples_truncated = 1;
                         }
