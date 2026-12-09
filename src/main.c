@@ -244,9 +244,7 @@ run_vulnerability_correlate(const char *config_path)
         kev_catalog_available = 1;
     if (read_vulnerability_file("/var/db/airbotz/epss.json",
             64 * 1024 * 1024, 0, &epss_data, &epss_len) == 0 &&
-        strstr(epss_data, "\"data\"") &&
-        strstr(epss_data, "\"status\"") &&
-        strstr(epss_data, "\"OK\""))
+        vulnerability_inventory_epss_catalog_valid(epss_data, epss_len))
         epss_catalog_available = 1;
     if (advisory_count == 0 || advisory_incomplete) {
         fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\n",
