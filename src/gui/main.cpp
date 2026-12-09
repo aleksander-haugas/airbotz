@@ -1038,7 +1038,7 @@ private:
         connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this, requested]() {
             QByteArray buffer = auditSocket->property("responseBuffer").toByteArray();
             buffer.append(auditSocket->readAll());
-            if (buffer.size() > 8192) {
+            if (buffer.size() > 65536) {
                 audit_page_label_->setText(QStringLiteral("Respuesta demasiado grande"));
                 auditSocket->abort(); auditSocket->deleteLater(); return;
             }
@@ -1129,7 +1129,7 @@ private:
         connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this]() {
             QByteArray buffer = auditSocket->property("responseBuffer").toByteArray();
             buffer.append(auditSocket->readAll());
-            if (buffer.size() > 8192) {
+            if (buffer.size() > 65536) {
                 audit_summary_value_->setText(QStringLiteral("Respuesta demasiado grande"));
                 auditSocket->abort(); auditSocket->deleteLater(); return;
             }
