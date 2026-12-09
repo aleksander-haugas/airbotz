@@ -5872,14 +5872,18 @@ check_package_vulnerabilities(struct audit_check_result *result)
             char *cve = strstr(line, "CVE-");
             if (vulnerable && vulnerable > line) {
                 size_t len = (size_t)(vulnerable - line);
-                if (len < 64 && vulnerable_packages < 20) {
-                    char name[64];
-                    size_t have = strlen(packages);
-                    memcpy(name, line, len); name[len] = '\0';
-                    if (have && have + 1 < sizeof(packages))
-                        strlcat(packages, ",", sizeof(packages));
-                    if (strlen(packages) + strlen(name) < sizeof(packages))
-                        strlcat(packages, name, sizeof(packages));
+                if (len < 64) {
+                    if (vulnerable_packages < 20) {
+                        char name[64];
+                        size_t have = strlen(packages);
+                        memcpy(name, line, len); name[len] = '\0';
+                        if (have && have + 1 < sizeof(packages))
+                            strlcat(packages, ",", sizeof(packages));
+                        if (strlen(packages) + strlen(name) < sizeof(packages))
+                            strlcat(packages, name, sizeof(packages));
+                    } else {
+                        output_truncated = 1;
+                    }
                     vulnerable_packages++;
                 }
             }
@@ -5888,12 +5892,16 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 size_t len = 0, have = strlen(cves);
                 while (cve[len] && (isalnum((unsigned char)cve[len]) ||
                        cve[len] == '-') && len + 1 < sizeof(id)) len++;
-                if (len >= 12 && len < sizeof(id) && cve_count < 20) {
-                    memcpy(id, cve, len); id[len] = '\0';
-                    if (have && have + 1 < sizeof(cves))
-                        strlcat(cves, ",", sizeof(cves));
-                    if (strlen(cves) + strlen(id) < sizeof(cves))
-                        strlcat(cves, id, sizeof(cves));
+                if (len >= 12 && len < sizeof(id)) {
+                    if (cve_count < 20) {
+                        memcpy(id, cve, len); id[len] = '\0';
+                        if (have && have + 1 < sizeof(cves))
+                            strlcat(cves, ",", sizeof(cves));
+                        if (strlen(cves) + strlen(id) < sizeof(cves))
+                            strlcat(cves, id, sizeof(cves));
+                    } else {
+                        output_truncated = 1;
+                    }
                     cve_count++;
                 }
             }
