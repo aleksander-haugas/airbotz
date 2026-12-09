@@ -9,6 +9,10 @@
 #include <QFrame>
 #include <QFontDatabase>
 #include <QHash>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+#include <QXmlStreamReader>
 #include <QHBoxLayout>
 #include <QSizePolicy>
 #include <QLabel>
@@ -257,6 +261,73 @@ static QString audit_evidence_text(const QString &raw, const QString &source,
     if (!privilege.isEmpty()) lines.append(QStringLiteral("• Privilegios requeridos: %1").arg(privilege));
     if (!duration.isEmpty()) lines.append(QStringLiteral("• Duración: %1 ms").arg(duration));
     return lines.isEmpty() ? QStringLiteral("El control no proporcionó datos adicionales.") : lines.join(QLatin1Char('\n'));
+}
+
+
+/*
+ * Enrich package/CVE associations with the local VuXML catalogue. This is a
+ * read-only lookup: the dashboard never downloads or refreshes vuln.xml.
+ */
+static QString
+vuxml_details_for_cves(const QStringList &requestedCves)
+{
+    QFile file(QStringLiteral("/var/db/pkg/vuln.xml"));
+    QFileInfo info(file.fileName());
+    if (!info.isFile() || info.isSymLink() || !file.open(QIODevice::ReadOnly))
+        return QStringLiteral("<p>La base local VuXML no está disponible para ampliar los avisos.</p>");
+
+    QSet<QString> wanted;
+    for (const QString &cve : requestedCves) wanted.insert(cve);
+    if (wanted.isEmpty()) return QString();
+
+    QXmlStreamReader xml(&file);
+    QString vid, topic, body;
+    QStringList recordCves;
+    QString html;
+    int matchedRecords = 0;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) {
+            const QString name = xml.name().toString();
+            if (name == QStringLiteral("vuln")) {
+                vid = xml.attributes().value(QStringLiteral("vid")).toString();
+                topic.clear();
+                body.clear();
+                recordCves.clear();
+            } else if (name == QStringLiteral("topic")) {
+                topic = xml.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
+            } else if (name == QStringLiteral("body")) {
+                body = xml.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
+            } else if (name == QStringLiteral("cvename")) {
+                const QString cve = xml.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                if (cve.startsWith(QStringLiteral("CVE-")) && !recordCves.contains(cve))
+                    recordCves.append(cve);
+            }
+        } else if (xml.isEndElement() && xml.name() == QStringLiteral("vuln")) {
+            bool relevant = false;
+            for (const QString &cve : recordCves) {
+                if (wanted.contains(cve)) { relevant = true; break; }
+            }
+            if (relevant && matchedRecords < 40) {
+                const QString reference = QStringLiteral("https://vuxml.freebsd.org/freebsd/%1.html")
+                    .arg(vid.toHtmlEscaped());
+                html += QStringLiteral("<section><b>%1</b> · %2<p>%3</p><p><a href=\"%4\">Abrir aviso VuXML</a></p></section>")
+                    .arg(topic.isEmpty() ? QStringLiteral("Aviso sin título") : topic.toHtmlEscaped(),
+                         vid.toHtmlEscaped(),
+                         body.left(1200).toHtmlEscaped(),
+                         reference.toHtmlEscaped());
+                ++matchedRecords;
+            }
+        }
+        if (matchedRecords >= 40) break;
+    }
+    if (xml.hasError())
+        return html + QStringLiteral("<p>La lectura de vuln.xml terminó con un error; los detalles mostrados pueden estar incompletos.</p>");
+    if (matchedRecords == 0)
+        return QStringLiteral("<p>No se encontraron avisos VuXML locales para los CVE asociados a este paquete.</p>");
+    if (matchedRecords == 40)
+        html += QStringLiteral("<p>Se muestran como máximo 40 avisos relacionados.</p>");
+    return html;
 }
 
 class AirBotzWindow final : public QMainWindow {
@@ -818,7 +889,8 @@ private:
                     html += QStringLiteral("<p><a href=\"%1\">Consultar aviso VuXML original</a></p>").arg(url.toHtmlEscaped());
             }
             if (urls.isEmpty())
-                html += QStringLiteral("<p>No se encontró una URL VuXML en la salida de pkg audit.</p>");
+                html += QStringLiteral("<p>pkg audit no proporcionó una URL VuXML directa; se consultará el catálogo local por CVE.</p>");
+            html += vuxml_details_for_cves(cves);
             audit_package_detail_->setText(html);
         });
         layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
