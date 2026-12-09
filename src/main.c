@@ -90,7 +90,8 @@ vulnerability_stream_match_equal(
     return strcmp(a->cve, b->cve) == 0 &&
         strcmp(a->vid, b->vid) == 0 &&
         strcmp(a->package_name, b->package_name) == 0 &&
-        strcmp(a->package_version, b->package_version) == 0;
+        strcmp(a->package_version, b->package_version) == 0 &&
+        strcmp(a->range, b->range) == 0;
 }
 
 static int
