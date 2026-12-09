@@ -408,11 +408,188 @@ out:
     if (dirfd >= 0) close(dirfd);
     return rc;
 }
+
+static int
+run_epss_refresh(void)
+{
+    static const char *url =
+        "https://epss.cyentia.com/epss_scores-current.csv.gz";
+    const char *directory = "/var/db/airbotz";
+    char compressed[PATH_MAX] = {0}, temporary[PATH_MAX] = {0};
+    char final_path[PATH_MAX] = {0};
+    char *csv = NULL;
+    size_t csv_len = 0;
+    int dirfd = -1, compressed_fd = -1, output_fd = -1;
+    int fetch_fd = -1, gzip_fd = -1, status = 0, rc = 12;
+    pid_t child = -1;
+    struct stat dst, fst;
+    struct timespec start, now, pause = {0, 100000000L};
+    char *const fetch_argv[] = {
+        (char *)"fetch", (char *)"-q", (char *)"-T", (char *)"120",
+        (char *)"-o", compressed, (char *)url, NULL
+    };
+    char *const gzip_argv[] = {
+        (char *)"gzip", (char *)"-dc", compressed, NULL
+    };
+    char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+
+    if (getuid() != 0 || geteuid() != 0) {
+        fprintf(stderr, "EPSS refresh requires real and effective UID 0. Use: sudo airbotz vulnerability refresh-epss\n");
+        return 12;
+    }
+    dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (dirfd < 0 || fstat(dirfd, &dst) != 0 || !S_ISDIR(dst.st_mode) ||
+        dst.st_uid != 0 || (dst.st_mode & 0022) != 0) {
+        fprintf(stderr, "EPSS storage directory is unavailable or unsafe: %s\n", directory);
+        goto out;
+    }
+    if (snprintf(compressed, sizeof(compressed),
+            "%s/epss-download.tmp.XXXXXX", directory) >= (int)sizeof(compressed) ||
+        snprintf(temporary, sizeof(temporary),
+            "%s/epss-catalog.tmp.XXXXXX", directory) >= (int)sizeof(temporary) ||
+        snprintf(final_path, sizeof(final_path), "%s/epss.csv",
+            directory) >= (int)sizeof(final_path))
+        goto out;
+    compressed_fd = mkstemp(compressed);
+    output_fd = mkstemp(temporary);
+    if (compressed_fd < 0 || output_fd < 0 ||
+        fchmod(compressed_fd, 0600) != 0 || fchmod(output_fd, 0600) != 0)
+        goto out;
+    close(compressed_fd); compressed_fd = -1;
+    fetch_fd = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
+    if (fetch_fd < 0 || fstat(fetch_fd, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
+        fprintf(stderr, "Cannot validate /usr/bin/fetch; refusing EPSS download\n");
+        goto out;
+    }
+    child = fork();
+    if (child < 0) goto out;
+    if (child == 0) {
+        fexecve(fetch_fd, fetch_argv, envp);
+        _exit(127);
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) goto out;
+    for (;;) {
+        pid_t waited = waitpid(child, &status, WNOHANG);
+        if (waited == child) { child = -1; break; }
+        if (waited < 0 && errno != EINTR) goto out;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) goto out;
+        if (now.tv_sec - start.tv_sec >= 180) {
+            (void)kill(child, SIGKILL);
+            (void)waitpid(child, &status, 0);
+            child = -1;
+            fprintf(stderr, "EPSS download exceeded 180 seconds\n");
+            goto out;
+        }
+        (void)nanosleep(&pause, NULL);
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "EPSS bulk catalog download failed\n");
+        goto out;
+    }
+    compressed_fd = open(compressed, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (compressed_fd < 0 || fstat(compressed_fd, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0077) != 0 || fst.st_size < 32 ||
+        fst.st_size > 64 * 1024 * 1024) {
+        fprintf(stderr, "Downloaded EPSS archive failed size/permission validation\n");
+        goto out;
+    }
+    close(compressed_fd); compressed_fd = -1;
+    gzip_fd = path_open_file("/usr/bin/gzip", O_RDONLY, 0);
+    if (gzip_fd < 0 || fstat(gzip_fd, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
+        fprintf(stderr, "Cannot validate /usr/bin/gzip; refusing EPSS decompression\n");
+        goto out;
+    }
+    child = fork();
+    if (child < 0) goto out;
+    if (child == 0) {
+        (void)dup2(output_fd, STDOUT_FILENO);
+        fexecve(gzip_fd, gzip_argv, envp);
+        _exit(127);
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) goto out;
+    for (;;) {
+        pid_t waited = waitpid(child, &status, WNOHANG);
+        if (waited == child) { child = -1; break; }
+        if (waited < 0 && errno != EINTR) goto out;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) goto out;
+        if (now.tv_sec - start.tv_sec >= 180) {
+            (void)kill(child, SIGKILL);
+            (void)waitpid(child, &status, 0);
+            child = -1;
+            fprintf(stderr, "EPSS decompression exceeded 180 seconds\n");
+            goto out;
+        }
+        (void)nanosleep(&pause, NULL);
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+        fsync(output_fd) != 0 || fstat(output_fd, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0077) != 0 || fst.st_size < 64 ||
+        fst.st_size > 128 * 1024 * 1024) {
+        fprintf(stderr, "EPSS decompressed catalog failed size/permission validation\n");
+        goto out;
+    }
+    close(output_fd); output_fd = -1;
+    if (read_vulnerability_file(temporary, 128 * 1024 * 1024, 1,
+            &csv, &csv_len) != 0 ||
+        !vulnerability_inventory_epss_catalog_valid(csv, csv_len)) {
+        fprintf(stderr, "Downloaded EPSS CSV failed complete catalog validation\n");
+        goto out;
+    }
+    free(csv); csv = NULL;
+    if (renameat(AT_FDCWD, temporary, AT_FDCWD, final_path) != 0 ||
+        fsync(dirfd) != 0) {
+        fprintf(stderr, "Cannot atomically publish EPSS catalog\n");
+        goto out;
+    }
+    if (fstatat(dirfd, "epss.csv", &fst, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0077) != 0) {
+        fprintf(stderr, "Published EPSS catalog metadata check failed\n");
+        goto out;
+    }
+    printf("EPSS catalog refreshed: %s (%lld bytes)\n",
+        final_path, (long long)fst.st_size);
+    rc = 0;
+out:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+    }
+    free(csv);
+    if (compressed_fd >= 0) close(compressed_fd);
+    if (output_fd >= 0) close(output_fd);
+    if (fetch_fd >= 0) close(fetch_fd);
+    if (gzip_fd >= 0) close(gzip_fd);
+    if (rc != 0) {
+        if (compressed[0]) unlink(compressed);
+        if (temporary[0]) unlink(temporary);
+    } else if (compressed[0]) {
+        unlink(compressed);
+    }
+    if (dirfd >= 0) close(dirfd);
+    return rc;
+}
+
 #else
 static int
 run_cisa_kev_refresh(void)
 {
     fprintf(stderr, "CISA KEV refresh is supported only on FreeBSD.\n");
+    return 12;
+}
+static int
+run_epss_refresh(void)
+{
+    fprintf(stderr, "EPSS refresh is supported only on FreeBSD.\n");
     return 12;
 }
 #endif
