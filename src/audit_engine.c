@@ -5819,7 +5819,6 @@ check_cisa_kev(struct audit_check_result *result)
         if (*value++ != '"') { field = strstr(value, "\\"cveID\\""); continue; }
         while (value[n] && value[n] != '"' && n + 1 < sizeof(id)) n++;
         if (n >= 13 && n < sizeof(id) && value[n] == '"') {
-            size_t k;
             memcpy(id, value, n); id[n] = '\0';
             if (strncmp(id, "CVE-", 4) == 0) {
                 entries++;
