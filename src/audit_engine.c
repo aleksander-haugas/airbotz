@@ -5996,8 +5996,9 @@ check_package_vulnerabilities(struct audit_check_result *result)
                         url_used + url_len + (url_used ? 1U : 0U) <
                             sizeof(advisory_urls)) {
                         if (url_used)
-                            strlcat(advisory_urls, ",", sizeof(advisory_urls));
-                        strncat(advisory_urls, url, url_len);
+                            advisory_urls[url_used++] = ',';
+                        memcpy(advisory_urls + url_used, url, url_len);
+                        advisory_urls[url_used + url_len] = '\0';
                     } else if (url_len > 0) {
                         package_advisories_truncated = 1;
                     }
