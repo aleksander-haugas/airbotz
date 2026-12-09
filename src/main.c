@@ -297,7 +297,8 @@ run_vulnerability_correlate(const char *config_path)
         if (strcmp(priority, "known_exploited") == 0) priority_known_exploited++;
         else if (strcmp(priority, "elevated") == 0) priority_elevated++;
         else if (strcmp(priority, "moderate") == 0) priority_moderate++;
-        else if (strcmp(priority, "lower") == 0) priority_lower++;        else if (strcmp(priority, "not_scored") == 0) priority_not_scored++;
+        else if (strcmp(priority, "lower") == 0) priority_lower++;
+        else if (strcmp(priority, "not_scored") == 0) priority_not_scored++;
         else priority_unknown++;
     }
     /*
@@ -641,7 +642,8 @@ run_epss_refresh(void)
     if (compressed_fd < 0 || output_fd < 0 ||
         fchmod(compressed_fd, 0600) != 0 || fchmod(output_fd, 0600) != 0)
         goto out;
-    close(compressed_fd); compressed_fd = -1;    fetch_fd = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
+    close(compressed_fd); compressed_fd = -1;
+    fetch_fd = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
     if (fetch_fd < 0 || fstat(fetch_fd, &fst) != 0 ||
         !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
         (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
@@ -940,7 +942,8 @@ run_vulnerability_inventory(const char *config_path)
             packages[i].name, packages[i].version, packages[i].origin);
         size_t off = 0;
         if (n < 0 || (size_t)n >= sizeof(line))
-            goto out;        while (off < (size_t)n) {
+            goto out;
+        while (off < (size_t)n) {
             ssize_t w = write(output_fd, line + off, (size_t)n - off);
             if (w > 0) off += (size_t)w;
             else if (w < 0 && errno == EINTR) continue;
