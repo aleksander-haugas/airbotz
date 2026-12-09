@@ -9,6 +9,19 @@
 #include "logger.h"
 #include "path_security.h"
 
+
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/wait.h>
+
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <time.h>
+
 #if defined(__FreeBSD__)
 static int
 run_pkg_audit_refresh(void)
@@ -18,7 +31,7 @@ run_pkg_audit_refresh(void)
     int status = 0;
     struct stat st;
     if (geteuid() != 0) {
-        fprintf(stderr, "Refreshing the vulnerability database requires root. Use: sudo airbotz audit refresh-vulnerabilities\\n");
+        fprintf(stderr, "Refreshing the vulnerability database requires root. Use: sudo airbotz audit refresh-vulnerabilities\n");
         return 12;
     }
     executable = path_open_file("/usr/local/sbin/pkg", O_RDONLY, 0);
@@ -26,7 +39,7 @@ run_pkg_audit_refresh(void)
         !S_ISREG(st.st_mode) || st.st_uid != 0 ||
         (st.st_mode & 0022) != 0 || (st.st_mode & 0111) == 0) {
         if (executable >= 0) close(executable);
-        fprintf(stderr, "Cannot validate pkg executable; refusing refresh\\n");
+        fprintf(stderr, "Cannot validate pkg executable; refusing refresh\n");
         return 12;
     }
     child = fork();
@@ -50,22 +63,11 @@ run_pkg_audit_refresh(void)
 static int
 run_pkg_audit_refresh(void)
 {
-    fprintf(stderr, "Vulnerability database refresh is supported only on FreeBSD.\\n");
+    fprintf(stderr, "Vulnerability database refresh is supported only on FreeBSD.\n");
     return 12;
 }
 #endif
 
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <sys/wait.h>
-
-#include <stdio.h>
-#include <string.h>
-#include <strings.h>
-#include <stdlib.h>
-#include <errno.h>
-#include <time.h>
 
 enum audit_exit_code {
     AUDIT_EXIT_OK = 0,
