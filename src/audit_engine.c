@@ -5554,7 +5554,7 @@ check_installed_package_integrity(struct audit_check_result *result)
             return -1;
         }
     }
-    if (pipe(pipefd) != 0) {
+    if (clock_gettime(CLOCK_MONOTONIC, &started) != 0 || pipe(pipefd) != 0) {
         close(executable);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
@@ -5739,6 +5739,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
     pid_t child;
     struct stat db_stat;
+    struct timespec started, current;
     time_t now = time(NULL);
     long db_age_days = -1;
 
@@ -5834,25 +5835,12 @@ check_package_vulnerabilities(struct audit_check_result *result)
         waited = waitpid(child, &status, WNOHANG);
         if (waited == child) child_done = 1;
         else if (waited < 0 && errno != EINTR) { io_error = 1; break; }
-        {
-            static const long timeout_ms = 60000;
-            static struct timespec started;
-            static int timer_initialized;
-            struct timespec current;
-            if (!timer_initialized) {
-                if (clock_gettime(CLOCK_MONOTONIC, &started) != 0) {
-                    io_error = 1; break;
-                }
-                timer_initialized = 1;
-            }
-            if (clock_gettime(CLOCK_MONOTONIC, &current) != 0) {
-                io_error = 1; break;
-            }
-            if ((current.tv_sec - started.tv_sec) * 1000L +
-                (current.tv_nsec - started.tv_nsec) / 1000000L >= timeout_ms) {
-                timed_out = 1; break;
-            }
-            if (child_done && eof) timer_initialized = 0;
+        if (clock_gettime(CLOCK_MONOTONIC, &current) != 0) {
+            io_error = 1; break;
+        }
+        if ((current.tv_sec - started.tv_sec) * 1000L +
+            (current.tv_nsec - started.tv_nsec) / 1000000L >= 60000L) {
+            timed_out = 1; break;
         }
     }
     if (timed_out || io_error) {
