@@ -124,6 +124,7 @@ airbotz [-c <config>] audit --check <check-id>
 airbotz [-c <config>] audit refresh-vulnerabilities
 airbotz [-c <config>] audit refresh-kev
 airbotz [-c <config>] vulnerability inventory
+airbotz [-c <config>] vulnerability refresh-epss
 airbotz [-c <config>] vulnerability correlate
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
@@ -216,6 +217,25 @@ El resultado se valida y publica atómicamente en:
 Incluye nombre, versión y origen de cada paquete, además de versión de formato, fecha de captura y número de registros. El fichero se crea con permisos root-only. Si la consulta falla, excede 60 segundos/8 MiB o produce registros inválidos/incompletos, AirBotz conserva la instantánea anterior y devuelve error; no publica un inventario parcial.
 
 Esta orden no ejecuta auditorías ni necesita que el daemon esté activo. Es la base local para correlacionar después paquetes con VuXML/CVE y, en capas separadas, KEV y EPSS. Las actualizaciones de esos catálogos siguen siendo acciones explícitas independientes.
+
+### Actualización explícita del catálogo EPSS
+
+```sh
+sudo airbotz vulnerability refresh-epss
+```
+
+Esta operación es independiente y requiere UID real y efectivo 0. Descarga
+el archivo bulk oficial EPSS comprimido, lo descomprime con la utilidad base
+`/usr/bin/gzip` y valida el catálogo CSV completo (fecha, estructura, CVE,
+puntuación y percentil de cada fila). El catálogo se publica como
+`/var/db/airbotz/epss.csv` mediante reemplazo atómico. Si la descarga,
+descompresión o validación falla, conserva el catálogo anterior.
+
+La descarga tiene límites de tamaño y tiempo; no instala ni actualiza paquetes.
+Ninguna auditoría ni `vulnerability correlate` realiza esta conexión de red
+automáticamente. La correlación solo lee el CSV local y muestra EPSS como
+`score`, `percentile` y `date`; la ausencia de un CVE en el catálogo se
+distingue de un catálogo no disponible.
 
 ### Correlación local de paquetes con VuXML/CVE
 
