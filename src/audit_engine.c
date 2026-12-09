@@ -5736,6 +5736,10 @@ check_package_vulnerabilities(struct audit_check_result *result)
     size_t used = 0, vulnerable_packages = 0, cve_count = 0;
     size_t cve_unique_count = 0, package_samples = 0, cve_samples = 0;
     char packages[1024] = "", cves[32768] = "";
+    char *package_advisories = NULL;
+    char current_package[128] = "", advisory_cves[4096] = "";
+    char advisory_urls[2048] = "";
+    int package_advisories_truncated = 0;
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
     int output_truncated = 0, package_samples_truncated = 0;
@@ -5795,7 +5799,10 @@ check_package_vulnerabilities(struct audit_check_result *result)
      * worker's comparatively small FreeBSD process stack.
      */
     output = malloc(262144U);
-    if (!output) {
+    package_advisories = calloc(24576U, 1U);
+    if (!output || !package_advisories) {
+        free(output);
+        free(package_advisories);
         close(executable);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
@@ -5808,6 +5815,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
         pipe(pipefd) != 0) {
         close(executable);
         free(output);
+        free(package_advisories);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5819,6 +5827,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     if (child < 0) {
         close(executable); close(pipefd[0]); close(pipefd[1]);
         free(output);
+        free(package_advisories);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5872,6 +5881,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
         while (waitpid(child, &status, 0) < 0 && errno == EINTR) ;
         close(pipefd[0]);
         free(output);
+        free(package_advisories);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5892,14 +5902,26 @@ check_package_vulnerabilities(struct audit_check_result *result)
             char *cve;
             if (vulnerable && vulnerable > line) {
                 size_t len = (size_t)(vulnerable - line);
-                if (len < 64) {
-                    char name[64];
+                if (len < sizeof(current_package)) {
                     size_t have = strlen(packages);
-                    memcpy(name, line, len); name[len] = '\0';
+                    if (current_package[0]) {
+                        size_t adv_used = strlen(package_advisories);
+                        int n = snprintf(package_advisories + adv_used,
+                            24576U - adv_used, "%s%s@%s@%s",
+                            adv_used ? "|" : "", current_package,
+                            advisory_cves[0] ? advisory_cves : "none",
+                            advisory_urls[0] ? advisory_urls : "none");
+                        if (n < 0 || (size_t)n >= 24576U - adv_used)
+                            package_advisories_truncated = 1;
+                    }
+                    memcpy(current_package, line, len);
+                    current_package[len] = '\0';
+                    advisory_cves[0] = '\0';
+                    advisory_urls[0] = '\0';
                     if (package_samples < 32 &&
-                        strlen(name) + have + (have ? 1U : 0U) < sizeof(packages)) {
+                        len + have + (have ? 1U : 0U) < sizeof(packages)) {
                         if (have) strlcat(packages, ",", sizeof(packages));
-                        strlcat(packages, name, sizeof(packages));
+                        strlcat(packages, current_package, sizeof(packages));
                         package_samples++;
                     } else {
                         package_samples_truncated = 1;
@@ -5932,6 +5954,17 @@ check_package_vulnerabilities(struct audit_check_result *result)
                         }
                     }
                     cve_count++;
+                    if (current_package[0]) {
+                        size_t advisory_used = strlen(advisory_cves);
+                        if (advisory_used + len + (advisory_used ? 1U : 0U) <
+                            sizeof(advisory_cves)) {
+                            if (advisory_used)
+                                strlcat(advisory_cves, ",", sizeof(advisory_cves));
+                            strlcat(advisory_cves, id, sizeof(advisory_cves));
+                        } else {
+                            package_advisories_truncated = 1;
+                        }
+                    }
                     if (!already_seen) {
                         cve_unique_count++;
                         if (cve_samples < 2048 &&
@@ -5950,6 +5983,32 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 }
                 cve = strstr(cve, "CVE-");
             }
+            if (current_package[0]) {
+                char *url = strstr(line, "https://vuxml.freebsd.org/");
+                if (url) {
+                    size_t url_len = strcspn(url, " \t\r<>)");
+                    size_t url_used = strlen(advisory_urls);
+                    if (url_len > 0 && url_len < 1024U &&
+                        url_used + url_len + (url_used ? 1U : 0U) <
+                            sizeof(advisory_urls)) {
+                        if (url_used)
+                            strlcat(advisory_urls, ",", sizeof(advisory_urls));
+                        strncat(advisory_urls, url, url_len);
+                    } else if (url_len > 0) {
+                        package_advisories_truncated = 1;
+                    }
+                }
+            }
+        }
+        if (current_package[0]) {
+            size_t adv_used = strlen(package_advisories);
+            int n = snprintf(package_advisories + adv_used,
+                24576U - adv_used, "%s%s@%s@%s",
+                adv_used ? "|" : "", current_package,
+                advisory_cves[0] ? advisory_cves : "none",
+                advisory_urls[0] ? advisory_urls : "none");
+            if (n < 0 || (size_t)n >= 24576U - adv_used)
+                package_advisories_truncated = 1;
         }
     }
     if (!WIFEXITED(status) || WEXITSTATUS(status) > 1) {
@@ -5984,11 +6043,13 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "no_known_package_vulnerabilities_in_local_database");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;cve_unique_count=%lu;packages=%s;cves=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;cve_unique_count=%lu;packages=%s;cves=%s;package_advisories=%s;package_advisories_truncated=%d;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
              db_age_days, (unsigned long)vulnerable_packages,
              (unsigned long)cve_count, (unsigned long)cve_unique_count,
              packages[0] ? packages : "none",
-             cves[0] ? cves : "none", package_samples_truncated,
+             cves[0] ? cves : "none",
+             package_advisories[0] ? package_advisories : "none",
+             package_advisories_truncated, package_samples_truncated,
              cve_samples_truncated, output_truncated,
              WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     snprintf(result->expected, sizeof(result->expected),
@@ -6004,6 +6065,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     snprintf(result->source, sizeof(result->source),
              "fexecve:/usr/local/sbin/pkg audit");
     free(output);
+    free(package_advisories);
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
 }
 #else
