@@ -306,9 +306,12 @@ run_vulnerability_inventory(const char *config_path)
         goto out;
     }
     output_fd = -1;
-    if (renameat(dirfd, temporary, dirfd, "package-inventory.db") != 0 ||
-        fsync(dirfd) != 0)
+    if (renameat(dirfd, temporary, dirfd, "package-inventory.db") != 0)
         goto out;
+    if (fsync(dirfd) != 0) {
+        fprintf(stderr, "Package inventory was renamed, but directory durability could not be confirmed\\n");
+        goto out;
+    }
     printf("package_inventory=complete packages=%zu source=local_pkg_query path=%s/package-inventory.db\n",
            count, cfg.storage_dir);
     rc = 0;
@@ -938,7 +941,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]]);
         return 2;
     }
 
