@@ -7,7 +7,7 @@ CXX?=c++
 CXXFLAGS?=-O2 -pipe
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
 
 all: airbotz airbotz-integrity-sign
@@ -29,8 +29,8 @@ tests/test_integrity_signature_verify: tests/test_integrity_signature_verify.c s
 test-integrity-sign: airbotz-integrity-sign tests/test_integrity_signature_verify
 	sh tests/test_integrity_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_signature_verify
 
-tests/test_integrity_audit_signature: tests/test_integrity_audit_signature.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
-	$(CC) $(CFLAGS) -o $@ tests/test_integrity_audit_signature.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
+tests/test_integrity_audit_signature: tests/test_integrity_audit_signature.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
+	$(CC) $(CFLAGS) -o $@ tests/test_integrity_audit_signature.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
 
 test-integrity-audit-signature: airbotz-integrity-sign tests/test_integrity_audit_signature
 	sh tests/test_integrity_audit_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_audit_signature
@@ -124,8 +124,8 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -DAIRBOTZ_NOTIFICATION_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
+tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -DAIRBOTZ_NOTIFICATION_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
 
 tests/test_integrity_db: tests/test_integrity_db.c src/integrity_db.c include/integrity_db.h
 	$(CC) $(CFLAGS) -o $@ tests/test_integrity_db.c src/integrity_db.c -lcrypto
@@ -142,11 +142,14 @@ tests/test_integrity_compare: tests/test_integrity_compare.c src/integrity_compa
 tests/test_integrity_profile: tests/test_integrity_profile.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c
 	$(CC) $(CFLAGS) -o $@ tests/test_integrity_profile.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto
 
-tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
-	$(CC) $(CFLAGS) -DAUDIT_ENGINE_TESTING -o $@ tests/test_audit_engine.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
+tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
+	$(CC) $(CFLAGS) -DAUDIT_ENGINE_TESTING -o $@ tests/test_audit_engine.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
 
-tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
-	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
+tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vulnerability_inventory.c include/vulnerability_inventory.h
+	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_inventory.c src/vulnerability_inventory.c
+
+tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
+	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
 
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
@@ -165,9 +168,9 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
+	rm -f $(OBJ) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
 
-test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc
+test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc
 	./tests/test_ssh
 	./tests/test_net_packet
 	./tests/test_pf_rules
@@ -184,7 +187,7 @@ test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_ru
 	./tests/test_logger
 	./tests/test_core_lifecycle
 	./tests/test_status
-	./tests/test_audit_engine
+	./tests/test_audit_engine tests/test_vulnerability_inventory
 	./tests/test_integrity_db
 	./tests/test_integrity_baseline
 	./tests/test_integrity_scan
