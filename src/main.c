@@ -14,6 +14,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <poll.h>
+#include <signal.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -122,6 +124,225 @@ static int
 run_cisa_kev_refresh(void)
 {
     fprintf(stderr, "CISA KEV refresh is supported only on FreeBSD.\\n");
+    return 12;
+}
+#endif
+
+#if defined(__FreeBSD__)
+/*
+ * Build a local, read-only package inventory. This is intentionally a
+ * standalone Vulnerability Intelligence operation, not a host audit check.
+ * pkg query reads the installed package database and does not contact repos.
+ */
+static int
+run_vulnerability_inventory(const char *config_path)
+{
+    enum { OUTPUT_LIMIT = 8 * 1024 * 1024, PACKAGE_LIMIT = 32768 };
+    static char *const argv[] = {
+        (char *)"pkg", (char *)"query", (char *)"-a",
+        (char *)"%n|%v|%o", NULL
+    };
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    struct ab_config cfg;
+    struct stat dst, est, fst;
+    struct vulnerability_package *packages = NULL;
+    char *output = NULL;
+    char temporary[96];
+    size_t used = 0, count, i;
+    int incomplete = 0, dirfd = -1, executable = -1;
+    int pipefd[2] = {-1, -1}, status = 0, eof = 0, done = 0;
+    int output_fd = -1, rc = 12;
+    pid_t child = -1;
+    struct timespec started, now;
+
+    if (getuid() != 0 || geteuid() != 0) {
+        fprintf(stderr, "Package inventory requires real and effective UID 0. Use: sudo airbotz vulnerability inventory\n");
+        return 12;
+    }
+    if (config_load(config_path, &cfg) != 0) {
+        fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
+        return 12;
+    }
+    dirfd = path_open_file(cfg.storage_dir, O_RDONLY | O_DIRECTORY, 0);
+    if (dirfd < 0 || fstat(dirfd, &dst) != 0 ||
+        !S_ISDIR(dst.st_mode) || dst.st_uid != 0 ||
+        (dst.st_mode & 0077) != 0) {
+        fprintf(stderr, "Vulnerability inventory directory is unavailable or not root-only: %s\n",
+                cfg.storage_dir);
+        goto out;
+    }
+    executable = path_open_file("/usr/local/sbin/pkg", O_RDONLY, 0);
+    if (executable < 0 || fstat(executable, &est) != 0 ||
+        !S_ISREG(est.st_mode) || est.st_uid != 0 ||
+        (est.st_mode & 0022) != 0 || (est.st_mode & 0111) == 0) {
+        fprintf(stderr, "Cannot validate /usr/local/sbin/pkg; refusing package query\n");
+        goto out;
+    }
+    output = malloc(OUTPUT_LIMIT + 1U);
+    packages = calloc(PACKAGE_LIMIT, sizeof(*packages));
+    if (!output || !packages) {
+        fprintf(stderr, "Cannot allocate bounded package inventory buffers\n");
+        goto out;
+    }
+    if (pipe(pipefd) != 0 ||
+        fcntl(pipefd[0], F_SETFL, fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK) < 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &started) != 0)
+        goto out;
+    child = fork();
+    if (child < 0)
+        goto out;
+    if (child == 0) {
+        (void)dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        fexecve(executable, argv, envp);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    pipefd[1] = -1;
+    while (!eof || !done) {
+        struct pollfd pfd;
+        pid_t waited;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+            goto terminate;
+        if ((now.tv_sec - started.tv_sec) * 1000LL +
+            (now.tv_nsec - started.tv_nsec) / 1000000LL >= 60000)
+            goto terminate;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, 100) < 0 && errno != EINTR)
+            goto terminate;
+        if (pfd.revents) {
+            for (;;) {
+                ssize_t n;
+                if (used == OUTPUT_LIMIT)
+                    goto terminate;
+                n = read(pipefd[0], output + used, OUTPUT_LIMIT - used);
+                if (n > 0) {
+                    used += (size_t)n;
+                } else if (n == 0) {
+                    eof = 1;
+                    break;
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK ||
+                           errno == EINTR) {
+                    break;
+                } else {
+                    goto terminate;
+                }
+            }
+        }
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child)
+            done = 1;
+        else if (waited < 0 && errno != EINTR)
+            goto terminate;
+    }
+    close(pipefd[0]);
+    pipefd[0] = -1;
+    child = -1;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "pkg query failed (status=%d); previous inventory preserved\n",
+                status);
+        goto out;
+    }
+    count = vulnerability_inventory_parse_pkg_query(output, used,
+        packages, PACKAGE_LIMIT, &incomplete);
+    if (incomplete || count == 0) {
+        fprintf(stderr,
+            "Package inventory incomplete or empty (records=%zu, incomplete=%d); previous inventory preserved\n",
+            count, incomplete);
+        goto out;
+    }
+    if (snprintf(temporary, sizeof(temporary),
+                 "package-inventory.db.tmp.%ld", (long)getpid()) >=
+        (int)sizeof(temporary))
+        goto out;
+    output_fd = openat(dirfd, temporary,
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (output_fd < 0)
+        goto out;
+    {
+        char header[160];
+        int n = snprintf(header, sizeof(header),
+            "AIRBOTZ_PACKAGE_INVENTORY|1|%lld|%zu|complete\n",
+            (long long)time(NULL), count);
+        size_t off = 0;
+        if (n < 0 || (size_t)n >= sizeof(header))
+            goto out;
+        while (off < (size_t)n) {
+            ssize_t w = write(output_fd, header + off, (size_t)n - off);
+            if (w > 0) off += (size_t)w;
+            else if (w < 0 && errno == EINTR) continue;
+            else goto out;
+        }
+    }
+    for (i = 0; i < count; i++) {
+        char line[VULNERABILITY_PACKAGE_NAME_SIZE +
+                  VULNERABILITY_PACKAGE_VERSION_SIZE +
+                  VULNERABILITY_PACKAGE_ORIGIN_SIZE + 4];
+        int n = snprintf(line, sizeof(line), "%s|%s|%s\n",
+            packages[i].name, packages[i].version, packages[i].origin);
+        size_t off = 0;
+        if (n < 0 || (size_t)n >= sizeof(line))
+            goto out;
+        while (off < (size_t)n) {
+            ssize_t w = write(output_fd, line + off, (size_t)n - off);
+            if (w > 0) off += (size_t)w;
+            else if (w < 0 && errno == EINTR) continue;
+            else goto out;
+        }
+    }
+    if (fsync(output_fd) != 0 || fstat(output_fd, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0077) != 0 || close(output_fd) != 0) {
+        output_fd = -1;
+        goto out;
+    }
+    output_fd = -1;
+    if (renameat(dirfd, temporary, dirfd, "package-inventory.db") != 0 ||
+        fsync(dirfd) != 0)
+        goto out;
+    printf("package_inventory=complete packages=%zu source=local_pkg_query path=%s/package-inventory.db\n",
+           count, cfg.storage_dir);
+    rc = 0;
+    goto out;
+
+terminate:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+            ;
+        child = -1;
+    }
+    fprintf(stderr, "pkg query timed out, exceeded 8 MiB, or failed during capture; previous inventory preserved\n");
+out:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+            ;
+    }
+    if (output_fd >= 0)
+        close(output_fd);
+    if (dirfd >= 0 && temporary[0])
+        (void)unlinkat(dirfd, temporary, 0);
+    if (pipefd[0] >= 0) close(pipefd[0]);
+    if (pipefd[1] >= 0) close(pipefd[1]);
+    if (executable >= 0) close(executable);
+    if (dirfd >= 0) close(dirfd);
+    free(packages);
+    free(output);
+    return rc;
+}
+#else
+static int
+run_vulnerability_inventory(const char *config_path)
+{
+    (void)config_path;
+    fprintf(stderr, "Package inventory is supported only on FreeBSD.\n");
     return 12;
 }
 #endif
@@ -392,6 +613,8 @@ run_client(int argc, char **argv, const char *config_path)
         int readonly_query =
             (argc == 2 && (strcmp(argv[1], "status") == 0 ||
                             strcmp(argv[1], "audit") == 0)) ||
+            (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
+             strcmp(argv[2], "inventory") == 0) ||
             (argc == 4 && strcmp(argv[1], "audit") == 0 &&
              (strcmp(argv[2], "--category") == 0 ||
               strcmp(argv[2], "--check") == 0)) ||
@@ -429,7 +652,10 @@ run_client(int argc, char **argv, const char *config_path)
     argc -= first - 1;
     argv += first - 1;
 
-    if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
+    if (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
+        strcmp(argv[2], "inventory") == 0) {
+        return run_vulnerability_inventory(config_path);
+    } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
         strcmp(argv[2], "refresh-vulnerabilities") == 0) {
         return run_pkg_audit_refresh();
     } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
@@ -682,6 +908,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s audit --category <name>\n"
             "  %s audit --check <check-id>\n"
             "  %s audit refresh-vulnerabilities  (explicit pkg audit -F database update)\n"
+            "  %s vulnerability inventory  (local, read-only pkg query snapshot)\n"
             "  %s audit cancel\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
@@ -707,7 +934,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s ipv6 routers trusted remove <link-local-ipv6>\n"
             "  %s arp gateway confirm <ipv4> <mac>\n"
             "  %s arp gateway reset <ipv4> <mac>\n",
-argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
+argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
