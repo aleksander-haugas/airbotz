@@ -1117,7 +1117,7 @@ private:
         if (!audit_table_) return;
         for (int row = 0; row < audit_table_->rowCount(); ++row) {
             const QString category = audit_table_->item(row, 0)
-                ? audit_table_->item(row, 0)->data(Qt::UserRole).toString()
+                ? audit_table_->item(row, 0)->data(Qt::UserRole + 1).toString()
                 : QString();
             audit_table_->setRowHidden(row,
                 !audit_category_filter_.isEmpty() &&
@@ -1256,7 +1256,7 @@ private:
                 audit_table_->setItem(row, column, cell);
             }
             audit_table_->item(row, 0)->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(requested));
-            audit_table_->item(row, 0)->setData(Qt::UserRole, category);
+            audit_table_->item(row, 0)->setData(Qt::UserRole + 1, category);
             audit_table_->setRowHidden(row, !audit_category_filter_.isEmpty() &&
                 category != audit_category_filter_);
             audit_batch_next_ = requested + 1;
