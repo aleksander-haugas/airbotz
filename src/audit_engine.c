@@ -5785,7 +5785,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
             return -1;
         }
     }
-    if (pipe(pipefd) != 0) {
+    if (clock_gettime(CLOCK_MONOTONIC, &started) != 0 ||
+        pipe(pipefd) != 0) {
         close(executable);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
@@ -5947,6 +5948,18 @@ check_package_vulnerabilities(struct audit_check_result *result)
 #endif
 
 #else
+static int
+check_package_vulnerabilities(struct audit_check_result *result)
+{
+    if (!result) return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "package_vulnerability_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+
 static int
 check_installed_package_integrity(struct audit_check_result *result)
 {
