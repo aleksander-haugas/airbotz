@@ -8957,7 +8957,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 if (status_used < response_size) {
                     int extra = snprintf(response + status_used,
                         response_size - status_used,
-                        " network_context_interface=%s network_context_ipv4=%s network_context_network=%s network_context_prefix=%u network_context_ssid_hex=%s network_context_bssid=%s network_context_wireless=%s\n",
+                        " network_context_interface=%s network_context_ipv4=%s network_context_network=%s network_context_prefix=%u network_context_ssid_hex=%s network_context_bssid=%s network_context_wireless=%s audit_worker_active=%s\n",
                         network_context && network_context->interface_name[0] ?
                             network_context->interface_name : "unavailable",
                         network_context && network_context->ipv4_address[0] ?
@@ -8969,7 +8969,9 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                         network_context && network_context->bssid[0] ?
                             network_context->bssid : "unavailable",
                         network_context && network_context->wireless_context_available ?
-                            "available" : "unavailable");
+                            "available" : "unavailable",
+                        (audit_worker_pid > 0 || audit_worker_pending) ?
+                            "yes" : "no");
                     if (extra < 0 || (size_t)extra >= response_size - status_used)
                         return -1;
                 }
@@ -10104,6 +10106,7 @@ handle_readonly_status(const char *request, char *response,
         "network_capture=", "network_packets=", "network_scan_findings=",
         "network_scan_enabled=", "network_arp_neighbor_count=",
         "network_device_inventory_count=",
+        "network_findings_retained=", "ipv6_network_findings_retained=",
         "network_context_interface=", "network_context_ipv4=",
         "network_context_network=", "network_context_prefix=",
         "network_context_ssid_hex=", "network_context_bssid=",
