@@ -29,7 +29,7 @@ tests/test_integrity_signature_verify: tests/test_integrity_signature_verify.c s
 test-integrity-sign: airbotz-integrity-sign tests/test_integrity_signature_verify
 	sh tests/test_integrity_signature.sh ./airbotz-integrity-sign ./tests/test_integrity_signature_verify
 
-tests/test_integrity_audit_signature: tests/test_integrity_audit_signature.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
+tests/test_integrity_audit_signature: tests/test_integrity_audit_signature.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_integrity_audit_signature.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
 
 test-integrity-audit-signature: airbotz-integrity-sign tests/test_integrity_audit_signature
@@ -187,7 +187,8 @@ test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_ru
 	./tests/test_logger
 	./tests/test_core_lifecycle
 	./tests/test_status
-	./tests/test_audit_engine tests/test_vulnerability_inventory
+	./tests/test_audit_engine
+	./tests/test_vulnerability_inventory
 	./tests/test_integrity_db
 	./tests/test_integrity_baseline
 	./tests/test_integrity_scan
