@@ -702,6 +702,8 @@ private:
         connect(auditNext, &QPushButton::clicked, this, [this]() { if (audit_offset_ + 8 < audit_total_) { audit_offset_ += 8; request_audit_batch(); } });
         audit_prev_button_ = auditPrev;
         audit_next_button_ = auditNext;
+        audit_prev_button_->hide();
+        audit_next_button_->hide();
         auto *areasTitle = new QLabel(QStringLiteral("Áreas de control"), page);
         areasTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
         layout->addWidget(areasTitle);
@@ -1032,7 +1034,7 @@ private:
             audit_table_->insertRow(row);
             const QStringList cells = {
                 item.value(QStringLiteral("check"), QStringLiteral("—")),
-                item.value(QStringLiteral("category"), QStringLiteral("—")),
+                ([&item]() { const QString v = item.value(QStringLiteral("category")); return v == QStringLiteral("system") ? QStringLiteral("Sistema") : v == QStringLiteral("accounts") ? QStringLiteral("Cuentas") : v == QStringLiteral("ssh") ? QStringLiteral("SSH") : v == QStringLiteral("network") ? QStringLiteral("Red") : v == QStringLiteral("integrity") ? QStringLiteral("Integridad") : v; })(),
                 item.value(QStringLiteral("status"), QStringLiteral("INFO")).toUpper(),
                 item.value(QStringLiteral("severity"), QStringLiteral("INFO")).toUpper(),
                 item.value(QStringLiteral("duration_ms"), QStringLiteral("—")) + QStringLiteral(" ms")
