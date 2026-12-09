@@ -25,6 +25,7 @@
 #include <errno.h>
 #include <time.h>
 #include <limits.h>
+#include <stdint.h>
 
 #if defined(__FreeBSD__)
 static int
