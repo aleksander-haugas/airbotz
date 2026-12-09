@@ -58,6 +58,7 @@ run_pkg_audit_refresh(void)
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/wait.h>
 
 #include <stdio.h>
 #include <string.h>
