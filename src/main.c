@@ -191,6 +191,7 @@ run_vulnerability_correlate(const char *config_path)
     size_t priority_known_exploited = 0, priority_elevated = 0;
     size_t priority_moderate = 0, priority_lower = 0;
     size_t priority_not_scored = 0, priority_unknown = 0;
+    size_t unique_cves = 0, unique_packages = 0, unique_package_cves = 0;
     int incomplete = 0, advisory_incomplete = 0;
     int kev_catalog_available = 0, epss_catalog_available = 0, rc = 12;
     char *newline, *save = NULL, *field, *end;
@@ -300,7 +301,32 @@ run_vulnerability_correlate(const char *config_path)
         else if (strcmp(priority, "not_scored") == 0) priority_not_scored++;
         else priority_unknown++;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
+    /*
+     * Count distinct CVEs, package/version identities and package-CVE pairs.
+     * The detailed match list intentionally retains VuXML advisory/range
+     * provenance; these counters prevent that provenance from being mistaken
+     * for unique vulnerabilities or packages.
+     */
+    for (i = 0; i < stream_context.summary.matches_stored; i++) {
+        size_t j;
+        int seen_cve = 0, seen_package = 0, seen_package_cve = 0;
+        const struct vulnerability_correlation_match *m = &matches[i];
+        for (j = 0; j < i; j++) {
+            if (strcmp(matches[j].cve, m->cve) == 0)
+                seen_cve = 1;
+            if (strcmp(matches[j].package_name, m->package_name) == 0 &&
+                strcmp(matches[j].package_version, m->package_version) == 0)
+                seen_package = 1;
+            if (strcmp(matches[j].cve, m->cve) == 0 &&
+                strcmp(matches[j].package_name, m->package_name) == 0 &&
+                strcmp(matches[j].package_version, m->package_version) == 0)
+                seen_package_cve = 1;
+        }
+        if (!seen_cve) unique_cves++;
+        if (!seen_package) unique_packages++;
+        if (!seen_package_cve) unique_package_cves++;
+    }
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
@@ -329,6 +355,65 @@ run_vulnerability_correlate(const char *config_path)
             epss == 1 ? epss_record.date : "unknown",
             vulnerability_priority_label(kev, epss,
                 epss == 1 ? &epss_record : NULL), m->topic);
+    }
+    /*
+     * Emit one compact summary per installed package/version. CVEs are
+     * deduplicated within each package even when several VuXML records refer
+     * to the same CVE.
+     */
+    for (i = 0; i < stream_context.summary.matches_stored; i++) {
+        const struct vulnerability_correlation_match *m = &matches[i];
+        size_t j, k, package_cves = 0, package_kev = 0, package_epss = 0;
+        int seen_package = 0;
+        double max_epss = -1.0;
+        char max_epss_text[32] = "unknown";
+        for (j = 0; j < i; j++)
+            if (strcmp(matches[j].package_name, m->package_name) == 0 &&
+                strcmp(matches[j].package_version, m->package_version) == 0) {
+                seen_package = 1;
+                break;
+            }
+        if (seen_package)
+            continue;
+        for (j = i; j < stream_context.summary.matches_stored; j++) {
+            const struct vulnerability_correlation_match *candidate = &matches[j];
+            struct vulnerability_epss_record package_epss_record;
+            int duplicate_cve = 0, package_kev_state, package_epss_state;
+            if (strcmp(candidate->package_name, m->package_name) != 0 ||
+                strcmp(candidate->package_version, m->package_version) != 0)
+                continue;
+            for (k = i; k < j; k++)
+                if (strcmp(matches[k].package_name, m->package_name) == 0 &&
+                    strcmp(matches[k].package_version, m->package_version) == 0 &&
+                    strcmp(matches[k].cve, candidate->cve) == 0) {
+                    duplicate_cve = 1;
+                    break;
+                }
+            if (duplicate_cve)
+                continue;
+            package_cves++;
+            package_kev_state = kev_catalog_available ?
+                vulnerability_inventory_cisa_kev_contains(kev_data, kev_len,
+                    candidate->cve) : -1;
+            package_epss_state = epss_catalog_available ?
+                vulnerability_inventory_epss_lookup(epss_data, epss_len,
+                    candidate->cve, &package_epss_record) : -1;
+            if (package_kev_state == 1)
+                package_kev++;
+            if (package_epss_state == 1) {
+                char *score_end = NULL;
+                double score = strtod(package_epss_record.score, &score_end);
+                package_epss++;
+                if (score_end && *score_end == '\0' && score >= max_epss) {
+                    max_epss = score;
+                    (void)snprintf(max_epss_text, sizeof(max_epss_text), "%s",
+                        package_epss_record.score);
+                }
+            }
+        }
+        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s\\n",
+            m->package_name, m->package_version, package_cves, package_kev,
+            package_epss, max_epss_text);
     }
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
