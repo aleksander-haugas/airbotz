@@ -5716,6 +5716,248 @@ check_installed_package_integrity(struct audit_check_result *result)
              "fexecve:/usr/local/sbin/pkg check -s -a");
     return (result->status == AUDIT_STATUS_ERROR) ? -1 : 0;
 }
+#if defined(__FreeBSD__)
+/*
+ * Check the locally cached FreeBSD vulnerability database. Database refresh
+ * is deliberately a separate, explicit CLI operation (pkg audit -F), so a
+ * normal audit never initiates outbound network traffic.
+ */
+static int
+check_package_vulnerabilities(struct audit_check_result *result)
+{
+    static char *const argv[] = {
+        (char *)"pkg", (char *)"audit", NULL
+    };
+    static char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+    char output[16384];
+    size_t used = 0, vulnerable_packages = 0, cve_count = 0;
+    char packages[180] = "", cves[180] = "";
+    int executable = -1, pipefd[2] = {-1, -1}, status = 0;
+    int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
+    pid_t child;
+    struct stat db_stat;
+    time_t now = time(NULL);
+    long db_age_days = -1;
+
+    if (!result) return -1;
+    if (stat("/var/db/pkg/vuln.xml", &db_stat) == 0 &&
+        db_stat.st_mtime <= now)
+        db_age_days = (long)((now - db_stat.st_mtime) / 86400);
+    else {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_database_missing_or_unreadable");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "database_path=/var/db/pkg/vuln.xml;database_available=0");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "refresh_vulnerability_database_with_explicit_pkg_audit_F");
+        snprintf(result->source, sizeof(result->source),
+                 "stat:/var/db/pkg/vuln.xml");
+        return -1;
+    }
+    executable = path_open_file("/usr/local/sbin/pkg", O_RDONLY, 0);
+    if (executable < 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_manager_executable_unavailable");
+        snprintf(result->source, sizeof(result->source),
+                 "path_open_file:/usr/local/sbin/pkg");
+        return -1;
+    }
+    {
+        struct stat st;
+        if (fstat(executable, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+            (st.st_mode & 0111) == 0) {
+            close(executable);
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_HIGH;
+            snprintf(result->summary, sizeof(result->summary),
+                     "package_manager_executable_metadata_untrusted");
+            snprintf(result->source, sizeof(result->source),
+                     "path_open_file+fstat:/usr/local/sbin/pkg");
+            return -1;
+        }
+    }
+    if (pipe(pipefd) != 0) {
+        close(executable);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_output_pipe_failed");
+        return -1;
+    }
+    (void)fcntl(pipefd[0], F_SETFL, fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK);
+    child = fork();
+    if (child < 0) {
+        close(executable); close(pipefd[0]); close(pipefd[1]);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_worker_start_failed");
+        return -1;
+    }
+    if (child == 0) {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0) _exit(126);
+        close(pipefd[1]);
+        fexecve(executable, argv, envp);
+        _exit(127);
+    }
+    close(executable); close(pipefd[1]);
+    while (!eof || !child_done) {
+        struct pollfd pfd;
+        pid_t waited;
+        pfd.fd = pipefd[0]; pfd.events = POLLIN | POLLHUP; pfd.revents = 0;
+        if (poll(&pfd, 1, 100) < 0 && errno != EINTR) { io_error = 1; break; }
+        if (pfd.revents) {
+            for (;;) {
+                char chunk[1024];
+                ssize_t n = read(pipefd[0], chunk, sizeof(chunk));
+                if (n > 0) {
+                    size_t copy = (size_t)n;
+                    if (copy > sizeof(output) - 1 - used)
+                        copy = sizeof(output) - 1 - used;
+                    if (copy) { memcpy(output + used, chunk, copy); used += copy; }
+                } else if (n == 0) { eof = 1; break; }
+                else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+                else { io_error = 1; break; }
+            }
+        }
+        if (io_error) break;
+        waited = waitpid(child, &status, WNOHANG);
+        if (waited == child) child_done = 1;
+        else if (waited < 0 && errno != EINTR) { io_error = 1; break; }
+        {
+            static const long timeout_ms = 60000;
+            static struct timespec started;
+            static int timer_initialized;
+            struct timespec current;
+            if (!timer_initialized) {
+                if (clock_gettime(CLOCK_MONOTONIC, &started) != 0) {
+                    io_error = 1; break;
+                }
+                timer_initialized = 1;
+            }
+            if (clock_gettime(CLOCK_MONOTONIC, &current) != 0) {
+                io_error = 1; break;
+            }
+            if ((current.tv_sec - started.tv_sec) * 1000L +
+                (current.tv_nsec - started.tv_nsec) / 1000000L >= timeout_ms) {
+                timed_out = 1; break;
+            }
+            if (child_done && eof) timer_initialized = 0;
+        }
+    }
+    if (timed_out || io_error) {
+        (void)kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) ;
+        close(pipefd[0]);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 timed_out ? "package_vulnerability_check_timed_out" :
+                             "package_vulnerability_check_io_failed");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "retry_local_pkg_audit_and_check_package_manager_health");
+        snprintf(result->source, sizeof(result->source), "fexecve:pkg_audit");
+        return -1;
+    }
+    close(pipefd[0]);
+    output[used] = '\0';
+    {
+        char *save = NULL, *line;
+        for (line = strtok_r(output, "\n", &save); line;
+             line = strtok_r(NULL, "\n", &save)) {
+            char *vulnerable = strstr(line, " is vulnerable:");
+            char *cve = strstr(line, "CVE-");
+            if (vulnerable && vulnerable > line) {
+                size_t len = (size_t)(vulnerable - line);
+                if (len < 64 && vulnerable_packages < 20) {
+                    char name[64];
+                    size_t have = strlen(packages);
+                    memcpy(name, line, len); name[len] = '\0';
+                    if (have && have + 1 < sizeof(packages))
+                        strlcat(packages, ",", sizeof(packages));
+                    if (strlen(packages) + strlen(name) < sizeof(packages))
+                        strlcat(packages, name, sizeof(packages));
+                    vulnerable_packages++;
+                }
+            }
+            if (cve && strncmp(cve, "CVE-", 4) == 0) {
+                char id[32];
+                size_t len = 0, have = strlen(cves);
+                while (cve[len] && (isalnum((unsigned char)cve[len]) ||
+                       cve[len] == '-') && len + 1 < sizeof(id)) len++;
+                if (len >= 12 && len < sizeof(id) && cve_count < 20) {
+                    memcpy(id, cve, len); id[len] = '\0';
+                    if (have && have + 1 < sizeof(cves))
+                        strlcat(cves, ",", sizeof(cves));
+                    if (strlen(cves) + strlen(id) < sizeof(cves))
+                        strlcat(cves, id, sizeof(cves));
+                    cve_count++;
+                }
+            }
+        }
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) > 1) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_audit_execution_failed");
+    } else if (vulnerable_packages || cve_count) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "known_package_vulnerabilities_reported");
+    } else if (db_age_days > 30) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_vulnerabilities_reported_but_database_is_stale");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_known_package_vulnerabilities_in_local_database");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;exit_code=%d",
+             db_age_days, (unsigned long)vulnerable_packages,
+             (unsigned long)cve_count, packages[0] ? packages : "none",
+             cves[0] ? cves : "none",
+             WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    snprintf(result->expected, sizeof(result->expected),
+             "installed_packages_have_no_known_advisories_in_a_recent_vulnerability_database");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             vulnerable_packages || cve_count ?
+             "review_each_advisory_and_update_affected_packages_from_trusted_repositories" :
+             db_age_days > 30 ?
+             "refresh_vulnerability_database_with_explicit_pkg_audit_F" : "none");
+    snprintf(result->source, sizeof(result->source),
+             "fexecve:/usr/local/sbin/pkg audit");
+    return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
+}
+#else
+static int
+check_package_vulnerabilities(struct audit_check_result *result)
+{
+    if (!result) return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "package_vulnerability_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 #else
 static int
 check_installed_package_integrity(struct audit_check_result *result)
@@ -7921,6 +8163,13 @@ static const struct audit_check_descriptor checks[] = {
         "PF active ruleset and table inventory",
         AUDIT_PRIVILEGE_ROOT,
         check_pf_ruleset
+    },
+    {
+        "SYS-PKG-002",
+        "system",
+        "Installed package security advisories and CVEs",
+        AUDIT_PRIVILEGE_ROOT,
+        check_package_vulnerabilities
     },
 };
 
