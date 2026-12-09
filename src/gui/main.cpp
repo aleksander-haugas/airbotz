@@ -709,7 +709,7 @@ private:
         layout->addWidget(areasTitle);
         auto *areas = new QHBoxLayout();
         areas->setSpacing(8);
-        const auto addAuditFilter = [this, page, areas](const QString &label, const QString &category) mutable {
+        auto addAuditFilter = [this, page, areas](const QString &label, const QString &category) {
             auto *button = new QPushButton(label, page);
             button->setCheckable(true);
             button->setAutoExclusive(true);
