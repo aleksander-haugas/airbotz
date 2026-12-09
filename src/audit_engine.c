@@ -5914,6 +5914,11 @@ check_package_vulnerabilities(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
                  "package_vulnerability_output_truncated_review_required");
+    } else if (WEXITSTATUS(status) == 1) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "pkg_audit_reported_findings_without_parseable_details");
     } else if (db_age_days > 30) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
