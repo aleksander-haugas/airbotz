@@ -5554,7 +5554,7 @@ check_installed_package_integrity(struct audit_check_result *result)
             return -1;
         }
     }
-    if (clock_gettime(CLOCK_MONOTONIC, &started) != 0 || pipe(pipefd) != 0) {
+    if (pipe(pipefd) != 0) {
         close(executable);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
