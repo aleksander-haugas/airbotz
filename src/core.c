@@ -8137,8 +8137,19 @@ handle_audit_request(char *response, size_t response_size,
         size_t check_index;
         for (check_index = 0;
              check_index < audit_engine_check_count(); check_index++) {
-            struct audit_check_result *result = calloc(1, sizeof(*result));
+            struct audit_check_result *result;
             int n;
+            const struct audit_check_descriptor *descriptor =
+                audit_engine_check_at(check_index);
+            /*
+             * The default host audit intentionally excludes vulnerability
+             * intelligence. It is an independent category with its own
+             * explicit run, so package/CVE processing cannot slow system audit.
+             */
+            if (descriptor &&
+                strcmp(descriptor->category, "vulnerability") == 0)
+                continue;
+            result = calloc(1, sizeof(*result));
             if (!result)
                 return -1;
             if (audit_engine_run_check(check_index, result) != 0 &&
@@ -8291,6 +8302,7 @@ audit_worker_start(const char *category_filter, const char *check_filter)
      * subprocess deadline (60 seconds) so the audit can return its findings.
      */
     audit_worker_timeout_seconds =
+        (category_filter && strcmp(category_filter, "vulnerability") == 0) ||
         (check_filter && (strcmp(check_filter, "SYS-PKG-001") == 0 ||
                           strcmp(check_filter, "SYS-PKG-002") == 0 ||
                           strcmp(check_filter, "SYS-PKG-003") == 0)) ? 90U :
