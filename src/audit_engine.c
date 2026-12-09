@@ -5800,17 +5800,21 @@ cisa_json_object_end(const char *object, const char *limit)
 }
 
 static int
-cisa_cve_in_list(const char *list, const char *cve)
+cisa_cve_in_range(const char *start, const char *end, const char *cve)
 {
     size_t n;
     const char *p;
-    if (!list || !cve || !*list || strcmp(list, "none") == 0)
+    if (!start || !end || !cve || !*cve || start >= end)
         return 0;
     n = strlen(cve);
-    for (p = strstr(list, cve); p; p = strstr(p + 1, cve)) {
-        if ((p == list || p[-1] == ',') &&
-            (p[n] == '\0' || p[n] == ','))
+    for (p = start; p < end; ) {
+        const char *hit = strstr(p, cve);
+        if (!hit || hit >= end || (size_t)(end - hit) < n)
+            break;
+        if ((hit == start || hit[-1] == ',') &&
+            (hit + n == end || hit[n] == ','))
             return 1;
+        p = hit + 1;
     }
     return 0;
 }
@@ -5819,39 +5823,37 @@ static void
 cisa_packages_for_cve(const char *evidence, const char *cve,
     char *out, size_t capacity)
 {
-    const char *p = strstr(evidence, "package_advisories=");
+    const char *p;
     const char *limit;
     size_t used = 0;
+    if (!out || capacity == 0) return;
     out[0] = '\0';
+    if (!evidence || !cve || !*cve) return;
+    p = strstr(evidence, "package_advisories=");
     if (!p) return;
     p += strlen("package_advisories=");
     limit = strchr(p, ';');
     if (!limit) limit = p + strlen(p);
     while (p < limit) {
         const char *sep = memchr(p, '|', (size_t)(limit - p));
-        const char *at1 = memchr(p, '@', (size_t)((sep ? sep : limit) - p));
-        const char *at2;
         const char *end = sep ? sep : limit;
+        const char *at1 = memchr(p, '@', (size_t)(end - p));
+        const char *at2;
         if (!at1) break;
         at2 = memchr(at1 + 1, '@', (size_t)(end - at1 - 1));
         if (!at2) break;
         {
-            char cves[2048];
             size_t package_len = (size_t)(at1 - p);
-            size_t cve_len = (size_t)(at2 - at1 - 1);
-            if (cve_len < sizeof(cves)) {
-                memcpy(cves, at1 + 1, cve_len);
-                cves[cve_len] = '\0';
-                if (cisa_cve_in_list(cves, cve) && package_len > 0 &&
-                    package_len < 160) {
-                    int n = snprintf(out + used, capacity - used,
-                        "%s%.*s", used ? "," : "",
-                        (int)package_len, p);
-                    if (n > 0 && (size_t)n < capacity - used)
-                        used += (size_t)n;
-                    else
-                        break;
-                }
+            if (cisa_cve_in_range(at1 + 1, at2, cve) &&
+                package_len > 0 && package_len < 160 &&
+                used < capacity - 1) {
+                int n = snprintf(out + used, capacity - used,
+                    "%s%.*s", used ? "," : "",
+                    (int)package_len, p);
+                if (n > 0 && (size_t)n < capacity - used)
+                    used += (size_t)n;
+                else
+                    break;
             }
         }
         p = sep ? sep + 1 : limit;
@@ -6014,7 +6016,7 @@ check_cisa_kev(struct audit_check_result *result)
                                 char vendor[128] = "";
                                 char product[128] = "";
                                 char vuln_name[160] = "";
-                                char action[256] = "";
+                                char action[768] = "";
                                 char description[384] = "";
                                 char packages[512] = "";
                                 int detail_n;
@@ -8720,14 +8722,14 @@ static const struct audit_check_descriptor checks[] = {
     },
     {
         "SYS-PKG-002",
-        "system",
+        "vulnerability",
         "Installed package security advisories and CVEs",
         AUDIT_PRIVILEGE_ROOT,
         check_package_vulnerabilities
     },
     {
         "SYS-PKG-003",
-        "system",
+        "vulnerability",
         "Installed package CVEs listed in CISA Known Exploited Vulnerabilities",
         AUDIT_PRIVILEGE_ROOT,
         check_cisa_kev
