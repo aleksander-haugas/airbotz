@@ -71,7 +71,7 @@ run_vulnerability_correlate(const char *config_path)
 {
     enum { INVENTORY_LIMIT = 8 * 1024 * 1024,
            VUXML_LIMIT = 16 * 1024 * 1024,
-           PACKAGE_LIMIT = 32768, ADVISORY_LIMIT = 4096,
+           PACKAGE_LIMIT = 32768, ADVISORY_LIMIT = 8192,
            MATCH_LIMIT = 4096 };
     struct ab_config cfg;
     struct vulnerability_package *packages = NULL;
@@ -1116,7 +1116,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
