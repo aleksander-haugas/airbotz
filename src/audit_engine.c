@@ -5728,6 +5728,7 @@ cisa_json_string(const char *object, const char *limit, const char *key,
     char needle[64];
     const char *p;
     size_t used = 0, keylen;
+    int was_truncated = 0;
 
     if (!object || !limit || !key || !out || capacity == 0)
         return 0;
@@ -5765,11 +5766,13 @@ cisa_json_string(const char *object, const char *limit, const char *key,
                 ch = ' ';
             if (used + 1 < capacity)
                 out[used++] = (char)ch;
-            else
+            else {
+                was_truncated = 1;
                 break;
+            }
         }
         out[used] = '\0';
-        return 1;
+        return was_truncated ? 2 : 1;
     }
     out[0] = '\0';
     return 0;
@@ -6021,20 +6024,27 @@ check_cisa_kev(struct audit_check_result *result)
                                     object--;
                                 object_end = cisa_json_object_end(object,
                                     catalog + size);
-                                (void)cisa_json_string(object, object_end,
-                                    "dateAdded", date_added, sizeof(date_added));
-                                (void)cisa_json_string(object, object_end,
-                                    "dueDate", due_date, sizeof(due_date));
-                                (void)cisa_json_string(object, object_end,
-                                    "vendorProject", vendor, sizeof(vendor));
-                                (void)cisa_json_string(object, object_end,
-                                    "product", product, sizeof(product));
-                                (void)cisa_json_string(object, object_end,
-                                    "vulnerabilityName", vuln_name, sizeof(vuln_name));
-                                (void)cisa_json_string(object, object_end,
-                                    "requiredAction", action, sizeof(action));
-                                (void)cisa_json_string(object, object_end,
-                                    "shortDescription", description, sizeof(description));
+                                if (cisa_json_string(object, object_end,
+                                    "dateAdded", date_added, sizeof(date_added)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "dueDate", due_date, sizeof(due_date)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "vendorProject", vendor, sizeof(vendor)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "product", product, sizeof(product)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "vulnerabilityName", vuln_name, sizeof(vuln_name)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "requiredAction", action, sizeof(action)) == 2)
+                                    details_truncated = 1;
+                                if (cisa_json_string(object, object_end,
+                                    "shortDescription", description, sizeof(description)) == 2)
+                                    details_truncated = 1;
                                 cisa_packages_for_cve(pkg_result->evidence, id,
                                     packages, sizeof(packages));
                                 detail_n = snprintf(details + details_used,
