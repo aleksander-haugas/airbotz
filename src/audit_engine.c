@@ -5734,8 +5734,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
     };
     char output[262144];
     size_t used = 0, vulnerable_packages = 0, cve_count = 0;
-    size_t package_samples = 0, cve_samples = 0;
-    char packages[180] = "", cves[180] = "";
+    size_t cve_unique_count = 0, package_samples = 0, cve_samples = 0;
+    char packages[1024] = "", cves[32768] = "";
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
     int output_truncated = 0, package_samples_truncated = 0;
@@ -5878,7 +5878,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
                     char name[64];
                     size_t have = strlen(packages);
                     memcpy(name, line, len); name[len] = '\0';
-                    if (package_samples < 8 &&
+                    if (package_samples < 32 &&
                         strlen(name) + have + (have ? 1U : 0U) < sizeof(packages)) {
                         if (have) strlcat(packages, ",", sizeof(packages));
                         strlcat(packages, name, sizeof(packages));
@@ -5900,16 +5900,31 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 while (cve[len] && (isalnum((unsigned char)cve[len]) ||
                        cve[len] == '-') && len + 1 < sizeof(id)) len++;
                 if (len >= 12 && len < sizeof(id)) {
+                    char *existing;
+                    int already_seen = 0;
                     memcpy(id, cve, len); id[len] = '\0';
-                    if (cve_samples < 4 &&
-                        strlen(id) + have + (have ? 1U : 0U) < sizeof(cves)) {
-                        if (have) strlcat(cves, ",", sizeof(cves));
-                        strlcat(cves, id, sizeof(cves));
-                        cve_samples++;
-                    } else {
-                        cve_samples_truncated = 1;
+                    for (existing = strstr(cves, id); existing;
+                         existing = strstr(existing + 1, id)) {
+                        int left_ok = existing == cves || existing[-1] == ',';
+                        int right_ok = existing[len] == '\0' ||
+                            existing[len] == ',';
+                        if (left_ok && right_ok) {
+                            already_seen = 1;
+                            break;
+                        }
                     }
                     cve_count++;
+                    if (!already_seen) {
+                        if (cve_samples < 2048 &&
+                            strlen(id) + have + (have ? 1U : 0U) < sizeof(cves)) {
+                            if (have) strlcat(cves, ",", sizeof(cves));
+                            strlcat(cves, id, sizeof(cves));
+                            cve_samples++;
+                            cve_unique_count++;
+                        } else {
+                            cve_samples_truncated = 1;
+                        }
+                    }
                     cve += len;
                 } else {
                     cve += 4;
@@ -5950,9 +5965,10 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "no_known_package_vulnerabilities_in_local_database");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;cve_unique_count=%lu;packages=%s;cves=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
              db_age_days, (unsigned long)vulnerable_packages,
-             (unsigned long)cve_count, packages[0] ? packages : "none",
+             (unsigned long)cve_count, (unsigned long)cve_unique_count,
+             packages[0] ? packages : "none",
              cves[0] ? cves : "none", package_samples_truncated,
              cve_samples_truncated, output_truncated,
              WIFEXITED(status) ? WEXITSTATUS(status) : -1);
