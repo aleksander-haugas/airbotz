@@ -836,10 +836,11 @@ private:
     void request_audit_batch_item() {
         if (audit_batch_next_ >= audit_batch_end_) {
             audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
-                QStringLiteral("Controles %1–%2 de %3")
+                QStringLiteral("Controles %1–%2 de %3 · %4")
                     .arg(audit_batch_start_ + 1)
                     .arg(audit_batch_start_ + static_cast<size_t>(audit_table_->rowCount()))
-                    .arg(audit_total_));
+                    .arg(audit_total_)
+                    .arg(audit_counts_label_));
             audit_prev_button_->setEnabled(audit_batch_start_ > 0);
             audit_next_button_->setEnabled(audit_batch_start_ + 8 < audit_total_);
             if (audit_table_->rowCount() > 0) {
@@ -882,15 +883,22 @@ private:
                 const QString state = values.value(QStringLiteral("audit_state"));
                 audit_state_value_->setText(state == QStringLiteral("complete") ? QStringLiteral("Completada") :
                     state == QStringLiteral("running") ? QStringLiteral("En ejecución") : QStringLiteral("Sin ejecución"));
-                audit_page_label_->setText(QStringLiteral("PASS %1 · WARN %2 · FAIL %3 · ERROR %4 · INFO %5")
+                audit_counts_label_ = QStringLiteral("PASS %1 · WARN %2 · FAIL %3 · ERROR %4 · INFO %5")
                     .arg(values.value(QStringLiteral("audit_pass"), QStringLiteral("0")))
                     .arg(values.value(QStringLiteral("audit_warn"), QStringLiteral("0")))
                     .arg(values.value(QStringLiteral("audit_fail"), QStringLiteral("0")))
                     .arg(values.value(QStringLiteral("audit_error"), QStringLiteral("0")))
-                    .arg(values.value(QStringLiteral("audit_info"), QStringLiteral("0"))));
+                    .arg(values.value(QStringLiteral("audit_info"), QStringLiteral("0")));
+                audit_page_label_->setText(audit_counts_label_);
             }
             const QString record = values.value(QStringLiteral("audit_record"));
             if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") || record.isEmpty() || record == QStringLiteral("none")) {
+                if (fields.size() >= 2 && fields.at(0) == QStringLiteral("OK") && requested >= audit_total_) {
+                    audit_batch_next_ = audit_batch_end_;
+                    auditSocket->disconnectFromServer(); auditSocket->deleteLater();
+                    request_audit_batch_item();
+                    return;
+                }
                 audit_page_label_->setText(QStringLiteral("No se pudo cargar el control %1").arg(requested + 1));
                 auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
             }
@@ -1375,6 +1383,7 @@ private:
     size_t audit_batch_next_ = 0;
     size_t audit_batch_end_ = 0;
     size_t audit_selected_offset_ = 0;
+    QString audit_counts_label_;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
     QPushButton *lan_refresh_ = nullptr;
