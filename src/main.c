@@ -66,18 +66,71 @@ out:
     return rc;
 }
 
+struct vulnerability_stream_context {
+    const struct vulnerability_package *packages;
+    size_t package_count;
+    struct vulnerability_correlation_match *matches;
+    size_t match_capacity;
+    struct vulnerability_correlation_match *temporary_matches;
+    struct vulnerability_correlation_summary summary;
+};
+
+static int
+vulnerability_stream_match_equal(
+    const struct vulnerability_correlation_match *a,
+    const struct vulnerability_correlation_match *b)
+{
+    return strcmp(a->cve, b->cve) == 0 &&
+        strcmp(a->vid, b->vid) == 0 &&
+        strcmp(a->package_name, b->package_name) == 0 &&
+        strcmp(a->package_version, b->package_version) == 0;
+}
+
+static int
+vulnerability_stream_advisory(
+    const struct vulnerability_vuxml_advisory *advisory, void *opaque)
+{
+    struct vulnerability_stream_context *ctx = opaque;
+    struct vulnerability_correlation_summary part;
+    size_t i, j;
+
+    if (vulnerability_inventory_correlate(ctx->packages, ctx->package_count,
+            advisory, 1, vulnerability_pkg_version_compare, NULL,
+            ctx->temporary_matches, ctx->match_capacity, &part) != 0)
+        return -1;
+
+    ctx->summary.affected_package_advisories += part.affected_package_advisories;
+    ctx->summary.out_of_range_package_advisories += part.out_of_range_package_advisories;
+    ctx->summary.unknown_package_advisories += part.unknown_package_advisories;
+    ctx->summary.input_incomplete |= part.input_incomplete;
+    ctx->summary.output_truncated |= part.output_truncated;
+
+    for (i = 0; i < part.matches_stored; i++) {
+        for (j = 0; j < ctx->summary.matches_stored; j++)
+            if (vulnerability_stream_match_equal(&ctx->matches[j],
+                    &ctx->temporary_matches[i]))
+                break;
+        if (j < ctx->summary.matches_stored)
+            continue;
+        if (ctx->summary.matches_stored < ctx->match_capacity)
+            ctx->matches[ctx->summary.matches_stored++] = ctx->temporary_matches[i];
+        else
+            ctx->summary.output_truncated = 1;
+    }
+    return 0;
+}
+
 static int
 run_vulnerability_correlate(const char *config_path)
 {
     enum { INVENTORY_LIMIT = 8 * 1024 * 1024,
            VUXML_LIMIT = 16 * 1024 * 1024,
-           PACKAGE_LIMIT = 32768, ADVISORY_LIMIT = 8192,
-           MATCH_LIMIT = 4096 };
+           PACKAGE_LIMIT = 32768, MATCH_LIMIT = 4096 };
     struct ab_config cfg;
     struct vulnerability_package *packages = NULL;
-    struct vulnerability_vuxml_advisory *advisories = NULL;
     struct vulnerability_correlation_match *matches = NULL;
-    struct vulnerability_correlation_summary summary;
+    struct vulnerability_correlation_match *temporary_matches = NULL;
+    struct vulnerability_stream_context stream_context;
     char inventory_path[PATH_MAX];
     char *inventory_data = NULL, *vuxml_data = NULL;
     size_t inventory_len = 0, vuxml_len = 0, inventory_count = 0;
@@ -130,9 +183,9 @@ run_vulnerability_correlate(const char *config_path)
         goto out;
     }
     packages = calloc(PACKAGE_LIMIT, sizeof(*packages));
-    advisories = calloc(ADVISORY_LIMIT, sizeof(*advisories));
     matches = calloc(MATCH_LIMIT, sizeof(*matches));
-    if (!packages || !advisories || !matches) {
+    temporary_matches = calloc(MATCH_LIMIT, sizeof(*temporary_matches));
+    if (!packages || !matches || !temporary_matches) {
         fprintf(stderr, "Cannot allocate bounded vulnerability correlation buffers\n");
         goto out;
     }
@@ -148,43 +201,43 @@ run_vulnerability_correlate(const char *config_path)
         fprintf(stderr, "Cannot read trusted local VuXML database: /var/db/pkg/vuln.xml\n");
         goto out;
     }
-    advisory_count = vulnerability_inventory_parse_vuxml(vuxml_data,
-        vuxml_len, NULL, advisories, ADVISORY_LIMIT, &advisory_incomplete);
+    memset(&stream_context, 0, sizeof(stream_context));
+    stream_context.packages = packages;
+    stream_context.package_count = inventory_count;
+    stream_context.matches = matches;
+    stream_context.match_capacity = MATCH_LIMIT;
+    stream_context.temporary_matches = temporary_matches;
+    advisory_count = vulnerability_inventory_parse_vuxml_stream(vuxml_data,
+        vuxml_len, NULL, vulnerability_stream_advisory, &stream_context,
+        &advisory_incomplete);
+    stream_context.summary.input_incomplete |= advisory_incomplete;
     if (advisory_count == 0 || advisory_incomplete) {
-        fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\n",
+        fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\\n",
             advisory_count);
         if (advisory_count == 0)
             goto out;
     }
-    if (vulnerability_inventory_correlate(packages, inventory_count,
-            advisories, advisory_count, vulnerability_pkg_version_compare,
-            NULL, matches, MATCH_LIMIT, &summary) != 0) {
-        fprintf(stderr, "Vulnerability correlation failed\n");
-        goto out;
-    }
-    if (advisory_incomplete)
-        summary.input_incomplete = 1;
     printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu output_truncated=%d input_incomplete=%d\n",
-        inventory_count, advisory_count, summary.affected_package_advisories,
-        summary.out_of_range_package_advisories,
-        summary.unknown_package_advisories, summary.matches_stored,
-        summary.output_truncated, summary.input_incomplete);
-    for (i = 0; i < summary.matches_stored; i++) {
+        inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
+        stream_context.summary.out_of_range_package_advisories,
+        stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
+        stream_context.summary.output_truncated, stream_context.summary.input_incomplete);
+    for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
         printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s topic=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->topic);
     }
-    if (summary.affected_package_advisories)
+    if (stream_context.summary.affected_package_advisories)
         rc = 10;
-    else if (summary.input_incomplete || summary.output_truncated ||
-             summary.unknown_package_advisories)
+    else if (stream_context.summary.input_incomplete || stream_context.summary.output_truncated ||
+             stream_context.summary.unknown_package_advisories)
         rc = 12;
     else
         rc = 0;
 out:
+    free(temporary_matches);
     free(matches);
-    free(advisories);
     free(packages);
     free(vuxml_data);
     free(inventory_data);
