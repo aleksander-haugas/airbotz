@@ -8360,9 +8360,12 @@ audit_worker_launch_pending(void)
                 break;
             offset += (size_t)written;
         }
-        close(pipefd[1]);
-        free(report);
-        _exit(rc == 0 || strncmp(report, "ERROR", 5) == 0 ? 0 : 1);
+        {
+            int exit_status = (rc == 0 || strncmp(report, "ERROR", 5) == 0) ? 0 : 1;
+            close(pipefd[1]);
+            free(report);
+            _exit(exit_status);
+        }
     }
 
     close(pipefd[1]);
