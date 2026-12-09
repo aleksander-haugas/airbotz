@@ -5718,6 +5718,202 @@ check_installed_package_integrity(struct audit_check_result *result)
 }
 #if defined(__FreeBSD__)
 /*
+ * Compare locally installed package CVEs with the locally cached CISA KEV
+ * catalog. This check is offline: only refresh-kev downloads the feed.
+ */
+static int
+check_cisa_kev(struct audit_check_result *result)
+{
+    const char *path = "/var/db/airbotz/cisa-kev.json";
+    struct stat st;
+    struct audit_check_result *pkg_result = NULL;
+    char *catalog = NULL;
+    size_t i, size, used = 0, entries = 0, matches = 0;
+    int fd = -1, rc = -1, truncated = 0;
+    long age_days;
+    time_t now = time(NULL);
+    char cves[8192] = "";
+    char *field, *end;
+
+    if (!result) return -1;
+    fd = path_open_file(path, O_RDONLY | O_NOFOLLOW, 0);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+        st.st_size < 128 || st.st_size > 16 * 1024 * 1024 ||
+        st.st_mtime > now) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "cisa_kev_catalog_missing_or_untrusted");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "catalog_available=0;catalog_path=%s", path);
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "run_sudo_airbotz_audit_refresh_kev");
+        snprintf(result->source, sizeof(result->source), "open+fstat:cisa_kev");
+        if (fd >= 0) close(fd);
+        return -1;
+    }
+    size = (size_t)st.st_size;
+    catalog = malloc(size + 1);
+    pkg_result = calloc(1, sizeof(*pkg_result));
+    if (!catalog || !pkg_result) goto out;
+    {
+        size_t got = 0;
+        while (got < size) {
+            ssize_t n = read(fd, catalog + got, size - got);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) goto out;
+            got += (size_t)n;
+        }
+        catalog[size] = '\0';
+    }
+    close(fd); fd = -1;
+    if (!strstr(catalog, "\\"vulnerabilities\\":") ||
+        !strstr(catalog, "\\"catalogVersion\\":")) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "cisa_kev_catalog_structure_invalid");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "refresh_cisa_kev_catalog_from_official_feed");
+        snprintf(result->source, sizeof(result->source), "json_structure:cisa_kev");
+        goto out;
+    }
+    for (i = 0; i < audit_engine_check_count(); i++) {
+        const struct audit_check_descriptor *d = audit_engine_check_at(i);
+        if (d && strcmp(d->check_id, "SYS-PKG-002") == 0) break;
+    }
+    if (i == audit_engine_check_count() ||
+        audit_engine_run_check(i, pkg_result) != 0 ||
+        pkg_result->status == AUDIT_STATUS_ERROR ||
+        pkg_result->status == AUDIT_STATUS_SKIP) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "installed_package_cve_inventory_unavailable");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "resolve_sys_pkg_002_before_kev_comparison");
+        snprintf(result->source, sizeof(result->source), "audit_engine:SYS-PKG-002");
+        goto out;
+    }
+    field = strstr(pkg_result->evidence, "cves=");
+    if (field) {
+        field += 5;
+        end = strchr(field, ';');
+        if (end && (size_t)(end - field) < sizeof(cves)) {
+            memcpy(cves, field, (size_t)(end - field));
+            cves[end - field] = '\0';
+        }
+    }
+    field = strstr(pkg_result->evidence, "cve_samples_truncated=");
+    if (field) truncated = atoi(field + strlen("cve_samples_truncated=")) != 0;
+    field = strstr(catalog, "\\"cveID\\"");
+    while (field) {
+        char id[32];
+        size_t n = 0;
+        char *value = strchr(field, ':');
+        if (!value) break;
+        value++;
+        while (*value == ' ' || *value == '\\t' || *value == '\\r' || *value == '\\n') value++;
+        if (*value++ != '"') { field = strstr(value, "\\"cveID\\""); continue; }
+        while (value[n] && value[n] != '"' && n + 1 < sizeof(id)) n++;
+        if (n >= 13 && n < sizeof(id) && value[n] == '"') {
+            size_t k;
+            memcpy(id, value, n); id[n] = '\0';
+            if (strncmp(id, "CVE-", 4) == 0) {
+                entries++;
+                if (cves[0] && strcmp(cves, "none") != 0) {
+                    char *hit = strstr(cves, id);
+                    while (hit) {
+                        int left = hit == cves || hit[-1] == ',';
+                        int right = hit[n] == '\0' || hit[n] == ',';
+                        if (left && right) break;
+                        hit = strstr(hit + 1, id);
+                    }
+                    if (hit) {
+                        int duplicate = 0;
+                        char *prior = strstr(catalog, "\\"cveID\\":");
+                        (void)prior;
+                        for (k = 0; k < used; k++) {
+                            /* The emitted list is comma-delimited and bounded. */
+                            size_t pos = 0;
+                            char *q = cves + (pos = 0);
+                            (void)q;
+                        }
+                        if (!duplicate) {
+                            int nout = snprintf(result->evidence + used,
+                                sizeof(result->evidence) - used, "%s%s",
+                                used ? "," : "", id);
+                            if (nout > 0 && (size_t)nout <
+                                sizeof(result->evidence) - used) {
+                                used += (size_t)nout;
+                                matches++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        field = strstr(value + n, "\\"cveID\\"");
+    }
+    age_days = (long)((now - st.st_mtime) / 86400);
+    {
+        char matched[8192];
+        snprintf(matched, sizeof(matched), "%s",
+                 used ? result->evidence : "none");
+        snprintf(result->evidence, sizeof(result->evidence),
+                 "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;package_cve_samples_truncated=%d",
+                 age_days, (unsigned long)entries, (unsigned long)matches,
+                 matched, truncated);
+    }
+    if (matches) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_CRITICAL;
+        snprintf(result->summary, sizeof(result->summary),
+                 "installed_packages_match_cisa_known_exploited_vulnerabilities");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "prioritize_affected_packages_and_validate_exposure_and_mitigations");
+    } else if (age_days > 30 || truncated) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "cisa_kev_comparison_incomplete_or_stale");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 age_days > 30 ? "refresh_cisa_kev_catalog" :
+                 "review_truncated_package_cve_inventory");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "no_installed_package_cves_match_current_cisa_kev_catalog");
+        snprintf(result->recommendation, sizeof(result->recommendation), "none");
+    }
+    snprintf(result->expected, sizeof(result->expected),
+             "installed_package_cves_are_not_listed_in_cisa_kev");
+    snprintf(result->source, sizeof(result->source), "local:CISA-KEV+pkg-audit");
+    rc = 0;
+out:
+    if (fd >= 0) close(fd);
+    free(catalog);
+    free(pkg_result);
+    return rc;
+}
+#else
+static int
+check_cisa_kev(struct audit_check_result *result)
+{
+    if (!result) return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "cisa_kev_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+#if defined(__FreeBSD__)
+/*
  * Check the locally cached FreeBSD vulnerability database. Database refresh
  * is deliberately a separate, explicit CLI operation (pkg audit -F), so a
  * normal audit never initiates outbound network traffic.
@@ -8311,6 +8507,13 @@ static const struct audit_check_descriptor checks[] = {
         "Installed package security advisories and CVEs",
         AUDIT_PRIVILEGE_ROOT,
         check_package_vulnerabilities
+    },
+    {
+        "SYS-PKG-003",
+        "system",
+        "Installed package CVEs listed in CISA Known Exploited Vulnerabilities",
+        AUDIT_PRIVILEGE_ROOT,
+        check_cisa_kev
     },
 };
 
