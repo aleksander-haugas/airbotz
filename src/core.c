@@ -10367,6 +10367,68 @@ handle_readonly_status(const char *request, char *response,
         response[used] = '\0';
         return 0;
     }
+    if (strncmp(request, "AUDIT_PAGE ", 11) == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        const char *line;
+        size_t total = 0, index = 0;
+        audit_worker_poll();
+        errno = 0;
+        offset = strtoul(request + 11, &end, 10);
+        if (errno != 0 || !end || end == request + 11 || *end != '\0' ||
+            request[11] == '-' || offset > 1024UL) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid audit page request\n");
+            return -1;
+        }
+        if (audit_worker_pid > 0 || audit_worker_pending) {
+            (void)snprintf(response, response_size,
+                "OK schema=1 audit_state=running audit_total=0 audit_offset=%lu\n",
+                offset);
+            return 0;
+        }
+        if (!audit_worker_done || strncmp(audit_worker_report, "OK", 2) != 0) {
+            (void)snprintf(response, response_size,
+                "OK schema=1 audit_state=none audit_total=0 audit_offset=%lu\n",
+                offset);
+            return 0;
+        }
+        line = audit_worker_report;
+        while (*line) {
+            const char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            if (length >= 7 && strncmp(line, "schema=", 7) == 0)
+                total++;
+            if (!next)
+                break;
+            line = next + 1;
+        }
+        if (offset >= total) {
+            (void)snprintf(response, response_size,
+                "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_record=none\n",
+                total, offset);
+            return 0;
+        }
+        line = audit_worker_report;
+        while (*line) {
+            const char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            if (length >= 7 && strncmp(line, "schema=", 7) == 0) {
+                if (index++ == (size_t)offset) {
+                    int n = snprintf(response, response_size,
+                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_record=%.*s\n",
+                        total, offset, (int)length, line);
+                    if (n < 0 || (size_t)n >= response_size)
+                        return -1;
+                    return 0;
+                }
+            }
+            if (!next)
+                break;
+            line = next + 1;
+        }
+        return -1;
+    }
     if (strcmp(request, "STATUS") != 0) {
         (void)snprintf(response, response_size, "ERROR command not allowed\n");
         return -1;
