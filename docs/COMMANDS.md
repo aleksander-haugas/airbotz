@@ -199,6 +199,12 @@ Si el cliente responde que el daemon no está disponible, revisa `service airbot
 sudo airbotz audit
 ```
 
+La auditoría completa del host excluye deliberadamente la inteligencia de vulnerabilidades para mantener su ejecución ligera. Los controles de paquetes/CVE se ejecutan por separado:
+
+```sh
+sudo airbotz audit --category vulnerability
+```
+
 ### Filtrar por categoría
 
 Las categorías registradas en esta rama son exactamente:
