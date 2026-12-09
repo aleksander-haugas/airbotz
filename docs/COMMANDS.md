@@ -123,6 +123,7 @@ airbotz [-c <config>] audit --category <name>
 airbotz [-c <config>] audit --check <check-id>
 airbotz [-c <config>] audit refresh-vulnerabilities
 airbotz [-c <config>] audit refresh-kev
+airbotz [-c <config>] vulnerability inventory
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
 airbotz [-c <config>] ip add <address> permanent
@@ -191,7 +192,31 @@ Una captura `active` no garantiza visibilidad de todo el tráfico de la red. En 
 
 Si el cliente responde que el daemon no está disponible, revisa `service airbotz status`, la configuración cargada, el socket y sus permisos.
 
-## 6. Auditoría del host
+## 6. Inventario local de paquetes (Vulnerability Intelligence)
+
+```sh
+sudo airbotz vulnerability inventory
+```
+
+Genera una instantánea independiente del inventario de paquetes instalados. Ejecuta exclusivamente:
+
+```text
+pkg query -a '%n|%v|%o'
+```
+
+La consulta lee la base local de paquetes: no contacta repositorios, no refresca VuXML, no descarga KEV/EPSS y no instala, actualiza ni modifica paquetes. Requiere UID real y efectivo 0.
+
+El resultado se valida y publica atómicamente en:
+
+```text
+<storage_dir>/package-inventory.db
+```
+
+Incluye nombre, versión y origen de cada paquete, además de versión de formato, fecha de captura y número de registros. El fichero se crea con permisos root-only. Si la consulta falla, excede 60 segundos/8 MiB o produce registros inválidos/incompletos, AirBotz conserva la instantánea anterior y devuelve error; no publica un inventario parcial.
+
+Esta orden no ejecuta auditorías ni necesita que el daemon esté activo. Es la base local para correlacionar después paquetes con VuXML/CVE y, en capas separadas, KEV y EPSS. Las actualizaciones de esos catálogos siguen siendo acciones explícitas independientes.
+
+## 7. Auditoría del host
 
 ### Auditoría completa
 
@@ -455,7 +480,7 @@ Reemplaza deliberadamente el baseline por el estado actual. La CLI exige el argu
 
 El baseline local no es una instantánea atómica ni protege frente a un atacante privilegiado que pueda alterar el sistema y el propio manifiesto. La firma Ed25519 puede exigirse en `SYS-INTEGRITY-001` mediante `integrity_signature_required=true` e `integrity_public_key=/ruta/absoluta/clave-publica.pem`. El daemon verifica `system-baseline.db.sig` antes de comparar el baseline. La firma debe generarse fuera del daemon y copiarse al directorio `storage_dir` con propietario root y modo `0600`. Si está habilitada y falta/no valida, el control devuelve `ERROR`. La protección anti-rollback sigue pendiente.
 
-## 8. Direcciones gestionadas por AirBotz / PF
+## 9. Direcciones gestionadas por AirBotz / PF
 
 Estos comandos requieren el daemon activo. Administran las listas persistentes/temporales de direcciones de AirBotz; no son comandos generales de administración PF.
 
@@ -492,7 +517,7 @@ sudo airbotz ip remove 198.51.100.25 temporary
 
 Indica el tipo correcto. No elimines manualmente entradas de tablas PF compartidas sin revisar si pertenecen a AirBotz u otro servicio.
 
-## 9. Inventario ARP / IPv4
+## 10. Inventario ARP / IPv4
 
 Los comandos siguientes consultan o modifican el inventario y los anclajes de confianza locales de AirBotz.
 
@@ -566,7 +591,7 @@ sudo airbotz arp gateway reset 192.0.2.1 02:00:5e:10:00:01
 
 Ambas órdenes envían al daemon la dirección IPv4 y la MAC indicadas: `confirm` confirma la identidad observada y `reset` restablece el estado de referencia con los valores proporcionados. No las uses para aceptar una alerta sin verificar previamente el gateway real.
 
-## 10. Inventario IPv6 y routers de confianza
+## 11. Inventario IPv6 y routers de confianza
 
 ### Listar y paginar
 
@@ -615,7 +640,7 @@ sudo airbotz ipv6 routers trusted remove fe80::1
 
 Las direcciones link-local pueden repetirse en interfaces distintas. Confirma la interfaz y el dispositivo correcto antes de modificar la confianza.
 
-## 11. Utilidad Ed25519 para manifiestos exportados
+## 12. Utilidad Ed25519 para manifiestos exportados
 
 El ejecutable `airbotz-integrity-sign` es independiente del daemon. Su sintaxis implementada es:
 
@@ -667,7 +692,7 @@ La utilidad rechaza entradas que sean symlinks, requiere ficheros regulares, lim
 
 **Límite importante:** una firma válida demuestra que esos bytes fueron firmados por la clave privada correspondiente. No demuestra que el baseline estuviera limpio al firmarlo y no impide restaurar un manifiesto antiguo correctamente firmado. Cuando `integrity_signature_required=true`, `SYS-INTEGRITY-001` verifica `system-baseline.db.sig` antes de comparar el manifiesto. La protección anti-rollback aún no está implementada; un manifiesto antiguo firmado puede seguir siendo aceptado.
 
-## 12. Opciones de configuración reconocidas
+## 13. Opciones de configuración reconocidas
 
 La fuente de verdad es `config/airbotz.conf` junto con el parser `src/config.c`. Las claves principales reconocidas incluyen:
 
@@ -680,7 +705,7 @@ La fuente de verdad es `config/airbotz.conf` junto con el parser `src/config.c`.
 
 El parser rechaza claves desconocidas, claves repetidas, valores inválidos y configuraciones incoherentes. No inventes nombres de opciones: consulta el sample de la misma revisión antes de editar. Los valores permitidos y límites numéricos se validan en `src/config.c`.
 
-## 13. Patrones que puede observar el sniffer
+## 14. Patrones que puede observar el sniffer
 
 AirBotz utiliza captura pasiva mediante BPF: escucha el tráfico que atraviesa las interfaces configuradas y analiza las tramas recibidas. **No genera paquetes para explorar la red, no ejecuta Nmap ni realiza barridos activos.** Por tanto, solo puede observar actividad visible desde esas interfaces; el tráfico conmutado entre otros equipos puede no llegar a la interfaz monitorizada.
 
@@ -730,7 +755,7 @@ Ante una alerta:
 4. Verifica las parejas IP/MAC y los routers por una fuente independiente.
 5. Conserva logs y evidencia antes de modificar PF o listas de confianza.
 
-## 14. Diagnóstico breve
+## 15. Diagnóstico breve
 
 | Síntoma | Interpretación / siguiente comprobación |
 |---|---|
@@ -743,7 +768,7 @@ Ante una alerta:
 | Drops BPF aumentan | Se están perdiendo paquetes; las observaciones pueden estar incompletas. |
 | Gateway/ARP/IPv6 inesperado | Verifica topología, interfaz, dirección, MAC y cambios administrativos. |
 
-## 15. Referencias de implementación
+## 16. Referencias de implementación
 
 Para mantener este manual sincronizado con el código, las fuentes autoritativas de esta rama son:
 
