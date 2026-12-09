@@ -409,6 +409,13 @@ main(void)
         }
     }
 
+    /* AUDIT_PAGE is a separate read-only query and never starts an audit. */
+    if (rc == 0) failure_stage = "read-only AUDIT_PAGE idle state";
+    if (rc == 0 &&
+        readonly_child_request(readonly_path, "AUDIT_PAGE 0\\n",
+            "OK schema=1 audit_state=none audit_total=0 audit_offset=0\\n") != 0)
+        rc = 1;
+
     /* Monitor-only must reject all PF/address-management mutations. */
     if (rc == 0) failure_stage = "monitor-only mutation rejection";
     if (rc == 0) {
