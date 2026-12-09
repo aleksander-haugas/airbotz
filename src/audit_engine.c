@@ -5891,8 +5891,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
             }
             /*
              * pkg audit can print several CVE identifiers on one advisory
-             * line. Count every identifier, but retain only a small, valid
-             * sample that fits the fixed IPC evidence record.
+             * line. Count every reference, deduplicate identifiers, and
+             * retain the bounded unique list in the audit evidence record.
              */
             for (cve = strstr(line, "CVE-"); cve; ) {
                 char id[32];
