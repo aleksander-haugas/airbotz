@@ -257,7 +257,9 @@ Los rangos anteriores son familias de identificadores, no comandos de rango: par
 
 **Catálogo CISA Known Exploited Vulnerabilities (KEV)**
 
-`SYS-PKG-003` compara la muestra de CVE de `SYS-PKG-002` con los valores `cveID` del JSON local. Si la muestra de CVE de paquetes está truncada o el catálogo tiene más de 30 días, el resultado no se presenta como una comprobación completa. Una coincidencia KEV no demuestra compromiso del equipo ni accesibilidad del componente.\n\nLa descarga del catálogo CISA es una operación explícita e independiente de la auditoría:
+`SYS-PKG-003` compara la muestra de CVE de `SYS-PKG-002` con los valores `cveID` del JSON local. Si la muestra de CVE de paquetes está truncada o el catálogo tiene más de 30 días, el resultado no se presenta como una comprobación completa. Una coincidencia KEV no demuestra compromiso del equipo ni accesibilidad del componente.
+
+La descarga del catálogo CISA es una operación explícita e independiente de la auditoría:
 
 ```sh
 sudo airbotz audit refresh-kev
