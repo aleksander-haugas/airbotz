@@ -71,7 +71,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 58);
+    assert(audit_engine_check_count() == 59);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -1125,6 +1125,13 @@ main(void)
     assert(audit_engine_selection_matches(52, NULL, "SYS-PKG-001"));
     assert(audit_engine_selection_matches(53, "system", NULL));
     assert(audit_engine_selection_matches(53, NULL, "SYS-INTEGRITY-001"));
+    check = audit_engine_check_at(58);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-PKG-002") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(58, "system", NULL));
+    assert(audit_engine_selection_matches(58, NULL, "SYS-PKG-002"));
     {
         int rc = audit_engine_run_check(51, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR ||
