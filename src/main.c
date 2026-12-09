@@ -614,8 +614,6 @@ run_client(int argc, char **argv, const char *config_path)
         int readonly_query =
             (argc == 2 && (strcmp(argv[1], "status") == 0 ||
                             strcmp(argv[1], "audit") == 0)) ||
-            (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
-             strcmp(argv[2], "inventory") == 0) ||
             (argc == 4 && strcmp(argv[1], "audit") == 0 &&
              (strcmp(argv[2], "--category") == 0 ||
               strcmp(argv[2], "--check") == 0)) ||
