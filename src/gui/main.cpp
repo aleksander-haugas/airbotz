@@ -1166,6 +1166,7 @@ private:
             }
             const qsizetype newline = buffer.indexOf('\n');
             if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
+            auditSocket->setProperty("responseComplete", true);
             const QStringList fields = QString::fromUtf8(buffer.left(newline)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
             QHash<QString, QString> values;
             for (qsizetype i = 1; i < fields.size(); ++i) {
@@ -1192,12 +1193,11 @@ private:
             if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") || record.isEmpty() || record == QStringLiteral("none")) {
                 if (fields.size() >= 2 && fields.at(0) == QStringLiteral("OK") && requested >= audit_total_) {
                     audit_batch_next_ = audit_batch_end_;
-                    auditSocket->disconnectFromServer(); auditSocket->deleteLater();
-                    request_audit_batch_item();
+                    finish_audit_batch_socket(auditSocket, true);
                     return;
                 }
                 audit_page_label_->setText(QStringLiteral("No se pudo cargar el control %1").arg(requested + 1));
-                auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
+                finish_audit_batch_socket(auditSocket, false); return;
             }
             const QHash<QString, QString> item = values;
             const int row = audit_table_->rowCount();
@@ -1228,15 +1228,28 @@ private:
             audit_table_->setRowHidden(row, !audit_category_filter_.isEmpty() &&
                 item.value(QStringLiteral("category")) != audit_category_filter_);
             audit_batch_next_ = requested + 1;
-            auditSocket->disconnectFromServer(); auditSocket->deleteLater();
-            request_audit_batch_item();
+            finish_audit_batch_socket(auditSocket, true);
         });
         connect(auditSocket, &QLocalSocket::errorOccurred, this,
                 [auditSocket, this](QLocalSocket::LocalSocketError) {
+            if (auditSocket->property("responseComplete").toBool()) return;
             audit_page_label_->setText(QStringLiteral("Error al consultar los controles de auditoría."));
             auditSocket->deleteLater();
         });
         auditSocket->connectToServer(path, QIODevice::ReadWrite);
+    }
+    void finish_audit_batch_socket(QLocalSocket *auditSocket, bool continueBatch) {
+        auto finish = [this, auditSocket, continueBatch]() {
+            auditSocket->deleteLater();
+            if (continueBatch)
+                QTimer::singleShot(0, this, [this]() { request_audit_batch_item(); });
+        };
+        if (auditSocket->state() == QLocalSocket::UnconnectedState) {
+            finish();
+            return;
+        }
+        connect(auditSocket, &QLocalSocket::disconnected, this, finish);
+        auditSocket->disconnectFromServer();
     }
     void request_audit_page() {
         const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
