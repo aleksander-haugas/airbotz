@@ -82,7 +82,8 @@ run_cisa_kev_refresh(void)
         goto out;
     }
     fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0 || fstat(fd, &fst) != 0 || !S_ISREG(fst.st_mode) ||
+    if (fd < 0 || fchmod(fd, 0600) != 0 || fsync(fd) != 0 ||
+        fstat(fd, &fst) != 0 || !S_ISREG(fst.st_mode) ||
         fst.st_uid != 0 || (fst.st_mode & 0077) != 0 ||
         fst.st_size < 128 || fst.st_size > 16 * 1024 * 1024) {
         fprintf(stderr, "Downloaded CISA KEV file failed metadata/size validation\n");
