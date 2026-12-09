@@ -890,7 +890,12 @@ private:
             }
             if (urls.isEmpty())
                 html += QStringLiteral("<p>pkg audit no proporcionó una URL VuXML directa; se consultará el catálogo local por CVE.</p>");
-            html += vuxml_details_for_cves(cves);
+            if (!cves.isEmpty()) {
+                html += QStringLiteral("<p><i>Alcance de la correlación: los avisos siguientes comparten identificadores CVE con el paquete. Esta coincidencia no confirma por sí sola que la versión instalada esté dentro del rango afectado; consulta el apartado de paquetes y rangos del aviso original.</i></p>");
+                html += vuxml_details_for_cves(cves);
+            } else {
+                html += QStringLiteral("<p>No hay CVE asociados para buscar avisos en el catálogo VuXML.</p>");
+            }
             audit_package_detail_->setText(html);
         });
         layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
