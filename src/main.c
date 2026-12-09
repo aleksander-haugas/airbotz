@@ -299,7 +299,9 @@ run_vulnerability_inventory(const char *config_path)
     }
     if (fsync(output_fd) != 0 || fstat(output_fd, &fst) != 0 ||
         !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
-        (fst.st_mode & 0077) != 0 || close(output_fd) != 0) {
+        (fst.st_mode & 0077) != 0)
+        goto out;
+    if (close(output_fd) != 0) {
         output_fd = -1;
         goto out;
     }
