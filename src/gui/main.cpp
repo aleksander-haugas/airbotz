@@ -230,6 +230,8 @@ static QString audit_evidence_text(const QString &raw, const QString &source,
         {QStringLiteral("kev_matches"), QStringLiteral("Coincidencias con paquetes instalados")},
         {QStringLiteral("kev_cves"), QStringLiteral("CVE incluidos en CISA KEV (muestra)")},
         {QStringLiteral("kev_cve_list_truncated"), QStringLiteral("Lista de coincidencias KEV incompleta")},
+        {QStringLiteral("kev_details_count"), QStringLiteral("Avisos KEV detallados")},
+        {QStringLiteral("kev_details_truncated"), QStringLiteral("Detalle de avisos KEV limitado")},
         {QStringLiteral("package_cve_inventory_incomplete"), QStringLiteral("Inventario de CVE de paquetes incompleto")},
         {QStringLiteral("database_age_days"), QStringLiteral("Antigüedad de la base (días)")},
         {QStringLiteral("vulnerable_packages"), QStringLiteral("Paquetes vulnerables")},
@@ -268,6 +270,29 @@ static QString audit_evidence_text(const QString &raw, const QString &source,
         if (key == QStringLiteral("packages") || key == QStringLiteral("cves") ||
             key == QStringLiteral("package_advisories"))
             continue;
+        if (key == QStringLiteral("kev_details")) {
+            const QStringList records = pair.mid(equals + 1).split(QLatin1Char('|'), Qt::SkipEmptyParts);
+            for (const QString &record : records) {
+                const QStringList fields = record.split(QLatin1Char('~'));
+                if (fields.size() < 9) {
+                    lines.append(QStringLiteral("• Detalle KEV: registro incompleto"));
+                    continue;
+                }
+                lines.append(QStringLiteral("• %1 · añadido %2 · límite %3")
+                    .arg(fields.at(0), fields.at(1), fields.at(2)));
+                lines.append(QStringLiteral("  Proveedor/producto: %1 / %2")
+                    .arg(fields.at(3), fields.at(4)));
+                lines.append(QStringLiteral("  Vulnerabilidad: %1")
+                    .arg(fields.at(5)));
+                lines.append(QStringLiteral("  Acción requerida: %1")
+                    .arg(fields.at(6)));
+                lines.append(QStringLiteral("  Descripción: %1")
+                    .arg(fields.at(7)));
+                lines.append(QStringLiteral("  Paquetes relacionados: %1")
+                    .arg(fields.at(8)));
+            }
+            continue;
+        }
         const QString label = labels.value(key, key).replace(QLatin1Char('_'), QLatin1Char(' '));
         lines.append(QStringLiteral("• %1: %2").arg(label, pair.mid(equals + 1)));
     }
