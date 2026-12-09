@@ -28,6 +28,179 @@
 
 #if defined(__FreeBSD__)
 static int
+read_vulnerability_file(const char *path, size_t limit, int require_private,
+    char **data_out, size_t *length_out)
+{
+    int fd = -1, rc = -1;
+    struct stat st;
+    char *data = NULL;
+    size_t used = 0;
+    if (!path || !data_out || !length_out)
+        return -1;
+    *data_out = NULL;
+    *length_out = 0;
+    fd = path_open_file(path, O_RDONLY, 0);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+        (require_private && (st.st_mode & 0077) != 0) ||
+        st.st_size <= 0 || (uintmax_t)st.st_size > limit)
+        goto out;
+    data = malloc((size_t)st.st_size + 1U);
+    if (!data)
+        goto out;
+    while (used < (size_t)st.st_size) {
+        ssize_t n = read(fd, data + used, (size_t)st.st_size - used);
+        if (n > 0) used += (size_t)n;
+        else if (n < 0 && errno == EINTR) continue;
+        else goto out;
+    }
+    data[used] = '\0';
+    *data_out = data;
+    *length_out = used;
+    data = NULL;
+    rc = 0;
+out:
+    free(data);
+    if (fd >= 0) close(fd);
+    return rc;
+}
+
+static int
+run_vulnerability_correlate(const char *config_path)
+{
+    enum { INVENTORY_LIMIT = 8 * 1024 * 1024,
+           VUXML_LIMIT = 16 * 1024 * 1024,
+           PACKAGE_LIMIT = 32768, ADVISORY_LIMIT = 4096,
+           MATCH_LIMIT = 4096 };
+    struct ab_config cfg;
+    struct vulnerability_package *packages = NULL;
+    struct vulnerability_vuxml_advisory *advisories = NULL;
+    struct vulnerability_correlation_match *matches = NULL;
+    struct vulnerability_correlation_summary summary;
+    char inventory_path[PATH_MAX];
+    char *inventory_data = NULL, *vuxml_data = NULL;
+    size_t inventory_len = 0, vuxml_len = 0, inventory_count = 0;
+    size_t advisory_count = 0, match_count = 0, i, header_len;
+    int incomplete = 0, advisory_incomplete = 0, rc = 12;
+    char *newline, *save = NULL, *field, *end;
+    unsigned long long declared_count;
+
+    if (getuid() != 0 || geteuid() != 0) {
+        fprintf(stderr, "Vulnerability correlation requires real and effective UID 0. Use: sudo airbotz vulnerability correlate\n");
+        return 12;
+    }
+    if (config_load(config_path, &cfg) != 0) {
+        fprintf(stderr, "Cannot read AirBotz configuration: %s\n", config_path);
+        return 12;
+    }
+    if (snprintf(inventory_path, sizeof(inventory_path),
+            "%s/package-inventory.db", cfg.storage_dir) >=
+        (int)sizeof(inventory_path)) {
+        fprintf(stderr, "Package inventory path is too long\n");
+        return 12;
+    }
+    if (read_vulnerability_file(inventory_path, INVENTORY_LIMIT, 1,
+            &inventory_data, &inventory_len) != 0) {
+        fprintf(stderr, "Cannot read a trusted package inventory. Run: sudo airbotz vulnerability inventory\n");
+        goto out;
+    }
+    newline = memchr(inventory_data, '\n', inventory_len);
+    if (!newline) {
+        fprintf(stderr, "Package inventory header is malformed\n");
+        goto out;
+    }
+    header_len = (size_t)(newline - inventory_data);
+    inventory_data[header_len] = '\0';
+    field = strtok_r(inventory_data, "|", &save);
+    if (!field || strcmp(field, "AIRBOTZ_PACKAGE_INVENTORY") != 0 ||
+        !(field = strtok_r(NULL, "|", &save)) || strcmp(field, "1") != 0 ||
+        !(field = strtok_r(NULL, "|", &save)) || !*field ||
+        !(field = strtok_r(NULL, "|", &save))) {
+        fprintf(stderr, "Unsupported package inventory header\n");
+        goto out;
+    }
+    errno = 0;
+    declared_count = strtoull(field, &end, 10);
+    if (errno || !*field || *end || declared_count == 0 ||
+        declared_count > PACKAGE_LIMIT ||
+        !(field = strtok_r(NULL, "|", &save)) || strcmp(field, "complete") != 0 ||
+        strtok_r(NULL, "|", &save) != NULL) {
+        fprintf(stderr, "Package inventory count/state is invalid or incomplete\n");
+        goto out;
+    }
+    packages = calloc(PACKAGE_LIMIT, sizeof(*packages));
+    advisories = calloc(ADVISORY_LIMIT, sizeof(*advisories));
+    matches = calloc(MATCH_LIMIT, sizeof(*matches));
+    if (!packages || !advisories || !matches) {
+        fprintf(stderr, "Cannot allocate bounded vulnerability correlation buffers\n");
+        goto out;
+    }
+    inventory_count = vulnerability_inventory_parse_pkg_query(
+        newline + 1, inventory_len - header_len - 1, packages,
+        PACKAGE_LIMIT, &incomplete);
+    if (incomplete || inventory_count != (size_t)declared_count) {
+        fprintf(stderr, "Package inventory records do not match its complete header\n");
+        goto out;
+    }
+    if (read_vulnerability_file("/var/db/pkg/vuln.xml", VUXML_LIMIT, 0,
+            &vuxml_data, &vuxml_len) != 0) {
+        fprintf(stderr, "Cannot read trusted local VuXML database: /var/db/pkg/vuln.xml\n");
+        goto out;
+    }
+    advisory_count = vulnerability_inventory_parse_vuxml(vuxml_data,
+        vuxml_len, NULL, advisories, ADVISORY_LIMIT, &advisory_incomplete);
+    if (advisory_count == 0 || advisory_incomplete) {
+        fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\n",
+            advisory_count);
+        if (advisory_count == 0)
+            goto out;
+    }
+    if (vulnerability_inventory_correlate(packages, inventory_count,
+            advisories, advisory_count, vulnerability_pkg_version_compare,
+            NULL, matches, MATCH_LIMIT, &summary) != 0) {
+        fprintf(stderr, "Vulnerability correlation failed\n");
+        goto out;
+    }
+    if (advisory_incomplete)
+        summary.input_incomplete = 1;
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu output_truncated=%d input_incomplete=%d\n",
+        inventory_count, advisory_count, summary.affected_package_advisories,
+        summary.out_of_range_package_advisories,
+        summary.unknown_package_advisories, summary.matches_stored,
+        summary.output_truncated, summary.input_incomplete);
+    for (i = 0; i < summary.matches_stored; i++) {
+        const struct vulnerability_correlation_match *m = &matches[i];
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s topic=%s\n",
+            m->cve, m->vid, m->package_name, m->package_version,
+            m->origin, m->topic);
+    }
+    if (summary.affected_package_advisories)
+        rc = 10;
+    else if (summary.input_incomplete || summary.output_truncated ||
+             summary.unknown_package_advisories)
+        rc = 12;
+    else
+        rc = 0;
+out:
+    free(matches);
+    free(advisories);
+    free(packages);
+    free(vuxml_data);
+    free(inventory_data);
+    return rc;
+}
+#else
+static int
+run_vulnerability_correlate(const char *config_path)
+{
+    (void)config_path;
+    fprintf(stderr, "Vulnerability correlation is supported only on FreeBSD.\n");
+    return 12;
+}
+#endif
+
+#if defined(__FreeBSD__)
+static int
 run_cisa_kev_refresh(void)
 {
     static const char *url =
@@ -978,6 +1151,13 @@ int
 main(int argc, char **argv)
 {
     const char *config = "/usr/local/etc/airbotz/airbotz.conf";
+    if (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
+        strcmp(argv[2], "correlate") == 0)
+        return run_vulnerability_correlate(config);
+    if (argc == 5 && strcmp(argv[1], "-c") == 0 &&
+        strcmp(argv[3], "vulnerability") == 0 &&
+        strcmp(argv[4], "correlate") == 0)
+        return run_vulnerability_correlate(argv[2]);
     if (argc > 1 && strcmp(argv[1], "integrity") == 0)
         return run_integrity_cli(argc, argv, config);
     if (argc >= 4 && strcmp(argv[1], "-c") == 0 &&
