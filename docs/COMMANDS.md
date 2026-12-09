@@ -121,6 +121,7 @@ airbotz [-c <config>] status
 airbotz [-c <config>] audit
 airbotz [-c <config>] audit --category <name>
 airbotz [-c <config>] audit --check <check-id>
+airbotz [-c <config>] audit refresh-vulnerabilities
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
 airbotz [-c <config>] ip add <address> permanent
@@ -222,6 +223,8 @@ sudo airbotz audit --check AUTH-SSH-001
 sudo airbotz audit --check SYS-SERVICES-001
 sudo airbotz audit --check SYS-AUDIT-001
 sudo airbotz audit --check SYS-AUDIT-002
+sudo airbotz audit --check SYS-PKG-002
+sudo airbotz audit refresh-vulnerabilities
 sudo airbotz audit --check NET-PF-001
 ```
 
@@ -244,6 +247,21 @@ El identificador debe estar registrado en el catálogo compilado. Algunos contro
 | `NET-PF-001` | network | Estado runtime de PF, inventario de reglas/tablas, contadores y patrones que requieren revisión; solo lectura, no evalúa toda la semántica de orden de reglas ni demuestra eficacia del filtrado |
 
 Los rangos anteriores son familias de identificadores, no comandos de rango: para ejecutar un control hay que indicar un ID exacto existente.
+
+### Vulnerabilidades de paquetes
+
+`SYS-PKG-002` ejecuta `pkg audit` contra la base local ya descargada. La auditoría normal no inicia conexiones de red para actualizar esa base. Informa el número de paquetes afectados, los CVE reconocidos, la antigüedad de la base y diferencia una base ausente o antigua de un resultado limpio.
+
+La actualización es una acción explícita y separada:
+
+```sh
+sudo airbotz audit refresh-vulnerabilities
+sudo airbotz audit --check SYS-PKG-002
+```
+
+El primer comando ejecuta `pkg audit -F` mediante el binario validado de FreeBSD. Requiere root y conectividad hacia las fuentes configuradas. No instala ni actualiza paquetes; solo actualiza la base de avisos y muestra el resultado del gestor de paquetes. El segundo comando vuelve a evaluar los paquetes instalados usando esa base local.
+
+`SYS-PKG-001` sigue siendo independiente: verifica checksums y archivos esperados, no vulnerabilidades conocidas.
 
 ### Cancelar una auditoría
 
