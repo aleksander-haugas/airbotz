@@ -309,7 +309,7 @@ main(void)
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
     assert(audit_engine_selection_matches(57, "network", NULL));
     assert(audit_engine_selection_matches(57, NULL, "NET-PF-001"));
-    assert(audit_engine_check_at(58) == NULL);
+    assert(audit_engine_check_at(59) == NULL);
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
