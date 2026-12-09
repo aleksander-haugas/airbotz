@@ -5717,6 +5717,146 @@ check_installed_package_integrity(struct audit_check_result *result)
     return (result->status == AUDIT_STATUS_ERROR) ? -1 : 0;
 }
 #if defined(__FreeBSD__)
+/* Read one bounded JSON string property from a KEV vulnerability object.
+ * The CISA feed fields used here are strings; escaped delimiters are decoded
+ * conservatively so evidence remains a single, parseable audit field.
+ */
+static int
+cisa_json_string(const char *object, const char *limit, const char *key,
+    char *out, size_t capacity)
+{
+    char needle[64];
+    const char *p;
+    size_t used = 0, keylen;
+
+    if (!object || !limit || !key || !out || capacity == 0)
+        return 0;
+    keylen = strlen(key);
+    if (keylen + 3 >= sizeof(needle))
+        return 0;
+    snprintf(needle, sizeof(needle), "\"%s\"", key);
+    p = object;
+    while (p < limit && (p = strstr(p, needle)) != NULL && p < limit) {
+        const char *v;
+        if (p + strlen(needle) > limit)
+            break;
+        v = p + strlen(needle);
+        while (v < limit && (*v == ' ' || *v == '\t' ||
+               *v == '\r' || *v == '\n')) v++;
+        if (v >= limit || *v++ != ':') { p += strlen(needle); continue; }
+        while (v < limit && (*v == ' ' || *v == '\t' ||
+               *v == '\r' || *v == '\n')) v++;
+        if (v >= limit || *v++ != '"') { p += strlen(needle); continue; }
+        while (v < limit && *v != '"') {
+            unsigned char ch = (unsigned char)*v++;
+            if (ch == '\\' && v < limit) {
+                ch = (unsigned char)*v++;
+                if (ch == 'n' || ch == 'r' || ch == 't' ||
+                    ch == 'b' || ch == 'f')
+                    ch = ' ';
+                else if (ch == 'u') {
+                    unsigned k;
+                    for (k = 0; k < 4 && v < limit; k++, v++) { }
+                    ch = ' ';
+                }
+            }
+            if (ch < 0x20 || ch == ';' || ch == '|' ||
+                ch == '~' || ch == '@')
+                ch = ' ';
+            if (used + 1 < capacity)
+                out[used++] = (char)ch;
+            else
+                break;
+        }
+        out[used] = '\0';
+        return 1;
+    }
+    out[0] = '\0';
+    return 0;
+}
+
+static const char *
+cisa_json_object_end(const char *object, const char *limit)
+{
+    const char *p;
+    int depth = 0, in_string = 0, escaped = 0;
+
+    for (p = object; p < limit; p++) {
+        char ch = *p;
+        if (in_string) {
+            if (escaped) escaped = 0;
+            else if (ch == '\\') escaped = 1;
+            else if (ch == '"') in_string = 0;
+            continue;
+        }
+        if (ch == '"') in_string = 1;
+        else if (ch == '{') depth++;
+        else if (ch == '}' && --depth == 0) return p + 1;
+    }
+    return limit;
+}
+
+static int
+cisa_cve_in_list(const char *list, const char *cve)
+{
+    size_t n;
+    const char *p;
+    if (!list || !cve || !*list || strcmp(list, "none") == 0)
+        return 0;
+    n = strlen(cve);
+    for (p = strstr(list, cve); p; p = strstr(p + 1, cve)) {
+        if ((p == list || p[-1] == ',') &&
+            (p[n] == '\0' || p[n] == ','))
+            return 1;
+    }
+    return 0;
+}
+
+static void
+cisa_packages_for_cve(const char *evidence, const char *cve,
+    char *out, size_t capacity)
+{
+    const char *p = strstr(evidence, "package_advisories=");
+    const char *limit;
+    size_t used = 0;
+    out[0] = '\0';
+    if (!p) return;
+    p += strlen("package_advisories=");
+    limit = strchr(p, ';');
+    if (!limit) limit = p + strlen(p);
+    while (p < limit) {
+        const char *sep = memchr(p, '|', (size_t)(limit - p));
+        const char *at1 = memchr(p, '@', (size_t)((sep ? sep : limit) - p));
+        const char *at2;
+        const char *end = sep ? sep : limit;
+        if (!at1) break;
+        at2 = memchr(at1 + 1, '@', (size_t)(end - at1 - 1));
+        if (!at2) break;
+        {
+            char cves[2048];
+            size_t package_len = (size_t)(at1 - p);
+            size_t cve_len = (size_t)(at2 - at1 - 1);
+            if (cve_len < sizeof(cves)) {
+                memcpy(cves, at1 + 1, cve_len);
+                cves[cve_len] = '\0';
+                if (cisa_cve_in_list(cves, cve) && package_len > 0 &&
+                    package_len < 160) {
+                    int n = snprintf(out + used, capacity - used,
+                        "%s%.*s", used ? "," : "",
+                        (int)package_len, p);
+                    if (n > 0 && (size_t)n < capacity - used)
+                        used += (size_t)n;
+                    else
+                        break;
+                }
+            }
+        }
+        p = sep ? sep + 1 : limit;
+    }
+}
+#endif
+
+#if defined(__FreeBSD__)
 /*
  * Compare locally installed package CVEs with the locally cached CISA KEV
  * catalog. This check is offline: only refresh-kev downloads the feed.
