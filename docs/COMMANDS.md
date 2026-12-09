@@ -267,8 +267,9 @@ El comando obtiene el JSON oficial desde CISA y lo publica atómicamente como
 `/var/db/airbotz/cisa-kev.json`, después de validar el directorio, el ejecutable
 `fetch`, el tamaño y la estructura básica del documento. No ejecuta exploits ni
 actualiza paquetes. La auditoría normal no realiza conexiones para refrescar KEV.
-El control de coincidencias CVE/KEV se incorporará por separado; la mera descarga
-del catálogo no constituye una detección de explotación en el host.
+El control `SYS-PKG-003` utiliza este catálogo local para comparar los CVE
+detectados en los paquetes instalados. La descarga no ejecuta exploits ni
+demuestra que el host esté comprometido.
 
 `SYS-PKG-002` ejecuta `pkg audit` contra la base local ya descargada. La auditoría normal no inicia conexiones de red para actualizar esa base. Informa el número de paquetes afectados, el total de referencias CVE (incluidas repeticiones) y el número de identificadores CVE únicos. Retiene una muestra de hasta 512 identificadores CVE únicos y hasta 32 nombres de paquetes dentro de límites fijos; `cve_samples_truncated=1` indica que la muestra excedió su capacidad, `package_samples_truncated=1` que se superó el límite de paquetes y `output_truncated=1` que la salida original superó los 256 KiB. La asociación paquete/CVE dispone de un búfer independiente ampliado para evitar que la lista global de CVE consuma casi todo el espacio de evidencia. La lista se muestra en el detalle de Auditoría y no debe considerarse completa si cualquiera de esas marcas está activa. Además, `package_advisories` conserva registros con el formato `paquete@CVE1,CVE2@URL_VuXML|...` para mantener la asociación original entre el encabezado vulnerable, sus CVE y la referencia VuXML. `package_advisories_truncated=1` indica que no se pudo conservar toda esa relación. La GUI agrupa los avisos en una fila por paquete; al seleccionarlo, muestra los CVE y las referencias VuXML asociadas y permite abrir cada aviso cuando `pkg audit` proporcionó una URL. La ausencia de URL se muestra como dato no disponible; no se construye ni se adivina.
 
