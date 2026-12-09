@@ -8092,26 +8092,30 @@ handle_audit_request(char *response, size_t response_size,
         used = strlen(response);
         for (check_index = 0; check_index < audit_engine_check_count();
              check_index++) {
-            struct audit_check_result result;
+            struct audit_check_result *result;
             int n;
             if (!audit_engine_selection_matches(check_index,
                     category_filter, check_filter))
                 continue;
-            (void)audit_engine_run_check(check_index, &result);
+            result = calloc(1, sizeof(*result));
+            if (!result)
+                return -1;
+            (void)audit_engine_run_check(check_index, result);
             n = snprintf(response + used, response_size - used,
                 "schema=%u check=%s category=%s status=%s severity=%s "
                 "summary=%s evidence=%s recommendation=%s source=%s required_privilege=%s execution_context=%s duration_ms=%ld timestamp=%s\n",
-                result.schema_version, result.check_id, result.category,
-                audit_status_name(result.status),
-                audit_severity_name(result.severity),
-                result.summary[0] ? result.summary : "not_provided",
-                result.evidence[0] ? result.evidence : "not_provided",
-                result.recommendation[0] ? result.recommendation : "none",
-                result.source,
-                audit_privilege_name(result.privilege),
+                result->schema_version, result->check_id, result->category,
+                audit_status_name(result->status),
+                audit_severity_name(result->severity),
+                result->summary[0] ? result->summary : "not_provided",
+                result->evidence[0] ? result->evidence : "not_provided",
+                result->recommendation[0] ? result->recommendation : "none",
+                result->source,
+                audit_privilege_name(result->privilege),
                 geteuid() == 0 ? "root" : "user",
-                result.duration_ms,
-                result.timestamp[0] ? result.timestamp : "unavailable");
+                result->duration_ms,
+                result->timestamp[0] ? result->timestamp : "unavailable");
+            free(result);
             if (n < 0 || (size_t)n >= response_size - used)
                 return -1;
             used += (size_t)n;
@@ -8133,28 +8137,30 @@ handle_audit_request(char *response, size_t response_size,
         size_t check_index;
         for (check_index = 0;
              check_index < audit_engine_check_count(); check_index++) {
-            struct audit_check_result result;
-            if (audit_engine_run_check(check_index, &result) != 0 &&
-                result.status != AUDIT_STATUS_ERROR)
-                result.status = AUDIT_STATUS_ERROR;
-            {
-                int n = snprintf(response + used, response_size - used,
-                    "schema=%u check=%s category=%s status=%s severity=%s "
-                    "summary=%s evidence=%s recommendation=%s source=%s required_privilege=%s execution_context=%s duration_ms=%ld timestamp=%s\n",
-                    result.schema_version, result.check_id, result.category,
-                    audit_status_name(result.status),
-                    audit_severity_name(result.severity),
-                    result.summary[0] ? result.summary : "not_provided",
-                    result.evidence[0] ? result.evidence : "not_provided",
-                    result.recommendation[0] ? result.recommendation : "none",
-                    result.source,
-                    audit_privilege_name(result.privilege),
-                    geteuid() == 0 ? "root" : "user",
-                    result.duration_ms, result.timestamp[0] ? result.timestamp : "unavailable");
-                if (n < 0 || (size_t)n >= response_size - used)
-                    return -1;
-                used += (size_t)n;
-            }
+            struct audit_check_result *result = calloc(1, sizeof(*result));
+            int n;
+            if (!result)
+                return -1;
+            if (audit_engine_run_check(check_index, result) != 0 &&
+                result->status != AUDIT_STATUS_ERROR)
+                result->status = AUDIT_STATUS_ERROR;
+            n = snprintf(response + used, response_size - used,
+                "schema=%u check=%s category=%s status=%s severity=%s "
+                "summary=%s evidence=%s recommendation=%s source=%s required_privilege=%s execution_context=%s duration_ms=%ld timestamp=%s\n",
+                result->schema_version, result->check_id, result->category,
+                audit_status_name(result->status),
+                audit_severity_name(result->severity),
+                result->summary[0] ? result->summary : "not_provided",
+                result->evidence[0] ? result->evidence : "not_provided",
+                result->recommendation[0] ? result->recommendation : "none",
+                result->source,
+                audit_privilege_name(result->privilege),
+                geteuid() == 0 ? "root" : "user",
+                result->duration_ms, result->timestamp[0] ? result->timestamp : "unavailable");
+            free(result);
+            if (n < 0 || (size_t)n >= response_size - used)
+                return -1;
+            used += (size_t)n;
         }
     }
 
@@ -8317,12 +8323,17 @@ audit_worker_launch_pending(void)
         goto failed;
     }
     if (pid == 0) {
-        char report[IPC_RESPONSE_SIZE];
+        char *report;
         size_t offset = 0, used;
         ssize_t written;
         int rc;
 
         close(pipefd[0]);
+        report = calloc(1, IPC_RESPONSE_SIZE);
+        if (!report) {
+            close(pipefd[1]);
+            _exit(1);
+        }
 #ifdef AIRBOTZ_AUDIT_WORKER_TESTING
         {
             struct timespec test_delay = { 0, 400000000L };
@@ -8331,17 +8342,16 @@ audit_worker_launch_pending(void)
                 ;
         }
 #endif
-        memset(report, 0, sizeof(report));
-        rc = handle_audit_request(report, sizeof(report),
+        rc = handle_audit_request(report, IPC_RESPONSE_SIZE,
             audit_worker_category[0] ? audit_worker_category : NULL,
             audit_worker_check[0] ? audit_worker_check : NULL);
         if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
-            (void)snprintf(report, sizeof(report),
-                           "ERROR audit report incomplete or failed\n");
-        else if (report[0] == '\0')
-            (void)snprintf(report, sizeof(report),
-                           "ERROR audit worker could not produce a report\n");
-        used = strnlen(report, sizeof(report));
+            (void)snprintf(report, IPC_RESPONSE_SIZE,
+                           "ERROR audit report incomplete or failed\\n");
+        else if (report[0] == '\\0')
+            (void)snprintf(report, IPC_RESPONSE_SIZE,
+                           "ERROR audit worker could not produce a report\\n");
+        used = strnlen(report, IPC_RESPONSE_SIZE);
         while (offset < used) {
             written = write(pipefd[1], report + offset, used - offset);
             if (written < 0 && errno == EINTR)
@@ -8351,6 +8361,7 @@ audit_worker_launch_pending(void)
             offset += (size_t)written;
         }
         close(pipefd[1]);
+        free(report);
         _exit(rc == 0 || strncmp(report, "ERROR", 5) == 0 ? 0 : 1);
     }
 
