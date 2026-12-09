@@ -81,7 +81,7 @@ run_vulnerability_correlate(const char *config_path)
     char inventory_path[PATH_MAX];
     char *inventory_data = NULL, *vuxml_data = NULL;
     size_t inventory_len = 0, vuxml_len = 0, inventory_count = 0;
-    size_t advisory_count = 0, match_count = 0, i, header_len;
+    size_t advisory_count = 0, i, header_len;
     int incomplete = 0, advisory_incomplete = 0, rc = 12;
     char *newline, *save = NULL, *field, *end;
     unsigned long long declared_count;
@@ -1087,6 +1087,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s audit --check <check-id>\n"
             "  %s audit refresh-vulnerabilities  (explicit pkg audit -F database update)\n"
             "  %s vulnerability inventory  (local, read-only pkg query snapshot)\n"
+            "  %s vulnerability correlate  (local package/VuXML correlation)\n"
             "  %s audit cancel\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
