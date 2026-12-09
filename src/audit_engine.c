@@ -5737,6 +5737,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     char packages[180] = "", cves[180] = "";
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
+    int output_truncated = 0;
     pid_t child;
     struct stat db_stat;
     struct timespec started, current;
@@ -5824,8 +5825,10 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 ssize_t n = read(pipefd[0], chunk, sizeof(chunk));
                 if (n > 0) {
                     size_t copy = (size_t)n;
-                    if (copy > sizeof(output) - 1 - used)
+                    if (copy > sizeof(output) - 1 - used) {
                         copy = sizeof(output) - 1 - used;
+                        output_truncated = 1;
+                    }
                     if (copy) { memcpy(output + used, chunk, copy); used += copy; }
                 } else if (n == 0) { eof = 1; break; }
                 else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
@@ -5905,10 +5908,12 @@ check_package_vulnerabilities(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_HIGH;
         snprintf(result->summary, sizeof(result->summary),
                  "known_package_vulnerabilities_reported");
-    } else if (db_age_days > 30) {
+    } else if (db_age_days > 30 || output_truncated) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
+                 output_truncated ?
+                 "package_vulnerability_output_truncated_review_required" :
                  "no_vulnerabilities_reported_but_database_is_stale");
     } else {
         result->status = AUDIT_STATUS_PASS;
@@ -5917,17 +5922,17 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "no_known_package_vulnerabilities_in_local_database");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;exit_code=%d",
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;output_truncated=%d;exit_code=%d",
              db_age_days, (unsigned long)vulnerable_packages,
              (unsigned long)cve_count, packages[0] ? packages : "none",
-             cves[0] ? cves : "none",
+             cves[0] ? cves : "none", output_truncated,
              WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     snprintf(result->expected, sizeof(result->expected),
              "installed_packages_have_no_known_advisories_in_a_recent_vulnerability_database");
     snprintf(result->recommendation, sizeof(result->recommendation),
              vulnerable_packages || cve_count ?
              "review_each_advisory_and_update_affected_packages_from_trusted_repositories" :
-             db_age_days > 30 ?
+             (db_age_days > 30 || output_truncated) ?
              "refresh_vulnerability_database_with_explicit_pkg_audit_F" : "none");
     snprintf(result->source, sizeof(result->source),
              "fexecve:/usr/local/sbin/pkg audit");
