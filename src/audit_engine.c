@@ -5732,7 +5732,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
         (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
         (char *)"LC_ALL=C", NULL
     };
-    char output[262144];
+    char *output = NULL;
     size_t used = 0, vulnerable_packages = 0, cve_count = 0;
     size_t cve_unique_count = 0, package_samples = 0, cve_samples = 0;
     char packages[1024] = "", cves[32768] = "";
@@ -5789,9 +5789,25 @@ check_package_vulnerabilities(struct audit_check_result *result)
             return -1;
         }
     }
+    /*
+     * pkg audit output can be large. Keep its bounded capture buffer on the
+     * heap so the enlarged evidence structure does not exhaust the daemon
+     * worker's comparatively small FreeBSD process stack.
+     */
+    output = malloc(262144U);
+    if (!output) {
+        close(executable);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_output_allocation_failed");
+        snprintf(result->source, sizeof(result->source), "malloc:pkg_audit_output");
+        return -1;
+    }
     if (clock_gettime(CLOCK_MONOTONIC, &started) != 0 ||
         pipe(pipefd) != 0) {
         close(executable);
+        free(output);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5802,6 +5818,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     child = fork();
     if (child < 0) {
         close(executable); close(pipefd[0]); close(pipefd[1]);
+        free(output);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5828,8 +5845,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
                 ssize_t n = read(pipefd[0], chunk, sizeof(chunk));
                 if (n > 0) {
                     size_t copy = (size_t)n;
-                    if (copy > sizeof(output) - 1 - used) {
-                        copy = sizeof(output) - 1 - used;
+                    if (copy > 262144U - 1U - used) {
+                        copy = 262144U - 1U - used;
                         output_truncated = 1;
                     }
                     if (copy) { memcpy(output + used, chunk, copy); used += copy; }
@@ -5854,6 +5871,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
         (void)kill(child, SIGKILL);
         while (waitpid(child, &status, 0) < 0 && errno == EINTR) ;
         close(pipefd[0]);
+        free(output);
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5985,6 +6003,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
              output_truncated ? "review_truncated_pkg_audit_output" : "none");
     snprintf(result->source, sizeof(result->source),
              "fexecve:/usr/local/sbin/pkg audit");
+    free(output);
     return result->status == AUDIT_STATUS_ERROR ? -1 : 0;
 }
 #else
