@@ -79,6 +79,7 @@ struct vulnerability_stream_context {
     size_t parse_range;
     size_t parse_cve;
     size_t parse_capacity;
+    char parse_issue_samples[2048];
 };
 
 static int
@@ -107,12 +108,18 @@ vulnerability_stream_advisory(
         return -1;
 
     if (flags) {
+        size_t used = strlen(ctx->parse_issue_samples);
         ctx->parse_issue_records++;
         if (flags & VUXML_PARSE_MISSING_VID) ctx->parse_missing_vid++;
         if (flags & VUXML_PARSE_PACKAGE) ctx->parse_package++;
         if (flags & VUXML_PARSE_RANGE) ctx->parse_range++;
         if (flags & VUXML_PARSE_CVE) ctx->parse_cve++;
         if (flags & VUXML_PARSE_CAPACITY) ctx->parse_capacity++;
+        if (used < sizeof(ctx->parse_issue_samples) - 1U)
+            (void)snprintf(ctx->parse_issue_samples + used,
+                sizeof(ctx->parse_issue_samples) - used, "%s%s:0x%x",
+                used ? "," : "", advisory->vid[0] ? advisory->vid : "no-vid",
+                flags);
     }
     ctx->summary.affected_package_advisories += part.affected_package_advisories;
     ctx->summary.out_of_range_package_advisories += part.out_of_range_package_advisories;
@@ -232,14 +239,15 @@ run_vulnerability_correlate(const char *config_path)
         if (advisory_count == 0)
             goto out;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu\n",
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
         stream_context.summary.output_truncated, stream_context.summary.input_incomplete,
         stream_context.parse_issue_records, stream_context.parse_missing_vid,
         stream_context.parse_package, stream_context.parse_range,
-        stream_context.parse_cve, stream_context.parse_capacity);
+        stream_context.parse_cve, stream_context.parse_capacity,
+        stream_context.parse_issue_samples);
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
         printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s topic=%s\n",
