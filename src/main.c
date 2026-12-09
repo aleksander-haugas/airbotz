@@ -330,6 +330,7 @@ run_vulnerability_correlate(const char *config_path)
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
+        unique_cves, unique_packages, unique_package_cves,
         kev_catalog_available ? "available" : "unavailable", kev_match_records,
         epss_catalog_available ? "available" : "unavailable", epss_match_records,
         priority_known_exploited, priority_elevated, priority_moderate,
