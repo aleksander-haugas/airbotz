@@ -291,9 +291,14 @@ La salida distingue:
   `unique_package_cves`: cantidades deduplicadas, separadas de `matches`,
   que conserva la procedencia por aviso/rango. Después de las líneas
   `AFFECTED`, `PACKAGE_SUMMARY` emite una línea por paquete/versión con
-  CVE únicos afectados, CVE KEV, CVE con EPSS y la puntuación EPSS máxima
-  disponible. Estas líneas son agregados informativos; no sustituyen el detalle
-  individual ni significan que el paquete esté explotado.
+  CVE únicos afectados, CVE KEV, CVE con EPSS y la puntuación EPSS máxima.
+  También identifica `top_cve`, `top_priority`, `top_kev`, `top_epss`,
+  `top_vuxml` y `top_range`: el CVE de mayor prioridad según KEV y las
+  bandas EPSS operativas, junto con un aviso VuXML y rango concretos que lo
+  documentan. Si el mismo CVE aparece en varios avisos/rangos, el resumen
+  conserva una de esas procedencias; las líneas `AFFECTED` siguen siendo la
+  referencia completa y no se fusionan rangos. Estos agregados no significan
+  que el paquete esté explotado ni que el equipo esté comprometido.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
