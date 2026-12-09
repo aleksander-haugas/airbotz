@@ -5872,7 +5872,7 @@ check_cisa_kev(struct audit_check_result *result)
     char matched[8192] = "";
     char details[12000] = "";
     size_t details_used = 0, detail_records = 0;
-    int details_truncated = 0;
+    int details_truncated = 0, package_associations_incomplete = 0;
     int fd = -1, rc = -1, truncated = 0, match_list_truncated = 0;
     long age_days;
     time_t now = time(NULL);
@@ -5958,6 +5958,9 @@ check_cisa_kev(struct audit_check_result *result)
     if (field && atoi(field + strlen("vulnerable_packages=")) > 0 &&
         (!cves[0] || strcmp(cves, "none") == 0))
         truncated = 1;
+    field = strstr(pkg_result->evidence, "package_advisories_truncated=");
+    if (field && atoi(field + strlen("package_advisories_truncated=")) != 0)
+        package_associations_incomplete = 1;
     field = strstr(catalog, "\"cveID\"");
     while (field) {
         char id[32];
@@ -6045,7 +6048,7 @@ check_cisa_kev(struct audit_check_result *result)
                                     vuln_name[0] ? vuln_name : "na",
                                     action[0] ? action : "na",
                                     description[0] ? description : "na",
-                                    packages[0] ? packages : "unresolved");
+                                    packages[0] ? packages : (package_associations_incomplete ? "unknown_incomplete_inventory" : "unresolved"));
                                 if (detail_n > 0 &&
                                     (size_t)detail_n < sizeof(details) - details_used) {
                                     details_used += (size_t)detail_n;
@@ -6065,11 +6068,11 @@ check_cisa_kev(struct audit_check_result *result)
     }
     age_days = (long)((now - st.st_mtime) / 86400);
     snprintf(result->evidence, sizeof(result->evidence),
-             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;kev_details=%s;kev_details_count=%lu;kev_details_truncated=%d;package_cve_inventory_incomplete=%d",
+             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;kev_details=%s;kev_details_count=%lu;kev_details_truncated=%d;package_association_incomplete=%d;package_cve_inventory_incomplete=%d",
              age_days, (unsigned long)entries, (unsigned long)matches,
              used ? matched : "none", match_list_truncated,
              details_used ? details : "none", (unsigned long)detail_records,
-             details_truncated, truncated);
+             details_truncated, package_associations_incomplete, truncated);
     if (matches) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_CRITICAL;
