@@ -44,13 +44,13 @@ run_cisa_kev_refresh(void)
     };
 
     if (geteuid() != 0) {
-        fprintf(stderr, "Refreshing CISA KEV requires root. Use: sudo airbotz audit refresh-kev\\n");
+        fprintf(stderr, "Refreshing CISA KEV requires root. Use: sudo airbotz audit refresh-kev\n");
         return 12;
     }
     dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (dirfd < 0 || fstat(dirfd, &dst) != 0 || !S_ISDIR(dst.st_mode) ||
         dst.st_uid != 0 || (dst.st_mode & 0022) != 0) {
-        fprintf(stderr, "CISA KEV storage directory is unavailable or unsafe: %s\\n", directory);
+        fprintf(stderr, "CISA KEV storage directory is unavailable or unsafe: %s\n", directory);
         goto out;
     }
     if (snprintf(temporary, sizeof(temporary), "%s/cisa-kev.json.tmp.XXXXXX",
@@ -61,11 +61,12 @@ run_cisa_kev_refresh(void)
     fd = mkstemp(temporary);
     if (fd < 0 || fchmod(fd, 0600) != 0) goto out;
     close(fd); fd = -1;
+    if (unlink(temporary) != 0) goto out;
     executable = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
     if (executable < 0 || fstat(executable, &fst) != 0 ||
         !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
         (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
-        fprintf(stderr, "Cannot validate /usr/bin/fetch; refusing CISA download\\n");
+        fprintf(stderr, "Cannot validate /usr/bin/fetch; refusing CISA download\n");
         goto out;
     }
     child = fork();
@@ -77,34 +78,34 @@ run_cisa_kev_refresh(void)
     while (waitpid(child, &status, 0) < 0)
         if (errno != EINTR) goto out;
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        fprintf(stderr, "CISA KEV download failed\\n");
+        fprintf(stderr, "CISA KEV download failed\n");
         goto out;
     }
     fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0 || fstat(fd, &fst) != 0 || !S_ISREG(fst.st_mode) ||
         fst.st_uid != 0 || (fst.st_mode & 0077) != 0 ||
         fst.st_size < 128 || fst.st_size > 16 * 1024 * 1024) {
-        fprintf(stderr, "Downloaded CISA KEV file failed metadata/size validation\\n");
+        fprintf(stderr, "Downloaded CISA KEV file failed metadata/size validation\n");
         goto out;
     }
     {
         char header[4096];
         ssize_t n = read(fd, header, sizeof(header) - 1);
         if (n <= 0) goto out;
-        header[n] = '\\0';
-        if (!strstr(header, "\\"vulnerabilities\\"") ||
-            !strstr(header, "\\"catalogVersion\\"")) {
-            fprintf(stderr, "Downloaded file does not look like the CISA KEV catalog\\n");
+        header[n] = '\0';
+        if (!strstr(header, "\"vulnerabilities\"") ||
+            !strstr(header, "\"catalogVersion\"")) {
+            fprintf(stderr, "Downloaded file does not look like the CISA KEV catalog\n");
             goto out;
         }
     }
     close(fd); fd = -1;
     if (renameat(AT_FDCWD, temporary, AT_FDCWD, final_path) != 0 ||
         fsync(dirfd) != 0) {
-        fprintf(stderr, "Cannot atomically publish CISA KEV catalog\\n");
+        fprintf(stderr, "Cannot atomically publish CISA KEV catalog\n");
         goto out;
     }
-    printf("CISA KEV catalog refreshed: %s (%lld bytes)\\n",
+    printf("CISA KEV catalog refreshed: %s (%lld bytes)\n",
            final_path, (long long)fst.st_size);
     rc = 0;
 out:
