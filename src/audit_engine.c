@@ -5729,6 +5729,7 @@ check_cisa_kev(struct audit_check_result *result)
     struct audit_check_result *pkg_result = NULL;
     char *catalog = NULL;
     size_t i, size, used = 0, entries = 0, matches = 0;
+    char matched[8192] = "";
     int fd = -1, rc = -1, truncated = 0;
     long age_days;
     time_t now = time(NULL);
@@ -5831,21 +5832,20 @@ check_cisa_kev(struct audit_check_result *result)
                         hit = strstr(hit + 1, id);
                     }
                     if (hit) {
+                        char *seen = strstr(matched, id);
                         int duplicate = 0;
-                        char *prior = strstr(catalog, "\\"cveID\\":");
-                        (void)prior;
-                        for (k = 0; k < used; k++) {
-                            /* The emitted list is comma-delimited and bounded. */
-                            size_t pos = 0;
-                            char *q = cves + (pos = 0);
-                            (void)q;
+                        while (seen) {
+                            int left = seen == matched || seen[-1] == ',';
+                            int right = seen[n] == '\\0' || seen[n] == ',';
+                            if (left && right) { duplicate = 1; break; }
+                            seen = strstr(seen + 1, id);
                         }
                         if (!duplicate) {
-                            int nout = snprintf(result->evidence + used,
-                                sizeof(result->evidence) - used, "%s%s",
+                            int nout = snprintf(matched + used,
+                                sizeof(matched) - used, "%s%s",
                                 used ? "," : "", id);
                             if (nout > 0 && (size_t)nout <
-                                sizeof(result->evidence) - used) {
+                                sizeof(matched) - used) {
                                 used += (size_t)nout;
                                 matches++;
                             }
@@ -5857,15 +5857,10 @@ check_cisa_kev(struct audit_check_result *result)
         field = strstr(value + n, "\\"cveID\\"");
     }
     age_days = (long)((now - st.st_mtime) / 86400);
-    {
-        char matched[8192];
-        snprintf(matched, sizeof(matched), "%s",
-                 used ? result->evidence : "none");
-        snprintf(result->evidence, sizeof(result->evidence),
-                 "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;package_cve_samples_truncated=%d",
-                 age_days, (unsigned long)entries, (unsigned long)matches,
-                 matched, truncated);
-    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;package_cve_samples_truncated=%d",
+             age_days, (unsigned long)entries, (unsigned long)matches,
+             used ? matched : "none", truncated);
     if (matches) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_CRITICAL;
