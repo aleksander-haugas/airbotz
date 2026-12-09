@@ -5769,8 +5769,8 @@ check_cisa_kev(struct audit_check_result *result)
         catalog[size] = '\0';
     }
     close(fd); fd = -1;
-    if (!strstr(catalog, "\\"vulnerabilities\\":") ||
-        !strstr(catalog, "\\"catalogVersion\\":")) {
+    if (!strstr(catalog, "\"vulnerabilities\":") ||
+        !strstr(catalog, "\"catalogVersion\":")) {
         result->status = AUDIT_STATUS_ERROR;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
@@ -5808,15 +5808,15 @@ check_cisa_kev(struct audit_check_result *result)
     }
     field = strstr(pkg_result->evidence, "cve_samples_truncated=");
     if (field) truncated = atoi(field + strlen("cve_samples_truncated=")) != 0;
-    field = strstr(catalog, "\\"cveID\\"");
+    field = strstr(catalog, "\"cveID\"");
     while (field) {
         char id[32];
         size_t n = 0;
         char *value = strchr(field, ':');
         if (!value) break;
         value++;
-        while (*value == ' ' || *value == '\\t' || *value == '\\r' || *value == '\\n') value++;
-        if (*value++ != '"') { field = strstr(value, "\\"cveID\\""); continue; }
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n') value++;
+        if (*value++ != '"') { field = strstr(value, "\"cveID\""); continue; }
         while (value[n] && value[n] != '"' && n + 1 < sizeof(id)) n++;
         if (n >= 13 && n < sizeof(id) && value[n] == '"') {
             memcpy(id, value, n); id[n] = '\0';
@@ -5835,7 +5835,7 @@ check_cisa_kev(struct audit_check_result *result)
                         int duplicate = 0;
                         while (seen) {
                             int left = seen == matched || seen[-1] == ',';
-                            int right = seen[n] == '\\0' || seen[n] == ',';
+                            int right = seen[n] == '\0' || seen[n] == ',';
                             if (left && right) { duplicate = 1; break; }
                             seen = strstr(seen + 1, id);
                         }
@@ -5853,7 +5853,7 @@ check_cisa_kev(struct audit_check_result *result)
                 }
             }
         }
-        field = strstr(value + n, "\\"cveID\\"");
+        field = strstr(value + n, "\"cveID\"");
     }
     age_days = (long)((now - st.st_mtime) / 86400);
     snprintf(result->evidence, sizeof(result->evidence),
