@@ -834,7 +834,7 @@ private:
         request_audit_batch_item();
     }
     void request_audit_batch_item() {
-        if (audit_batch_next_ >= audit_total_ || audit_batch_next_ >= audit_batch_end_) {
+        if (audit_batch_next_ >= audit_batch_end_) {
             audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
                 QStringLiteral("Controles %1–%2 de %3")
                     .arg(audit_batch_start_ + 1)
@@ -873,6 +873,21 @@ private:
             for (qsizetype i = 1; i < fields.size(); ++i) {
                 const qsizetype equals = fields.at(i).indexOf(QLatin1Char('='));
                 if (equals > 0) values.insert(fields.at(i).left(equals), fields.at(i).mid(equals + 1));
+            }
+            bool totalOk = false;
+            const qulonglong total = values.value(QStringLiteral("audit_total")).toULongLong(&totalOk);
+            if (totalOk && total <= 1024) {
+                audit_total_ = static_cast<size_t>(total);
+                audit_total_value_->setText(QString::number(audit_total_));
+                const QString state = values.value(QStringLiteral("audit_state"));
+                audit_state_value_->setText(state == QStringLiteral("complete") ? QStringLiteral("Completada") :
+                    state == QStringLiteral("running") ? QStringLiteral("En ejecución") : QStringLiteral("Sin ejecución"));
+                audit_page_label_->setText(QStringLiteral("PASS %1 · WARN %2 · FAIL %3 · ERROR %4 · INFO %5")
+                    .arg(values.value(QStringLiteral("audit_pass"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("audit_warn"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("audit_fail"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("audit_error"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("audit_info"), QStringLiteral("0"))));
             }
             const QString record = values.value(QStringLiteral("audit_record"));
             if (fields.size() < 2 || fields.at(0) != QStringLiteral("OK") || record.isEmpty() || record == QStringLiteral("none")) {
