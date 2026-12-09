@@ -316,9 +316,10 @@ main(void)
     check = audit_engine_check_at(59);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PKG-003") == 0);
-    assert(strcmp(check->category, "system") == 0);
+    assert(strcmp(check->category, "vulnerability") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(59, "system", NULL));
+    assert(audit_engine_selection_matches(59, "vulnerability", NULL));
+    assert(!audit_engine_selection_matches(59, "system", NULL));
     assert(audit_engine_selection_matches(59, NULL, "SYS-PKG-003"));
 
     assert(audit_engine_selection_matches(0, "system", NULL));
