@@ -225,7 +225,9 @@ sudo airbotz audit --check SYS-SERVICES-001
 sudo airbotz audit --check SYS-AUDIT-001
 sudo airbotz audit --check SYS-AUDIT-002
 sudo airbotz audit --check SYS-PKG-002
+sudo airbotz audit --check SYS-PKG-003
 sudo airbotz audit refresh-vulnerabilities
+sudo airbotz audit refresh-kev
 sudo airbotz audit --check NET-PF-001
 ```
 
@@ -241,6 +243,8 @@ El identificador debe estar registrado en el catálogo compilado. Algunos contro
 | `SYS-STORAGE-001..005` | system | Montajes, flags, separación de rutas, capacidad y swap |
 | `SYS-FILES-001..012` | system | Metadatos de directorios/archivos críticos, SUID/SGID, flags, ACL, symlinks, hardlinks, claves SSH, IPC, instalación y log de AirBotz |
 | `SYS-PKG-001` | system | Integridad de checksums de paquetes instalados |
+| `SYS-PKG-002` | system | Avisos y CVE conocidos para paquetes instalados según la base local de FreeBSD |
+| `SYS-PKG-003` | system | Coincidencia de CVE de paquetes instalados con el catálogo CISA KEV de vulnerabilidades explotadas conocidas |
 | `SYS-INTEGRITY-001` | system | Verificación del baseline local |
 | `SYS-SERVICES-001` | system | Inventario agregado de scripts rc instalados/habilitados y sockets en escucha (FreeBSD; no infiere estado general de ejecución) |
 | `SYS-AUDIT-001` | system | Configuración BSM, condición del kernel y metadatos convencionales |
@@ -253,7 +257,7 @@ Los rangos anteriores son familias de identificadores, no comandos de rango: par
 
 **Catálogo CISA Known Exploited Vulnerabilities (KEV)**
 
-La descarga del catálogo CISA es una operación explícita e independiente de la auditoría:
+`SYS-PKG-003` compara la muestra de CVE de `SYS-PKG-002` con los valores `cveID` del JSON local. Si la muestra de CVE de paquetes está truncada o el catálogo tiene más de 30 días, el resultado no se presenta como una comprobación completa. Una coincidencia KEV no demuestra compromiso del equipo ni accesibilidad del componente.\n\nLa descarga del catálogo CISA es una operación explícita e independiente de la auditoría:
 
 ```sh
 sudo airbotz audit refresh-kev
