@@ -5870,6 +5870,9 @@ check_cisa_kev(struct audit_check_result *result)
     char *catalog = NULL;
     size_t i, size, used = 0, entries = 0, matches = 0;
     char matched[8192] = "";
+    char details[12000] = "";
+    size_t details_used = 0, detail_records = 0;
+    int details_truncated = 0;
     int fd = -1, rc = -1, truncated = 0, match_list_truncated = 0;
     long age_days;
     time_t now = time(NULL);
@@ -5997,6 +6000,62 @@ check_cisa_kev(struct audit_check_result *result)
                                 match_list_truncated = 1;
                             }
                             matches++;
+                            if (detail_records < 24) {
+                                const char *object = field;
+                                const char *object_end;
+                                char date_added[32] = "";
+                                char due_date[32] = "";
+                                char vendor[128] = "";
+                                char product[128] = "";
+                                char vuln_name[160] = "";
+                                char action[256] = "";
+                                char description[384] = "";
+                                char packages[512] = "";
+                                int detail_n;
+                                while (object > catalog && object[-1] != '{')
+                                    object--;
+                                if (object > catalog)
+                                    object--;
+                                object_end = cisa_json_object_end(object,
+                                    catalog + size);
+                                (void)cisa_json_string(object, object_end,
+                                    "dateAdded", date_added, sizeof(date_added));
+                                (void)cisa_json_string(object, object_end,
+                                    "dueDate", due_date, sizeof(due_date));
+                                (void)cisa_json_string(object, object_end,
+                                    "vendorProject", vendor, sizeof(vendor));
+                                (void)cisa_json_string(object, object_end,
+                                    "product", product, sizeof(product));
+                                (void)cisa_json_string(object, object_end,
+                                    "vulnerabilityName", vuln_name, sizeof(vuln_name));
+                                (void)cisa_json_string(object, object_end,
+                                    "requiredAction", action, sizeof(action));
+                                (void)cisa_json_string(object, object_end,
+                                    "shortDescription", description, sizeof(description));
+                                cisa_packages_for_cve(pkg_result->evidence, id,
+                                    packages, sizeof(packages));
+                                detail_n = snprintf(details + details_used,
+                                    sizeof(details) - details_used,
+                                    "%s%s~%s~%s~%s~%s~%s~%s~%s~%s",
+                                    details_used ? "|" : "", id,
+                                    date_added[0] ? date_added : "na",
+                                    due_date[0] ? due_date : "na",
+                                    vendor[0] ? vendor : "na",
+                                    product[0] ? product : "na",
+                                    vuln_name[0] ? vuln_name : "na",
+                                    action[0] ? action : "na",
+                                    description[0] ? description : "na",
+                                    packages[0] ? packages : "unresolved");
+                                if (detail_n > 0 &&
+                                    (size_t)detail_n < sizeof(details) - details_used) {
+                                    details_used += (size_t)detail_n;
+                                    detail_records++;
+                                } else {
+                                    details_truncated = 1;
+                                }
+                            } else {
+                                details_truncated = 1;
+                            }
                         }
                     }
                 }
@@ -6006,9 +6065,11 @@ check_cisa_kev(struct audit_check_result *result)
     }
     age_days = (long)((now - st.st_mtime) / 86400);
     snprintf(result->evidence, sizeof(result->evidence),
-             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;package_cve_inventory_incomplete=%d",
+             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;kev_details=%s;kev_details_count=%lu;kev_details_truncated=%d;package_cve_inventory_incomplete=%d",
              age_days, (unsigned long)entries, (unsigned long)matches,
-             used ? matched : "none", match_list_truncated, truncated);
+             used ? matched : "none", match_list_truncated,
+             details_used ? details : "none", (unsigned long)detail_records,
+             details_truncated, truncated);
     if (matches) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_CRITICAL;
