@@ -10410,11 +10410,11 @@ handle_readonly_status(const char *request, char *response,
                      field = strtok_r(NULL, " ", &save)) {
                     if (strncmp(field, "status=", 7) != 0) continue;
                     field += 7;
-                    if (strcmp(field, "pass") == 0 || strcmp(field, "ok") == 0) pass_count++;
-                    else if (strcmp(field, "warn") == 0 || strcmp(field, "warning") == 0) warn_count++;
-                    else if (strcmp(field, "fail") == 0) fail_count++;
-                    else if (strcmp(field, "error") == 0) error_count++;
-                    else if (strcmp(field, "info") == 0) info_count++;
+                    if (strcasecmp(field, "pass") == 0 || strcasecmp(field, "ok") == 0) pass_count++;
+                    else if (strcasecmp(field, "warn") == 0 || strcasecmp(field, "warning") == 0) warn_count++;
+                    else if (strcasecmp(field, "fail") == 0) fail_count++;
+                    else if (strcasecmp(field, "error") == 0) error_count++;
+                    else if (strcasecmp(field, "info") == 0) info_count++;
                     break;
                 }
             }
@@ -10431,7 +10431,8 @@ handle_readonly_status(const char *request, char *response,
         while (*line) {
             const char *next = strchr(line, '\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
-            if (length >= 7 && strncmp(line, "schema=", 7) == 0) {
+            if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
+                (length >= 6 && strncmp(line, "check=", 6) == 0)) {
                 if (index++ == (size_t)offset) {
                     int n = snprintf(response, response_size,
                         "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_record=%.*s\n",
