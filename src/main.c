@@ -156,9 +156,12 @@ run_vulnerability_correlate(const char *config_path)
     struct vulnerability_stream_context stream_context;
     char inventory_path[PATH_MAX];
     char *inventory_data = NULL, *vuxml_data = NULL, *kev_data = NULL;
-    size_t inventory_len = 0, vuxml_len = 0, kev_len = 0, inventory_count = 0;
-    size_t advisory_count = 0, i, header_len, kev_match_records = 0;
-    int incomplete = 0, advisory_incomplete = 0, kev_catalog_available = 0, rc = 12;
+    char *epss_data = NULL;
+    size_t inventory_len = 0, vuxml_len = 0, kev_len = 0, epss_len = 0;
+    size_t inventory_count = 0, advisory_count = 0, i, header_len;
+    size_t kev_match_records = 0, epss_match_records = 0;
+    int incomplete = 0, advisory_incomplete = 0;
+    int kev_catalog_available = 0, epss_catalog_available = 0, rc = 12;
     char *newline, *save = NULL, *field, *end;
     unsigned long long declared_count;
 
@@ -239,6 +242,12 @@ run_vulnerability_correlate(const char *config_path)
         strstr(kev_data, "\"vulnerabilities\":") &&
         strstr(kev_data, "\"catalogVersion\":"))
         kev_catalog_available = 1;
+    if (read_vulnerability_file("/var/db/airbotz/epss.json",
+            64 * 1024 * 1024, 0, &epss_data, &epss_len) == 0 &&
+        strstr(epss_data, "\"data\"") &&
+        strstr(epss_data, "\"status\"") &&
+        strstr(epss_data, "\"OK\""))
+        epss_catalog_available = 1;
     if (advisory_count == 0 || advisory_incomplete) {
         fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\n",
             advisory_count);
@@ -248,13 +257,18 @@ run_vulnerability_correlate(const char *config_path)
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         int kev = kev_catalog_available ? vulnerability_inventory_cisa_kev_contains(
             kev_data, kev_len, matches[i].cve) : -1;
+        struct vulnerability_epss_record epss_record;
+        int epss = epss_catalog_available ? vulnerability_inventory_epss_lookup(
+            epss_data, epss_len, matches[i].cve, &epss_record) : -1;
         if (kev == 1) kev_match_records++;
+        if (epss == 1) epss_match_records++;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
         kev_catalog_available ? "available" : "unavailable", kev_match_records,
+        epss_catalog_available ? "available" : "unavailable", epss_match_records,
         stream_context.summary.output_truncated, stream_context.summary.input_incomplete,
         stream_context.parse_issue_records, stream_context.parse_missing_vid,
         stream_context.parse_package, stream_context.parse_range,
@@ -262,12 +276,18 @@ run_vulnerability_correlate(const char *config_path)
         stream_context.parse_issue_samples);
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
+        struct vulnerability_epss_record epss_record;
         int kev = kev_catalog_available ? vulnerability_inventory_cisa_kev_contains(
             kev_data, kev_len, m->cve) : -1;
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s topic=%s\n",
+        int epss = epss_catalog_available ? vulnerability_inventory_epss_lookup(
+            epss_data, epss_len, m->cve, &epss_record) : -1;
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s topic=%s\\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->range[0] ? m->range : "unbounded",
-            kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown", m->topic);
+            kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown",
+            epss == 1 ? epss_record.score : epss == 0 ? "not_scored" : "unknown",
+            epss == 1 ? epss_record.percentile : "unknown",
+            epss == 1 ? epss_record.date : "unknown", m->topic);
     }
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
@@ -280,6 +300,7 @@ out:
     free(temporary_matches);
     free(matches);
     free(packages);
+    free(epss_data);
     free(kev_data);
     free(vuxml_data);
     free(inventory_data);
