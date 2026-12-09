@@ -879,12 +879,7 @@ private:
                 audit_page_label_->setText(QStringLiteral("No se pudo cargar el control %1").arg(requested + 1));
                 auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
             }
-            const QStringList recordFields = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-            QHash<QString, QString> item;
-            for (const QString &field : recordFields) {
-                const qsizetype equals = field.indexOf(QLatin1Char('='));
-                if (equals > 0) item.insert(field.left(equals), field.mid(equals + 1));
-            }
+            const QHash<QString, QString> item = values;
             const int row = audit_table_->rowCount();
             audit_table_->insertRow(row);
             const QStringList cells = {
@@ -949,12 +944,7 @@ private:
                 audit_summary_value_->setText(QStringLiteral("No se pudo consultar el detalle del control."));
                 auditSocket->disconnectFromServer(); auditSocket->deleteLater(); return;
             }
-            QHash<QString, QString> item;
-            const QStringList recordFields = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-            for (const QString &field : recordFields) {
-                const qsizetype equals = field.indexOf(QLatin1Char('='));
-                if (equals > 0) item.insert(field.left(equals), field.mid(equals + 1));
-            }
+            const QHash<QString, QString> item = values;
             const QString status = item.value(QStringLiteral("status"), QStringLiteral("INFO"));
             const QString severity = item.value(QStringLiteral("severity"), QStringLiteral("INFO"));
             audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
