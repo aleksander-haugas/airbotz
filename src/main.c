@@ -9,6 +9,52 @@
 #include "logger.h"
 #include "path_security.h"
 
+#if defined(__FreeBSD__)
+static int
+run_pkg_audit_refresh(void)
+{
+    int executable;
+    pid_t child;
+    int status = 0;
+    struct stat st;
+    if (geteuid() != 0) {
+        fprintf(stderr, "Refreshing the vulnerability database requires root. Use: sudo airbotz audit refresh-vulnerabilities\\n");
+        return 12;
+    }
+    executable = path_open_file("/usr/local/sbin/pkg", O_RDONLY, 0);
+    if (executable < 0 || fstat(executable, &st) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+        (st.st_mode & 0022) != 0 || (st.st_mode & 0111) == 0) {
+        if (executable >= 0) close(executable);
+        fprintf(stderr, "Cannot validate pkg executable; refusing refresh\\n");
+        return 12;
+    }
+    child = fork();
+    if (child < 0) { close(executable); return 12; }
+    if (child == 0) {
+        char *const argv[] = {(char *)"pkg", (char *)"audit", (char *)"-F", NULL};
+        char *const envp[] = {
+            (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+            (char *)"LC_ALL=C", NULL
+        };
+        fexecve(executable, argv, envp);
+        _exit(127);
+    }
+    close(executable);
+    while (waitpid(child, &status, 0) < 0)
+        if (errno != EINTR) return 12;
+    if (!WIFEXITED(status)) return 12;
+    return WEXITSTATUS(status) == 0 ? 0 : 10;
+}
+#else
+static int
+run_pkg_audit_refresh(void)
+{
+    fprintf(stderr, "Vulnerability database refresh is supported only on FreeBSD.\\n");
+    return 12;
+}
+#endif
+
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -276,7 +322,10 @@ run_client(int argc, char **argv, const char *config_path)
     argc -= first - 1;
     argv += first - 1;
 
-    if (argc == 2 && strcmp(argv[1], "status") == 0) {
+    if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
+        strcmp(argv[2], "refresh-vulnerabilities") == 0) {
+        return run_pkg_audit_refresh();
+    } else if (argc == 2 && strcmp(argv[1], "status") == 0) {
         snprintf(request, sizeof(request), "STATUS");
     } else if (argc == 2 && strcmp(argv[1], "audit") == 0) {
         snprintf(request, sizeof(request), "AUDIT");
@@ -521,7 +570,7 @@ run_client(int argc, char **argv, const char *config_path)
             "  %s status\n"
             "  %s audit\n"
             "  %s audit --category <name>\n"
-            "  %s audit --check <check-id>\n"
+            "  %s audit --check <check-id>\n"\n            "  %s audit refresh-vulnerabilities  (explicit pkg audit -F database update)\\n"
             "  %s audit cancel\n"
             "  %s ip list\n"
             "  %s ip add <address> permanent\n"
