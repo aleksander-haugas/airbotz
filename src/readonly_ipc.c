@@ -22,7 +22,7 @@ int getpeereid(int, uid_t *, gid_t *);
 #endif
 
 #define RO_REQUEST_MAX 64U
-#define RO_RESPONSE_MAX 4096U
+#define RO_RESPONSE_MAX 131072U
 #define RO_TIMEOUT_MS 1000
 
 static int ro_listener = -1;
