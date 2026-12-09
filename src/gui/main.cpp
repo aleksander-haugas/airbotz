@@ -863,7 +863,12 @@ private:
         audit_prev_button_->setEnabled(audit_offset_ > 0);
         audit_next_button_->setEnabled(audit_offset_ + 1 < audit_total_);
         audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
-            QStringLiteral("Control %1 de %2").arg(audit_offset_ + 1).arg(audit_total_));
+            QStringLiteral("Control %1 de %2 · PASS %3 · WARN %4 · FAIL %5 · ERROR %6")
+                .arg(audit_offset_ + 1).arg(audit_total_)
+                .arg(values.value(QStringLiteral("audit_pass"), QStringLiteral("0")))
+                .arg(values.value(QStringLiteral("audit_warn"), QStringLiteral("0")))
+                .arg(values.value(QStringLiteral("audit_fail"), QStringLiteral("0")))
+                .arg(values.value(QStringLiteral("audit_error"), QStringLiteral("0"))));
         if (state != QStringLiteral("complete") || values.value(QStringLiteral("audit_record")) == QStringLiteral("none")) {
             audit_table_->setRowCount(0); audit_result_value_->setText(QStringLiteral("—"));
             audit_summary_value_->setText(state == QStringLiteral("running") ?
