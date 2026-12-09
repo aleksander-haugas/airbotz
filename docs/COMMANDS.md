@@ -239,7 +239,11 @@ La salida distingue:
   `operador:versión;operador:versión`; `unbounded` indica que el aviso no
   declaró una restricción de versión. Las revisiones de versión FreeBSD,
   incluidas las comas, se preservan literalmente y se comparan con
-  `pkg version -t`.
+  `pkg version -t`. También muestra `kev=listed|not_listed|unknown` si existe
+  un catálogo CISA KEV local válido en `/var/db/airbotz/cisa-kev.json`. No
+  descarga ni refresca ese catálogo: `unknown` significa que falta o no se
+  pudo validar, nunca equivale a `not_listed`. `kev_match_records` cuenta las
+  relaciones CVE/paquete marcadas en KEV dentro de la salida almacenada.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
