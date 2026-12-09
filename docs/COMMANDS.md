@@ -287,6 +287,13 @@ La salida distingue:
   resumen cuentan relaciones CVE/paquete/aviso, no CVE únicos ni paquetes
   únicos. Una puntuación baja no elimina el hecho de que VuXML marque la
   versión instalada como afectada.
+- El resumen también informa `unique_cves`, `unique_packages` y
+  `unique_package_cves`: cantidades deduplicadas, separadas de `matches`,
+  que conserva la procedencia por aviso/rango. Después de las líneas
+  `AFFECTED`, `PACKAGE_SUMMARY` emite una línea por paquete/versión con
+  CVE únicos afectados, CVE KEV, CVE con EPSS y la puntuación EPSS máxima
+  disponible. Estas líneas son agregados informativos; no sustituyen el detalle
+  individual ni significan que el paquete esté explotado.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
