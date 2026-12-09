@@ -24,6 +24,106 @@
 
 #if defined(__FreeBSD__)
 static int
+run_cisa_kev_refresh(void)
+{
+    static const char *url =
+        "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+    const char *directory = "/var/db/airbotz";
+    char temporary[PATH_MAX], final_path[PATH_MAX];
+    int dirfd = -1, fd = -1, executable = -1, status = 0, rc = 12;
+    pid_t child;
+    struct stat dst, fst;
+    char *const argv[] = {
+        (char *)"fetch", (char *)"-q", (char *)"-o",
+        temporary, (char *)url, NULL
+    };
+    char *const envp[] = {
+        (char *)"PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin",
+        (char *)"LC_ALL=C", NULL
+    };
+
+    if (geteuid() != 0) {
+        fprintf(stderr, "Refreshing CISA KEV requires root. Use: sudo airbotz audit refresh-kev\\n");
+        return 12;
+    }
+    dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (dirfd < 0 || fstat(dirfd, &dst) != 0 || !S_ISDIR(dst.st_mode) ||
+        dst.st_uid != 0 || (dst.st_mode & 0022) != 0) {
+        fprintf(stderr, "CISA KEV storage directory is unavailable or unsafe: %s\\n", directory);
+        goto out;
+    }
+    if (snprintf(temporary, sizeof(temporary), "%s/cisa-kev.json.tmp.XXXXXX",
+                 directory) >= (int)sizeof(temporary) ||
+        snprintf(final_path, sizeof(final_path), "%s/cisa-kev.json",
+                 directory) >= (int)sizeof(final_path))
+        goto out;
+    fd = mkstemp(temporary);
+    if (fd < 0 || fchmod(fd, 0600) != 0) goto out;
+    close(fd); fd = -1;
+    executable = path_open_file("/usr/bin/fetch", O_RDONLY, 0);
+    if (executable < 0 || fstat(executable, &fst) != 0 ||
+        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
+        (fst.st_mode & 0022) != 0 || (fst.st_mode & 0111) == 0) {
+        fprintf(stderr, "Cannot validate /usr/bin/fetch; refusing CISA download\\n");
+        goto out;
+    }
+    child = fork();
+    if (child < 0) goto out;
+    if (child == 0) {
+        fexecve(executable, argv, envp);
+        _exit(127);
+    }
+    while (waitpid(child, &status, 0) < 0)
+        if (errno != EINTR) goto out;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "CISA KEV download failed\\n");
+        goto out;
+    }
+    fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0 || fstat(fd, &fst) != 0 || !S_ISREG(fst.st_mode) ||
+        fst.st_uid != 0 || (fst.st_mode & 0077) != 0 ||
+        fst.st_size < 128 || fst.st_size > 16 * 1024 * 1024) {
+        fprintf(stderr, "Downloaded CISA KEV file failed metadata/size validation\\n");
+        goto out;
+    }
+    {
+        char header[4096];
+        ssize_t n = read(fd, header, sizeof(header) - 1);
+        if (n <= 0) goto out;
+        header[n] = '\\0';
+        if (!strstr(header, "\\"vulnerabilities\\"") ||
+            !strstr(header, "\\"catalogVersion\\"")) {
+            fprintf(stderr, "Downloaded file does not look like the CISA KEV catalog\\n");
+            goto out;
+        }
+    }
+    close(fd); fd = -1;
+    if (renameat(AT_FDCWD, temporary, AT_FDCWD, final_path) != 0 ||
+        fsync(dirfd) != 0) {
+        fprintf(stderr, "Cannot atomically publish CISA KEV catalog\\n");
+        goto out;
+    }
+    printf("CISA KEV catalog refreshed: %s (%lld bytes)\\n",
+           final_path, (long long)fst.st_size);
+    rc = 0;
+out:
+    if (fd >= 0) close(fd);
+    if (executable >= 0) close(executable);
+    if (rc != 0 && temporary[0]) unlink(temporary);
+    if (dirfd >= 0) close(dirfd);
+    return rc;
+}
+#else
+static int
+run_cisa_kev_refresh(void)
+{
+    fprintf(stderr, "CISA KEV refresh is supported only on FreeBSD.\\n");
+    return 12;
+}
+#endif
+
+#if defined(__FreeBSD__)
+static int
 run_pkg_audit_refresh(void)
 {
     int executable;
@@ -328,6 +428,9 @@ run_client(int argc, char **argv, const char *config_path)
     if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
         strcmp(argv[2], "refresh-vulnerabilities") == 0) {
         return run_pkg_audit_refresh();
+    } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
+               strcmp(argv[2], "refresh-kev") == 0) {
+        return run_cisa_kev_refresh();
     } else if (argc == 2 && strcmp(argv[1], "status") == 0) {
         snprintf(request, sizeof(request), "STATUS");
     } else if (argc == 2 && strcmp(argv[1], "audit") == 0) {
