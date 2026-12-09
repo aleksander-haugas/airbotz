@@ -20,6 +20,7 @@
 #include <QSystemTrayIcon>
 #include <QScrollArea>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QStringList>
 #include <QTimer>
 #include <QTableWidget>
@@ -203,9 +204,9 @@ public:
             QPushButton#navButton:hover { background: #1e293b; }
             QPushButton#navButton:checked { color: #ffffff; background: #1d4ed8; font-weight: 700; }
             QFrame#panel { background: #172234; border: 1px solid #2b3a50; border-radius: 10px; }
-            QLabel#panelTitle { color: #94a3b8; font-size: 12px; font-weight: 700; }
-            QLabel#panelValue { color: #f8fafc; font-size: 19px; font-weight: 700; }
-            QLabel#panelBody { color: #cbd5e1; }
+            QLabel#panelTitle { color: #94a3b8; background: transparent; font-size: 12px; font-weight: 700; }
+            QLabel#panelValue { color: #f8fafc; background: transparent; font-size: 19px; font-weight: 700; }
+            QLabel#panelBody { color: #cbd5e1; background: transparent; }
             QScrollArea { background: transparent; }
         )"));
 
@@ -430,13 +431,42 @@ private:
         auto *box = new QVBoxLayout(panel);
         box->setContentsMargins(16, 14, 16, 14);
         box->setSpacing(8);
+        auto *headingRow = new QHBoxLayout();
+        headingRow->setSpacing(8);
+        auto *icon = new QLabel(panel);
+        icon->setFixedSize(20, 20);
+        icon->setAlignment(Qt::AlignCenter);
+        QStyle::StandardPixmap iconType = QStyle::SP_FileDialogInfoView;
+        if (title.contains(QStringLiteral("RED"), Qt::CaseInsensitive) ||
+            title.contains(QStringLiteral("GATEWAY"), Qt::CaseInsensitive) ||
+            title.contains(QStringLiteral("ARP"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_DriveNetIcon;
+        else if (title.contains(QStringLiteral("CAPTURA"), Qt::CaseInsensitive) ||
+                 title.contains(QStringLiteral("PAQUETES"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_MediaPlay;
+        else if (title.contains(QStringLiteral("ONLINE"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_DialogApplyButton;
+        else if (title.contains(QStringLiteral("OFFLINE"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_DialogCancelButton;
+        else if (title.contains(QStringLiteral("DISPOSITIVOS"), Qt::CaseInsensitive) ||
+                 title.contains(QStringLiteral("HISTORIAL"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_ComputerIcon;
+        else if (title.contains(QStringLiteral("ESCAN"), Qt::CaseInsensitive) ||
+                 title.contains(QStringLiteral("DETECCIONES"), Qt::CaseInsensitive))
+            iconType = QStyle::SP_MessageBoxWarning;
+        icon->setPixmap(panel->style()->standardIcon(iconType).pixmap(18, 18));
+        icon->setStyleSheet(QStringLiteral("background: transparent;"));
         auto *heading = new QLabel(title, panel);
         heading->setObjectName(QStringLiteral("panelTitle"));
         heading->setWordWrap(true);
         heading->setMinimumWidth(0);
         heading->setMinimumHeight(28);
         heading->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        heading->setStyleSheet(QStringLiteral("background: transparent;"));
+        headingRow->addWidget(icon);
+        headingRow->addWidget(heading, 1);
         auto *main = new QLabel(value, panel);
+        main->setStyleSheet(QStringLiteral("background: transparent;"));
         main->setObjectName(QStringLiteral("panelValue"));
         main->setWordWrap(true);
         main->setMinimumWidth(0);
@@ -445,11 +475,12 @@ private:
         auto *detail = new QLabel(body, panel);
         detail->setObjectName(QStringLiteral("panelBody"));
         detail->setWordWrap(true);
+        detail->setStyleSheet(QStringLiteral("background: transparent;"));
         detail->setMinimumWidth(0);
         detail->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         if (value_out) *value_out = main;
         if (body_out) *body_out = detail;
-        box->addWidget(heading);
+        box->addLayout(headingRow);
         box->addWidget(main);
         box->addWidget(detail);
         box->addStretch();
@@ -515,7 +546,7 @@ private:
         auto *connectivityHeading = new QVBoxLayout();
         connectivityHeading->setSpacing(3);
         auto *connectivityTitle = new QLabel(QStringLiteral("Conectividad"), page);
-        connectivityTitle->setStyleSheet(QStringLiteral("color: #f8fafc; font-size: 18px; font-weight: 700;"));
+        connectivityTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 18px; font-weight: 700;"));
         auto *connectivitySubtitle = new QLabel(QStringLiteral("Contexto de la interfaz y estado de la observación pasiva."), page);
         connectivitySubtitle->setObjectName(QStringLiteral("muted"));
         connectivitySubtitle->setWordWrap(true);
