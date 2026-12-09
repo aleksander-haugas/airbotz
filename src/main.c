@@ -550,12 +550,6 @@ run_epss_refresh(void)
         fprintf(stderr, "Cannot atomically publish EPSS catalog\n");
         goto out;
     }
-    if (fstatat(dirfd, "epss.csv", &fst, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(fst.st_mode) || fst.st_uid != 0 ||
-        (fst.st_mode & 0077) != 0) {
-        fprintf(stderr, "Published EPSS catalog metadata check failed\n");
-        goto out;
-    }
     printf("EPSS catalog refreshed: %s (%lld bytes)\n",
         final_path, (long long)fst.st_size);
     rc = 0;
