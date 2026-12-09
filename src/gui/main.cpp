@@ -783,9 +783,10 @@ private:
         });
         layout->addWidget(make_panel(QStringLiteral("COMPROBACIÓN"), QStringLiteral("—"), QStringLiteral("Resumen del control."), &audit_summary_value_));
         layout->addWidget(make_panel(QStringLiteral("EVIDENCIA"), QStringLiteral("—"), QStringLiteral("Evidencia registrada por el control."), &audit_evidence_value_));
-        auto *advisoryTitle = new QLabel(QStringLiteral("Paquetes y avisos asociados"), page);
-        advisoryTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
-        layout->addWidget(advisoryTitle);
+        audit_package_title_ = new QLabel(QStringLiteral("Paquetes y avisos asociados"), page);
+        audit_package_title_->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        audit_package_title_->hide();
+        layout->addWidget(audit_package_title_);
         audit_package_table_ = new QTableWidget(page);
         audit_package_table_->setColumnCount(2);
         audit_package_table_->setHorizontalHeaderLabels({QStringLiteral("Paquete afectado"), QStringLiteral("Referencias CVE")});
@@ -1199,6 +1200,7 @@ private:
             audit_evidence_value_->setText(audit_evidence_text(evidence, item.value(QStringLiteral("source")), item.value(QStringLiteral("required_privilege")), item.value(QStringLiteral("duration_ms"))));
             const bool packageAudit = item.value(QStringLiteral("check")) == QStringLiteral("SYS-PKG-002");
             audit_package_table_->setRowCount(0);
+            audit_package_title_->setVisible(packageAudit);
             audit_package_table_->setVisible(packageAudit);
             audit_package_detail_->setVisible(packageAudit);
             if (packageAudit) {
@@ -1644,6 +1646,7 @@ private:
     QLabel *audit_page_label_ = nullptr;
     QTableWidget *audit_table_ = nullptr;
     QTableWidget *audit_package_table_ = nullptr;
+    QLabel *audit_package_title_ = nullptr;
     QLabel *audit_package_detail_ = nullptr;
     QPushButton *audit_prev_button_ = nullptr;
     QPushButton *audit_next_button_ = nullptr;
