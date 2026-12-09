@@ -1148,6 +1148,8 @@ main(void)
             assert(strstr(result.evidence, "cve_unique_count=") != NULL);
             assert(strstr(result.evidence, "packages=") != NULL);
             assert(strstr(result.evidence, "cves=") != NULL);
+            assert(strstr(result.evidence, "package_advisories=") != NULL);
+            assert(strstr(result.evidence, "package_advisories_truncated=") != NULL);
             assert(strstr(result.evidence, "cve_samples_truncated=") != NULL);
             assert(strstr(result.evidence, "package_samples_truncated=") != NULL);
         }
