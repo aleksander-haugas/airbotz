@@ -113,6 +113,131 @@ airbotz_tray_icon(const QString &state)
     return QIcon(pixmap);
 }
 
+
+static QString audit_summary_text(const QString &id, const QString &raw)
+{
+    static const QHash<QString, QString> map = {
+        {QStringLiteral("SYS-PLATFORM-001"), QStringLiteral("Identifica la versión de FreeBSD y la arquitectura. Es contexto del sistema, no una evaluación de seguridad.")},
+        {QStringLiteral("SYS-KERNEL-001"), QStringLiteral("Lee el nivel de seguridad activo del kernel (securelevel). Un valor negativo permite operaciones que pueden quedar restringidas con niveles superiores.")},
+        {QStringLiteral("SYS-KERNEL-002"), QStringLiteral("Compara el securelevel configurado para el arranque con el valor que está usando ahora el kernel.")},
+        {QStringLiteral("SYS-KERNEL-003"), QStringLiteral("Consulta controles del kernel que limitan la visibilidad de procesos y ciertas operaciones de depuración entre usuarios.")},
+        {QStringLiteral("SYS-KERNEL-004"), QStringLiteral("Comprueba protecciones de memoria de ejecutables: ASLR, PIE, pila NX y restricciones de escritura/ejecución.")},
+        {QStringLiteral("SYS-KERNEL-005"), QStringLiteral("Inventaría mitigaciones del kernel frente a vulnerabilidades de ejecución especulativa. Su disponibilidad depende del hardware.")},
+        {QStringLiteral("SYS-KERNEL-006"), QStringLiteral("Consulta el estado del generador de números aleatorios y sus pruebas de salud.")},
+        {QStringLiteral("SYS-KERNEL-007"), QStringLiteral("Comprueba si se permiten volcados de memoria y qué restricciones se aplican a procesos privilegiados.")},
+        {QStringLiteral("SYS-KERNEL-008"), QStringLiteral("Muestra los límites globales y por proceso para procesos y descriptores de archivos. Son parámetros de capacidad, no un fallo por sí mismos.")},
+        {QStringLiteral("SYS-KERNEL-009"), QStringLiteral("Comprueba si el equipo enruta tráfico IPv4/IPv6 y si envía mensajes de redirección. El reenvío puede ser normal en un router, pero inesperado en un equipo cliente.")},
+        {QStringLiteral("SYS-KERNEL-010"), QStringLiteral("Consulta las protecciones TCP SYN y el comportamiento de descarte de paquetes TCP/UDP no atendidos.")},
+        {QStringLiteral("SYS-KERNEL-011"), QStringLiteral("Consulta cómo el kernel trata redirecciones ICMP y limita determinadas respuestas ICMP.")},
+        {QStringLiteral("SYS-KERNEL-012"), QStringLiteral("Comprueba si el kernel mantiene habilitado el modelo tradicional de privilegios del superusuario.")},
+        {QStringLiteral("SYS-KERNEL-013"), QStringLiteral("Enumera los módulos del kernel cargados. El recuento no verifica por sí solo su procedencia ni legitimidad.")},
+        {QStringLiteral("SYS-STORAGE-002"), QStringLiteral("Comprueba opciones de montaje como solo lectura, noexec y nosuid.")},
+        {QStringLiteral("SYS-STORAGE-003"), QStringLiteral("Comprueba si directorios sensibles están separados en sistemas de archivos distintos.")},
+        {QStringLiteral("SYS-STORAGE-004"), QStringLiteral("Comprueba espacio de bloques e inodos disponibles. El umbral del 5 % es una señal preventiva, no un diagnóstico de fallo.")},
+        {QStringLiteral("SYS-STORAGE-005"), QStringLiteral("Mide el uso actual de swap. Debe interpretarse junto con la memoria disponible y su evolución.")},
+        {QStringLiteral("SYS-FILES-004"), QStringLiteral("Enumera archivos SUID/SGID, que pueden ejecutar operaciones con privilegios distintos a los del usuario que los inicia.")},
+        {QStringLiteral("SYS-PKG-001"), QStringLiteral("El verificador de paquetes informó diferencias de checksum. Hay que revisar los nombres y motivos concretos antes de concluir que existe manipulación.")},
+        {QStringLiteral("SYS-INTEGRITY-001"), QStringLiteral("La comparación con la línea base detectó archivos añadidos o modificados. Pueden ser cambios legítimos tras actualizaciones; identifícalos antes de aceptar una nueva línea base.")},
+        {QStringLiteral("SYS-SERVICES-001"), QStringLiteral("Inventaría scripts de servicios, servicios habilitados y sockets en escucha. No afirma que todos estén activos ni atribuye cada socket a un servicio rc.d.")},
+        {QStringLiteral("SYS-AUDIT-001"), QStringLiteral("Comprueba la configuración de auditoría BSM de FreeBSD y si está habilitada para el arranque.")},
+        {QStringLiteral("SYS-AUDIT-002"), QStringLiteral("Comprueba si auditd está ejecutándose y si existen registros BSM. No lee el contenido de esos registros.")}
+    };
+    if (map.contains(id)) return map.value(id);
+    QString text = raw;
+    text.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!text.isEmpty()) text[0] = text.at(0).toUpper();
+    return text.endsWith(QLatin1Char('.')) ? text : text + QLatin1Char('.');
+}
+
+static QString audit_recommendation_text(const QString &raw)
+{
+    static const QHash<QString, QString> map = {
+        {QStringLiteral("none"), QStringLiteral("No requiere una acción por sí solo. Este control es informativo o ha verificado correctamente el elemento indicado.")},
+        {QStringLiteral("review_securelevel_policy_and_boot_runtime_consistency"), QStringLiteral("Decide qué nivel de securelevel necesita este equipo y comprueba que la configuración de arranque y el valor activo coincidan. No lo cambies sin revisar las necesidades de PF y administración.")},
+        {QStringLiteral("review_securelevel_policy_for_host_role_and_pf_operational_requirements"), QStringLiteral("Evalúa si este equipo debe arrancar con securelevel reforzado. Comprueba primero las operaciones administrativas y de PF que deben seguir funcionando.")},
+        {QStringLiteral("review_values_against_host_role_and_debugging_requirements"), QStringLiteral("Compara estos valores con el uso real del equipo. Restringe la inspección de procesos y la depuración solo si no afecta herramientas legítimas de administración.")},
+        {QStringLiteral("review_aslr_nxstack_and_wx_policy_for_supported_abis"), QStringLiteral("Revisa las protecciones de memoria para cada ABI utilizado. Prioriza ASLR, PIE y pila NX; identifica por separado cualquier excepción heredada.")},
+        {QStringLiteral("review_effective_mitigation_controls_and_cpu_support_without_blind_tuning"), QStringLiteral("Contrasta las mitigaciones activas con el modelo de CPU y la versión de FreeBSD. No fuerces sysctl sin confirmar que el hardware y el kernel lo soportan.")},
+        {QStringLiteral("review_entropy_initialization_diagnostics_and_healthtest_policy"), QStringLiteral("Consulta los diagnósticos del generador aleatorio y determina si la política de pruebas de salud es adecuada para este equipo.")},
+        {QStringLiteral("review_core_dump_exposure_retention_and_compression_policy"), QStringLiteral("Decide si necesitas volcados de memoria. Si se permiten, limita quién puede leerlos, dónde se almacenan y cuánto tiempo se conservan: pueden contener credenciales y datos privados.")},
+        {QStringLiteral("review_process_and_file_limits_for_capacity_and_exhaustion_risk_without_blind_tuning"), QStringLiteral("Compara los límites con la carga esperada y los límites por usuario/proceso. Cambiarlos sin medir puede aumentar el consumo de recursos.")},
+        {QStringLiteral("review_forwarding_and_redirect_behavior_for_ipv4_and_ipv6_without_changing_live_network_policy"), QStringLiteral("Si este equipo es un cliente, confirma que el reenvío IP esté deshabilitado y que las redirecciones no sean necesarias. Si actúa como router, valida que esos valores formen parte del diseño de red. No cambies la política en caliente.")},
+        {QStringLiteral("review_tcp_syn_protection_and_refused_packet_behavior_without_blind_tuning"), QStringLiteral("Comprueba que la protección SYN y el comportamiento de paquetes rechazados se ajusten al papel del equipo y a los servicios que ofrece.")},
+        {QStringLiteral("review_icmp_redirect_handling_and_reply_exposure_without_blind_tuning"), QStringLiteral("Verifica que el equipo no acepte ni emita redirecciones ICMP innecesarias y que los límites de respuesta sean adecuados para la red.")},
+        {QStringLiteral("review_console_root_login_in_context_of_physical_access_controls"), QStringLiteral("Comprueba si el acceso root por consola es necesario y quién tiene acceso físico al equipo. Refuérzalo si el dispositivo está en un lugar compartido o desatendido.")},
+        {QStringLiteral("review_loaded_kernel_modules_and_their_origin_outside_this_aggregate_inventory"), QStringLiteral("Revisa los módulos cargados y confirma su origen mediante paquetes, configuración del sistema o documentación del fabricante. Este control solo ofrece un recuento.")},
+        {QStringLiteral("review_mount_flags_against_each_filesystem_role"), QStringLiteral("Valora noexec y nosuid en sistemas de archivos que no deban ejecutar programas ni conceder privilegios. No los apliques indiscriminadamente.")},
+        {QStringLiteral("review_sensitive_path_filesystem_separation_against_capacity_and_recovery_requirements"), QStringLiteral("Decide si separar /var, /tmp y /home aporta aislamiento o facilita la recuperación. Ten en cuenta capacidad, mantenimiento y arranque.")},
+        {QStringLiteral("review_capacity_trends_and_treat_the_5pct_threshold_as_a_heuristic"), QStringLiteral("Vigila la tendencia de espacio e inodos. Investiga antes de llegar al umbral bajo; el 5 % es preventivo y no implica por sí mismo una incidencia.")},
+        {QStringLiteral("review_swap_usage_trends_and_memory_pressure_before_capacity_changes"), QStringLiteral("Interpreta el uso de swap junto con la memoria disponible y la carga. Un valor puntual no justifica por sí solo cambiar el tamaño de swap.")},
+        {QStringLiteral("review_each_suid_sgid_binary_for_necessity_and_package_ownership"), QStringLiteral("Revisa cada binario SUID/SGID, confirma que pertenece a un paquete confiable y que necesita esos bits. No elimines permisos en bloque.")},
+        {QStringLiteral("review_ssh_host_key_metadata_inventory_in_host_context"), QStringLiteral("Confirma propietario y permisos de las claves privadas SSH del host. Deben ser accesibles solo por las cuentas y servicios que las necesitan.")},
+        {QStringLiteral("review_enabled_services_and_listening_sockets_against_host_role"), QStringLiteral("Revisa cada socket en escucha y servicio habilitado. Deshabilita solo lo que no necesites, tras confirmar dependencias y acceso remoto de administración.")},
+        {QStringLiteral("review_pkg_checksum_diagnostics_and_verify_changes_against_trusted_package_sources"), QStringLiteral("Revisa la salida detallada de pkg check -s -a. Para cada archivo discrepante, determina si procede de una actualización, configuración local o cambio inesperado; compara con el paquete de un repositorio confiable antes de restaurarlo.")},
+        {QStringLiteral("investigate_changes_and_update_baseline_only_after_explicit_review"), QStringLiteral("Identifica los archivos añadidos o modificados y relaciónalos con actualizaciones o cambios administrativos. No actualices la línea base hasta verificar que todos son legítimos.")},
+        {QStringLiteral("bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role"), QStringLiteral("BSM no está registrando eventos actualmente. Decide si necesitas auditoría persistente; si la activas, configura política, rotación, espacio y protección de los registros.")}
+    };
+    if (map.contains(raw)) return map.value(raw);
+    if (raw.isEmpty() || raw == QStringLiteral("none")) return map.value(QStringLiteral("none"));
+    QString text = raw;
+    text.replace(QStringLiteral("review_"), QStringLiteral("Revisa "));
+    text.replace(QStringLiteral("investigate_"), QStringLiteral("Investiga "));
+    text.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!text.isEmpty()) text[0] = text.at(0).toUpper();
+    return text + QStringLiteral(". Contrasta el resultado con el uso previsto del equipo antes de cambiar la configuración.");
+}
+
+static QString audit_evidence_text(const QString &raw, const QString &source,
+                                   const QString &privilege, const QString &duration)
+{
+    static const QHash<QString, QString> labels = {
+        {QStringLiteral("system"), QStringLiteral("Sistema")},
+        {QStringLiteral("release"), QStringLiteral("Versión")},
+        {QStringLiteral("machine"), QStringLiteral("Arquitectura")},
+        {QStringLiteral("securelevel_value"), QStringLiteral("Securelevel activo")},
+        {QStringLiteral("boot_enable"), QStringLiteral("Securelevel al arranque habilitado")},
+        {QStringLiteral("boot_securelevel"), QStringLiteral("Securelevel configurado al arrancar")},
+        {QStringLiteral("runtime_securelevel"), QStringLiteral("Securelevel actual")},
+        {QStringLiteral("available"), QStringLiteral("Parámetros consultados")},
+        {QStringLiteral("unavailable"), QStringLiteral("Parámetros no disponibles")},
+        {QStringLiteral("ipv4_forwarding"), QStringLiteral("Reenvío IPv4 habilitado")},
+        {QStringLiteral("ipv6_forwarding"), QStringLiteral("Reenvío IPv6 habilitado")},
+        {QStringLiteral("ipv4_send_redirects"), QStringLiteral("Envío de redirecciones IPv4")},
+        {QStringLiteral("ipv6_send_redirects"), QStringLiteral("Envío de redirecciones IPv6")},
+        {QStringLiteral("exit_code"), QStringLiteral("Código de salida")},
+        {QStringLiteral("diagnostic_lines"), QStringLiteral("Líneas de diagnóstico")},
+        {QStringLiteral("output_bytes"), QStringLiteral("Tamaño del diagnóstico")},
+        {QStringLiteral("signature"), QStringLiteral("Firma de la línea base")},
+        {QStringLiteral("entries"), QStringLiteral("Entradas comparadas")},
+        {QStringLiteral("unchanged"), QStringLiteral("Sin cambios")},
+        {QStringLiteral("added"), QStringLiteral("Añadidos")},
+        {QStringLiteral("removed"), QStringLiteral("Eliminados")},
+        {QStringLiteral("modified"), QStringLiteral("Modificados")},
+        {QStringLiteral("bytes_hashed"), QStringLiteral("Bytes analizados")},
+        {QStringLiteral("auditd_boot_enabled"), QStringLiteral("auditd habilitado al arrancar")},
+        {QStringLiteral("kernel_audit_condition"), QStringLiteral("Estado de auditoría del kernel")},
+        {QStringLiteral("auditd_processes"), QStringLiteral("Procesos auditd detectados")},
+        {QStringLiteral("trail_regular_files"), QStringLiteral("Archivos de registro BSM")},
+        {QStringLiteral("trail_total_bytes"), QStringLiteral("Tamaño total de registros")},
+        {QStringLiteral("base_enabled"), QStringLiteral("Servicios base habilitados")},
+        {QStringLiteral("optional_enabled"), QStringLiteral("Servicios opcionales habilitados")},
+        {QStringLiteral("listening_sockets"), QStringLiteral("Sockets en escucha")},
+        {QStringLiteral("listener_processes"), QStringLiteral("Procesos asociados a sockets")}
+    };
+    QStringList lines;
+    for (const QString &pair : raw.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const qsizetype equals = pair.indexOf(QLatin1Char('='));
+        if (equals <= 0) continue;
+        const QString key = pair.left(equals);
+        const QString label = labels.value(key, key).replace(QLatin1Char('_'), QLatin1Char(' '));
+        lines.append(QStringLiteral("• %1: %2").arg(label, pair.mid(equals + 1)));
+    }
+    if (!source.isEmpty()) lines.append(QStringLiteral("• Fuente: %1").arg(source));
+    if (!privilege.isEmpty()) lines.append(QStringLiteral("• Privilegios requeridos: %1").arg(privilege));
+    if (!duration.isEmpty()) lines.append(QStringLiteral("• Duración: %1 ms").arg(duration));
+    return lines.isEmpty() ? QStringLiteral("El control no proporcionó datos adicionales.") : lines.join(QLatin1Char('\n'));
+}
+
 class AirBotzWindow final : public QMainWindow {
 public:
     AirBotzWindow() {
@@ -600,8 +725,9 @@ private:
         audit_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         audit_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         audit_table_->setAlternatingRowColors(true);
-        audit_table_->setMinimumHeight(260);
-        audit_table_->setMaximumHeight(390);
+        audit_table_->setMinimumHeight(520);
+        audit_table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        audit_table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
         audit_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
         audit_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
         layout->addWidget(audit_table_);
@@ -825,24 +951,23 @@ private:
     void request_audit_batch() {
         audit_batch_start_ = audit_offset_;
         audit_batch_next_ = audit_offset_;
-        audit_batch_end_ = audit_offset_ + 8;
+        audit_batch_end_ = 1024;
         audit_table_->setRowCount(0);
         audit_summary_value_->setText(QStringLiteral("Selecciona un control para consultar su detalle."));
         audit_evidence_value_->setText(QStringLiteral("—"));
         audit_recommendation_value_->setText(QStringLiteral("—"));
-        audit_page_label_->setText(QStringLiteral("Consultando controles…"));
+        audit_page_label_->setText(QStringLiteral("Cargando el informe completo…"));
         request_audit_batch_item();
     }
     void request_audit_batch_item() {
         if (audit_batch_next_ >= audit_batch_end_) {
             audit_page_label_->setText(audit_total_ == 0 ? QStringLiteral("Sin resultados") :
-                QStringLiteral("Controles %1–%2 de %3 · %4")
-                    .arg(audit_batch_start_ + 1)
-                    .arg(audit_batch_start_ + static_cast<size_t>(audit_table_->rowCount()))
+                QStringLiteral("%1 controles cargados de %2 · %3")
+                    .arg(audit_table_->rowCount())
                     .arg(audit_total_)
                     .arg(audit_counts_label_));
             audit_prev_button_->setEnabled(audit_batch_start_ > 0);
-            audit_next_button_->setEnabled(audit_batch_start_ + 8 < audit_total_);
+            audit_next_button_->setEnabled(false);
             if (audit_table_->rowCount() > 0) {
                 audit_table_->selectRow(0);
             } else {
@@ -971,9 +1096,9 @@ private:
             const QString status = item.value(QStringLiteral("status"), QStringLiteral("INFO"));
             const QString severity = item.value(QStringLiteral("severity"), QStringLiteral("INFO"));
             audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
-            audit_summary_value_->setText(item.value(QStringLiteral("summary"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
-            audit_evidence_value_->setText(item.value(QStringLiteral("evidence"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
-            audit_recommendation_value_->setText(item.value(QStringLiteral("recommendation"), QStringLiteral("—")).replace(QLatin1Char('_'), QLatin1Char(' ')));
+            audit_summary_value_->setText(audit_summary_text(item.value(QStringLiteral("check")), item.value(QStringLiteral("summary"))));
+            audit_evidence_value_->setText(audit_evidence_text(item.value(QStringLiteral("evidence")), item.value(QStringLiteral("source")), item.value(QStringLiteral("required_privilege")), item.value(QStringLiteral("duration_ms"))));
+            audit_recommendation_value_->setText(audit_recommendation_text(item.value(QStringLiteral("recommendation"))));
             auditSocket->disconnectFromServer(); auditSocket->deleteLater();
         });
         connect(auditSocket, &QLocalSocket::errorOccurred, this,
