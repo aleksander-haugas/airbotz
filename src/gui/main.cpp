@@ -1228,7 +1228,7 @@ private:
             const QString displayName = operational
                 ? operationalNames.value(checkId)
                 : (checkId.isEmpty() ? QStringLiteral("Control sin identificador") : checkId);
-            const QString category = operational ? QStringLiteral("runtime")
+            const QString category = operational ? QStringLiteral("system")
                 : item.value(QStringLiteral("category"));
             const int row = audit_table_->rowCount();
             audit_table_->insertRow(row);
