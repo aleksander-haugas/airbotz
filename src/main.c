@@ -240,7 +240,7 @@ run_vulnerability_correlate(const char *config_path)
         strstr(kev_data, "\"catalogVersion\":"))
         kev_catalog_available = 1;
     if (advisory_count == 0 || advisory_incomplete) {
-        fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\\n",
+        fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\n",
             advisory_count);
         if (advisory_count == 0)
             goto out;
@@ -250,7 +250,7 @@ run_vulnerability_correlate(const char *config_path)
             kev_data, kev_len, matches[i].cve) : -1;
         if (kev == 1) kev_match_records++;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\\n",
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
@@ -264,7 +264,7 @@ run_vulnerability_correlate(const char *config_path)
         const struct vulnerability_correlation_match *m = &matches[i];
         int kev = kev_catalog_available ? vulnerability_inventory_cisa_kev_contains(
             kev_data, kev_len, m->cve) : -1;
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s topic=%s\\n",
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s topic=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->range[0] ? m->range : "unbounded",
             kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown", m->topic);
@@ -393,7 +393,7 @@ out:
 static int
 run_cisa_kev_refresh(void)
 {
-    fprintf(stderr, "CISA KEV refresh is supported only on FreeBSD.\\n");
+    fprintf(stderr, "CISA KEV refresh is supported only on FreeBSD.\n");
     return 12;
 }
 #endif
@@ -829,11 +829,11 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
                 kind = changes[i].type == INTEGRITY_CHANGE_ADDED ? "added" :
                        changes[i].type == INTEGRITY_CHANGE_REMOVED ? "removed" :
                        "modified";
-                printf("change=%s path=%s\\n", kind, changes[i].path);
+                printf("change=%s path=%s\n", kind, changes[i].path);
                 shown++;
             }
             if (total_changes > shown)
-                printf("changes_truncated=%zu\\n", total_changes - shown);
+                printf("changes_truncated=%zu\n", total_changes - shown);
         }
         if (logger_ok)
             logger_log((result.changes.added || result.changes.removed ||
