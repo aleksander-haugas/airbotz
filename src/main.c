@@ -242,8 +242,8 @@ run_vulnerability_correlate(const char *config_path)
         strstr(kev_data, "\"vulnerabilities\":") &&
         strstr(kev_data, "\"catalogVersion\":"))
         kev_catalog_available = 1;
-    if (read_vulnerability_file("/var/db/airbotz/epss.json",
-            64 * 1024 * 1024, 0, &epss_data, &epss_len) == 0 &&
+    if (read_vulnerability_file("/var/db/airbotz/epss.csv",
+            128 * 1024 * 1024, 0, &epss_data, &epss_len) == 0 &&
         vulnerability_inventory_epss_catalog_valid(epss_data, epss_len))
         epss_catalog_available = 1;
     if (advisory_count == 0 || advisory_incomplete) {
@@ -1130,6 +1130,9 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
                strcmp(argv[2], "refresh-kev") == 0) {
         return run_cisa_kev_refresh();
+    } else if (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
+               strcmp(argv[2], "refresh-epss") == 0) {
+        return run_epss_refresh();
     } else if (argc == 2 && strcmp(argv[1], "status") == 0) {
         snprintf(request, sizeof(request), "STATUS");
     } else if (argc == 2 && strcmp(argv[1], "audit") == 0) {
