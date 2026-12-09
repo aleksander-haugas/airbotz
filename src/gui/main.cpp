@@ -511,12 +511,31 @@ private:
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(14);
+
+        auto *connectivityHeading = new QVBoxLayout();
+        connectivityHeading->setSpacing(3);
+        auto *connectivityTitle = new QLabel(QStringLiteral("Conectividad"), page);
+        connectivityTitle->setStyleSheet(QStringLiteral("color: #f8fafc; font-size: 18px; font-weight: 700;"));
+        auto *connectivitySubtitle = new QLabel(QStringLiteral("Contexto de la interfaz y estado de la observación pasiva."), page);
+        connectivitySubtitle->setObjectName(QStringLiteral("muted"));
+        connectivitySubtitle->setWordWrap(true);
+        connectivityHeading->addWidget(connectivityTitle);
+        connectivityHeading->addWidget(connectivitySubtitle);
+        layout->addLayout(connectivityHeading);
+
         auto *grid = new QHBoxLayout();
         grid->setSpacing(14);
-        grid->addWidget(make_panel(QStringLiteral("CAPTURA DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Estado observado de la captura BPF."), &network_capture_value_));
-        grid->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador del proceso."), &network_packets_value_));
-        grid->addWidget(make_panel(QStringLiteral("DETECCIONES DE ESCANEO"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento."), &network_findings_value_));
+        grid->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID e interfaz observadora. El BSSID identifica el punto de acceso local."), &network_context_value_, &network_context_body_));
+        grid->addWidget(make_panel(QStringLiteral("GATEWAY PREDETERMINADO"), QStringLiteral("Sin consultar"), QStringLiteral("IP y MAC leídas de la ruta por defecto y la caché ARP local; sin consultas a la red."), &arp_gateway_state_value_, &arp_gateway_body_));
+        grid->addWidget(make_panel(QStringLiteral("CAPTURA PASIVA"), QStringLiteral("Sin consultar"), QStringLiteral("Observación BPF local. AirBotz no sondea ni escanea otros dispositivos."), &network_capture_value_));
         layout->addLayout(grid);
+
+        auto *traffic = new QHBoxLayout();
+        traffic->setSpacing(14);
+        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
+        traffic->addWidget(make_panel(QStringLiteral("DETECCIONES DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento observacional."), &network_findings_value_));
+        layout->addLayout(traffic);
+
         auto *presence = new QHBoxLayout();
         presence->setSpacing(14);
         presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS ONLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC únicas observadas pasivamente durante los últimos 5 minutos."), &network_online_devices_value_));
@@ -527,9 +546,7 @@ private:
         details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
         details->addWidget(make_panel(QStringLiteral("OBSERVACIONES ARP DE AIRBOTZ"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones IPv4→MAC aprendidas por AirBotz al observar paquetes ARP. No es el contenido de arp -an ni un recuento de todos los equipos conectados."), &network_arp_neighbors_value_));
         details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
-        details->addWidget(make_panel(QStringLiteral("GATEWAY PREDETERMINADO"), QStringLiteral("Sin consultar"), QStringLiteral("IP y MAC obtenidas leyendo la ruta por defecto y la caché ARP local; sin enviar consultas a la red."), &arp_gateway_state_value_, &arp_gateway_body_));
         layout->addLayout(details);
-        layout->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID y subred observados; el BSSID corresponde al punto de acceso de esta interfaz, no a cada dispositivo remoto."), &network_context_value_, &network_context_body_));
         layout->addWidget(make_panel(QStringLiteral("DISPOSITIVOS DE ESTA LAN · AGRUPADOS POR MAC"), QStringLiteral("Sin consultar"), QStringLiteral("Inventario histórico pasivo agrupado por MAC. Incluye cambios de IP/red y reapariciones tras 5 minutos sin observaciones. ONLINE = observado en los últimos 5 minutos; OFFLINE = no observado recientemente."), &network_lan_devices_value_, &network_lan_devices_body_));
         lan_table_ = new QTableWidget(page);
         lan_table_->setColumnCount(11);
