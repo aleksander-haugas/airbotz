@@ -856,7 +856,7 @@ private:
         auto *auditSocket = new QLocalSocket(this);
         auditSocket->setProperty("responseBuffer", QByteArray());
         connect(auditSocket, &QLocalSocket::connected, this, [auditSocket, requested]() {
-            const QByteArray request = QByteArray("AUDIT_PAGE ") + QByteArray::number(requested) + QByteArray("\\n");
+            const QByteArray request = QByteArray("AUDIT_PAGE ") + QByteArray::number(requested) + QByteArray("\n");
             if (auditSocket->write(request) != request.size() || !auditSocket->flush()) auditSocket->abort();
         });
         connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this, requested]() {
@@ -866,7 +866,7 @@ private:
                 audit_page_label_->setText(QStringLiteral("Respuesta demasiado grande"));
                 auditSocket->abort(); auditSocket->deleteLater(); return;
             }
-            const qsizetype newline = buffer.indexOf('\\n');
+            const qsizetype newline = buffer.indexOf('\n');
             if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
             const QStringList fields = QString::fromUtf8(buffer.left(newline)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
             QHash<QString, QString> values;
@@ -926,7 +926,7 @@ private:
         auditSocket->setProperty("responseBuffer", QByteArray());
         connect(auditSocket, &QLocalSocket::connected, this, [auditSocket, this]() {
             const QByteArray request = QByteArray("AUDIT_PAGE ") +
-                QByteArray::number(audit_selected_offset_) + QByteArray("\\n");
+                QByteArray::number(audit_selected_offset_) + QByteArray("\n");
             if (auditSocket->write(request) != request.size() || !auditSocket->flush()) auditSocket->abort();
         });
         connect(auditSocket, &QLocalSocket::readyRead, this, [auditSocket, this]() {
@@ -936,7 +936,7 @@ private:
                 audit_summary_value_->setText(QStringLiteral("Respuesta demasiado grande"));
                 auditSocket->abort(); auditSocket->deleteLater(); return;
             }
-            const qsizetype newline = buffer.indexOf('\\n');
+            const qsizetype newline = buffer.indexOf('\n');
             if (newline < 0) { auditSocket->setProperty("responseBuffer", buffer); return; }
             const QStringList fields = QString::fromUtf8(buffer.left(newline)).split(QLatin1Char(' '), Qt::SkipEmptyParts);
             QHash<QString, QString> values;
