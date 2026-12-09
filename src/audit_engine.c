@@ -5730,7 +5730,7 @@ check_cisa_kev(struct audit_check_result *result)
     char *catalog = NULL;
     size_t i, size, used = 0, entries = 0, matches = 0;
     char matched[8192] = "";
-    int fd = -1, rc = -1, truncated = 0;
+    int fd = -1, rc = -1, truncated = 0, match_list_truncated = 0;
     long age_days;
     time_t now = time(NULL);
     char cves[8192] = "";
@@ -5846,8 +5846,10 @@ check_cisa_kev(struct audit_check_result *result)
                             if (nout > 0 && (size_t)nout <
                                 sizeof(matched) - used) {
                                 used += (size_t)nout;
-                                matches++;
+                            } else {
+                                match_list_truncated = 1;
                             }
+                            matches++;
                         }
                     }
                 }
@@ -5857,9 +5859,9 @@ check_cisa_kev(struct audit_check_result *result)
     }
     age_days = (long)((now - st.st_mtime) / 86400);
     snprintf(result->evidence, sizeof(result->evidence),
-             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;package_cve_samples_truncated=%d",
+             "catalog_available=1;catalog_age_days=%ld;kev_entries=%lu;kev_matches=%lu;kev_cves=%s;kev_cve_list_truncated=%d;package_cve_samples_truncated=%d",
              age_days, (unsigned long)entries, (unsigned long)matches,
-             used ? matched : "none", truncated);
+             used ? matched : "none", match_list_truncated, truncated);
     if (matches) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_CRITICAL;
