@@ -2,6 +2,8 @@
 #include <QAction>
 #include <QCloseEvent>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QUrl>
 #include <QColor>
 #include <QHeaderView>
 #include <QFrame>
@@ -244,6 +246,9 @@ static QString audit_evidence_text(const QString &raw, const QString &source,
         const qsizetype equals = pair.indexOf(QLatin1Char('='));
         if (equals <= 0) continue;
         const QString key = pair.left(equals);
+        if (key == QStringLiteral("packages") || key == QStringLiteral("cves") ||
+            key == QStringLiteral("package_advisories"))
+            continue;
         const QString label = labels.value(key, key).replace(QLatin1Char('_'), QLatin1Char(' '));
         lines.append(QStringLiteral("• %1: %2").arg(label, pair.mid(equals + 1)));
     }
@@ -777,6 +782,43 @@ private:
         });
         layout->addWidget(make_panel(QStringLiteral("COMPROBACIÓN"), QStringLiteral("—"), QStringLiteral("Resumen del control."), &audit_summary_value_));
         layout->addWidget(make_panel(QStringLiteral("EVIDENCIA"), QStringLiteral("—"), QStringLiteral("Evidencia registrada por el control."), &audit_evidence_value_));
+        auto *advisoryTitle = new QLabel(QStringLiteral("Paquetes y avisos asociados"), page);
+        advisoryTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        layout->addWidget(advisoryTitle);
+        audit_package_table_ = new QTableWidget(page);
+        audit_package_table_->setColumnCount(2);
+        audit_package_table_->setHorizontalHeaderLabels({QStringLiteral("Paquete afectado"), QStringLiteral("Referencias CVE")});
+        audit_package_table_->verticalHeader()->setVisible(false);
+        audit_package_table_->horizontalHeader()->setStretchLastSection(true);
+        audit_package_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+        audit_package_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        audit_package_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        audit_package_table_->setMaximumHeight(240);
+        audit_package_table_->hide();
+        layout->addWidget(audit_package_table_);
+        audit_package_detail_ = new QLabel(QStringLiteral("Selecciona un control SYS-PKG-002 para consultar la relación paquete → CVE → VuXML."), page);
+        audit_package_detail_->setObjectName(QStringLiteral("panelBody"));
+        audit_package_detail_->setWordWrap(true);
+        audit_package_detail_->setTextFormat(Qt::RichText);
+        audit_package_detail_->setOpenExternalLinks(true);
+        audit_package_detail_->hide();
+        layout->addWidget(audit_package_detail_);
+        connect(audit_package_table_, &QTableWidget::itemSelectionChanged, this, [this]() {
+            const int row = audit_package_table_->currentRow();
+            if (row < 0 || !audit_package_table_->item(row, 0)) return;
+            const QString package = audit_package_table_->item(row, 0)->text();
+            const QStringList cves = audit_package_table_->item(row, 0)->data(Qt::UserRole).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+            const QStringList urls = audit_package_table_->item(row, 0)->data(Qt::UserRole + 1).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+            QString html = QStringLiteral("<b>%1</b><p>Identificadores CVE asociados:</p><p>%2</p>")
+                .arg(package.toHtmlEscaped(), cves.isEmpty() ? QStringLiteral("No se identificaron CVE en este registro.") : cves.join(QStringLiteral(", ")).toHtmlEscaped());
+            for (const QString &url : urls) {
+                if (url.startsWith(QStringLiteral("https://vuxml.freebsd.org/")))
+                    html += QStringLiteral("<p><a href=\"%1\">Consultar aviso VuXML original</a></p>").arg(url.toHtmlEscaped());
+            }
+            if (urls.isEmpty())
+                html += QStringLiteral("<p>No se encontró una URL VuXML en la salida de pkg audit.</p>");
+            audit_package_detail_->setText(html);
+        });
         layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
         layout->addWidget(make_panel(QStringLiteral("EJECUCIÓN ADMINISTRATIVA"), QStringLiteral("CLI · sudo airbotz audit"), QStringLiteral("La GUI solo consulta el último informe; no inicia auditorías ni modifica controles.")));
         layout->addStretch();
@@ -1152,7 +1194,39 @@ private:
             const QString severity = item.value(QStringLiteral("severity"), QStringLiteral("INFO"));
             audit_result_value_->setText(status.toUpper() + QStringLiteral(" · ") + severity.toUpper());
             audit_summary_value_->setText(audit_summary_text(item.value(QStringLiteral("check")), item.value(QStringLiteral("summary"))));
-            audit_evidence_value_->setText(audit_evidence_text(item.value(QStringLiteral("evidence")), item.value(QStringLiteral("source")), item.value(QStringLiteral("required_privilege")), item.value(QStringLiteral("duration_ms"))));
+            const QString evidence = item.value(QStringLiteral("evidence"));
+            audit_evidence_value_->setText(audit_evidence_text(evidence, item.value(QStringLiteral("source")), item.value(QStringLiteral("required_privilege")), item.value(QStringLiteral("duration_ms"))));
+            const bool packageAudit = item.value(QStringLiteral("check")) == QStringLiteral("SYS-PKG-002");
+            audit_package_table_->setRowCount(0);
+            audit_package_table_->setVisible(packageAudit);
+            audit_package_detail_->setVisible(packageAudit);
+            if (packageAudit) {
+                QString advisoryData;
+                for (const QString &field : evidence.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    if (field.startsWith(QStringLiteral("package_advisories="))) {
+                        advisoryData = field.mid(QStringLiteral("package_advisories=").size());
+                        break;
+                    }
+                }
+                const QStringList records = advisoryData.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+                for (const QString &record : records) {
+                    const QStringList parts = record.split(QLatin1Char('@'));
+                    if (parts.size() != 3 || parts.at(0).isEmpty()) continue;
+                    const int row = audit_package_table_->rowCount();
+                    audit_package_table_->insertRow(row);
+                    const QStringList cves = parts.at(1) == QStringLiteral("none") ? QStringList() : parts.at(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+                    auto *packageCell = new QTableWidgetItem(parts.at(0));
+                    packageCell->setData(Qt::UserRole, parts.at(1));
+                    packageCell->setData(Qt::UserRole + 1, parts.at(2));
+                    audit_package_table_->setItem(row, 0, packageCell);
+                    audit_package_table_->setItem(row, 1, new QTableWidgetItem(QString::number(cves.size())));
+                }
+                if (audit_package_table_->rowCount() > 0) {
+                    audit_package_table_->selectRow(0);
+                } else {
+                    audit_package_detail_->setText(QStringLiteral("No hay asociaciones paquete/CVE en la salida capturada. Comprueba package_advisories_truncated y la versión de pkg."));
+                }
+            }
             audit_recommendation_value_->setText(audit_recommendation_text(item.value(QStringLiteral("recommendation"))));
             auditSocket->disconnectFromServer(); auditSocket->deleteLater();
         });
@@ -1555,6 +1629,8 @@ private:
     QLabel *audit_recommendation_value_ = nullptr;
     QLabel *audit_page_label_ = nullptr;
     QTableWidget *audit_table_ = nullptr;
+    QTableWidget *audit_package_table_ = nullptr;
+    QLabel *audit_package_detail_ = nullptr;
     QPushButton *audit_prev_button_ = nullptr;
     QPushButton *audit_next_button_ = nullptr;
     size_t audit_offset_ = 0;
