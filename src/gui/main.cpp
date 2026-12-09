@@ -828,20 +828,23 @@ private:
         resultsTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
         layout->addWidget(resultsTitle);
         audit_table_ = new QTableWidget(page);
-        audit_table_->setColumnCount(5);
-        audit_table_->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Área"), QStringLiteral("Estado"), QStringLiteral("Severidad"), QStringLiteral("Duración")});
+        audit_table_->setColumnCount(4);
+        audit_table_->setHorizontalHeaderLabels({QStringLiteral("Control"), QStringLiteral("Estado"), QStringLiteral("Severidad"), QStringLiteral("Duración")});
         audit_table_->verticalHeader()->setVisible(false);
-        audit_table_->horizontalHeader()->setStretchLastSection(true);
-        audit_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+        audit_table_->horizontalHeader()->setStretchLastSection(false);
+        audit_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         audit_table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        audit_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+        audit_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
         audit_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         audit_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         audit_table_->setAlternatingRowColors(true);
-        audit_table_->setMinimumHeight(520);
+        audit_table_->setMinimumHeight(330);
+        audit_table_->setMaximumHeight(390);
+        audit_table_->setFont(QFont(QStringLiteral("Sans Serif"), 11));
+        audit_table_->verticalHeader()->setDefaultSectionSize(34);
         audit_table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         audit_table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-        audit_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-        audit_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
         layout->addWidget(audit_table_);
         connect(audit_table_, &QTableWidget::itemSelectionChanged, this, [this]() {
             const int row = audit_table_->currentRow();
@@ -1107,8 +1110,8 @@ private:
     void apply_audit_category_filter() {
         if (!audit_table_) return;
         for (int row = 0; row < audit_table_->rowCount(); ++row) {
-            const QString category = audit_table_->item(row, 1)
-                ? audit_table_->item(row, 1)->data(Qt::UserRole).toString()
+            const QString category = audit_table_->item(row, 0)
+                ? audit_table_->item(row, 0)->data(Qt::UserRole).toString()
                 : QString();
             audit_table_->setRowHidden(row,
                 !audit_category_filter_.isEmpty() &&
@@ -1199,20 +1202,44 @@ private:
                 audit_page_label_->setText(QStringLiteral("No se pudo cargar el control %1").arg(requested + 1));
                 finish_audit_batch_socket(auditSocket, false); return;
             }
-            const QHash<QString, QString> item = values;
+            QHash<QString, QString> item = values;
+            QString checkId = item.value(QStringLiteral("check"));
+            if (checkId.isEmpty()) {
+                const QString rawRecord = item.value(QStringLiteral("audit_record"));
+                if (rawRecord.startsWith(QStringLiteral("check=")))
+                    checkId = rawRecord.mid(6);
+            }
+            item.insert(QStringLiteral("check"), checkId);
+            const QHash<QString, QString> operationalNames = {
+                {QStringLiteral("daemon_ipc"), QStringLiteral("IPC de solo lectura")},
+                {QStringLiteral("effective_configuration"), QStringLiteral("Configuración efectiva")},
+                {QStringLiteral("pf"), QStringLiteral("Estado de PF")},
+                {QStringLiteral("network_capture"), QStringLiteral("Captura de red")},
+                {QStringLiteral("ssh_log"), QStringLiteral("Registro SSH")},
+                {QStringLiteral("storage_directory"), QStringLiteral("Almacenamiento")}
+            };
+            const bool operational = operationalNames.contains(checkId);
+            const QString displayName = operational
+                ? operationalNames.value(checkId)
+                : (checkId.isEmpty() ? QStringLiteral("Control sin identificador") : checkId);
+            const QString category = operational ? QStringLiteral("runtime")
+                : item.value(QStringLiteral("category"));
             const int row = audit_table_->rowCount();
             audit_table_->insertRow(row);
             const QStringList cells = {
-                item.value(QStringLiteral("check"), QStringLiteral("—")),
-                ([&item]() { const QString v = item.value(QStringLiteral("category")); return v == QStringLiteral("system") ? QStringLiteral("Sistema") : v == QStringLiteral("accounts") ? QStringLiteral("Cuentas") : v == QStringLiteral("ssh") ? QStringLiteral("SSH") : v == QStringLiteral("network") ? QStringLiteral("Red") : v == QStringLiteral("integrity") ? QStringLiteral("Integridad") : v; })(),
+                displayName,
                 item.value(QStringLiteral("status"), QStringLiteral("INFO")).toUpper(),
                 item.value(QStringLiteral("severity"), QStringLiteral("INFO")).toUpper(),
                 item.value(QStringLiteral("duration_ms"), QStringLiteral("—")) + QStringLiteral(" ms")
             };
             for (int column = 0; column < cells.size(); ++column) {
                 auto *cell = new QTableWidgetItem(cells.at(column));
-                if (column == 0) cell->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                if (column == 2 || column == 3) {
+                if (column == 0) {
+                    cell->setToolTip(checkId);
+                    if (!operational)
+                        cell->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                }
+                if (column == 1 || column == 2) {
                     const QString state = cells.at(column);
                     const QColor color = state == QStringLiteral("PASS") || state == QStringLiteral("OK") ? QColor(QStringLiteral("#4ade80")) :
                         state == QStringLiteral("WARN") ? QColor(QStringLiteral("#fbbf24")) :
@@ -1223,10 +1250,9 @@ private:
                 audit_table_->setItem(row, column, cell);
             }
             audit_table_->item(row, 0)->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(requested));
-            audit_table_->item(row, 1)->setData(Qt::UserRole,
-                item.value(QStringLiteral("category")));
+            audit_table_->item(row, 0)->setData(Qt::UserRole, category);
             audit_table_->setRowHidden(row, !audit_category_filter_.isEmpty() &&
-                item.value(QStringLiteral("category")) != audit_category_filter_);
+                category != audit_category_filter_);
             audit_batch_next_ = requested + 1;
             finish_audit_batch_socket(auditSocket, true);
         });
