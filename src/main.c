@@ -309,7 +309,7 @@ run_vulnerability_inventory(const char *config_path)
     if (renameat(dirfd, temporary, dirfd, "package-inventory.db") != 0)
         goto out;
     if (fsync(dirfd) != 0) {
-        fprintf(stderr, "Package inventory was renamed, but directory durability could not be confirmed\\n");
+        fprintf(stderr, "Package inventory was renamed, but directory durability could not be confirmed\n");
         goto out;
     }
     printf("package_inventory=complete packages=%zu source=local_pkg_query path=%s/package-inventory.db\n",
