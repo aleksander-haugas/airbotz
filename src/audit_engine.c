@@ -5950,7 +5950,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "no_known_package_vulnerabilities_in_local_database");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves_sample=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
+             "database_available=1;database_age_days=%ld;vulnerable_packages=%lu;cve_count=%lu;packages=%s;cves=%s;package_samples_truncated=%d;cve_samples_truncated=%d;output_truncated=%d;exit_code=%d",
              db_age_days, (unsigned long)vulnerable_packages,
              (unsigned long)cve_count, packages[0] ? packages : "none",
              cves[0] ? cves : "none", package_samples_truncated,
