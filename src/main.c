@@ -35,7 +35,8 @@ run_cisa_kev_refresh(void)
     pid_t child;
     struct stat dst, fst;
     char *const argv[] = {
-        (char *)"fetch", (char *)"-q", (char *)"-o",
+        (char *)"fetch", (char *)"-q", (char *)"-T", (char *)"30",
+        (char *)"-o",
         temporary, (char *)url, NULL
     };
     char *const envp[] = {
