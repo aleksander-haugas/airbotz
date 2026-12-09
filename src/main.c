@@ -155,10 +155,10 @@ run_vulnerability_correlate(const char *config_path)
     struct vulnerability_correlation_match *temporary_matches = NULL;
     struct vulnerability_stream_context stream_context;
     char inventory_path[PATH_MAX];
-    char *inventory_data = NULL, *vuxml_data = NULL;
-    size_t inventory_len = 0, vuxml_len = 0, inventory_count = 0;
-    size_t advisory_count = 0, i, header_len;
-    int incomplete = 0, advisory_incomplete = 0, rc = 12;
+    char *inventory_data = NULL, *vuxml_data = NULL, *kev_data = NULL;
+    size_t inventory_len = 0, vuxml_len = 0, kev_len = 0, inventory_count = 0;
+    size_t advisory_count = 0, i, header_len, kev_match_records = 0;
+    int incomplete = 0, advisory_incomplete = 0, kev_catalog_available = 0, rc = 12;
     char *newline, *save = NULL, *field, *end;
     unsigned long long declared_count;
 
@@ -234,16 +234,27 @@ run_vulnerability_correlate(const char *config_path)
         vuxml_len, NULL, vulnerability_stream_advisory, &stream_context,
         &advisory_incomplete);
     stream_context.summary.input_incomplete |= advisory_incomplete;
+    if (read_vulnerability_file("/var/db/airbotz/cisa-kev.json",
+            16 * 1024 * 1024, 0, &kev_data, &kev_len) == 0 &&
+        strstr(kev_data, "\"vulnerabilities\":") &&
+        strstr(kev_data, "\"catalogVersion\":"))
+        kev_catalog_available = 1;
     if (advisory_count == 0 || advisory_incomplete) {
         fprintf(stderr, "Local VuXML parsing is empty or incomplete; refusing a clean result (advisories=%zu)\\n",
             advisory_count);
         if (advisory_count == 0)
             goto out;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
+    for (i = 0; i < stream_context.summary.matches_stored; i++) {
+        int kev = kev_catalog_available ? vulnerability_inventory_cisa_kev_contains(
+            kev_data, kev_len, matches[i].cve) : -1;
+        if (kev == 1) kev_match_records++;
+    }
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
+        kev_catalog_available ? "available" : "unavailable", kev_match_records,
         stream_context.summary.output_truncated, stream_context.summary.input_incomplete,
         stream_context.parse_issue_records, stream_context.parse_missing_vid,
         stream_context.parse_package, stream_context.parse_range,
@@ -251,9 +262,12 @@ run_vulnerability_correlate(const char *config_path)
         stream_context.parse_issue_samples);
     for (i = 0; i < stream_context.summary.matches_stored; i++) {
         const struct vulnerability_correlation_match *m = &matches[i];
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s topic=%s\n",
+        int kev = kev_catalog_available ? vulnerability_inventory_cisa_kev_contains(
+            kev_data, kev_len, m->cve) : -1;
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s topic=%s\\n",
             m->cve, m->vid, m->package_name, m->package_version,
-            m->origin, m->range[0] ? m->range : "unbounded", m->topic);
+            m->origin, m->range[0] ? m->range : "unbounded",
+            kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown", m->topic);
     }
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
@@ -266,6 +280,7 @@ out:
     free(temporary_matches);
     free(matches);
     free(packages);
+    free(kev_data);
     free(vuxml_data);
     free(inventory_data);
     return rc;
