@@ -263,7 +263,7 @@ run_vulnerability_correlate(const char *config_path)
         if (kev == 1) kev_match_records++;
         if (epss == 1) epss_match_records++;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\\n",
+    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
@@ -281,7 +281,7 @@ run_vulnerability_correlate(const char *config_path)
             kev_data, kev_len, m->cve) : -1;
         int epss = epss_catalog_available ? vulnerability_inventory_epss_lookup(
             epss_data, epss_len, m->cve, &epss_record) : -1;
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s topic=%s\\n",
+        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s topic=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->range[0] ? m->range : "unbounded",
             kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown",
