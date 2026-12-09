@@ -5902,22 +5902,24 @@ check_package_vulnerabilities(struct audit_check_result *result)
             char *cve;
             if (vulnerable && vulnerable > line) {
                 size_t len = (size_t)(vulnerable - line);
+                size_t have = strlen(packages);
+                if (current_package[0]) {
+                    size_t adv_used = strlen(package_advisories);
+                    int n = snprintf(package_advisories + adv_used,
+                        24576U - adv_used, "%s%s@%s@%s",
+                        adv_used ? "|" : "", current_package,
+                        advisory_cves[0] ? advisory_cves : "none",
+                        advisory_urls[0] ? advisory_urls : "none");
+                    if (n < 0 || (size_t)n >= 24576U - adv_used)
+                        package_advisories_truncated = 1;
+                }
+                current_package[0] = '\0';
+                advisory_cves[0] = '\0';
+                advisory_urls[0] = '\0';
+                vulnerable_packages++;
                 if (len < sizeof(current_package)) {
-                    size_t have = strlen(packages);
-                    if (current_package[0]) {
-                        size_t adv_used = strlen(package_advisories);
-                        int n = snprintf(package_advisories + adv_used,
-                            24576U - adv_used, "%s%s@%s@%s",
-                            adv_used ? "|" : "", current_package,
-                            advisory_cves[0] ? advisory_cves : "none",
-                            advisory_urls[0] ? advisory_urls : "none");
-                        if (n < 0 || (size_t)n >= 24576U - adv_used)
-                            package_advisories_truncated = 1;
-                    }
                     memcpy(current_package, line, len);
                     current_package[len] = '\0';
-                    advisory_cves[0] = '\0';
-                    advisory_urls[0] = '\0';
                     if (package_samples < 32 &&
                         len + have + (have ? 1U : 0U) < sizeof(packages)) {
                         if (have) strlcat(packages, ",", sizeof(packages));
@@ -5926,7 +5928,9 @@ check_package_vulnerabilities(struct audit_check_result *result)
                     } else {
                         package_samples_truncated = 1;
                     }
-                    vulnerable_packages++;
+                } else {
+                    package_samples_truncated = 1;
+                    package_advisories_truncated = 1;
                 }
             }
             /*
