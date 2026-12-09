@@ -250,7 +250,7 @@ Los rangos anteriores son familias de identificadores, no comandos de rango: par
 
 ### Vulnerabilidades de paquetes
 
-`SYS-PKG-002` ejecuta `pkg audit` contra la base local ya descargada. La auditoría normal no inicia conexiones de red para actualizar esa base. Informa el número de paquetes afectados, el total de referencias CVE detectadas (un mismo CVE puede aparecer en más de un aviso), la antigüedad de la base y una muestra limitada de identificadores. Conserva hasta 256 KiB de salida para analizarla; `output_truncated=1` indica que se superó ese límite, mientras que `cve_samples_truncated=1` o `package_samples_truncated=1` solo indican que la muestra visible se limitó para caber en el registro. La auditoría no debe interpretarse como una lista exhaustiva de identificadores cuando alguna de esas marcas está activa.
+`SYS-PKG-002` ejecuta `pkg audit` contra la base local ya descargada. La auditoría normal no inicia conexiones de red para actualizar esa base. Informa el número de paquetes afectados, el total de referencias CVE (incluidas repeticiones) y el número de identificadores CVE únicos. Retiene la lista de identificadores únicos y hasta 32 nombres de paquetes dentro de límites fijos; `cve_samples_truncated=1` indica que la lista única excedió su capacidad, `package_samples_truncated=1` que se superó el límite de paquetes y `output_truncated=1` que la salida original superó los 256 KiB. La lista se muestra en el detalle de Auditoría y no debe considerarse completa si cualquiera de esas marcas está activa.
 
 La actualización es una acción explícita y separada:
 
