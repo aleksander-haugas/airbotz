@@ -192,7 +192,7 @@ public:
         stack_->addWidget(make_overview());
         stack_->addWidget(make_alerts_page());
         stack_->addWidget(make_network_page());
-        stack_->addWidget(make_placeholder(QStringLiteral("Auditoría"), QStringLiteral("Resultados de controles del host, con estado, severidad, evidencia y recomendación."), QStringLiteral("La ejecución de auditorías privilegiadas no está disponible por el canal gráfico.")));
+        stack_->addWidget(make_audit_page());
         stack_->addWidget(make_placeholder(QStringLiteral("Integridad"), QStringLiteral("Estado del baseline, última verificación y cambios detectados."), QStringLiteral("La actualización del baseline seguirá siendo una operación administrativa explícita.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta interfaz no modifica archivos, PF, servicios ni políticas.")));
         pages_layout->addWidget(stack_);
@@ -536,6 +536,75 @@ private:
         layout->addLayout(grid);
         layout->addWidget(make_panel(QStringLiteral("RESUMEN DE ACTIVIDAD"), QStringLiteral("Esperando estado"), QStringLiteral("Las métricas aparecerán cuando el daemon responda por el socket de solo lectura."), nullptr, &summary_body_));
         layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El socket acepta únicamente STATUS. No permite bloquear IP, modificar PF, iniciar auditorías ni cambiar configuración.")));
+        layout->addStretch();
+        return page;
+    }
+    QWidget *make_audit_page() {
+        auto *page = new QWidget();
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(14);
+        auto *intro = new QVBoxLayout();
+        intro->setSpacing(3);
+        auto *title = new QLabel(QStringLiteral("Auditoría del host"), page);
+        title->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 18px; font-weight: 700;"));
+        auto *subtitle = new QLabel(QStringLiteral("Controles locales organizados por área. Los resultados mostrarán estado, severidad y evidencia verificable."), page);
+        subtitle->setObjectName(QStringLiteral("muted"));
+        subtitle->setWordWrap(true);
+        intro->addWidget(title);
+        intro->addWidget(subtitle);
+        layout->addLayout(intro);
+        auto *summary = new QHBoxLayout();
+        summary->setSpacing(14);
+        summary->addWidget(make_panel(QStringLiteral("ÚLTIMA AUDITORÍA"), QStringLiteral("Sin ejecutar"), QStringLiteral("No hay una ejecución consultada en esta interfaz.")));
+        summary->addWidget(make_panel(QStringLiteral("CONTROLES REGISTRADOS"), QStringLiteral("58"), QStringLiteral("Controles disponibles en el catálogo compilado.")));
+        summary->addWidget(make_panel(QStringLiteral("RESULTADOS"), QStringLiteral("Pendientes"), QStringLiteral("PASS, WARN, FAIL, ERROR, SKIP e INFO.")));
+        layout->addLayout(summary);
+        auto *areasTitle = new QLabel(QStringLiteral("Áreas de control"), page);
+        areasTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        layout->addWidget(areasTitle);
+        auto *areas = new QHBoxLayout();
+        areas->setSpacing(14);
+        areas->addWidget(make_panel(QStringLiteral("SYSTEM"), QStringLiteral("Sistema"), QStringLiteral("Kernel, arranque, almacenamiento, servicios, archivos críticos, paquetes y BSM.")));
+        areas->addWidget(make_panel(QStringLiteral("ACCOUNTS"), QStringLiteral("Cuentas"), QStringLiteral("UID privilegiados, grupos, shells, metadatos y políticas de acceso.")));
+        areas->addWidget(make_panel(QStringLiteral("SSH"), QStringLiteral("Acceso remoto"), QStringLiteral("OpenSSH, permisos, claves, algoritmos y PAM.")));
+        areas->addWidget(make_panel(QStringLiteral("NETWORK"), QStringLiteral("Red y firewall"), QStringLiteral("Estado runtime de PF, reglas y tablas inventariadas en solo lectura.")));
+        layout->addLayout(areas);
+        auto *catalogTitle = new QLabel(QStringLiteral("Controles de referencia"), page);
+        catalogTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        layout->addWidget(catalogTitle);
+        auto *catalog = new QTableWidget(page);
+        catalog->setColumnCount(3);
+        catalog->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Área"), QStringLiteral("Comprobación")});
+        const QStringList rows = {
+            QStringLiteral("SYS-PLATFORM-001@SYSTEM@Sistema operativo, release y arquitectura"),
+            QStringLiteral("SYS-SERVICES-001@SYSTEM@Servicios configurados y sockets en escucha"),
+            QStringLiteral("SYS-AUDIT-001@SYSTEM@Configuración BSM y condición de auditoría del kernel"),
+            QStringLiteral("SYS-AUDIT-002@SYSTEM@Proceso auditd y metadatos de trails"),
+            QStringLiteral("AUTH-ACCOUNTS-001@ACCOUNTS@Cuentas y UID privilegiados"),
+            QStringLiteral("AUTH-SSH-001@SSH@Política efectiva de OpenSSH"),
+            QStringLiteral("NET-PF-001@NETWORK@Estado y reglas runtime de PF (solo lectura)")
+        };
+        catalog->setRowCount(rows.size());
+        for (int row = 0; row < rows.size(); ++row) {
+            const QStringList cells = rows.at(row).split(QLatin1Char('@'));
+            for (int column = 0; column < cells.size(); ++column) {
+                auto *item = new QTableWidgetItem(cells.at(column));
+                if (column == 0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                catalog->setItem(row, column, item);
+            }
+        }
+        catalog->verticalHeader()->setVisible(false);
+        catalog->horizontalHeader()->setStretchLastSection(true);
+        catalog->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+        catalog->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        catalog->setSelectionBehavior(QAbstractItemView::SelectRows);
+        catalog->setSelectionMode(QAbstractItemView::SingleSelection);
+        catalog->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        catalog->setAlternatingRowColors(true);
+        catalog->setMinimumHeight(260);
+        layout->addWidget(catalog);
+        layout->addWidget(make_panel(QStringLiteral("EJECUCIÓN ADMINISTRATIVA"), QStringLiteral("CLI · sudo airbotz audit"), QStringLiteral("La interfaz gráfica permanece en solo lectura. Ejecutar o cancelar auditorías sigue siendo una acción explícita desde la CLI; aquí no se inicia ningún control.")));
         layout->addStretch();
         return page;
     }
