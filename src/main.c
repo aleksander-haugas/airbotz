@@ -412,7 +412,7 @@ run_vulnerability_correlate(const char *config_path)
                 }
             }
         }
-        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s\\n",
+        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s\n",
             m->package_name, m->package_version, package_cves, package_kev,
             package_epss, max_epss_text);
     }
