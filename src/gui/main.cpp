@@ -704,15 +704,33 @@ private:
         audit_next_button_ = auditNext;
         audit_prev_button_->hide();
         audit_next_button_->hide();
-        auto *areasTitle = new QLabel(QStringLiteral("Áreas de control"), page);
-        areasTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
+        auto *areasTitle = new QLabel(QStringLiteral("Filtrar por área"), page);
+        areasTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 15px; font-weight: 700;"));
         layout->addWidget(areasTitle);
         auto *areas = new QHBoxLayout();
-        areas->setSpacing(14);
-        areas->addWidget(make_panel(QStringLiteral("SYSTEM"), QStringLiteral("Sistema"), QStringLiteral("Kernel, arranque, almacenamiento, servicios, archivos críticos, paquetes y BSM.")));
-        areas->addWidget(make_panel(QStringLiteral("ACCOUNTS"), QStringLiteral("Cuentas"), QStringLiteral("UID privilegiados, grupos, shells, metadatos y políticas de acceso.")));
-        areas->addWidget(make_panel(QStringLiteral("SSH"), QStringLiteral("Acceso remoto"), QStringLiteral("OpenSSH, permisos, claves, algoritmos y PAM.")));
-        areas->addWidget(make_panel(QStringLiteral("NETWORK"), QStringLiteral("Red y firewall"), QStringLiteral("Estado runtime de PF, reglas y tablas inventariadas en solo lectura.")));
+        areas->setSpacing(8);
+        const auto addAuditFilter = [this, page, areas](const QString &label, const QString &category) mutable {
+            auto *button = new QPushButton(label, page);
+            button->setCheckable(true);
+            button->setAutoExclusive(true);
+            button->setStyleSheet(QStringLiteral(
+                "QPushButton { background: #17263a; color: #cbd5e1; border: 1px solid #34445b; "
+                "border-radius: 7px; padding: 7px 13px; } "
+                "QPushButton:checked { background: #263b55; color: #ffffff; border: 1px solid #60a5fa; }"));
+            areas->addWidget(button);
+            connect(button, &QPushButton::clicked, this, [this, category]() {
+                audit_category_filter_ = category;
+                apply_audit_category_filter();
+            });
+            if (category.isEmpty()) button->setChecked(true);
+        };
+        addAuditFilter(QStringLiteral("Todas"), QString());
+        addAuditFilter(QStringLiteral("Sistema"), QStringLiteral("system"));
+        addAuditFilter(QStringLiteral("Cuentas"), QStringLiteral("accounts"));
+        addAuditFilter(QStringLiteral("SSH"), QStringLiteral("ssh"));
+        addAuditFilter(QStringLiteral("Red"), QStringLiteral("network"));
+        addAuditFilter(QStringLiteral("Integridad"), QStringLiteral("integrity"));
+        areas->addStretch();
         layout->addLayout(areas);
         auto *resultsTitle = new QLabel(QStringLiteral("Resultado del control"), page);
         resultsTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 16px; font-weight: 700;"));
@@ -950,6 +968,22 @@ private:
         layout->addStretch();
         return page;
     }
+    void apply_audit_category_filter() {
+        if (!audit_table_) return;
+        for (int row = 0; row < audit_table_->rowCount(); ++row) {
+            const QString category = audit_table_->item(row, 1)
+                ? audit_table_->item(row, 1)->data(Qt::UserRole).toString()
+                : QString();
+            audit_table_->setRowHidden(row,
+                !audit_category_filter_.isEmpty() &&
+                category != audit_category_filter_);
+        }
+        int visible = 0;
+        for (int row = 0; row < audit_table_->rowCount(); ++row)
+            if (!audit_table_->isRowHidden(row)) ++visible;
+        audit_page_label_->setText(QStringLiteral("%1 controles visibles · %2 total · %3")
+            .arg(visible).arg(audit_total_).arg(audit_counts_label_));
+    }
     void request_audit_batch() {
         audit_batch_start_ = audit_offset_;
         audit_batch_next_ = audit_offset_;
@@ -1053,6 +1087,10 @@ private:
                 audit_table_->setItem(row, column, cell);
             }
             audit_table_->item(row, 0)->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(requested));
+            audit_table_->item(row, 1)->setData(Qt::UserRole,
+                item.value(QStringLiteral("category")));
+            audit_table_->setRowHidden(row, !audit_category_filter_.isEmpty() &&
+                item.value(QStringLiteral("category")) != audit_category_filter_);
             audit_batch_next_ = requested + 1;
             auditSocket->disconnectFromServer(); auditSocket->deleteLater();
             request_audit_batch_item();
@@ -1511,6 +1549,7 @@ private:
     size_t audit_batch_end_ = 0;
     size_t audit_selected_offset_ = 0;
     QString audit_counts_label_;
+    QString audit_category_filter_;
     QPushButton *lan_prev_ = nullptr;
     QPushButton *lan_next_ = nullptr;
     QPushButton *lan_refresh_ = nullptr;
