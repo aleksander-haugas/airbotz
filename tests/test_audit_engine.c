@@ -309,7 +309,18 @@ main(void)
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
     assert(audit_engine_selection_matches(57, "network", NULL));
     assert(audit_engine_selection_matches(57, NULL, "NET-PF-001"));
-    assert(audit_engine_check_at(59) == NULL);
+    check = audit_engine_check_at(58);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-PKG-002") == 0);
+    assert(check->category != NULL);
+    check = audit_engine_check_at(59);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SYS-PKG-003") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(59, "system", NULL));
+    assert(audit_engine_selection_matches(59, NULL, "SYS-PKG-003"));
+
     assert(audit_engine_selection_matches(0, "system", NULL));
     assert(audit_engine_selection_matches(1, "accounts", NULL));
     assert(audit_engine_selection_matches(1, NULL, "AUTH-ACCOUNTS-001"));
