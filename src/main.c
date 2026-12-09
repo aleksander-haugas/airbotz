@@ -8,6 +8,7 @@
 #include "integrity_db.h"
 #include "logger.h"
 #include "path_security.h"
+#include "vulnerability_inventory.h"
 
 
 #include <sys/stat.h>
@@ -150,7 +151,7 @@ run_vulnerability_inventory(const char *config_path)
     struct stat dst, est, fst;
     struct vulnerability_package *packages = NULL;
     char *output = NULL;
-    char temporary[96];
+    char temporary[96] = {0};
     size_t used = 0, count, i;
     int incomplete = 0, dirfd = -1, executable = -1;
     int pipefd[2] = {-1, -1}, status = 0, eof = 0, done = 0;
@@ -937,7 +938,7 @@ run_client(int argc, char **argv, const char *config_path)
 argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
