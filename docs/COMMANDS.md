@@ -204,6 +204,7 @@ sudo airbotz audit
 Las categorías registradas en esta rama son exactamente:
 
 - `system`
+- `vulnerability` (inteligencia de vulnerabilidades: paquetes, CVE y KEV)
 - `accounts`
 - `ssh`
 - `network`
@@ -212,6 +213,7 @@ Ejemplos:
 
 ```sh
 sudo airbotz audit --category system
+sudo airbotz audit --category vulnerability
 sudo airbotz audit --category accounts
 sudo airbotz audit --category ssh
 ```
@@ -224,6 +226,7 @@ sudo airbotz audit --check AUTH-SSH-001
 sudo airbotz audit --check SYS-SERVICES-001
 sudo airbotz audit --check SYS-AUDIT-001
 sudo airbotz audit --check SYS-AUDIT-002
+sudo airbotz audit --category vulnerability
 sudo airbotz audit --check SYS-PKG-002
 sudo airbotz audit --check SYS-PKG-003
 sudo airbotz audit refresh-vulnerabilities
@@ -243,8 +246,8 @@ El identificador debe estar registrado en el catálogo compilado. Algunos contro
 | `SYS-STORAGE-001..005` | system | Montajes, flags, separación de rutas, capacidad y swap |
 | `SYS-FILES-001..012` | system | Metadatos de directorios/archivos críticos, SUID/SGID, flags, ACL, symlinks, hardlinks, claves SSH, IPC, instalación y log de AirBotz |
 | `SYS-PKG-001` | system | Integridad de checksums de paquetes instalados |
-| `SYS-PKG-002` | system | Avisos y CVE conocidos para paquetes instalados según la base local de FreeBSD |
-| `SYS-PKG-003` | system | Coincidencia de CVE de paquetes instalados con el catálogo CISA KEV de vulnerabilidades explotadas conocidas |
+| `SYS-PKG-002` | vulnerability | Avisos y CVE conocidos para paquetes instalados según la base local de FreeBSD |
+| `SYS-PKG-003` | vulnerability | Coincidencia de CVE de paquetes instalados con el catálogo CISA KEV de vulnerabilidades explotadas conocidas |
 | `SYS-INTEGRITY-001` | system | Verificación del baseline local |
 | `SYS-SERVICES-001` | system | Inventario agregado de scripts rc instalados/habilitados y sockets en escucha (FreeBSD; no infiere estado general de ejecución) |
 | `SYS-AUDIT-001` | system | Configuración BSM, condición del kernel y metadatos convencionales |
