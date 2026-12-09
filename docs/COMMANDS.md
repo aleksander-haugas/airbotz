@@ -247,11 +247,15 @@ La salida distingue:
 - Cada línea también muestra `epss`, `epss_percentile` y `epss_date` cuando
   existe un registro válido en `/var/db/airbotz/epss.json`. `not_scored`
   significa que el catálogo local válido no contiene ese CVE; `unknown`
-  indica que el catálogo no está disponible o no pudo validarse. EPSS es una
-  estimación de probabilidad de explotación durante los próximos 30 días, no
-  una probabilidad de compromiso del equipo. Esta correlación solo lee el
-  archivo local y nunca lo descarga ni actualiza. `epss_match_records`
-  cuenta relaciones CVE/paquete con puntuación EPSS disponible.
+  indica que el catálogo no está disponible o no pudo validarse. Antes de
+  usarlo, AirBotz valida `status=OK`, la estructura de `data` y los campos
+  CVE, score, percentile y date de todos los registros. Un archivo parcial,
+  malformado o con puntuaciones fuera de rango no se considera disponible.
+  EPSS es una estimación de probabilidad de explotación durante los próximos
+  30 días, no una probabilidad de compromiso del equipo. Esta correlación solo
+  lee el archivo local y nunca lo descarga ni actualiza.
+  `epss_match_records` cuenta relaciones CVE/paquete con puntuación EPSS
+  disponible.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
