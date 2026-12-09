@@ -265,17 +265,28 @@ La salida distingue:
   pudo validar, nunca equivale a `not_listed`. `kev_match_records` cuenta las
   relaciones CVE/paquete marcadas en KEV dentro de la salida almacenada.
 - Cada línea también muestra `epss`, `epss_percentile` y `epss_date` cuando
-  existe un registro válido en `/var/db/airbotz/epss.json`. `not_scored`
+  existe un registro válido en `/var/db/airbotz/epss.csv`. `not_scored`
   significa que el catálogo local válido no contiene ese CVE; `unknown`
-  indica que el catálogo no está disponible o no pudo validarse. Antes de
-  usarlo, AirBotz valida `status=OK`, la estructura de `data` y los campos
-  CVE, score, percentile y date de todos los registros. Un archivo parcial,
-  malformado o con puntuaciones fuera de rango no se considera disponible.
+  indica que el catálogo no está disponible o no pudo validarse. Antes de usarlo, AirBotz valida el formato CSV oficial de FIRST EPSS, sus
+  metadatos de modelo/fecha, la cabecera y todos los registros CVE, score y
+  percentile. Un archivo parcial, malformado o con puntuaciones fuera de rango
+  no se considera disponible.
   EPSS es una estimación de probabilidad de explotación durante los próximos
   30 días, no una probabilidad de compromiso del equipo. Esta correlación solo
   lee el archivo local y nunca lo descarga ni actualiza.
   `epss_match_records` cuenta relaciones CVE/paquete con puntuación EPSS
   disponible.
+- `priority` clasifica cada relación de la salida con reglas
+  transparentes: `known_exploited` si KEV confirma el CVE; en otro caso,
+  `elevated` para EPSS >= 0.10, `moderate` para EPSS >= 0.01,
+  `lower` para EPSS < 0.01, `not_scored` cuando un catálogo EPSS
+  válido no contiene el CVE, y `unknown` cuando los datos no permiten
+  clasificarlo. KEV tiene precedencia sobre EPSS. Los umbrales EPSS son bandas
+  operativas orientativas de AirBotz, no categorías oficiales de FIRST ni
+  sustituyen la severidad de VuXML. Los contadores `priority_*` del
+  resumen cuentan relaciones CVE/paquete/aviso, no CVE únicos ni paquetes
+  únicos. Una puntuación baja no elimina el hecho de que VuXML marque la
+  versión instalada como afectada.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
