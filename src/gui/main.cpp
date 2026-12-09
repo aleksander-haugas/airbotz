@@ -297,8 +297,7 @@ public:
         connect(lan_detail_socket_, &QLocalSocket::readyRead, this, [this]() {
             lan_detail_socket_buffer_.append(lan_detail_socket_->readAll());
             if (lan_detail_socket_buffer_.size() > 4096) {
-                lan_detail_socket_->abort();
-                lan_detail_status_->setText(QStringLiteral("Respuesta del historial demasiado grande; consulta descartada."));
+                lan_detail_socket_->abort();                lan_detail_status_->setText(QStringLiteral("Respuesta del historial demasiado grande; consulta descartada."));
                 return;
             }
             const qsizetype newline = lan_detail_socket_buffer_.indexOf('\n');
@@ -593,12 +592,10 @@ private:
         grid->setSpacing(14);
         grid->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID e interfaz observadora. El BSSID identifica el punto de acceso local."), &network_context_value_, &network_context_body_));
         grid->addWidget(make_panel(QStringLiteral("GATEWAY PREDETERMINADO"), QStringLiteral("Sin consultar"), QStringLiteral("IP y MAC leídas de la ruta por defecto y la caché ARP local; sin consultas a la red."), &arp_gateway_state_value_, &arp_gateway_body_));
-        grid->addWidget(make_panel(QStringLiteral("CAPTURA PASIVA"), QStringLiteral("Sin consultar"), QStringLiteral("Observación BPF local. AirBotz no sondea ni escanea otros dispositivos."), &network_capture_value_));
         layout->addLayout(grid);
 
         auto *traffic = new QHBoxLayout();
-        traffic->setSpacing(14);
-        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
+        traffic->setSpacing(14);        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
         traffic->addWidget(make_panel(QStringLiteral("DETECCIONES DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento observacional."), &network_findings_value_));
         layout->addLayout(traffic);
 
@@ -609,7 +606,6 @@ private:
         layout->addLayout(presence);
         auto *details = new QHBoxLayout();
         details->setSpacing(14);
-        details->addWidget(make_panel(QStringLiteral("DETECCIÓN DE ESCANEOS"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la detección de escaneos."), &network_scan_enabled_value_));
         details->addWidget(make_panel(QStringLiteral("OBSERVACIONES ARP DE AIRBOTZ"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones IPv4→MAC aprendidas por AirBotz al observar paquetes ARP. No es el contenido de arp -an ni un recuento de todos los equipos conectados."), &network_arp_neighbors_value_));
         details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
         layout->addLayout(details);
@@ -897,8 +893,7 @@ private:
         }
         bool offsetOk = false, countOk = false;
         const qulonglong offset = values.value(QStringLiteral("device_offset")).toULongLong(&offsetOk);
-        const qulonglong count = values.value(QStringLiteral("device_records")).toULongLong(&countOk);
-        if (!offsetOk || !countOk || offset > 512ULL || count > 512ULL ||
+        const qulonglong count = values.value(QStringLiteral("device_records")).toULongLong(&countOk);        if (!offsetOk || !countOk || offset > 512ULL || count > 512ULL ||
             values.value(QStringLiteral("device_mac")) != selected_mac_) {
             lan_detail_status_->setText(QStringLiteral("Metadatos del historial no válidos."));
             return;
@@ -980,10 +975,8 @@ private:
         network_kernel_dropped_value_->setText(QStringLiteral("—"));
         network_truncated_value_->setText(QStringLiteral("—"));
         network_read_errors_value_->setText(QStringLiteral("—"));
-        network_capture_value_->setText(QStringLiteral("—"));
         network_packets_value_->setText(QStringLiteral("—"));
         network_findings_value_->setText(QStringLiteral("—"));
-        network_scan_enabled_value_->setText(QStringLiteral("—"));
         network_arp_neighbors_value_->setText(QStringLiteral("—"));
         network_arp_inventory_value_->setText(QStringLiteral("—"));
         arp_gateway_state_value_->setText(QStringLiteral("—"));
@@ -1059,10 +1052,8 @@ private:
         network_kernel_dropped_value_->setText(values.value(QStringLiteral("network_kernel_dropped"), QStringLiteral("—")));
         network_truncated_value_->setText(values.value(QStringLiteral("network_truncated_packets"), QStringLiteral("—")));
         network_read_errors_value_->setText(values.value(QStringLiteral("network_read_errors"), QStringLiteral("—")));
-        network_capture_value_->setText(values.value(QStringLiteral("network_capture"), QStringLiteral("—")));
         network_packets_value_->setText(values.value(QStringLiteral("network_packets"), QStringLiteral("—")));
         network_findings_value_->setText(values.value(QStringLiteral("network_scan_findings"), QStringLiteral("—")));
-        network_scan_enabled_value_->setText(values.value(QStringLiteral("network_scan_enabled"), QStringLiteral("—")));
         network_arp_neighbors_value_->setText(values.value(QStringLiteral("network_arp_neighbor_count"), QStringLiteral("—")));
         network_arp_inventory_value_->setText(values.value(QStringLiteral("network_device_inventory_count"), QStringLiteral("—")));
         arp_gateway_state_value_->setText(QStringLiteral("%1 · %2").arg(values.value(QStringLiteral("arp_gateway_ip"), QStringLiteral("IP —")), values.value(QStringLiteral("arp_gateway_state"), QStringLiteral("estado —"))));
@@ -1113,10 +1104,8 @@ private:
     QLabel *network_kernel_dropped_value_ = nullptr;
     QLabel *network_truncated_value_ = nullptr;
     QLabel *network_read_errors_value_ = nullptr;
-    QLabel *network_capture_value_ = nullptr;
     QLabel *network_packets_value_ = nullptr;
     QLabel *network_findings_value_ = nullptr;
-    QLabel *network_scan_enabled_value_ = nullptr;
     QLabel *network_online_devices_value_ = nullptr;
     QLabel *network_offline_devices_value_ = nullptr;
     QLabel *network_arp_neighbors_value_ = nullptr;
