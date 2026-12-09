@@ -273,6 +273,17 @@ El control `SYS-PKG-003` utiliza este catálogo local para comparar los CVE
 detectados en los paquetes instalados. La descarga no ejecuta exploits ni
 demuestra que el host esté comprometido.
 
+Cuando hay coincidencias, el control conserva una muestra limitada de hasta 24
+avisos con los campos que publica CISA: fecha de incorporación (dateAdded),
+fecha límite (dueDate), proveedor (vendorProject), producto, nombre de la
+vulnerabilidad, acción requerida y descripción. También intenta relacionar cada
+CVE con los paquetes de la salida local de pkg audit. La GUI presenta estos
+datos en el detalle del control. kev_details_truncated=1 indica que no se
+conservaron todos los avisos coincidentes; package_association_incomplete=1
+indica que la salida de pkg audit no permite garantizar todas las asociaciones
+paquete/CVE. Una asociación no resuelta se muestra como desconocida, nunca se
+infiere por similitud de nombres.
+
 `SYS-PKG-002` ejecuta `pkg audit` contra la base local ya descargada. La auditoría normal no inicia conexiones de red para actualizar esa base. Informa el número de paquetes afectados, el total de referencias CVE (incluidas repeticiones) y el número de identificadores CVE únicos. Retiene una muestra de hasta 512 identificadores CVE únicos y hasta 32 nombres de paquetes dentro de límites fijos; `cve_samples_truncated=1` indica que la muestra excedió su capacidad, `package_samples_truncated=1` que se superó el límite de paquetes y `output_truncated=1` que la salida original superó los 256 KiB. La asociación paquete/CVE dispone de un búfer independiente ampliado para evitar que la lista global de CVE consuma casi todo el espacio de evidencia. La lista se muestra en el detalle de Auditoría y no debe considerarse completa si cualquiera de esas marcas está activa. Además, `package_advisories` conserva registros con el formato `paquete@CVE1,CVE2@URL_VuXML|...` para mantener la asociación original entre el encabezado vulnerable, sus CVE y la referencia VuXML. `package_advisories_truncated=1` indica que no se pudo conservar toda esa relación. La GUI agrupa los avisos en una fila por paquete; al seleccionarlo, muestra los CVE y las referencias VuXML asociadas y permite abrir cada aviso cuando `pkg audit` proporcionó una URL. La ausencia de URL se muestra como dato no disponible; no se construye ni se adivina.
 
 La actualización es una acción explícita y separada:
