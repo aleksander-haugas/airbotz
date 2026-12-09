@@ -35,7 +35,6 @@ airbotz_tray_icon(const QString &state)
 {
     QPixmap pixmap(64, 64);
     pixmap.fill(Qt::transparent);
-    pixmap.setDevicePixelRatio(2.0);
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(Qt::NoPen);
