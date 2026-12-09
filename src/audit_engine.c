@@ -5746,7 +5746,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
 
     if (!result) return -1;
     if (stat("/var/db/pkg/vuln.xml", &db_stat) == 0 &&
-        db_stat.st_mtime <= now)
+        S_ISREG(db_stat.st_mode) && db_stat.st_uid == 0 &&
+        (db_stat.st_mode & 0022) == 0 && db_stat.st_mtime <= now)
         db_age_days = (long)((now - db_stat.st_mtime) / 86400);
     else {
         result->status = AUDIT_STATUS_ERROR;
@@ -5908,12 +5909,15 @@ check_package_vulnerabilities(struct audit_check_result *result)
         result->severity = AUDIT_SEVERITY_HIGH;
         snprintf(result->summary, sizeof(result->summary),
                  "known_package_vulnerabilities_reported");
-    } else if (db_age_days > 30 || output_truncated) {
+    } else if (output_truncated) {
         result->status = AUDIT_STATUS_WARN;
         result->severity = AUDIT_SEVERITY_MEDIUM;
         snprintf(result->summary, sizeof(result->summary),
-                 output_truncated ?
-                 "package_vulnerability_output_truncated_review_required" :
+                 "package_vulnerability_output_truncated_review_required");
+    } else if (db_age_days > 30) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
                  "no_vulnerabilities_reported_but_database_is_stale");
     } else {
         result->status = AUDIT_STATUS_PASS;
