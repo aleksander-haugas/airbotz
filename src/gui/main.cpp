@@ -917,7 +917,7 @@ private:
             });
         }
         layout->addWidget(vulnerability_tabs_, 1);
-        auto *note = new QLabel(QStringLiteral("Solo lectura: esta página no ejecuta pkg ni descarga catálogos. Para regenerar los datos usa explícitamente la CLI: sudo airbotz vulnerability correlate. Las actualizaciones de KEV y EPSS también son operaciones explícitas."), page);
+        auto *note = new QLabel(QStringLiteral("Solo lectura: la GUI no ejecuta comandos ni descarga catálogos. CLI explícita: sudo airbotz vulnerability inventory · sudo airbotz vulnerability correlate · sudo pkg audit -F (VuXML) · sudo airbotz audit refresh-kev · sudo airbotz vulnerability refresh-epss. La correlación local debe regenerarse después de actualizar el inventario o las fuentes."), page);
         note->setObjectName(QStringLiteral("muted"));
         note->setWordWrap(true);
         layout->addWidget(note);
