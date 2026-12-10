@@ -769,7 +769,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->setRowCount(10);
         int row=0;
         for(const QStringList &data:auditRows) {
-            if(data.size()<12) continue;
+            if(data.size()<12) { ++row; continue; }
             const QString status=data.at(2).toLower();
             QString statusLabel=status=="pass"||status=="ok"?"Correcto":
                 status=="warn"||status=="warning"?"Revisar":
