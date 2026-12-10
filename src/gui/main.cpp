@@ -876,6 +876,9 @@ private:
             table->setAlternatingRowColors(true);
             auto *detail = new QLabel(QStringLiteral("Selecciona una fila para consultar sus datos."), tab);
             detail->setObjectName(QStringLiteral("muted"));
+            detail->setTextFormat(Qt::RichText);
+            detail->setTextInteractionFlags(Qt::TextBrowserInteraction);
+            detail->setOpenExternalLinks(true);
             detail->setWordWrap(true);
             auto *pager = new QHBoxLayout();
             auto *previous = new QPushButton(QStringLiteral("Anterior"), tab);
@@ -913,7 +916,65 @@ private:
                 auto &state = vulnerability_tab_states_[i];
                 const int row = state.table->currentRow();
                 if (row < 0 || !state.table->item(row, 0)) return;
-                state.detail->setText(state.table->item(row, 0)->data(Qt::UserRole).toString());
+                const QString record = state.table->item(row, 0)->data(Qt::UserRole).toString();
+                if (state.type == QStringLiteral("inventory")) {
+                    state.detail->setText(record.toHtmlEscaped());
+                    return;
+                }
+                QHash<QString, QString> fields;
+                const QStringList tokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                for (qsizetype n = 1; n < tokens.size(); ++n) {
+                    const qsizetype equals = tokens.at(n).indexOf(QLatin1Char('='));
+                    if (equals > 0)
+                        fields.insert(tokens.at(n).left(equals), tokens.at(n).mid(equals + 1));
+                }
+                const qsizetype topicStart = record.indexOf(QStringLiteral(" topic="));
+                const qsizetype descriptionStart = record.indexOf(QStringLiteral(" description="));
+                const QString topic = topicStart >= 0
+                    ? record.mid(topicStart + 7,
+                        (descriptionStart > topicStart ? descriptionStart : record.size()) -
+                        (topicStart + 7))
+                    : QString();
+                const QString description = descriptionStart >= 0
+                    ? record.mid(descriptionStart + 13) : QString();
+                const QString vuxml = fields.value(QStringLiteral("vuxml"),
+                    fields.value(QStringLiteral("top_vuxml")));
+                bool validUuid = vuxml.size() == 36;
+                for (QChar ch : vuxml) {
+                    if (!(ch.isDigit() || (ch >= QLatin1Char('a') && ch <= QLatin1Char('f')) ||
+                          (ch >= QLatin1Char('A') && ch <= QLatin1Char('F')) ||
+                          ch == QLatin1Char('-'))) {
+                        validUuid = false;
+                        break;
+                    }
+                }
+                QString html = QStringLiteral("<div>");
+                auto addField = [&html](const QString &label, const QString &value) {
+                    if (!value.isEmpty())
+                        html += QStringLiteral("<b>%1:</b> %2<br/>")
+                            .arg(label.toHtmlEscaped(), value.toHtmlEscaped());
+                };
+                addField(QStringLiteral("CVE"), fields.value(QStringLiteral("cve"),
+                    fields.value(QStringLiteral("top_cve"))));
+                addField(QStringLiteral("Paquete"), fields.value(QStringLiteral("package")));
+                addField(QStringLiteral("Versión"), fields.value(QStringLiteral("version")));
+                addField(QStringLiteral("Prioridad"), fields.value(QStringLiteral("priority"),
+                    fields.value(QStringLiteral("top_priority"))));
+                addField(QStringLiteral("KEV"), fields.value(QStringLiteral("kev"),
+                    fields.value(QStringLiteral("top_kev"))));
+                addField(QStringLiteral("EPSS"), fields.value(QStringLiteral("epss"),
+                    fields.value(QStringLiteral("top_epss"))));
+                addField(QStringLiteral("Percentil EPSS"), fields.value(QStringLiteral("epss_percentile")));
+                addField(QStringLiteral("Fecha EPSS"), fields.value(QStringLiteral("epss_date")));
+                addField(QStringLiteral("Rango VuXML"), fields.value(QStringLiteral("range"),
+                    fields.value(QStringLiteral("top_range"))));
+                addField(QStringLiteral("Tema"), topic);
+                addField(QStringLiteral("Descripción"), description);
+                if (validUuid)
+                    html += QStringLiteral("<a href=\"https://vuxml.freebsd.org/freebsd/%1.html\">Abrir aviso VuXML %1</a>")
+                        .arg(vuxml.toHtmlEscaped());
+                html += QStringLiteral("</div>");
+                state.detail->setText(html);
             });
         }
         layout->addWidget(vulnerability_tabs_, 1);
