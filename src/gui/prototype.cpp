@@ -202,11 +202,6 @@ class Prototype final : public QMainWindow {
         auto *v=new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0); v->setSpacing(8);
 
-        auto *heading=new QVBoxLayout; heading->setSpacing(2);
-        heading->addWidget(label("Conectividad","font-size:17px;font-weight:750;color:#172338;"));
-        heading->addWidget(label("Contexto de red e inventario basado exclusivamente en observaciones pasivas.","font-size:11px;color:#8793a5;"));
-        v->addLayout(heading);
-
         auto addPanel=[&](QHBoxLayout *row,const QString &title,const QString &value,const QString &body) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
             box->setContentsMargins(12,8,12,8); box->setSpacing(3);
@@ -272,6 +267,14 @@ class Prototype final : public QMainWindow {
           {"02:00:00:00:00:c3","OFFLINE","Desconocido","192.0.2.195","1","0","hace 9 días"}
         };
         auto *table=new QTableWidget(10,7);
+        QPalette tablePalette=table->palette();
+        tablePalette.setColor(QPalette::Base,QColor("#ffffff"));
+        tablePalette.setColor(QPalette::AlternateBase,QColor("#f8fafc"));
+        tablePalette.setColor(QPalette::Text,QColor("#536176"));
+        tablePalette.setColor(QPalette::Highlight,QColor("#dbeafe"));
+        tablePalette.setColor(QPalette::HighlightedText,QColor("#1d4ed8"));
+        table->setPalette(tablePalette);
+        table->viewport()->setAutoFillBackground(true);
         table->setHorizontalHeaderLabels({"MAC","ESTADO","TIPO","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
         table->verticalHeader()->hide(); table->setShowGrid(false); table->setAlternatingRowColors(true);
         table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -540,9 +543,10 @@ public:
             QPushButton#quick { text-align:left; color:#3e526d; background:#f8fafc; border:1px solid #e8edf4; border-radius:7px; padding:10px; font-size:11px; }
             QPushButton#quick:hover { background:#eff6ff; color:#1d4ed8; }
             QLineEdit, QComboBox { background:#ffffff; border:1px solid #e1e7ef; border-radius:7px; padding:8px 10px; color:#334155; font-size:11px; }
-            QTableWidget { background:#ffffff; border:0; color:#536176; font-size:11px; selection-background-color:#eff6ff; selection-color:#1d4ed8; }
-            QHeaderView::section { background:#f8fafc; color:#8995a7; border:0; border-bottom:1px solid #e8edf4; padding:9px 7px; font-size:9px; font-weight:700; }
-            QTableWidget::item { border-bottom:1px solid #f0f3f7; padding-left:7px; }
+            QTableWidget, QTableView { background-color:#ffffff; alternate-background-color:#f8fafc; color:#536176; border:0; font-size:11px; }
+            QTableWidget::item, QTableView::item { background-color:#ffffff; color:#536176; border-bottom:1px solid #f0f3f7; padding-left:7px; }
+            QTableWidget::item:alternate, QTableView::item:alternate { background-color:#f8fafc; }
+            QHeaderView::section { background:#f1f5f9; color:#64748b; border:0; border-bottom:1px solid #e2e8f0; padding:9px 7px; font-size:9px; font-weight:700; }
             QScrollBar:vertical { background:transparent; width:8px; margin:0; }
             QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
