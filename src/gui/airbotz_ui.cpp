@@ -670,111 +670,91 @@ class AirBotzDashboard final : public QMainWindow {
 
     void refreshAuditPage() {
         const quint64 generation=++auditGeneration;
-        auditStateLabel->setText("Consultando la última auditoría almacenada…");
+        auditStateLabel->setText("Consultando el último informe almacenado…");
         auditReload->setEnabled(false);
         auditRows.clear();
         auditTable->clearContents();
         auditTable->setRowCount(25);
         auditDetailTitle->setText("Selecciona un control");
         auditDetailStatus->setText("CARGANDO");
-        auditDetailSummary->setText("Leyendo resultados existentes; esta consulta no ejecuta una auditoría.");
+        auditDetailSummary->setText("Leyendo el informe existente; esta consulta no ejecuta una auditoría.");
         auditDetailEvidence->setText("—");
         auditDetailRecommendation->setText("—");
-        requestIpc(QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset),
-            [this,generation](const QByteArray &line) {
-                if(generation!=auditGeneration) return;
-                const auto x=ipcFields(line);
-                if(!line.startsWith("OK schema=1")) {
-                    auditStateLabel->setText(QString::fromUtf8(line));
-                    auditReload->setEnabled(true); return;
+        const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset)+QByteArray(" 25");
+        requestIpcStream(command,[this,generation](const QByteArray &response) {
+            if(generation!=auditGeneration) return;
+            const QList<QByteArray> lines=response.split('\\n');
+            if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
+                auditStateLabel->setText(QString::fromUtf8(response).trimmed());
+                auditReload->setEnabled(true); return;
+            }
+            const auto header=ipcFields(lines.first());
+            const QString state=header.value("audit_state");
+            bool totalOk=false,countOk=false;
+            const qulonglong total=header.value("audit_total").toULongLong(&totalOk);
+            const qulonglong count=header.value("audit_count","0").toULongLong(&countOk);
+            if(!totalOk||!countOk||total>1024||count>25||count>total) {
+                auditStateLabel->setText("Respuesta de auditoría no válida.");
+                auditReload->setEnabled(true); return;
+            }
+            auditTotal=static_cast<size_t>(total);
+            if(auditTotal>0&&auditOffset>=auditTotal) {
+                auditOffset=0;
+                auditReload->setEnabled(true);
+                QTimer::singleShot(0,this,[this] { refreshAuditPage(); });
+                return;
+            }
+            auditTotalValue->setText(QString::number(total));
+            auditPassValue->setText(header.value("audit_pass","—"));
+            auditWarnValue->setText(header.value("audit_warn","—"));
+            const qulonglong fail=header.value("audit_fail","0").toULongLong();
+            const qulonglong error=header.value("audit_error","0").toULongLong();
+            auditErrorValue->setText(QString::number(fail+error));
+            if(state=="running") {
+                auditStateLabel->setText("Auditoría en ejecución en el daemon; vuelve a consultar en unos segundos.");
+                auditPageLabel->setText("En ejecución"); auditReload->setEnabled(true); return;
+            }
+            if(state=="none"||total==0) {
+                auditStateLabel->setText("No hay resultados de auditoría disponibles. Ejecuta la auditoría desde la CLI.");
+                auditPageLabel->setText("Sin resultados"); auditReload->setEnabled(true); return;
+            }
+            auditRows.clear();
+            size_t unreadable=0;
+            for(qsizetype i=1;i<lines.size();++i) {
+                if(!lines.at(i).startsWith("OK schema=1")) continue;
+                const auto x=ipcFields(lines.at(i));
+                if(x.value("audit_state")!="complete"||x.value("audit_check").isEmpty()) {
+                    ++unreadable; continue;
                 }
-                const QString state=x.value("audit_state");
-                bool totalOk=false;
-                const qulonglong total=x.value("audit_total").toULongLong(&totalOk);
-                if(!totalOk||total>1024) {
-                    auditStateLabel->setText("Respuesta de auditoría no válida.");
-                    auditReload->setEnabled(true); return;
-                }
-                auditTotal=static_cast<size_t>(total);
-                if(auditTotal>0&&auditOffset>=auditTotal) {
-                    auditOffset=0;
-                    auditReload->setEnabled(true);
-                    QTimer::singleShot(0,this,[this] { refreshAuditPage(); });
-                    return;
-                }
-                auditTotalValue->setText(QString::number(total));
-                auditPassValue->setText(x.value("audit_pass","—"));
-                auditWarnValue->setText(x.value("audit_warn","—"));
-                const qulonglong fail=x.value("audit_fail","0").toULongLong();
-                const qulonglong error=x.value("audit_error","0").toULongLong();
-                auditErrorValue->setText(QString::number(fail+error));
-                if(state=="running") {
-                    auditStateLabel->setText("Auditoría en ejecución en el daemon; vuelve a consultar en unos segundos.");
-                    auditPageLabel->setText("En ejecución"); auditReload->setEnabled(true); return;
-                }
-                if(state=="none"||total==0) {
-                    auditStateLabel->setText("No hay resultados de auditoría disponibles. Ejecuta la auditoría desde la CLI.");
-                    auditPageLabel->setText("Sin resultados"); auditReload->setEnabled(true); return;
-                }
-                auditStateLabel->setText(QStringLiteral("Último resultado disponible · %1 controles · solo lectura").arg(total));
-                loadAuditRows(generation);
-            });
-    }
-
-    void loadAuditRows(quint64 generation) {
-        const size_t count=std::min<size_t>(25,auditTotal>auditOffset?auditTotal-auditOffset:0);
-        auditRows.clear();
-        for(size_t i=0;i<count;++i) auditRows.append(QStringList());
-        if(count==0) { renderAuditRows(); auditReload->setEnabled(true); return; }
-        auto remaining=std::make_shared<size_t>(count);
-        auto unreadable=std::make_shared<size_t>(0);
-        for(size_t i=0;i<count;++i) {
-            const size_t index=auditOffset+i;
-            requestIpc(QByteArray("AUDIT_PAGE ")+QByteArray::number(index),
-                [this,generation,index,remaining,unreadable](const QByteArray &line) {
-                    if(generation!=auditGeneration) return;
-                    const auto x=ipcFields(line);
-                    bool recordLoaded=false;
-                    if(line.startsWith("OK schema=1")&&x.value("audit_state")=="complete") {
-                        const QString check=x.value("audit_check");
-                        if(!check.isEmpty()) {
-                            recordLoaded=true;
-                            const auto decodeText=[&x](const QString &key,const QString &fallback) {
-                                const QByteArray encoded=x.value(key).toLatin1();
-                                if(encoded.isEmpty()) return fallback;
-                                return QString::fromUtf8(QByteArray::fromBase64(encoded));
-                            };
-                            const QString category=x.value("audit_category","unknown");
-                            const QString status=x.value("audit_status","unknown");
-                            const QString severity=x.value("audit_severity","unknown");
-                            const QString summary=decodeText("audit_summary_b64","Sin resumen proporcionado.");
-                            const QString evidence=decodeText("audit_evidence_b64","Sin evidencia proporcionada.");
-                            const QString recommendation=decodeText("audit_recommendation_b64","Sin recomendación.");
-                            const QString source=x.value("audit_source","unknown");
-                            const QString privilege=x.value("audit_privilege","unknown");
-                            const QString context=x.value("audit_context","unknown");
-                            const QString duration=x.value("audit_duration_ms","—");
-                            const QString timestamp=x.value("audit_timestamp","—");
-                            const QStringList row={check,category,status,severity,summary,evidence,
-                                recommendation,source,privilege,context,duration,timestamp};
-                            auditRows[static_cast<qsizetype>(index-auditOffset)]=row;
-                        }
-                    }
-                    if(!recordLoaded)
-                        ++(*unreadable);
-                    if(--(*remaining)==0) {
-                        if(generation==auditGeneration) {
-                            renderAuditRows();
-                            if(*unreadable>0) {
-                                auditStateLabel->setText(QStringLiteral(
-                                    "Auditoría disponible · %1 controles · %2 lecturas fallidas omitidas de la tabla")
-                                    .arg(auditTotal).arg(*unreadable));
-                            }
-                            auditReload->setEnabled(true);
-                        }
-                    }
-                },131072);
-        }
+                const auto decodeText=[&x](const QString &key,const QString &fallback) {
+                    const QByteArray encoded=x.value(key).toLatin1();
+                    if(encoded.isEmpty()) return fallback;
+                    const QByteArray decoded=QByteArray::fromBase64(encoded);
+                    if(decoded.isEmpty()&&!encoded.isEmpty()) return fallback;
+                    return QString::fromUtf8(decoded);
+                };
+                auditRows.append({
+                    x.value("audit_check"),x.value("audit_category","unknown"),
+                    x.value("audit_status","unknown"),x.value("audit_severity","unknown"),
+                    decodeText("audit_summary_b64","Sin resumen proporcionado."),
+                    decodeText("audit_evidence_b64","Sin evidencia proporcionada."),
+                    decodeText("audit_recommendation_b64","Sin recomendación."),
+                    x.value("audit_source","unknown"),x.value("audit_privilege","unknown"),
+                    x.value("audit_context","unknown"),x.value("audit_duration_ms","—"),
+                    x.value("audit_timestamp","—")
+                });
+            }
+            if(auditRows.size()!=static_cast<qsizetype>(count))
+                unreadable+=static_cast<size_t>(count>static_cast<qulonglong>(auditRows.size())?
+                    count-static_cast<qulonglong>(auditRows.size()):0);
+            renderAuditRows();
+            auditStateLabel->setText(unreadable>0?
+                QStringLiteral("Informe disponible · %1 controles · %2 registros no interpretados")
+                    .arg(total).arg(unreadable):
+                QStringLiteral("Último informe disponible · %1 controles · lectura por lote · solo lectura")
+                    .arg(total));
+            auditReload->setEnabled(true);
+        },262144);
     }
 
     void renderAuditRows() {
@@ -968,7 +948,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); }
         });
         QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] { data->append(sock->readAll()); finish(*data); });
-        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[sock,data,finish](QLocalSocket::LocalSocketError) {
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[data,finish](QLocalSocket::LocalSocketError) {
             if(!data->isEmpty()) finish(*data);
             else finish("ERROR daemon IPC unavailable");
         });
