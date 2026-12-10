@@ -929,14 +929,14 @@ private:
         auto field=[&html](const QString &k,const QString &v){
             if(!v.isEmpty()&&v != QStringLiteral("unknown"))html+=QStringLiteral("<p><b style='color:#93c5fd'>%1</b><br/>%2</p>").arg(k.toHtmlEscaped(),v.toHtmlEscaped());
         };
-        if(type=="inventory"){
+        if(type == QStringLiteral("inventory")){
             const QStringList c=record.split(QLatin1Char('|'));
             if(c.size()==3){field(QStringLiteral("Paquete"),c.at(0));field(QStringLiteral("Versión instalada"),c.at(1));field(QStringLiteral("Origen"),c.at(2));}
         }else{
             const QStringList t=record.split(QLatin1Char(' '),Qt::SkipEmptyParts);
             QHash<QString,QString> v;
             for(qsizetype n=1;n<t.size();++n){const qsizetype e=t.at(n).indexOf(QLatin1Char('='));if(e>0)v.insert(t.at(n).left(e),t.at(n).mid(e+1));}
-            const qsizetype ts=record.indexOf(" topic="), ds=record.indexOf(" description=");
+            const qsizetype ts=record.indexOf(QStringLiteral(" topic=")), ds=record.indexOf(QStringLiteral(" description="));
             const QString topic=ts>=0?record.mid(ts+7,(ds>ts?ds:record.size())-(ts+7)):QString();
             const QString desc=ds>=0?record.mid(ds+13):QString();
             if(type == QStringLiteral("packages")){
@@ -952,7 +952,7 @@ private:
                 field(QStringLiteral("Percentil EPSS"),v.value(QStringLiteral("epss_percentile")));field(QStringLiteral("Fecha EPSS"),v.value(QStringLiteral("epss_date")));
                 field(QStringLiteral("Rango VuXML"),v.value(QStringLiteral("range")));field(QStringLiteral("Tema"),topic);field(QStringLiteral("Descripción"),desc);
             }
-            const QString id=v.value("vuxml",v.value(QStringLiteral("top_vuxml")));
+            const QString id=v.value(QStringLiteral("vuxml"),v.value(QStringLiteral("top_vuxml")));
             bool valid=id.size()==36;
             for(QChar ch:id)if(!(ch.isDigit()||(ch>='a'&&ch<='f')||(ch>='A'&&ch<='F')||ch=='-')){valid=false;break;}
             if(valid)html+=QStringLiteral("<p><a style='color:#60a5fa' href='https://vuxml.freebsd.org/freebsd/%1.html'>Abrir aviso VuXML %1</a></p>").arg(id.toHtmlEscaped());
@@ -1147,10 +1147,10 @@ private:
                 item->setData(Qt::UserRole,record);
                 item->setSizeHint(QSize(item->sizeHint().width(),state.type==QStringLiteral("findings")?68:58));
                 if(state.type!=QStringLiteral("inventory")) {
-                    const QString p=record.contains("priority=known_exploited")||record.contains("top_priority=known_exploited")?QStringLiteral("known_exploited"):
-                        record.contains("priority=elevated")||record.contains("top_priority=elevated")?QStringLiteral("elevated"):
-                        record.contains("priority=moderate")||record.contains("top_priority=moderate")?QStringLiteral("moderate"):
-                        record.contains("priority=lower")||record.contains("top_priority=lower")?QStringLiteral("lower"):QString();
+                    const QString p=record.contains(QStringLiteral("priority=known_exploited"))||record.contains(QStringLiteral("top_priority=known_exploited"))?QStringLiteral("known_exploited"):
+                        record.contains(QStringLiteral("priority=elevated"))||record.contains(QStringLiteral("top_priority=elevated"))?QStringLiteral("elevated"):
+                        record.contains(QStringLiteral("priority=moderate"))||record.contains(QStringLiteral("top_priority=moderate"))?QStringLiteral("moderate"):
+                        record.contains(QStringLiteral("priority=lower"))||record.contains(QStringLiteral("top_priority=lower"))?QStringLiteral("lower"):QString();
                     if(p == QStringLiteral("known_exploited"))item->setForeground(QColor(QStringLiteral("#f87171")));
                     else if(p == QStringLiteral("elevated"))item->setForeground(QColor(QStringLiteral("#fb923c")));
                     else if(p == QStringLiteral("moderate"))item->setForeground(QColor(QStringLiteral("#fbbf24")));
