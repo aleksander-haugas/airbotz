@@ -1039,7 +1039,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(offset)+QByteArray(" 10"),
             [this,generation,offset](const QByteArray &response) {
                 if(generation!=vulnGeneration) return;
-                const QList<QByteArray> lines=response.split('\\n');
+                const QList<QByteArray> lines=response.split('\n');
                 if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
                     vulnStateLabel->setText(QString::fromUtf8(response).trimmed());
                     vulnReload->setEnabled(true); return;
