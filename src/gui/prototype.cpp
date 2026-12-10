@@ -194,6 +194,111 @@ class Prototype final : public QMainWindow {
         });
         return page;
     }
+
+    QWidget *auditPage() {
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(12);
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        stats->addWidget(statCard("CONTROLES","64","Catálogo de ejemplo","#2563eb"),0,0);
+        stats->addWidget(statCard("CORRECTOS","52","81% del catálogo","#16a34a"),0,1);
+        stats->addWidget(statCard("REVISAR","9","Requieren atención","#d97706"),0,2);
+        stats->addWidget(statCard("ERRORES","3","Prioridad alta","#dc2626"),0,3);
+        v->addLayout(stats);
+        auto *areas=panel(); auto *av=new QVBoxLayout(areas);
+        av->setContentsMargins(14,11,14,11); av->setSpacing(8);
+        av->addWidget(label("Estado por área","font-size:13px;font-weight:700;color:#172338;"));
+        auto *ar=new QHBoxLayout; ar->setSpacing(8);
+        const QString areaNames[]={"Sistema","SSH","Red","Cuentas","Integridad"};
+        const QString areaValues[]={"14/15","10/12","8/10","9/10","11/17"};
+        const QString areaHints[]={"1 revisar","2 revisar","2 revisar","1 revisar","3 revisar"};
+        for(int i=0;i<5;i++){
+            auto *tile=new QFrame; tile->setObjectName("areaTile");
+            auto *tv=new QVBoxLayout(tile); tv->setContentsMargins(11,8,11,8); tv->setSpacing(3);
+            tv->addWidget(label(areaNames[i],"font-size:11px;font-weight:700;color:#526176;"));
+            tv->addWidget(label(areaValues[i],"font-size:19px;font-weight:750;color:#172338;"));
+            tv->addWidget(label(areaHints[i],"font-size:10px;color:#d97706;"));
+            ar->addWidget(tile,1);
+        }
+        av->addLayout(ar); v->addWidget(areas);
+        auto *body=new QHBoxLayout; body->setSpacing(12);
+        auto *list=panel(); auto *lv=new QVBoxLayout(list); lv->setContentsMargins(14,12,14,12); lv->setSpacing(9);
+        auto *lh=new QHBoxLayout; lh->addWidget(label("Controles de auditoría","font-size:14px;font-weight:700;color:#172338;")); lh->addStretch();
+        auto *search=new QLineEdit; search->setPlaceholderText("Buscar control…"); search->setMaximumWidth(210); lh->addWidget(search); lv->addLayout(lh);
+        auto *filters=new QHBoxLayout; filters->setSpacing(6);
+        QStringList filterNames={"Todos","Revisar","Correctos","Errores"};
+        QList<QPushButton*> filterButtons;
+        for(int i=0;i<filterNames.size();i++){auto *b=new QPushButton(filterNames[i]);b->setCheckable(true);b->setChecked(i==0);b->setObjectName("filterChip");filterButtons<<b;filters->addWidget(b);}
+        filters->addStretch();lv->addLayout(filters);
+        auto *table=new QTableWidget(8,4); table->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
+        table->verticalHeader()->hide();table->setShowGrid(false);table->setSelectionBehavior(QAbstractItemView::SelectRows);table->setSelectionMode(QAbstractItemView::SingleSelection);table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->verticalHeader()->setDefaultSectionSize(35);
+        const QString rows[8][4]={
+          {"SSH · MAC heredados","SSH","Revisar","Baja"},{"PF · Reglas cargadas","Red","Correcto","—"},{"Integridad · Archivos","Integridad","Revisar","Alta"},{"Cuentas · Acceso remoto","Cuentas","Correcto","—"},{"Servicios · Exposición","Sistema","Correcto","—"},{"SSH · Restricciones","SSH","Revisar","Media"},{"PF · Estado del kernel","Red","Correcto","—"},{"BSM · Auditoría","Sistema","Informativo","—"}};
+        for(int r=0;r<8;r++)for(int c=0;c<4;c++){auto *it=new QTableWidgetItem(rows[r][c]);it->setForeground(QColor("#536176"));table->setItem(r,c,it);}
+        lv->addWidget(table,1);
+        auto *detail=panel();detail->setMinimumWidth(255);auto *dv=new QVBoxLayout(detail);dv->setContentsMargins(16,14,16,14);dv->setSpacing(9);
+        dv->addWidget(label("Detalle del control","font-size:14px;font-weight:700;color:#172338;"));
+        auto *detailTitle=label("Selecciona un control","font-size:13px;font-weight:700;color:#334155;");dv->addWidget(detailTitle);
+        auto *status=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");dv->addWidget(status,0,Qt::AlignLeft);
+        auto *evidence=label("La evidencia y la recomendación aparecerán aquí al seleccionar un control.", "font-size:11px;color:#64748b;");evidence->setWordWrap(true);dv->addWidget(evidence);
+        dv->addWidget(label("EVIDENCIA","font-size:9px;font-weight:700;color:#8793a5;"));
+        auto *raw=label("—");raw->setWordWrap(true);raw->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;");dv->addWidget(raw);
+        dv->addWidget(label("RECOMENDACIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
+        auto *rec=label("—");rec->setWordWrap(true);rec->setStyleSheet("font-size:11px;color:#536176;");dv->addWidget(rec);dv->addStretch();
+        body->addWidget(list,7);body->addWidget(detail,3);v->addLayout(body,1);
+        auto updateDetail=[=](int row){if(row<0)return;detailTitle->setText(rows[row][0]);status->setText(rows[row][2].toUpper());status->setStyleSheet(rows[row][2]=="Correcto"?"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#fff7ed;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");evidence->setText("Control simulado · Área: "+rows[row][1]+". Resultado obtenido durante una ejecución ficticia de auditoría.");raw->setText(rows[row][2]=="Correcto"?"Estado verificado en el escenario de demostración.":"Se detectó una condición que merece revisión manual.");rec->setText(rows[row][2]=="Correcto"?"No se requiere ninguna acción.":"Revisar la configuración relacionada y validar el cambio antes de aplicarlo.");};
+        QObject::connect(table,&QTableWidget::cellClicked,this,[=](int r,int){updateDetail(r);});
+        QObject::connect(search,&QLineEdit::textChanged,table,[=](const QString&s){for(int r=0;r<table->rowCount();r++){bool ok=false;for(int c=0;c<table->columnCount();c++)if(table->item(r,c)->text().contains(s,Qt::CaseInsensitive))ok=true;table->setRowHidden(r,!ok);}});
+        for(int i=0;i<filterButtons.size();i++)QObject::connect(filterButtons[i],&QPushButton::clicked,this,[=]{for(int j=0;j<filterButtons.size();j++)filterButtons[j]->setChecked(i==j);for(int r=0;r<table->rowCount();r++){QString s=table->item(r,2)->text();bool show=i==0||(i==1&&s=="Revisar")||(i==2&&s=="Correcto")||(i==3&&s=="Error");table->setRowHidden(r,!show);}});
+        table->selectRow(0);updateDetail(0);return page;
+    }
+    QWidget *vulnerabilityPage() {
+        auto *page=new QWidget;auto *v=new QVBoxLayout(page);v->setContentsMargins(0,0,0,0);v->setSpacing(12);
+        auto *stats=new QGridLayout;stats->setSpacing(10);
+        stats->addWidget(statCard("PAQUETES AFECTADOS","6","De 1.289 instalados","#d97706"),0,0);
+        stats->addWidget(statCard("CVEs ÚNICAS","1.137","Según VuXML local","#2563eb"),0,1);
+        stats->addWidget(statCard("CISA KEV","2","Explotación conocida","#dc2626"),0,2);
+        stats->addWidget(statCard("EPSS ELEVADO","1","Probabilidad destacada","#ea580c"),0,3);
+        v->addLayout(stats);
+        auto *source=new QHBoxLayout;source->addWidget(label("CORRELACIÓN LOCAL · DATOS FICTICIOS","font-size:10px;font-weight:700;color:#64748b;"));source->addStretch();
+        source->addWidget(label("VuXML  ●  KEV  ●  EPSS","font-size:10px;color:#15803d;font-weight:600;"));v->addLayout(source);
+        auto *body=new QHBoxLayout;body->setSpacing(12);
+        auto *left=panel();auto *lv=new QVBoxLayout(left);lv->setContentsMargins(14,12,14,12);lv->setSpacing(9);
+        auto *head=new QHBoxLayout;head->addWidget(label("Hallazgos correlacionados","font-size:14px;font-weight:700;color:#172338;"));head->addStretch();
+        auto *search=new QLineEdit;search->setPlaceholderText("Buscar CVE o paquete…");search->setMaximumWidth(220);head->addWidget(search);lv->addLayout(head);
+        auto *filters=new QHBoxLayout;filters->setSpacing(6);
+        auto *combo=new QComboBox;combo->addItems({"Todas las prioridades","Explotación conocida","EPSS moderado/alto","Prioridad baja"});combo->setMaximumWidth(210);filters->addWidget(combo);
+        auto *kevOnly=new QPushButton("Solo KEV");kevOnly->setCheckable(true);kevOnly->setObjectName("filterChip");filters->addWidget(kevOnly);
+        filters->addStretch();lv->addLayout(filters);
+        auto *table=new QTableWidget(7,5);table->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});table->verticalHeader()->hide();table->setShowGrid(false);table->setSelectionBehavior(QAbstractItemView::SelectRows);table->setSelectionMode(QAbstractItemView::SingleSelection);table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->verticalHeader()->setDefaultSectionSize(36);
+        const QString rows[7][5]={
+          {"CVE-2026-125350","chromium","Sí","0.068","Conocida"},
+          {"CVE-2026-111497","qt6-pdf","Sí","0.99998","Conocida"},
+          {"CVE-2026-134401","qt6-pdf","No","0.02233","Moderada"},
+          {"CVE-2026-147933","chromium","No","0.00440","Baja"},
+          {"CVE-2025-31002","python312","No","0.00431","Baja"},
+          {"CVE-2025-28411","libXfont2","No","0.00206","Baja"},
+          {"CVE-2024-19001","zstd","No","0.00658","Baja"}};
+        for(int r=0;r<7;r++)for(int c=0;c<5;c++){auto *it=new QTableWidgetItem(rows[r][c]);it->setForeground(QColor("#536176"));table->setItem(r,c,it);}
+        lv->addWidget(table,1);
+        auto *detail=panel();detail->setMinimumWidth(275);auto *dv=new QVBoxLayout(detail);dv->setContentsMargins(16,14,16,14);dv->setSpacing(8);
+        dv->addWidget(label("Ficha de vulnerabilidad","font-size:14px;font-weight:700;color:#172338;"));
+        auto *cve=label("Selecciona una CVE","font-size:13px;font-weight:750;color:#172338;");dv->addWidget(cve);
+        auto *priority=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");dv->addWidget(priority,0,Qt::AlignLeft);
+        auto *package=label("Paquete: —\\nVersión instalada: —\\nKEV: —   EPSS: —","font-size:11px;color:#536176;");package->setWordWrap(true);dv->addWidget(package);
+        dv->addWidget(label("DESCRIPCIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
+        auto *desc=label("Los detalles del hallazgo aparecerán aquí.");desc->setWordWrap(true);desc->setStyleSheet("font-size:11px;color:#64748b;");dv->addWidget(desc);
+        dv->addWidget(label("AFECTACIÓN / FUENTE","font-size:9px;font-weight:700;color:#8793a5;"));
+        auto *sourceDetail=label("—");sourceDetail->setWordWrap(true);sourceDetail->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;");dv->addWidget(sourceDetail);
+        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
+        auto *interpret=label("—");interpret->setWordWrap(true);interpret->setStyleSheet("font-size:11px;color:#536176;");dv->addWidget(interpret);dv->addStretch();
+        body->addWidget(left,7);body->addWidget(detail,3);v->addLayout(body,1);
+        auto updateDetail=[=](int r){if(r<0)return;cve->setText(rows[r][0]);priority->setText(rows[r][4].toUpper());priority->setStyleSheet(rows[r][2]=="Sí"?"background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":(rows[r][4]=="Moderada"?"background:#ffedd5;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;"));package->setText("Paquete: "+rows[r][1]+"\\nVersión instalada: "+(rows[r][1]=="chromium"?"156.0.8078.47_1":rows[r][1]=="qt6-pdf"?"6.11.2":"versión de ejemplo")+"\\nKEV: "+rows[r][2]+"   EPSS: "+rows[r][3]);desc->setText("Aviso de seguridad simulado asociado a "+rows[r][1]+". La presencia en VuXML indica que la versión coincide con el rango afectado del ejemplo; no implica compromiso del sistema.");sourceDetail->setText("VuXML: UUID de demostración\\nRango: lt: versión corregida de ejemplo\\nCISA KEV: "+(rows[r][2]=="Sí"?"Incluida en el catálogo":"No incluida")+"\\nFIRST EPSS: "+rows[r][3]);interpret->setText(rows[r][2]=="Sí"?"Prioridad superior: figura en KEV en este escenario ficticio.":"La puntuación EPSS es una estimación, no evidencia de explotación ni de compromiso.");};
+        QObject::connect(table,&QTableWidget::cellClicked,this,[=](int r,int){updateDetail(r);});
+        auto applyFilters=[=]{QString needle=search->text();int mode=combo->currentIndex();for(int r=0;r<table->rowCount();r++){bool match=true;QString priorityText=rows[r][4];if(mode==1)match=rows[r][2]=="Sí";else if(mode==2)match=priorityText=="Moderada"||priorityText=="Conocida";else if(mode==3)match=priorityText=="Baja";if(kevOnly->isChecked())match=match&&rows[r][2]=="Sí";QString all;for(int c=0;c<table->columnCount();c++)all+=table->item(r,c)->text()+" ";if(!all.contains(needle,Qt::CaseInsensitive))match=false;table->setRowHidden(r,!match);}};
+        QObject::connect(search,&QLineEdit::textChanged,this,[=]{applyFilters();});QObject::connect(combo,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{applyFilters();});QObject::connect(kevOnly,&QPushButton::toggled,this,[=]{applyFilters();});
+        table->selectRow(0);updateDetail(0);return page;
+    }
+
 public:
     Prototype() {
         setWindowTitle("AirBotz · UI Lab");
@@ -232,17 +337,8 @@ public:
             {"192.0.2.44","02:00:00:00:00:44","unknown-device","wlan0","Nuevo"},
             {"198.51.100.8","02:00:00:00:00:08","gateway-test","em0","Online"},
             {"203.0.113.17","02:00:00:00:00:17","printer-demo","wlan0","Offline"}}));
-        pages->addWidget(dataPage("Auditoría del sistema","Controles de configuración de ejemplo; no se ejecuta ninguna comprobación real.",{"ID","CONTROL","ÁREA","RESULTADO","SEVERIDAD"},{
-            {"SYS-SSH-001","Configuración SSH segura","SSH","Correcto","Info"},
-            {"SYS-PF-002","Reglas de firewall","Red","Revisar","Media"},
-            {"SYS-FS-004","Permisos de directorios","Sistema","Correcto","Info"},
-            {"SYS-AUTH-003","Política de autenticación","Cuentas","Revisar","Baja"},
-            {"SYS-LOG-001","Registro de eventos","Sistema","Correcto","Info"}}));
-        pages->addWidget(dataPage("Inteligencia de vulnerabilidades","Correlación inventada de paquetes, VuXML, KEV y EPSS.",{"CVE","PAQUETE","VERSIÓN","KEV","EPSS","PRIORIDAD"},{
-            {"CVE-2026-10001","browser-demo","12.4.1","Sí","0.97","Conocida"},
-            {"CVE-2026-10002","libcrypto-demo","3.2.0","No","0.08","Moderada"},
-            {"CVE-2026-10003","qt-demo","6.8.2","No","0.004","Baja"},
-            {"CVE-2026-10004","kernel-demo","15.0","No","—","Sin puntuación"}}));
+        pages->addWidget(auditPage());
+        pages->addWidget(vulnerabilityPage());
         pages->addWidget(dataPage("Integridad de archivos","Estado ficticio de una línea base local.",{"RUTA","ESTADO","ÚLTIMA MODIFICACIÓN","ACCIÓN"},{
             {"/etc/ssh/sshd_config","Sin cambios","Hoy · 09:14","Ninguna"},
             {"/etc/rc.conf","Modificado","Hoy · 08:42","Revisar"},
@@ -261,6 +357,9 @@ public:
             #sidebar { background:#111c2e; }
             #workspace { background:#f4f6fa; }
             #panel { background:#ffffff; border:1px solid #e6ebf2; border-radius:11px; }
+            #areaTile { background:#f8fafc; border:1px solid #edf1f5; border-radius:8px; }
+            QPushButton#filterChip { background:#f8fafc; color:#64748b; border:1px solid #e5eaf1; border-radius:6px; padding:6px 9px; font-size:10px; }
+            QPushButton#filterChip:checked { background:#eaf2ff; color:#1d4ed8; border-color:#bfdbfe; font-weight:700; }
             QPushButton[nav="true"] { text-align:left; color:#aebbd0; background:transparent; border:0; border-radius:7px; padding:11px 10px; font-size:12px; font-weight:600; }
             QPushButton[nav="true"]:hover { background:#1e2b40; color:#ffffff; }
             QPushButton[nav="true"]:checked { background:#263b5b; color:#ffffff; border-left:3px solid #60a5fa; padding-left:7px; }
