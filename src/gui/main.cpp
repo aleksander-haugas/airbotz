@@ -870,9 +870,11 @@ private:
             number->setObjectName(QStringLiteral("panelValue"));
             number->setWordWrap(true);
             number->setMinimumWidth(0);
+            if (heading == QStringLiteral("PRIORIDAD"))
+                number->setStyleSheet(QStringLiteral("font-size: 12px;"));
             box->addWidget(title);
             box->addWidget(number);
-            panel->setFixedHeight(68);
+            panel->setFixedHeight(76);
             panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             *out = number;
             summary->addWidget(panel, 1);
