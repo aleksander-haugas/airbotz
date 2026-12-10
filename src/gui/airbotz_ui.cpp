@@ -401,7 +401,9 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(timer,&QTimer::timeout,sock,[sock,finish] {
             finish("ERROR daemon IPC timeout"); sock->abort();
         });
-        timer->start(3500);
+        // Startup can issue STATUS, AUDIT_PAGE and VULN_PAGE together.
+        // Allow enough time for the daemon to service the initial read-only requests.
+        timer->start(10000);
         const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
@@ -993,7 +995,7 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,completed,finish] {
             // A complete page may already have been delivered from readyRead.
             // Do not read the socket again when the disconnect arrives afterward.
-            if(!*completed && sock->bytesAvailable()>0)
+            if(!*completed && sock->isOpen() && sock->bytesAvailable()>0)
                 data->append(sock->readAll());
             finish(*data);
         });
