@@ -10175,6 +10175,8 @@ handle_readonly_vulnerability_page(const char *request, char *response,
     errno = 0;
     offset = (parsed == 2 || parsed == 3) ?
         strtoul(offset_text, &end, 10) : 0;
+    if (errno != 0)
+        parsed = -1;
     if (parsed == 3) {
         char *limit_end = NULL;
         errno = 0;
