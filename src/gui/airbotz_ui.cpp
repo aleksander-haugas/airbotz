@@ -340,7 +340,9 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(x.value("network_context_interface","—"),x.value("network_context_network","—"),
                      x.value("network_context_prefix","—"),bssid.isEmpty()?QStringLiteral("no disponible"):bssid));
             const QString gw=x.value("arp_gateway_ip");
-            networkGatewayValue->setText(gw.isEmpty()?"No disponible":gw);
+            const QString gwState=x.value("arp_gateway_state");
+            networkGatewayValue->setText(gw.isEmpty()?"No disponible":
+                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?QStringLiteral("estado desconocido"):gwState));
             networkPacketsValue->setText(x.value("network_packets","—"));
             networkFindingsValue->setText(x.value("network_scan_findings","—"));
             networkKernelValue->setText(x.value("network_kernel_dropped","—"));
