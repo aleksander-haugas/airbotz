@@ -214,7 +214,6 @@ class Prototype final : public QMainWindow {
         addPanel(connectivity,"RED ASOCIADA","Lab-WiFi-Demo","wlan0 · 192.0.2.0/24 · BSSID del observador");
         addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","Ruta local; sin consultas activas.");
         addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura pasiva.");
-        addPanel(connectivity,"DETECCIONES DE RED","3","Patrones detectados a partir del tráfico observado.");
         v->addLayout(connectivity);
 
         auto *inventoryStats=new QHBoxLayout; inventoryStats->setSpacing(8);
@@ -367,7 +366,7 @@ class Prototype final : public QMainWindow {
         QObject::connect(table,&QTableWidget::cellDoubleClicked,this,[=](int,int){openHistory();});
         refresh();
         auto *health=new QHBoxLayout; health->setSpacing(8);
-        addPanel(health,"ESCANEOS UDP IPv6","0","Detecciones por observación.");
+        addPanel(health,"DETECCIONES DE RED","3","Patrones detectados a partir del tráfico observado.");
         addPanel(health,"DESCARTES DEL KERNEL","—","Contador BPF, si está disponible.");
         addPanel(health,"ERRORES DE CAPTURA","0","Errores observados al leer interfaces.");
         v->addLayout(health);
