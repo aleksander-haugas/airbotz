@@ -31,6 +31,10 @@
 #include <QTimer>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QListWidget>
+#include <QListWidgetItem>
+#include <QDialog>
+#include <QTextBrowser>
 #include <QTabWidget>
 #include <QAbstractItemView>
 #include <QVBoxLayout>
@@ -590,8 +594,7 @@ protected:
 private:
     struct VulnerabilityTabState {
         QString type;
-        QTableWidget *table = nullptr;
-        QLabel *detail = nullptr;
+        QListWidget *list = nullptr;
         QLabel *page_label = nullptr;
         QPushButton *previous = nullptr;
         QPushButton *next = nullptr;
@@ -855,126 +858,42 @@ private:
             QStringLiteral("findings"),
             QStringLiteral("inventory")
         };
-        QStringList headers[3];
-        headers[0] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("CVEs"), QStringLiteral("KEV"), QStringLiteral("EPSS máx."), QStringLiteral("CVE prioritaria"), QStringLiteral("Prioridad"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
-        headers[1] = {QStringLiteral("CVE"), QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Prioridad"), QStringLiteral("KEV"), QStringLiteral("EPSS"), QStringLiteral("Percentil"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
-        headers[2] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Origen")};
-        const int columnCounts[3] = {9, 9, 3};
         for (int i = 0; i < 3; ++i) {
             auto *tab = new QWidget(vulnerability_tabs_);
             auto *tabLayout = new QVBoxLayout(tab);
             tabLayout->setContentsMargins(0, 8, 0, 0);
-            auto *table = new QTableWidget(tab);
-            table->setColumnCount(columnCounts[i]);
-            table->setHorizontalHeaderLabels(headers[i]);
-            table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-            table->setSelectionBehavior(QAbstractItemView::SelectRows);
-            table->setSelectionMode(QAbstractItemView::SingleSelection);
-            table->verticalHeader()->setVisible(false);
-            table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-            table->horizontalHeader()->setStretchLastSection(true);
-            table->setAlternatingRowColors(true);
-            auto *detail = new QLabel(QStringLiteral("Selecciona una fila para consultar sus datos."), tab);
-            detail->setObjectName(QStringLiteral("muted"));
-            detail->setTextFormat(Qt::RichText);
-            detail->setTextInteractionFlags(Qt::TextBrowserInteraction);
-            detail->setOpenExternalLinks(true);
-            detail->setWordWrap(true);
+            auto *list = new QListWidget(tab);
+            list->setSelectionMode(QAbstractItemView::SingleSelection);
+            list->setSpacing(5);
+            list->setAlternatingRowColors(true);
+            list->setStyleSheet(QStringLiteral(
+                "QListWidget { background: #111c2c; border: 1px solid #2b3a50; border-radius: 9px; padding: 5px; } "
+                "QListWidget::item { background: #172234; border: 1px solid #2b3a50; border-radius: 7px; padding: 10px 12px; margin: 3px; } "
+                "QListWidget::item:selected { background: #263b55; border: 1px solid #60a5fa; }"));
             auto *pager = new QHBoxLayout();
             auto *previous = new QPushButton(QStringLiteral("Anterior"), tab);
             auto *next = new QPushButton(QStringLiteral("Siguiente"), tab);
             auto *pageLabel = new QLabel(QStringLiteral("Sin datos"), tab);
             pageLabel->setObjectName(QStringLiteral("muted"));
-            pager->addWidget(previous);
-            pager->addWidget(next);
-            pager->addWidget(pageLabel, 1);
-            tabLayout->addWidget(table, 1);
-            tabLayout->addWidget(detail);
-            tabLayout->addLayout(pager);
+            pager->addWidget(previous); pager->addWidget(next); pager->addWidget(pageLabel, 1);
+            tabLayout->addWidget(list, 1); tabLayout->addLayout(pager);
             vulnerability_tabs_->addTab(tab, tabNames.at(i));
             vulnerability_tab_states_[i].type = tabTypes.at(i);
-            vulnerability_tab_states_[i].table = table;
-            vulnerability_tab_states_[i].detail = detail;
+            vulnerability_tab_states_[i].list = list;
             vulnerability_tab_states_[i].page_label = pageLabel;
             vulnerability_tab_states_[i].previous = previous;
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 40) {
-                    state.offset -= 40;
-                    load_vulnerability_tab(i);
-                }
+                if (state.offset >= 40) { state.offset -= 40; load_vulnerability_tab(i); }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 40 < state.total) {
-                    state.offset += 40;
-                    load_vulnerability_tab(i);
-                }
+                if (state.offset + 40 < state.total) { state.offset += 40; load_vulnerability_tab(i); }
             });
-            connect(table, &QTableWidget::itemSelectionChanged, this, [this, i]() {
-                auto &state = vulnerability_tab_states_[i];
-                const int row = state.table->currentRow();
-                if (row < 0 || !state.table->item(row, 0)) return;
-                const QString record = state.table->item(row, 0)->data(Qt::UserRole).toString();
-                if (state.type == QStringLiteral("inventory")) {
-                    state.detail->setText(record.toHtmlEscaped());
-                    return;
-                }
-                QHash<QString, QString> fields;
-                const QStringList tokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-                for (qsizetype n = 1; n < tokens.size(); ++n) {
-                    const qsizetype equals = tokens.at(n).indexOf(QLatin1Char('='));
-                    if (equals > 0)
-                        fields.insert(tokens.at(n).left(equals), tokens.at(n).mid(equals + 1));
-                }
-                const qsizetype topicStart = record.indexOf(QStringLiteral(" topic="));
-                const qsizetype descriptionStart = record.indexOf(QStringLiteral(" description="));
-                const QString topic = topicStart >= 0
-                    ? record.mid(topicStart + 7,
-                        (descriptionStart > topicStart ? descriptionStart : record.size()) -
-                        (topicStart + 7))
-                    : QString();
-                const QString description = descriptionStart >= 0
-                    ? record.mid(descriptionStart + 13) : QString();
-                const QString vuxml = fields.value(QStringLiteral("vuxml"),
-                    fields.value(QStringLiteral("top_vuxml")));
-                bool validUuid = vuxml.size() == 36;
-                for (QChar ch : vuxml) {
-                    if (!(ch.isDigit() || (ch >= QLatin1Char('a') && ch <= QLatin1Char('f')) ||
-                          (ch >= QLatin1Char('A') && ch <= QLatin1Char('F')) ||
-                          ch == QLatin1Char('-'))) {
-                        validUuid = false;
-                        break;
-                    }
-                }
-                QString html = QStringLiteral("<div>");
-                auto addField = [&html](const QString &label, const QString &value) {
-                    if (!value.isEmpty())
-                        html += QStringLiteral("<b>%1:</b> %2<br/>")
-                            .arg(label.toHtmlEscaped(), value.toHtmlEscaped());
-                };
-                addField(QStringLiteral("CVE"), fields.value(QStringLiteral("cve"),
-                    fields.value(QStringLiteral("top_cve"))));
-                addField(QStringLiteral("Paquete"), fields.value(QStringLiteral("package")));
-                addField(QStringLiteral("Versión"), fields.value(QStringLiteral("version")));
-                addField(QStringLiteral("Prioridad"), fields.value(QStringLiteral("priority"),
-                    fields.value(QStringLiteral("top_priority"))));
-                addField(QStringLiteral("KEV"), fields.value(QStringLiteral("kev"),
-                    fields.value(QStringLiteral("top_kev"))));
-                addField(QStringLiteral("EPSS"), fields.value(QStringLiteral("epss"),
-                    fields.value(QStringLiteral("top_epss"))));
-                addField(QStringLiteral("Percentil EPSS"), fields.value(QStringLiteral("epss_percentile")));
-                addField(QStringLiteral("Fecha EPSS"), fields.value(QStringLiteral("epss_date")));
-                addField(QStringLiteral("Rango VuXML"), fields.value(QStringLiteral("range"),
-                    fields.value(QStringLiteral("top_range"))));
-                addField(QStringLiteral("Tema"), topic);
-                addField(QStringLiteral("Descripción"), description);
-                if (validUuid)
-                    html += QStringLiteral("<a href=\"https://vuxml.freebsd.org/freebsd/%1.html\">Abrir aviso VuXML %1</a>")
-                        .arg(vuxml.toHtmlEscaped());
-                html += QStringLiteral("</div>");
-                state.detail->setText(html);
+            connect(list, &QListWidget::itemClicked, this, [this, i](QListWidgetItem *item) {
+                if (item) show_vulnerability_detail(item->data(Qt::UserRole).toString(),
+                                                    vulnerability_tab_states_[i].type);
             });
         }
         layout->addWidget(vulnerability_tabs_, 1);
@@ -994,6 +913,55 @@ private:
         request_vulnerability_summary();
         load_vulnerability_tab(0);
         return page;
+    }
+
+    void show_vulnerability_detail(const QString &record, const QString &type) {
+        auto *dialog=new QDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(type=="inventory"?QStringLiteral("Detalle del paquete"):QStringLiteral("Detalle de vulnerabilidad"));
+        dialog->setMinimumSize(720,520);
+        auto *layout=new QVBoxLayout(dialog);
+        auto *browser=new QTextBrowser(dialog);
+        browser->setOpenExternalLinks(true);
+        browser->setStyleSheet(QStringLiteral("QTextBrowser { background:#111c2c; color:#e5e7eb; border:1px solid #34445b; border-radius:8px; padding:12px; }"));
+        QString html=QStringLiteral("<html><body style='font-family:sans-serif;color:#e5e7eb'>");
+        auto field=[&html](const QString &k,const QString &v){
+            if(!v.isEmpty()&&v!="unknown")html+=QStringLiteral("<p><b style='color:#93c5fd'>%1</b><br/>%2</p>").arg(k.toHtmlEscaped(),v.toHtmlEscaped());
+        };
+        if(type=="inventory"){
+            const QStringList c=record.split(QLatin1Char('|'));
+            if(c.size()==3){field("Paquete",c.at(0));field("Versión instalada",c.at(1));field("Origen",c.at(2));}
+        }else{
+            const QStringList t=record.split(QLatin1Char(' '),Qt::SkipEmptyParts);
+            QHash<QString,QString> v;
+            for(qsizetype n=1;n<t.size();++n){const qsizetype e=t.at(n).indexOf(QLatin1Char('='));if(e>0)v.insert(t.at(n).left(e),t.at(n).mid(e+1));}
+            const qsizetype ts=record.indexOf(" topic="), ds=record.indexOf(" description=");
+            const QString topic=ts>=0?record.mid(ts+7,(ds>ts?ds:record.size())-(ts+7)):QString();
+            const QString desc=ds>=0?record.mid(ds+13):QString();
+            if(type=="packages"){
+                field("Paquete",v.value("package"));field("Versión",v.value("version"));
+                field("CVEs afectadas",v.value("affected_cves"));field("CVEs en CISA KEV",v.value("kev_cves"));
+                field("CVEs con EPSS",v.value("epss_scored_cves"));field("EPSS máximo",v.value("max_epss"));
+                field("CVE prioritaria",v.value("top_cve"));field("Prioridad",v.value("top_priority"));
+                field("KEV",v.value("top_kev"));field("EPSS prioritario",v.value("top_epss"));
+                field("Rango VuXML",v.value("top_range"));
+            }else{
+                field("CVE",v.value("cve"));field("Paquete",v.value("package"));field("Versión instalada",v.value("version"));
+                field("Prioridad",v.value("priority"));field("CISA KEV",v.value("kev"));field("EPSS",v.value("epss"));
+                field("Percentil EPSS",v.value("epss_percentile"));field("Fecha EPSS",v.value("epss_date"));
+                field("Rango VuXML",v.value("range"));field("Tema",topic);field("Descripción",desc);
+            }
+            const QString id=v.value("vuxml",v.value("top_vuxml"));
+            bool valid=id.size()==36;
+            for(QChar ch:id)if(!(ch.isDigit()||(ch>='a'&&ch<='f')||(ch>='A'&&ch<='F')||ch=='-')){valid=false;break;}
+            if(valid)html+=QStringLiteral("<p><a style='color:#60a5fa' href='https://vuxml.freebsd.org/freebsd/%1.html'>Abrir aviso VuXML %1</a></p>").arg(id.toHtmlEscaped());
+        }
+        html+=QStringLiteral("</body></html>");
+        browser->setHtml(html);
+        auto *close=new QPushButton(QStringLiteral("Cerrar"),dialog);
+        connect(close,&QPushButton::clicked,dialog,&QDialog::accept);
+        layout->addWidget(browser,1);layout->addWidget(close,0,Qt::AlignRight);
+        dialog->exec();
     }
 
     void request_vulnerability_summary() {
@@ -1071,8 +1039,7 @@ private:
     void load_vulnerability_tab(int index) {
         if (index < 0 || index >= 3) return;
         auto &state = vulnerability_tab_states_[index];
-        state.table->setRowCount(0);
-        state.detail->setText(QStringLiteral("Selecciona una fila para consultar sus datos."));
+        state.list->clear();
         state.page_label->setText(QStringLiteral("Cargando…"));
         state.previous->setEnabled(state.offset > 0);
         state.next->setEnabled(false);
@@ -1155,56 +1122,40 @@ private:
                 return;
             }
             for (const QString &record : records) {
-                QStringList cells;
+                QString display;
                 if (state.type == QStringLiteral("inventory")) {
-                    cells = record.split(QLatin1Char('|'));
+                    const QStringList c = record.split(QLatin1Char('|'));
+                    if (c.size() != 3) continue;
+                    display = QStringLiteral("%1  ·  %2\\nOrigen: %3").arg(c.at(0), c.at(1), c.at(2));
                 } else {
-                    const QStringList recordTokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-                    QHash<QString, QString> item;
-                    for (qsizetype i = 1; i < recordTokens.size(); ++i) {
-                        const qsizetype equals = recordTokens.at(i).indexOf(QLatin1Char('='));
-                        if (equals > 0)
-                            item.insert(recordTokens.at(i).left(equals), recordTokens.at(i).mid(equals + 1));
+                    const QStringList t = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    QHash<QString, QString> v;
+                    for (qsizetype n=1;n<t.size();++n) {
+                        const qsizetype e=t.at(n).indexOf(QLatin1Char('='));
+                        if(e>0)v.insert(t.at(n).left(e),t.at(n).mid(e+1));
                     }
-                    if (state.type == QStringLiteral("packages")) {
-                        cells = {item.value(QStringLiteral("package")), item.value(QStringLiteral("version")),
-                            item.value(QStringLiteral("affected_cves")), item.value(QStringLiteral("kev_cves")),
-                            item.value(QStringLiteral("max_epss")), item.value(QStringLiteral("top_cve")),
-                            item.value(QStringLiteral("top_priority")), item.value(QStringLiteral("top_vuxml")),
-                            item.value(QStringLiteral("top_range"))};
-                    } else {
-                        cells = {item.value(QStringLiteral("cve")), item.value(QStringLiteral("package")),
-                            item.value(QStringLiteral("version")), item.value(QStringLiteral("priority")),
-                            item.value(QStringLiteral("kev")), item.value(QStringLiteral("epss")),
-                            item.value(QStringLiteral("epss_percentile")), item.value(QStringLiteral("vuxml")),
-                            item.value(QStringLiteral("range"))};
-                    }
+                    if(state.type==QStringLiteral("packages"))
+                        display=QStringLiteral("%1  ·  %2\\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5\\nPrioridad principal: %6  ·  %7")
+                            .arg(v.value("package"),v.value("version"),v.value("affected_cves"),v.value("kev_cves"),v.value("max_epss"),v.value("top_priority"),v.value("top_cve"));
+                    else
+                        display=QStringLiteral("%1  ·  %2 %3\\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
+                            .arg(v.value("cve"),v.value("package"),v.value("version"),v.value("priority"),v.value("kev"),v.value("epss"),v.value("epss_percentile"));
                 }
-                const int row = state.table->rowCount();
-                state.table->insertRow(row);
-                for (int column = 0; column < cells.size(); ++column) {
-                    auto *cell = new QTableWidgetItem(cells.at(column));
-                    if (column == 0)
-                        cell->setData(Qt::UserRole, record);
-                    const int priorityColumn = state.type == QStringLiteral("packages") ? 6 :
-                        state.type == QStringLiteral("findings") ? 3 : -1;
-                    if (column == priorityColumn) {
-                        const QString priority = cells.at(column);
-                        const QColor priorityColor =
-                            priority == QStringLiteral("known_exploited") ? QColor(QStringLiteral("#f87171")) :
-                            priority == QStringLiteral("elevated") ? QColor(QStringLiteral("#fb923c")) :
-                            priority == QStringLiteral("moderate") ? QColor(QStringLiteral("#fbbf24")) :
-                            priority == QStringLiteral("lower") ? QColor(QStringLiteral("#4ade80")) :
-                            QColor(QStringLiteral("#94a3b8"));
-                        cell->setForeground(priorityColor);
-                    }
-                    if (state.type == QStringLiteral("findings") && column == 4 &&
-                        cells.at(column) == QStringLiteral("listed"))
-                        cell->setForeground(QColor(QStringLiteral("#f87171")));
-                    state.table->setItem(row, column, cell);
+                auto *item=new QListWidgetItem(display,state.list);
+                item->setData(Qt::UserRole,record);
+                item->setSizeHint(QSize(item->sizeHint().width(),state.type==QStringLiteral("findings")?68:58));
+                if(state.type!=QStringLiteral("inventory")) {
+                    const QString p=record.contains("priority=known_exploited")||record.contains("top_priority=known_exploited")?QStringLiteral("known_exploited"):
+                        record.contains("priority=elevated")||record.contains("top_priority=elevated")?QStringLiteral("elevated"):
+                        record.contains("priority=moderate")||record.contains("top_priority=moderate")?QStringLiteral("moderate"):
+                        record.contains("priority=lower")||record.contains("top_priority=lower")?QStringLiteral("lower"):QString();
+                    if(p=="known_exploited")item->setForeground(QColor("#f87171"));
+                    else if(p=="elevated")item->setForeground(QColor("#fb923c"));
+                    else if(p=="moderate")item->setForeground(QColor("#fbbf24"));
+                    else if(p=="lower")item->setForeground(QColor("#4ade80"));
                 }
             }
-            const size_t visible = static_cast<size_t>(state.table->rowCount());
+            const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
