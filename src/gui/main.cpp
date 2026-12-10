@@ -974,10 +974,13 @@ private:
                 vulnerability_inventory_value_->setText(values.value(QStringLiteral("inventory_packages"), QStringLiteral("—")));
                 vulnerability_cves_value_->setText(values.value(QStringLiteral("unique_cves"), QStringLiteral("—")));
                 vulnerability_kev_value_->setText(values.value(QStringLiteral("priority_known_exploited"), QStringLiteral("—")));
-                vulnerability_priority_value_->setText(QStringLiteral("KEV %1 · EPSS alto %2 · medio %3")
+                vulnerability_priority_value_->setText(QStringLiteral("KEV %1 · EPSS alto %2 · medio %3 · bajo %4 · sin puntuación %5 · desconocido %6")
                     .arg(values.value(QStringLiteral("priority_known_exploited"), QStringLiteral("0")))
                     .arg(values.value(QStringLiteral("priority_elevated"), QStringLiteral("0")))
-                    .arg(values.value(QStringLiteral("priority_moderate"), QStringLiteral("0"))));
+                    .arg(values.value(QStringLiteral("priority_moderate"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("priority_lower"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("priority_not_scored"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("priority_unknown"), QStringLiteral("0"))));
                 bool timestampOk = false;
                 const qint64 timestamp = values.value(QStringLiteral("generated_at")).toLongLong(&timestampOk);
                 const QString generated = timestampOk
