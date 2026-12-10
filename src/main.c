@@ -415,7 +415,7 @@ run_vulnerability_correlate(const char *config_path)
             kev_data, kev_len, m->cve) : -1;
         int epss = epss_catalog_available ? vulnerability_inventory_epss_lookup(
             epss_data, epss_len, m->cve, &epss_record) : -1;
-        fprintf(report_stream, "AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s priority=%s topic=%s\n",
+        fprintf(report_stream, "AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s priority=%s topic=%s description=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->range[0] ? m->range : "unbounded",
             kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown",
@@ -423,7 +423,7 @@ run_vulnerability_correlate(const char *config_path)
             epss == 1 ? epss_record.percentile : "unknown",
             epss == 1 ? epss_record.date : "unknown",
             vulnerability_priority_label(kev, epss,
-                epss == 1 ? &epss_record : NULL), m->topic);
+                epss == 1 ? &epss_record : NULL), m->topic, m->description);
     }
     /*
      * Emit one compact summary per installed package/version. CVEs are
