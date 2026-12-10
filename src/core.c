@@ -10245,7 +10245,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
             size_t batch_count = count - (size_t)offset;
             size_t emitted;
             int n;
-            if (batch_count > 25U) batch_count = 25U;
+            if (batch_count > 50U) batch_count = 50U;
             n = snprintf(response, response_size,
                 "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_count=%zu\n",
                 count, offset, batch_count);
