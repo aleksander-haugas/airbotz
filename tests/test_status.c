@@ -61,7 +61,7 @@ readonly_child_request(const char *path, const char *request,
             _exit(14);
         response[used] = '\0';
         if (strcmp(response, expected) != 0) {
-            fprintf(stderr, "LAN_PAGE actual:   [%s]\\nLAN_PAGE expected: [%s]\\n",
+            fprintf(stderr, "LAN_PAGE actual:   [%s]\nLAN_PAGE expected: [%s]\n",
                     response, expected);
             _exit(15);
         }
