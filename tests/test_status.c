@@ -197,6 +197,7 @@ main(void)
     char readonly_path[104] = {0}, readonly_lock_path[112] = {0};
     char config_text[1200], response[IPC_RESPONSE_SIZE];
     char inventory_path[512], inventory_fixture[1024], expected_lan[1024];
+    char vuln_inventory_path[512], vuln_report_path[512];
     time_t test_now;
     struct stat readonly_stat;
     int readonly_paths_reserved = 0;
@@ -241,6 +242,10 @@ main(void)
     if (test_now <= 90000 ||
         snprintf(inventory_path, sizeof(inventory_path),
             "%s/network_devices.list", storage) >= (int)sizeof(inventory_path) ||
+        snprintf(vuln_inventory_path, sizeof(vuln_inventory_path),
+            "%s/package-inventory.db", storage) >= (int)sizeof(vuln_inventory_path) ||
+        snprintf(vuln_report_path, sizeof(vuln_report_path),
+            "%s/vulnerability-report.db", storage) >= (int)sizeof(vuln_report_path) ||
         snprintf(inventory_fixture, sizeof(inventory_fixture),
             "wlan0 10.26.48.23 02:00:00:00:00:01 %lld %lld 4 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
             "wlan0 10.26.48.24 02:00:00:00:00:01 %lld %lld 6 4c64485f47617374656e 10.26.48.0 23 observed 0\n"
@@ -356,6 +361,40 @@ main(void)
             (void)nanosleep(&pause, NULL);
         }
         if (!ready)
+            rc = 1;
+    }
+
+    /* VULN_PAGE exposes only bounded, validated local snapshots over read-only IPC. */
+    if (rc == 0) failure_stage = "read-only vulnerability report and inventory pages";
+    if (rc == 0) {
+        static const char package_inventory_fixture[] =
+            "AIRBOTZ_PACKAGE_INVENTORY|1|123|2|complete\\n"
+            "samplepkg|1.0|devel/samplepkg\\n"
+            "secondpkg|2.0|misc/secondpkg\\n";
+        static const char vulnerability_report_fixture[] =
+            "vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\\n"
+            "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\\n"
+            "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\\n";
+        if (write_text_file(vuln_inventory_path, package_inventory_fixture) != 0 ||
+            chmod(vuln_inventory_path, 0600) != 0 ||
+            write_text_file(vuln_report_path, vulnerability_report_fixture) != 0 ||
+            chmod(vuln_report_path, 0600) != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE summary 0\\n",
+                "OK schema=1 vuln_state=available vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE packages 0\\n",
+                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=0 vuln_count=1\\n"
+                "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE findings 0\\n",
+                "OK schema=1 vuln_state=available vuln_type=findings vuln_total=1 vuln_offset=0 vuln_count=1\\n"
+                "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE inventory 0\\n",
+                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=2 vuln_offset=0 vuln_count=2\\n"
+                "samplepkg|1.0|devel/samplepkg\\n"
+                "secondpkg|2.0|misc/secondpkg\\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE packages 1\\n",
+                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=1 vuln_count=0\\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE invalid 0\\n",
+                "ERROR invalid vulnerability page request\\n") != 0)
             rc = 1;
     }
 
