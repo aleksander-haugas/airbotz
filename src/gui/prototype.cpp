@@ -272,7 +272,7 @@ class Prototype final : public QMainWindow {
         auto *device=label("Selecciona un dispositivo","font-size:13px;font-weight:700;color:#334155;"); dv->addWidget(device);
         auto *status=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;"); dv->addWidget(status,0,Qt::AlignLeft);
         dv->addWidget(label("IDENTIFICADORES","font-size:9px;font-weight:800;color:#8793a5;"));
-        auto *identity=label("IP: —\\nMAC: —\\nInterfaz: —"); identity->setWordWrap(true);
+        auto *identity=label("IP: —\nMAC: —\nInterfaz: —"); identity->setWordWrap(true);
         identity->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;"); dv->addWidget(identity);
         dv->addWidget(label("OBSERVACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
         auto *seen=label("—"); seen->setWordWrap(true); seen->setStyleSheet("font-size:11px;color:#536176;"); dv->addWidget(seen);
@@ -287,7 +287,7 @@ class Prototype final : public QMainWindow {
             const bool online=rows[r][5]=="Online";
             status->setText(online?"ONLINE · VISTO RECIENTEMENTE":"SIN OBSERVACIONES");
             status->setStyleSheet(online?"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
-            identity->setText(QStringLiteral("IP: ")+rows[r][0]+QStringLiteral("\\nMAC: ")+rows[r][1]+QStringLiteral("\\nInterfaz: ")+rows[r][3]);
+            identity->setText(QStringLiteral("IP: ")+rows[r][0]+QStringLiteral("\nMAC: ")+rows[r][1]+QStringLiteral("\nInterfaz: ")+rows[r][3]);
             seen->setText(QStringLiteral("Último tráfico observado: ")+rows[r][4]+QStringLiteral("."));
             meaning->setText(online?"Se ha observado tráfico originado por esta dirección dentro de la ventana de 5 minutos.":"No se ha observado tráfico reciente. AirBotz no puede concluir que el dispositivo esté apagado o desconectado.");
         };
