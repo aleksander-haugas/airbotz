@@ -380,28 +380,36 @@ class VulnerabilityResultsList final : public QListWidget {
 public:
     using QListWidget::QListWidget;
 
-    void sizeRowsToContent() {
-        const int textWidth = qMax(120, viewport()->width() - 42);
+    void updateContentGeometry() {
+        const int textWidth = qMax(160, viewport()->width() - 42);
         const QFontMetrics metrics(font());
-        int rowsHeight = 0;
         for (int i = 0; i < count(); ++i) {
             auto *entry = item(i);
             const QRect bounds = metrics.boundingRect(
                 QRect(0, 0, textWidth, 2000),
                 Qt::TextWordWrap, entry->text());
-            const int contentHeight = qMax(58, bounds.height() + 28);
-            entry->setSizeHint(QSize(viewport()->width(), contentHeight));
-            rowsHeight += contentHeight;
+            entry->setSizeHint(QSize(0, qMax(58, bounds.height() + 28)));
         }
+        updateGeometry();
+    }
+
+    QSize sizeHint() const override {
+        int rowsHeight = 0;
+        for (int i = 0; i < count(); ++i)
+            rowsHeight += qMax(58, sizeHintForRow(i));
         const int gaps = qMax(0, count() - 1) * spacing();
         const int frameAndPadding = 2 * frameWidth() + 12;
-        setFixedHeight(rowsHeight + gaps + frameAndPadding);
+        return QSize(640, rowsHeight + gaps + frameAndPadding);
+    }
+
+    QSize minimumSizeHint() const override {
+        return QSize(320, sizeHint().height());
     }
 
 protected:
     void resizeEvent(QResizeEvent *event) override {
         QListWidget::resizeEvent(event);
-        sizeRowsToContent();
+        updateContentGeometry();
     }
 };
 
@@ -476,10 +484,11 @@ public:
         content_layout->addWidget(description);
         auto *scroll = new QScrollArea(content);
         scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setFrameShape(QFrame::NoFrame);
         auto *pages_widget = new QWidget(scroll);
         auto *pages_layout = new QVBoxLayout(pages_widget);
-        pages_layout->setContentsMargins(0, 0, 4, 0);
+        pages_layout->setContentsMargins(0, 0, 0, 0);
         pages_layout->setSpacing(14);
         stack_->addWidget(make_overview());
         stack_->addWidget(make_alerts_page());
@@ -900,12 +909,15 @@ private:
             auto *tab = new QWidget(vulnerability_tabs_);
             auto *tabLayout = new QVBoxLayout(tab);
             tabLayout->setContentsMargins(0, 8, 0, 0);
+            tabLayout->setSizeConstraint(QLayout::SetFixedSize);
             auto *list = new VulnerabilityResultsList(tab);
             list->setSelectionMode(QAbstractItemView::SingleSelection);
             list->setSpacing(5);
             list->setAlternatingRowColors(true);
             list->setWordWrap(true);
             list->setTextElideMode(Qt::ElideNone);
+            list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            list->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             list->setStyleSheet(QStringLiteral(
                 "QListWidget { background: #111c2c; border: 1px solid #2b3a50; border-radius: 9px; padding: 5px; } "
                 "QListWidget::item { border: 1px solid #2b3a50; border-radius: 7px; padding: 10px 12px; margin: 3px; } "
@@ -936,6 +948,7 @@ private:
                                                     vulnerability_tab_states_[i].type);
             });
         }
+        vulnerability_tabs_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
         layout->addWidget(vulnerability_tabs_);
         auto *note = new QLabel(QStringLiteral("Solo lectura: la GUI no ejecuta comandos ni descarga catálogos. CLI explícita: sudo airbotz vulnerability inventory · sudo airbotz vulnerability correlate · sudo pkg audit -F (VuXML) · sudo airbotz audit refresh-kev · sudo airbotz vulnerability refresh-epss. La correlación local debe regenerarse después de actualizar el inventario o las fuentes."), page);
         note->setObjectName(QStringLiteral("muted"));
@@ -1224,7 +1237,7 @@ private:
                 apply_vulnerability_risk_style(item, risk);
             }
             if (auto *resultsList = static_cast<VulnerabilityResultsList *>(state.list))
-                resultsList->sizeRowsToContent();
+                resultsList->updateContentGeometry();
             if (state.type == QStringLiteral("packages")) {
                 vulnerability_package_risk_loaded_ = true;
                 auto &inventoryState = vulnerability_tab_states_[2];
