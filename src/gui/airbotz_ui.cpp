@@ -959,7 +959,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(sock->write(request)!=request.size()||!sock->flush())
                 sock->abort();
         });
-        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit,countKey,maxCount] {
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,completed,finish,limit,countKey,maxCount] {
             if(!*completed&&sock->isOpen())
                 data->append(sock->readAll());
             if(*completed) return;
