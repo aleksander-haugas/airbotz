@@ -923,8 +923,10 @@ private:
         layout->addWidget(note);
 
         connect(refresh, &QPushButton::clicked, this, [this]() {
+            const int index = vulnerability_tabs_->currentIndex();
+            vulnerability_tab_states_[index].offset = 0;
             request_vulnerability_summary();
-            load_vulnerability_tab(vulnerability_tabs_->currentIndex());
+            load_vulnerability_tab(index);
         });
         connect(vulnerability_tabs_, &QTabWidget::currentChanged, this,
             [this](int index) { load_vulnerability_tab(index); });
@@ -1006,6 +1008,7 @@ private:
         if (index < 0 || index >= 3) return;
         auto &state = vulnerability_tab_states_[index];
         state.table->setRowCount(0);
+        state.detail->setText(QStringLiteral("Selecciona una fila para consultar sus datos."));
         state.page_label->setText(QStringLiteral("Cargando…"));
         state.previous->setEnabled(state.offset > 0);
         state.next->setEnabled(false);
