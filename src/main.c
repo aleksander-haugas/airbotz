@@ -1235,7 +1235,7 @@ static int
 persist_audit_report(const char *storage_dir, const char *report,
     size_t report_length, time_t started_at, time_t completed_at)
 {
-    char filename[96], latest[96], header[192], *complete = NULL;
+    char filename[96], header[192], *complete = NULL;
     struct tm tm_utc;
     struct stat st;
     size_t header_length, total_length;
