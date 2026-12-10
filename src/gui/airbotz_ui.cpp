@@ -616,7 +616,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditSearch=new QLineEdit; auditSearch->setPlaceholderText("Buscar control…"); auditSearch->setMaximumWidth(190);
         auditFilter=new QComboBox; auditFilter->addItems({"Todos","Revisar","Correctos","Errores","Informativos","Omitidos"});
         head->addWidget(auditSearch); head->addWidget(auditFilter); lv->addLayout(head);
-        auditTable=new QTableWidget(10,4);
+        auditTable=new QTableWidget(25,4);
         auditTable->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
         auditTable->verticalHeader()->hide(); auditTable->setShowGrid(false);
         auditTable->setAlternatingRowColors(true);
@@ -624,11 +624,11 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->setSelectionMode(QAbstractItemView::SingleSelection);
         auditTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         auditTable->setSortingEnabled(false);
-        auditTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        auditTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auditTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        auditTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         auditTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         auditTable->verticalHeader()->setDefaultSectionSize(29);
-        auditTable->setFixedHeight(10*29+58);
+        auditTable->setMinimumHeight(300); auditTable->setMaximumHeight(520);
         lv->addWidget(auditTable);
         auto *paging=new QHBoxLayout;
         auditPageLabel=label("Página —","font-size:10px;color:#8491a5;");
@@ -657,10 +657,10 @@ class AirBotzDashboard final : public QMainWindow {
         body->addWidget(list,7); body->addWidget(detail,3); v->addLayout(body,1);
         QObject::connect(auditReload,&QPushButton::clicked,this,[this] { refreshAuditPage(); });
         QObject::connect(auditPrevious,&QPushButton::clicked,this,[this] {
-            if(auditOffset>=10) { auditOffset-=10; refreshAuditPage(); }
+            if(auditOffset>=25) { auditOffset-=25; refreshAuditPage(); }
         });
         QObject::connect(auditNext,&QPushButton::clicked,this,[this] {
-            if(auditOffset+10<auditTotal) { auditOffset+=10; refreshAuditPage(); }
+            if(auditOffset+25<auditTotal) { auditOffset+=25; refreshAuditPage(); }
         });
         QObject::connect(auditSearch,&QLineEdit::textChanged,this,[this] { filterAuditRows(); });
         QObject::connect(auditFilter,&QComboBox::currentTextChanged,this,[this] { filterAuditRows(); });
@@ -674,7 +674,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditReload->setEnabled(false);
         auditRows.clear();
         auditTable->clearContents();
-        auditTable->setRowCount(10);
+        auditTable->setRowCount(25);
         auditDetailTitle->setText("Selecciona un control");
         auditDetailStatus->setText("CARGANDO");
         auditDetailSummary->setText("Leyendo resultados existentes; esta consulta no ejecuta una auditoría.");
@@ -722,7 +722,7 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void loadAuditRows(quint64 generation) {
-        const size_t count=std::min<size_t>(10,auditTotal>auditOffset?auditTotal-auditOffset:0);
+        const size_t count=std::min<size_t>(25,auditTotal>auditOffset?auditTotal-auditOffset:0);
         auditRows.clear();
         for(size_t i=0;i<count;++i) auditRows.append(QStringList());
         if(count==0) { renderAuditRows(); auditReload->setEnabled(true); return; }
@@ -733,9 +733,11 @@ class AirBotzDashboard final : public QMainWindow {
                 [this,generation,index,remaining](const QByteArray &line) {
                     if(generation!=auditGeneration) return;
                     const auto x=ipcFields(line);
+                    bool recordLoaded=false;
                     if(line.startsWith("OK schema=1")&&x.value("audit_state")=="complete") {
                         const QString check=x.value("audit_check");
                         if(!check.isEmpty()) {
+                            recordLoaded=true;
                             const auto decodeText=[&x](const QString &key,const QString &fallback) {
                                 const QByteArray encoded=x.value(key).toLatin1();
                                 if(encoded.isEmpty()) return fallback;
@@ -756,6 +758,25 @@ class AirBotzDashboard final : public QMainWindow {
                                 recommendation,source,privilege,context,duration,timestamp};
                             auditRows[static_cast<qsizetype>(index-auditOffset)]=row;
                         }
+                    }
+                    if(!recordLoaded) {
+                        const QString reason=line.trimmed().isEmpty()
+                            ? QStringLiteral("Sin respuesta IPC")
+                            : QString::fromUtf8(line).trimmed();
+                        auditRows[static_cast<qsizetype>(index-auditOffset)]={
+                            QStringLiteral("LECTURA-%1").arg(index+1),
+                            QStringLiteral("daemon"),
+                            QStringLiteral("error"),
+                            QStringLiteral("high"),
+                            QStringLiteral("No se pudo cargar este control; no se oculta."),
+                            reason,
+                            QStringLiteral("Reintenta la lectura. Si persiste, revisar el registro IPC del daemon."),
+                            QStringLiteral("readonly_ipc"),
+                            QStringLiteral("none"),
+                            QStringLiteral("daemon"),
+                            QStringLiteral("—"),
+                            QStringLiteral("—")
+                        };
                     }
                     if(--(*remaining)==0) {
                         if(generation==auditGeneration) {
@@ -796,11 +817,11 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · 10 por página")
+        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · 25 por página")
             .arg(auditTotal==0?QStringLiteral("0"):QString::number(auditOffset+1),
                 QString::number(auditOffset+static_cast<size_t>(row)),QString::number(auditTotal)));
         auditPrevious->setEnabled(auditOffset>0);
-        auditNext->setEnabled(auditOffset+10<auditTotal);
+        auditNext->setEnabled(auditOffset+25<auditTotal);
         filterAuditRows();
         if(row>0) { auditTable->selectRow(0); showAuditDetail(0); }
     }
