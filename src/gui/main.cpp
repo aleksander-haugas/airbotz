@@ -375,6 +375,30 @@ vuxml_details_for_cves(const QStringList &requestedCves)
     return html;
 }
 
+class VulnerabilityResultsList final : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+    void distributeRows() {
+        const int rows = count();
+        if (rows <= 0) return;
+        const int available = viewport()->height();
+        const int distributedHeight = qMax(1, (available - 8) / rows);
+        for (int i = 0; i < rows; ++i) {
+            auto *entry = item(i);
+            const int naturalHeight = entry->data(Qt::UserRole + 1).toInt();
+            entry->setSizeHint(QSize(entry->sizeHint().width(),
+                                     qMax(naturalHeight, distributedHeight)));
+        }
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QListWidget::resizeEvent(event);
+        distributeRows();
+    }
+};
+
 class AirBotzWindow final : public QMainWindow {
 public:
     AirBotzWindow() {
@@ -870,7 +894,7 @@ private:
             auto *tab = new QWidget(vulnerability_tabs_);
             auto *tabLayout = new QVBoxLayout(tab);
             tabLayout->setContentsMargins(0, 8, 0, 0);
-            auto *list = new QListWidget(tab);
+            auto *list = new VulnerabilityResultsList(tab);
             list->setSelectionMode(QAbstractItemView::SingleSelection);
             list->setSpacing(5);
             list->setAlternatingRowColors(true);
@@ -1176,7 +1200,9 @@ private:
                 }
                 auto *item=new QListWidgetItem(display,state.list);
                 item->setData(Qt::UserRole,record);
-                item->setSizeHint(QSize(item->sizeHint().width(),state.type==QStringLiteral("findings")?68:58));
+                const int naturalRowHeight = state.type == QStringLiteral("findings") ? 68 : 58;
+                item->setData(Qt::UserRole + 1, naturalRowHeight);
+                item->setSizeHint(QSize(item->sizeHint().width(), naturalRowHeight));
                 QString risk;
                 if (state.type == QStringLiteral("inventory")) {
                     const QString packageName = record.section(QLatin1Char('|'), 0, 0);
@@ -1193,6 +1219,8 @@ private:
                 }
                 apply_vulnerability_risk_style(item, risk);
             }
+            if (auto *resultsList = qobject_cast<VulnerabilityResultsList *>(state.list))
+                resultsList->distributeRows();
             if (state.type == QStringLiteral("packages")) {
                 vulnerability_package_risk_loaded_ = true;
                 auto &inventoryState = vulnerability_tab_states_[2];
