@@ -10812,7 +10812,7 @@ handle_readonly_status(const char *request, char *response,
         if (errno != 0 || !end || end == cursor || *cursor == '-' ||
             (*end != '\0' && *end != ' ' && *end != '\t')) {
             (void)snprintf(response, response_size,
-                "ERROR invalid audit page request\\n");
+                "ERROR invalid audit page request\n");
             return -1;
         }
         cursor = end;
@@ -10823,38 +10823,38 @@ handle_readonly_status(const char *request, char *response,
             if (errno != 0 || !end || end == cursor || *cursor == '-' ||
                 page_limit == 0 || page_limit > 25) {
                 (void)snprintf(response, response_size,
-                    "ERROR invalid audit page limit\\n");
+                    "ERROR invalid audit page limit\n");
                 return -1;
             }
             cursor = end;
             while (*cursor == ' ' || *cursor == '\t') cursor++;
             if (*cursor != '\0') {
                 (void)snprintf(response, response_size,
-                    "ERROR invalid audit page request\\n");
+                    "ERROR invalid audit page request\n");
                 return -1;
             }
         }
         if (offset > 1024UL) {
             (void)snprintf(response, response_size,
-                "ERROR invalid audit page offset\\n");
+                "ERROR invalid audit page offset\n");
             return -1;
         }
         if (audit_worker_pid > 0 || audit_worker_pending) {
             (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=running audit_total=0 audit_offset=%lu audit_count=0\\n",
+                "OK schema=1 audit_state=running audit_total=0 audit_offset=%lu audit_count=0\n",
                 offset);
             return 0;
         }
         if (!audit_worker_done || strncmp(audit_worker_report, "OK", 2) != 0) {
             (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=none audit_total=0 audit_offset=%lu audit_count=0\\n",
+                "OK schema=1 audit_state=none audit_total=0 audit_offset=%lu audit_count=0\n",
                 offset);
             return 0;
         }
 
         line = audit_worker_report;
         while (*line) {
-            const char *next = strchr(line, '\\n');
+            const char *next = strchr(line, '\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
             if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
                 (length >= 6 && strncmp(line, "check=", 6) == 0)) {
@@ -10881,7 +10881,7 @@ handle_readonly_status(const char *request, char *response,
         }
 
         n = snprintf(response, response_size,
-            "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_count=%zu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu\\n",
+            "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_count=%zu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu\n",
             total, offset, batch_count, pass_count, warn_count, fail_count,
             error_count, info_count);
         if (n < 0 || (size_t)n >= response_size) return -1;
@@ -10889,7 +10889,7 @@ handle_readonly_status(const char *request, char *response,
 
         line = audit_worker_report;
         while (*line && emitted < batch_count) {
-            const char *next = strchr(line, '\\n');
+            const char *next = strchr(line, '\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
             if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
                 (length >= 6 && strncmp(line, "check=", 6) == 0)) {
@@ -10947,7 +10947,7 @@ handle_readonly_status(const char *request, char *response,
 #undef AUDIT_PAGE_APPEND_B64
                     free(record);
                     if (rc != 0 || record_used + 1U >= response_size) return -1;
-                    response[record_used++] = '\\n';
+                    response[record_used++] = '\n';
                     response[record_used] = '\0';
                     used = record_used;
                     emitted++;
