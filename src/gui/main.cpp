@@ -394,7 +394,7 @@ public:
         side->addWidget(subtitle);
         side->addSpacing(28);
         stack_ = new QStackedWidget(root);
-        const QStringList pages = {QStringLiteral("Resumen"), QStringLiteral("Alertas"), QStringLiteral("Red"), QStringLiteral("Auditoría"), QStringLiteral("Integridad"), QStringLiteral("Configuración")};
+        const QStringList pages = {QStringLiteral("Resumen"), QStringLiteral("Alertas"), QStringLiteral("Red"), QStringLiteral("Auditoría"), QStringLiteral("Vulnerabilidades"), QStringLiteral("Integridad"), QStringLiteral("Configuración")};
         for (int i = 0; i < pages.size(); ++i) {
             auto *button = new QPushButton(pages.at(i), sidebar);
             button->setObjectName(QStringLiteral("navButton"));
@@ -450,6 +450,7 @@ public:
         stack_->addWidget(make_alerts_page());
         stack_->addWidget(make_network_page());
         stack_->addWidget(make_audit_page());
+        stack_->addWidget(make_vulnerabilities_page());
         stack_->addWidget(make_placeholder(QStringLiteral("Integridad"), QStringLiteral("Estado del baseline, última verificación y cambios detectados."), QStringLiteral("La actualización del baseline seguirá siendo una operación administrativa explícita.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta interfaz no modifica archivos, PF, servicios ni políticas.")));
         pages_layout->addWidget(stack_);
@@ -793,6 +794,29 @@ private:
         layout->addLayout(grid);
         layout->addWidget(make_panel(QStringLiteral("RESUMEN DE ACTIVIDAD"), QStringLiteral("Esperando estado"), QStringLiteral("Las métricas aparecerán cuando el daemon responda por el socket de solo lectura."), nullptr, &summary_body_));
         layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El socket acepta únicamente STATUS. No permite bloquear IP, modificar PF, iniciar auditorías ni cambiar configuración.")));
+        layout->addStretch();
+        return page;
+    }
+    QWidget *make_vulnerabilities_page() {
+        auto *page = new QWidget();
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(14);
+        auto *title = new QLabel(QStringLiteral("Inteligencia de vulnerabilidades"), page);
+        title->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 18px; font-weight: 700;"));
+        auto *subtitle = new QLabel(QStringLiteral("Módulo independiente de Auditoría del sistema. Correlaciona el inventario local de paquetes con VuXML, CISA KEV y FIRST EPSS, y prioriza los avisos por evidencia."), page);
+        subtitle->setObjectName(QStringLiteral("muted"));
+        subtitle->setWordWrap(true);
+        layout->addWidget(title);
+        layout->addWidget(subtitle);
+        auto *summary = new QHBoxLayout();
+        summary->setSpacing(14);
+        summary->addWidget(make_panel(QStringLiteral("INVENTARIO DE PAQUETES"), QStringLiteral("Pendiente de consulta"), QStringLiteral("Paquetes instalados, versión y origen registrados localmente.")));
+        summary->addWidget(make_panel(QStringLiteral("VULNERABILIDADES"), QStringLiteral("Pendiente de consulta"), QStringLiteral("Relación paquete → versión afectada → CVE → aviso VuXML.")));
+        summary->addWidget(make_panel(QStringLiteral("PRIORIZACIÓN"), QStringLiteral("Pendiente de consulta"), QStringLiteral("CISA KEV, puntuación EPSS y prioridad explicable por CVE.")));
+        layout->addLayout(summary);
+        layout->addWidget(make_panel(QStringLiteral("ACTUALIZACIÓN DE FUENTES"), QStringLiteral("Operación explícita por CLI"), QStringLiteral("VuXML se consulta desde la base local de FreeBSD. Las actualizaciones de CISA KEV y FIRST EPSS seguirán siendo manuales y nunca se descargarán al abrir esta página.")));
+        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("Solo lectura"), QStringLiteral("La GUI no ejecuta pkg, no descarga catálogos, no actualiza paquetes ni modifica el sistema. Las consultas y actualizaciones administrativas permanecen en la CLI.")));
         layout->addStretch();
         return page;
     }
