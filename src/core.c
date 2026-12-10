@@ -10182,7 +10182,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
         errno = 0;
         page_limit = strtoul(limit_text, &limit_end, 10);
         if (errno != 0 || !limit_end || limit_end == limit_text ||
-            *limit_end != '\0' || page_limit == 0 || page_limit > 10UL)
+            *limit_end != '\0' || page_limit == 0 || page_limit > 50UL)
             parsed = -1;
     }
     if ((parsed != 2 && parsed != 3) || !end || end == offset_text || *end != '\0' ||
