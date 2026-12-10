@@ -727,10 +727,11 @@ class AirBotzDashboard final : public QMainWindow {
         for(size_t i=0;i<count;++i) auditRows.append(QStringList());
         if(count==0) { renderAuditRows(); auditReload->setEnabled(true); return; }
         auto remaining=std::make_shared<size_t>(count);
+        auto unreadable=std::make_shared<size_t>(0);
         for(size_t i=0;i<count;++i) {
             const size_t index=auditOffset+i;
             requestIpc(QByteArray("AUDIT_PAGE ")+QByteArray::number(index),
-                [this,generation,index,remaining](const QByteArray &line) {
+                [this,generation,index,remaining,unreadable](const QByteArray &line) {
                     if(generation!=auditGeneration) return;
                     const auto x=ipcFields(line);
                     bool recordLoaded=false;
@@ -759,28 +760,16 @@ class AirBotzDashboard final : public QMainWindow {
                             auditRows[static_cast<qsizetype>(index-auditOffset)]=row;
                         }
                     }
-                    if(!recordLoaded) {
-                        const QString reason=line.trimmed().isEmpty()
-                            ? QStringLiteral("Sin respuesta IPC")
-                            : QString::fromUtf8(line).trimmed();
-                        auditRows[static_cast<qsizetype>(index-auditOffset)]={
-                            QStringLiteral("LECTURA-%1").arg(index+1),
-                            QStringLiteral("daemon"),
-                            QStringLiteral("error"),
-                            QStringLiteral("high"),
-                            QStringLiteral("No se pudo cargar este control; no se oculta."),
-                            reason,
-                            QStringLiteral("Reintenta la lectura. Si persiste, revisar el registro IPC del daemon."),
-                            QStringLiteral("readonly_ipc"),
-                            QStringLiteral("none"),
-                            QStringLiteral("daemon"),
-                            QStringLiteral("—"),
-                            QStringLiteral("—")
-                        };
-                    }
+                    if(!recordLoaded)
+                        ++(*unreadable);
                     if(--(*remaining)==0) {
                         if(generation==auditGeneration) {
                             renderAuditRows();
+                            if(*unreadable>0) {
+                                auditStateLabel->setText(QStringLiteral(
+                                    "Auditoría disponible · %1 controles · %2 lecturas fallidas omitidas de la tabla")
+                                    .arg(auditTotal).arg(*unreadable));
+                            }
                             auditReload->setEnabled(true);
                         }
                     }
@@ -792,8 +781,12 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->clearContents();
         auditTable->setRowCount(25);
         int row=0;
+        int firstValidRow=-1;
+        size_t displayed=0;
         for(const QStringList &data:auditRows) {
             if(data.size()<12) { ++row; continue; }
+            if(firstValidRow<0) firstValidRow=row;
+            ++displayed;
             const QString status=data.at(2).toLower();
             QString statusLabel=status=="pass"||status=="ok"?"Correcto":
                 status=="warn"||status=="warning"?"Revisar":
@@ -817,13 +810,17 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · 25 por página")
-            .arg(auditTotal==0?QStringLiteral("0"):QString::number(auditOffset+1),
-                QString::number(auditOffset+static_cast<size_t>(row)),QString::number(auditTotal)));
+        const size_t pageEnd=std::min(auditTotal,auditOffset+static_cast<size_t>(auditRows.size()));
+        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · %4 mostrados")
+            .arg(auditRows.isEmpty()?QStringLiteral("0"):QString::number(auditOffset+1),
+                QString::number(pageEnd),QString::number(auditTotal),QString::number(displayed)));
         auditPrevious->setEnabled(auditOffset>0);
         auditNext->setEnabled(auditOffset+25<auditTotal);
         filterAuditRows();
-        if(row>0) { auditTable->selectRow(0); showAuditDetail(0); }
+        if(firstValidRow>=0) {
+            auditTable->selectRow(firstValidRow);
+            showAuditDetail(firstValidRow);
+        }
     }
 
     void filterAuditRows() {
