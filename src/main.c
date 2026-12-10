@@ -539,7 +539,7 @@ run_vulnerability_correlate(const char *config_path)
         !stream_context.summary.output_truncated &&
         stream_context.summary.unknown_package_advisories == 0 &&
         publish_vulnerability_report(cfg.storage_dir, report_data, report_len) != 0)
-        fprintf(stderr, "Warning: vulnerability report was not published; GUI data may remain stale\\n");
+        fprintf(stderr, "Warning: vulnerability report was not published; GUI data may remain stale\n");
     if (report_data && report_len > 0)
         (void)fwrite(report_data, 1, report_len, stdout);
     if (stream_context.summary.affected_package_advisories)
