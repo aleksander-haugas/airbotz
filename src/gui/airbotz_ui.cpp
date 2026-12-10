@@ -29,6 +29,7 @@
 #include <QColor>
 #include <QStringList>
 #include <memory>
+#include <algorithm>
 
 class MiniChart final : public QWidget {
 public:
@@ -684,6 +685,12 @@ class AirBotzDashboard final : public QMainWindow {
                     auditReload->setEnabled(true); return;
                 }
                 auditTotal=static_cast<size_t>(total);
+                if(auditTotal>0&&auditOffset>=auditTotal) {
+                    auditOffset=0;
+                    auditReload->setEnabled(true);
+                    QTimer::singleShot(0,this,[this] { refreshAuditPage(); });
+                    return;
+                }
                 auditTotalValue->setText(QString::number(total));
                 auditPassValue->setText(x.value("audit_pass","—"));
                 auditWarnValue->setText(x.value("audit_warn","—"));
@@ -705,7 +712,8 @@ class AirBotzDashboard final : public QMainWindow {
 
     void loadAuditRows(quint64 generation) {
         const size_t count=std::min<size_t>(10,auditTotal>auditOffset?auditTotal-auditOffset:0);
-        auditRows=QList<QStringList>(static_cast<qsizetype>(count));
+        auditRows.clear();
+        for(size_t i=0;i<count;++i) auditRows.append(QStringList());
         if(count==0) { renderAuditRows(); auditReload->setEnabled(true); return; }
         auto remaining=std::make_shared<size_t>(count);
         for(size_t i=0;i<count;++i) {
@@ -943,6 +951,7 @@ public:
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
         )");
         refreshNetworkData();
+        refreshAuditPage();
         networkRefreshTimer=new QTimer(this);
         networkRefreshTimer->setInterval(5000);
         QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
