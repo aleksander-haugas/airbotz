@@ -344,7 +344,6 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const auto x=ipcFields(line);
             summaryDaemonAvailable=true;
-            const qulonglong devices=x.value("network_device_inventory_count","0").toULongLong();
             const qulonglong packets=x.value("network_packets","0").toULongLong();
             const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
             const qulonglong network6=x.value("ipv6_network_findings_retained","0").toULongLong();
@@ -355,8 +354,6 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong sshSuccess=x.value("ssh_success_after_failure_findings","0").toULongLong();
             summaryNetworkFindings=network4+network6;
             summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
-            summaryDevicesValue->setText(QString::number(devices));
-            summaryDevicesHint->setText("MAC observadas en el inventario persistente");
             summaryPacketsValue->setText(QString::number(packets));
             summaryPacketsHint->setText(QString("Hallazgos de red retenidos: %1")
                 .arg(summaryNetworkFindings));
@@ -368,6 +365,22 @@ class AirBotzDashboard final : public QMainWindow {
             summarySshStatus->setText(QString("%1 fallos · %2 detecciones")
                 .arg(sshFailures).arg(summarySshDetections));
             updateDashboardAttention();
+        });
+
+        requestIpc("LAN_PAGE 0",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=4")) {
+                summaryDevicesValue->setText("—");
+                summaryDevicesHint->setText("Inventario de dispositivos no disponible");
+                return;
+            }
+            const auto x=ipcFields(line);
+            const qulonglong devices=x.value("lan_matched","0").toULongLong();
+            const qulonglong online=x.value("lan_online","0").toULongLong();
+            const qulonglong offline=x.value("lan_offline","0").toULongLong();
+            summaryDevicesValue->setText(QString::number(devices));
+            summaryDevicesHint->setText(QString("%1 ONLINE · %2 sin observaciones recientes")
+                .arg(online).arg(offline));
         });
 
         requestIpc("AUDIT_PAGE 0 1",[this,generation](const QByteArray &line) {
