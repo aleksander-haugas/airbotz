@@ -10863,11 +10863,18 @@ handle_readonly_status(const char *request, char *response,
                     const char *status = strstr(line, " status=");
                     if (status) {
                         status += 8;
-                        if (strncmp(status, "pass", 4) == 0 || strncmp(status, "ok", 2) == 0) pass_count++;
-                        else if (strncmp(status, "warn", 4) == 0 || strncmp(status, "warning", 7) == 0) warn_count++;
-                        else if (strncmp(status, "fail", 4) == 0) fail_count++;
-                        else if (strncmp(status, "error", 5) == 0) error_count++;
-                        else if (strncmp(status, "info", 4) == 0) info_count++;
+                        if ((strncasecmp(status, "PASS", 4) == 0 && (status[4] == ' ' || status[4] == '\0')) ||
+                            (strncasecmp(status, "OK", 2) == 0 && (status[2] == ' ' || status[2] == '\0')))
+                            pass_count++;
+                        else if ((strncasecmp(status, "WARN", 4) == 0 && (status[4] == ' ' || status[4] == '\0')) ||
+                                 (strncasecmp(status, "WARNING", 7) == 0 && (status[7] == ' ' || status[7] == '\0')))
+                            warn_count++;
+                        else if (strncasecmp(status, "FAIL", 4) == 0 && (status[4] == ' ' || status[4] == '\0'))
+                            fail_count++;
+                        else if (strncasecmp(status, "ERROR", 5) == 0 && (status[5] == ' ' || status[5] == '\0'))
+                            error_count++;
+                        else if (strncasecmp(status, "INFO", 4) == 0 && (status[4] == ' ' || status[4] == '\0'))
+                            info_count++;
                     }
                 }
             }
