@@ -196,127 +196,151 @@ class Prototype final : public QMainWindow {
     }
 
     QWidget *networkPage() {
+        auto *scroll=new QScrollArea; scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame); scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(11);
+        v->setContentsMargins(0,0,4,0); v->setSpacing(10);
 
-        auto *stats=new QGridLayout; stats->setSpacing(10);
-        stats->addWidget(statCard("DISPOSITIVOS OBSERVADOS","24","18 vistos en los últimos 5 min","#16a34a"),0,0);
-        stats->addWidget(statCard("ONLINE","18","Observados recientemente","#16a34a"),0,1);
-        stats->addWidget(statCard("SIN OBSERVACIONES","6","Último tráfico hace más de 5 min","#94a3b8"),0,2);
-        stats->addWidget(statCard("EVENTOS · 1 H","37","Solo tráfico observado","#2563eb"),0,3);
-        v->addLayout(stats);
+        auto *heading=new QVBoxLayout; heading->setSpacing(2);
+        heading->addWidget(label("Conectividad","font-size:17px;font-weight:750;color:#172338;"));
+        heading->addWidget(label("Contexto de la interfaz y estado de la observación pasiva.","font-size:11px;color:#8793a5;"));
+        v->addLayout(heading);
 
-        auto *capture=panel(); auto *cv=new QHBoxLayout(capture);
-        cv->setContentsMargins(15,10,15,10); cv->setSpacing(12);
-        auto *captureText=new QVBoxLayout; captureText->setSpacing(3);
-        captureText->addWidget(label("OBSERVACIÓN PASIVA","font-size:10px;font-weight:800;color:#526176;"));
-        captureText->addWidget(label("Captura de tráfico activa · interfaz em0","font-size:12px;font-weight:650;color:#172338;"));
-        captureText->addWidget(label("Sin sondeos, ping, escaneos ni paquetes de descubrimiento generados por AirBotz.","font-size:10px;color:#8793a5;"));
-        cv->addLayout(captureText); cv->addStretch();
-        auto *captureBadge=label("●  CAPTURANDO","background:#dcfce7;color:#15803d;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
-        cv->addWidget(captureBadge,0,Qt::AlignVCenter); v->addWidget(capture);
+        auto addPanel=[&](QHBoxLayout *row,const QString &title,const QString &value,const QString &body) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(13,10,13,10); box->setSpacing(5);
+            box->addWidget(label(title,"font-size:10px;font-weight:800;color:#68758a;"));
+            box->addWidget(label(value,"font-size:18px;font-weight:750;color:#172338;"));
+            auto *d=label(body,"font-size:10px;color:#8491a5;"); d->setWordWrap(true); box->addWidget(d);
+            p->setMinimumHeight(98); row->addWidget(p,1);
+        };
+        auto *connectivity=new QHBoxLayout; connectivity->setSpacing(10);
+        addPanel(connectivity,"RED ASOCIADA","LdH_Gasten","wlan0 · 10.26.48.0/23 · BSSID de la interfaz observadora");
+        addPanel(connectivity,"GATEWAY PREDETERMINADO","10.26.48.1","MAC leída de la ruta y caché ARP local; sin consultas a la red.");
+        v->addLayout(connectivity);
 
-        auto *interfaces=panel(); auto *iv=new QVBoxLayout(interfaces);
-        iv->setContentsMargins(14,10,14,10); iv->setSpacing(7);
-        iv->addWidget(label("Interfaces observadas","font-size:13px;font-weight:700;color:#172338;"));
-        auto *ir=new QHBoxLayout; ir->setSpacing(8);
-        const QString ifaceNames[]={"em0","wlan0","lo0"};
-        const QString ifaceDesc[]={"Ethernet · 192.0.2.10/24","Wi-Fi · 198.51.100.20/24","Loopback · 127.0.0.1"};
-        const QString ifaceState[]={"CAPTURA ACTIVA","CAPTURA ACTIVA","LOCAL"};
-        for(int i=0;i<3;i++){
-            auto *tile=new QFrame; tile->setObjectName("areaTile");
-            auto *tv=new QVBoxLayout(tile); tv->setContentsMargins(11,7,11,7); tv->setSpacing(3);
-            auto *head=new QHBoxLayout; head->addWidget(label(ifaceNames[i],"font-size:12px;font-weight:750;color:#172338;")); head->addStretch();
-            head->addWidget(label("●","font-size:9px;color:#16a34a;")); tv->addLayout(head);
-            tv->addWidget(label(ifaceDesc[i],"font-size:10px;color:#64748b;"));
-            tv->addWidget(label(ifaceState[i],"font-size:9px;font-weight:700;color:#15803d;"));
-            ir->addWidget(tile,1);
-        }
-        iv->addLayout(ir); v->addWidget(interfaces);
+        auto *traffic=new QHBoxLayout; traffic->setSpacing(10);
+        addPanel(traffic,"PAQUETES OBSERVADOS","128.430","Contador acumulado de paquetes vistos por la captura.");
+        addPanel(traffic,"DETECCIONES DE RED","3","Hallazgos agregados de reconocimiento observacional.");
+        v->addLayout(traffic);
 
-        auto *body=new QHBoxLayout; body->setSpacing(11);
-        auto *left=panel(); auto *lv=new QVBoxLayout(left);
-        lv->setContentsMargins(13,11,13,11); lv->setSpacing(8);
-        auto *head=new QHBoxLayout;
-        head->addWidget(label("Dispositivos observados","font-size:14px;font-weight:700;color:#172338;"));
-        head->addStretch();
-        auto *search=new QLineEdit; search->setPlaceholderText("IP, MAC o nombre…"); search->setMaximumWidth(205); head->addWidget(search);
-        auto *stateFilter=new QComboBox; stateFilter->addItems({"Todos","Online","Sin observaciones"}); stateFilter->setMaximumWidth(145); head->addWidget(stateFilter);
-        lv->addLayout(head);
-        auto *table=new QTableWidget(7,6);
-        table->setHorizontalHeaderLabels({"DIRECCIÓN IP","MAC OBSERVADA","IDENTIFICACIÓN","INTERFAZ","ÚLTIMA VEZ","ESTADO"});
-        table->verticalHeader()->hide(); table->setShowGrid(false);
+        auto *presence=new QHBoxLayout; presence->setSpacing(10);
+        addPanel(presence,"DISPOSITIVOS ONLINE","18","MAC únicas observadas pasivamente durante los últimos 5 minutos.");
+        addPanel(presence,"DISPOSITIVOS OFFLINE","6","MAC históricas sin observaciones durante los últimos 5 minutos.");
+        v->addLayout(presence);
+
+        auto *arp=new QHBoxLayout; arp->setSpacing(10);
+        addPanel(arp,"OBSERVACIONES ARP DE AIRBOTZ","24","Asociaciones IPv4 → MAC aprendidas al observar paquetes ARP. No equivale a arp -an.");
+        addPanel(arp,"REGISTROS IP PERSISTENTES","31","Asociaciones históricas IP/MAC guardadas en disco. Una MAC puede tener varias IP.");
+        v->addLayout(arp);
+
+        auto *lan=panel(); auto *lanBox=new QVBoxLayout(lan);
+        lanBox->setContentsMargins(13,10,13,10); lanBox->setSpacing(5);
+        auto *lanHead=new QHBoxLayout;
+        lanHead->addWidget(label("Dispositivos de esta LAN · agrupados por MAC","font-size:14px;font-weight:750;color:#172338;"));
+        lanHead->addStretch();
+        lanHead->addWidget(label("INVENTARIO PASIVO","font-size:9px;font-weight:800;color:#64748b;"));
+        lanBox->addLayout(lanHead);
+        auto *lanDesc=label("Inventario histórico agrupado por MAC. Incluye cambios de IP/red y reapariciones tras periodos sin observaciones. ONLINE = visto en los últimos 5 minutos; OFFLINE = no observado recientemente.","font-size:10px;color:#8491a5;");
+        lanDesc->setWordWrap(true); lanBox->addWidget(lanDesc);
+        auto *tools=new QHBoxLayout; tools->setSpacing(8);
+        auto *search=new QLineEdit; search->setPlaceholderText("Filtrar MAC, IP o red…"); search->setMaximumWidth(260);
+        auto *state=new QComboBox; state->addItems({"Todos los estados","Online","Offline"}); state->setMaximumWidth(160);
+        tools->addWidget(search); tools->addWidget(state); tools->addStretch();
+        auto *count=label("7 dispositivos de ejemplo","font-size:10px;color:#8491a5;"); tools->addWidget(count);
+        lanBox->addLayout(tools);
+        auto *table=new QTableWidget(7,10);
+        table->setHorizontalHeaderLabels({"MAC","ESTADO","CLASIFICACIÓN","IP MÁS RECIENTE","IPs","REDES","REAPARICIONES","PRIMERA DETECCIÓN","ÚLTIMA DETECCIÓN","OBSERVACIONES"});
+        table->verticalHeader()->hide(); table->setShowGrid(false); table->setAlternatingRowColors(true);
         table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::SingleSelection);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        table->verticalHeader()->setDefaultSectionSize(34);
-        const QString rows[7][6]={
-          {"192.0.2.10","02:00:00:00:00:10","workstation-demo","em0","hace 12 s","Online"},
-          {"192.0.2.21","02:00:00:00:00:21","nas-lab","em0","hace 38 s","Online"},
-          {"198.51.100.23","02:00:00:00:00:23","host-198-51-100-23","wlan0","hace 1 min","Online"},
-          {"192.0.2.44","02:00:00:00:00:44","unknown-device","em0","hace 2 min","Online"},
-          {"198.51.100.8","02:00:00:00:00:08","gateway-demo","wlan0","hace 4 min","Online"},
-          {"192.0.2.77","02:00:00:00:00:77","printer-demo","em0","hace 18 min","Sin observaciones"},
-          {"192.0.2.91","02:00:00:00:00:91","sensor-lab","em0","hace 2 h","Sin observaciones"}
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSortingEnabled(true);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Stretch);
+        table->verticalHeader()->setDefaultSectionSize(32); table->setMinimumHeight(230); table->setMaximumHeight(275);
+        const QString rows[7][10]={
+          {"02:00:00:00:00:10","ONLINE","Workstation","10.26.48.10","1","10.26.48.0/23","0","Hoy 08:14","Ahora","184"},
+          {"02:00:00:00:00:21","ONLINE","NAS","10.26.48.21","2","10.26.48.0/23; 192.168.100.0/24","1","Ayer 19:02","hace 22 s","921"},
+          {"02:00:00:00:00:44","ONLINE","Desconocido","10.26.48.44","1","10.26.48.0/23","0","Hoy 10:11","hace 1 min","36"},
+          {"02:00:00:00:00:71","ONLINE","Móvil","10.26.48.71","3","10.26.48.0/23","4","12 nov 2026","hace 2 min","1.204"},
+          {"02:00:00:00:00:08","ONLINE","Gateway observado","10.26.48.1","1","10.26.48.0/23","0","Hoy 07:30","hace 3 min","8.421"},
+          {"02:00:00:00:00:77","OFFLINE","Impresora","10.26.48.77","1","10.26.48.0/23","2","10 nov 2026","hace 18 min","92"},
+          {"02:00:00:00:00:91","OFFLINE","Sensor","10.26.48.91","2","10.26.48.0/23","1","03 nov 2026","hace 2 h","51"}
         };
-        for(int r=0;r<7;r++) for(int c=0;c<6;c++){
-            auto *it=new QTableWidgetItem(rows[r][c]); it->setForeground(QColor("#536176")); table->setItem(r,c,it);
+        for(int r=0;r<7;r++)for(int c=0;c<10;c++){
+            auto *it=new QTableWidgetItem(rows[r][c]); it->setForeground(QColor("#536176"));
+            if(c==0)it->setFont(QFont("Monospace",9));
+            if(c==1)it->setForeground(rows[r][1]=="ONLINE"?QColor("#15803d"):QColor("#64748b"));
+            table->setItem(r,c,it);
         }
-        lv->addWidget(table,1);
-        auto *foot=label("ONLINE = tráfico observado en los últimos 5 minutos. «Sin observaciones» no significa que el equipo esté desconectado.","font-size:10px;color:#8793a5;");
-        foot->setWordWrap(true); lv->addWidget(foot);
+        lanBox->addWidget(table);
+        auto *pageLine=new QHBoxLayout; pageLine->addWidget(label("Mostrando 1–7 de 7 registros","font-size:10px;color:#8491a5;")); pageLine->addStretch();
+        auto *prev=new QPushButton("Anterior"),*next=new QPushButton("Siguiente");
+        prev->setEnabled(false); next->setEnabled(false); pageLine->addWidget(prev);pageLine->addWidget(next);
+        lanBox->addLayout(pageLine); v->addWidget(lan);
 
-        auto *detail=panel(); detail->setMinimumWidth(245);
-        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(14,12,14,12); dv->setSpacing(8);
-        dv->addWidget(label("Dispositivo seleccionado","font-size:14px;font-weight:700;color:#172338;"));
-        auto *device=label("Selecciona un dispositivo","font-size:13px;font-weight:700;color:#334155;"); dv->addWidget(device);
-        auto *status=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;"); dv->addWidget(status,0,Qt::AlignLeft);
-        dv->addWidget(label("IDENTIFICADORES","font-size:9px;font-weight:800;color:#8793a5;"));
-        auto *identity=label("IP: —\nMAC: —\nInterfaz: —"); identity->setWordWrap(true);
-        identity->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;"); dv->addWidget(identity);
-        dv->addWidget(label("OBSERVACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
-        auto *seen=label("—"); seen->setWordWrap(true); seen->setStyleSheet("font-size:11px;color:#536176;"); dv->addWidget(seen);
-        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
-        auto *meaning=label("—"); meaning->setWordWrap(true); meaning->setStyleSheet("font-size:11px;color:#536176;"); dv->addWidget(meaning);
-        dv->addStretch();
-        body->addWidget(left,7); body->addWidget(detail,3); v->addLayout(body,1);
+        auto *history=panel(); auto *hv=new QVBoxLayout(history);
+        hv->setContentsMargins(13,10,13,10);hv->setSpacing(7);
+        auto *historyHead=new QHBoxLayout;
+        historyHead->addWidget(label("Historial del dispositivo seleccionado","font-size:14px;font-weight:750;color:#172338;"));
+        historyHead->addStretch();
+        auto *selectedMac=label("Selecciona una MAC","font-size:10px;color:#64748b;");historyHead->addWidget(selectedMac);
+        hv->addLayout(historyHead);
+        auto *historyInfo=label("Consulta histórica de IP, red, interfaz y fechas. La selección solo muestra datos que ya fueron observados.","font-size:10px;color:#8491a5;");
+        historyInfo->setWordWrap(true);hv->addWidget(historyInfo);
+        auto *historyTable=new QTableWidget(3,6);
+        historyTable->setHorizontalHeaderLabels({"IP","RED","INTERFAZ","PRIMERA VEZ","ÚLTIMA VEZ","OBSERVACIONES"});
+        historyTable->verticalHeader()->hide();historyTable->setShowGrid(false);historyTable->setSelectionMode(QAbstractItemView::NoSelection);
+        historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);historyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        historyTable->verticalHeader()->setDefaultSectionSize(28);historyTable->setFixedHeight(125);
+        const QString hist[3][6]={{"10.26.48.21","10.26.48.0/23","wlan0","Ayer 19:02","Ahora","418"},{"192.168.100.21","192.168.100.0/24","bridge0","Ayer 20:10","Ayer 20:44","17"},{"10.26.48.22","10.26.48.0/23","wlan0","Hoy 09:14","Hoy 09:20","6"}};
+        for(int r=0;r<3;r++)for(int c=0;c<6;c++){auto *it=new QTableWidgetItem(hist[r][c]);it->setForeground(QColor("#536176"));historyTable->setItem(r,c,it);}
+        hv->addWidget(historyTable);v->addWidget(history);
 
-        auto updateDetail=[=](int r){
-            if(r<0)return;
-            device->setText(rows[r][2]);
-            const bool online=rows[r][5]=="Online";
-            status->setText(online?"ONLINE · VISTO RECIENTEMENTE":"SIN OBSERVACIONES");
-            status->setStyleSheet(online?"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
-            identity->setText(QStringLiteral("IP: ")+rows[r][0]+QStringLiteral("\nMAC: ")+rows[r][1]+QStringLiteral("\nInterfaz: ")+rows[r][3]);
-            seen->setText(QStringLiteral("Último tráfico observado: ")+rows[r][4]+QStringLiteral("."));
-            meaning->setText(online?"Se ha observado tráfico originado por esta dirección dentro de la ventana de 5 minutos.":"No se ha observado tráfico reciente. AirBotz no puede concluir que el dispositivo esté apagado o desconectado.");
-        };
+        auto *health=new QHBoxLayout;health->setSpacing(10);
+        addPanel(health,"ESCANEOS UDP IPv6","0","Cruces de umbral detectados por observación.");
+        addPanel(health,"CAMPAÑAS UDP IPv6 ACTIVAS","0","Campañas retenidas dentro de la ventana temporal.");
+        v->addLayout(health);
+        auto *captureHealth=new QHBoxLayout;captureHealth->setSpacing(10);
+        addPanel(captureHealth,"DESCARTES DEL KERNEL","—","Contador BPF del kernel, si está disponible.");
+        addPanel(captureHealth,"PAQUETES TRUNCADOS","0","Paquetes capturados con menos bytes que el tamaño en cable.");
+        addPanel(captureHealth,"ERRORES DE LECTURA","0","Errores observados al leer interfaces.");
+        v->addLayout(captureHealth);
+
+        auto *limit=panel();auto *limitBox=new QVBoxLayout(limit);limitBox->setContentsMargins(13,9,13,9);limitBox->setSpacing(4);
+        limitBox->addWidget(label("LÍMITE DE INTERPRETACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        auto *limitText=label("La observación no demuestra que un dispositivo sea malicioso. La detección de red no aplica bloqueos PF. Los descartes del kernel pueden no estar disponibles en todas las interfaces.","font-size:10px;color:#64748b;");
+        limitText->setWordWrap(true);limitBox->addWidget(limitText);v->addWidget(limit);
+
         auto applyFilters=[=]{
-            const QString needle=search->text(); const int mode=stateFilter->currentIndex();
+            const QString needle=search->text();const int mode=state->currentIndex();int visible=0;
             for(int r=0;r<table->rowCount();r++){
-                bool match=mode==0||(mode==1&&rows[r][5]=="Online")||(mode==2&&rows[r][5]=="Sin observaciones");
-                QString all; for(int c=0;c<6;c++)all+=rows[r][c]+QStringLiteral(" ");
+                bool match=mode==0||(mode==1&&rows[r][1]=="ONLINE")||(mode==2&&rows[r][1]=="OFFLINE");
+                QString all;for(int c=0;c<10;c++)all+=rows[r][c]+QStringLiteral(" ");
                 if(!all.contains(needle,Qt::CaseInsensitive))match=false;
-                table->setRowHidden(r,!match);
+                table->setRowHidden(r,!match);if(match)visible++;
             }
+            count->setText(QStringLiteral("%1 dispositivos visibles · 7 registros").arg(visible));
         };
         QObject::connect(search,&QLineEdit::textChanged,this,[=]{applyFilters();});
-        QObject::connect(stateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{applyFilters();});
-        QObject::connect(table,&QTableWidget::cellClicked,this,[=](int r,int){updateDetail(r);});
-        table->selectRow(0); updateDetail(0);
-
-        auto *events=panel(); auto *ev=new QVBoxLayout(events);
-        ev->setContentsMargins(13,9,13,9); ev->setSpacing(5);
-        auto *eh=new QHBoxLayout; eh->addWidget(label("Actividad reciente","font-size:12px;font-weight:700;color:#172338;")); eh->addStretch();
-        eh->addWidget(label("VENTANA DE 1 HORA · EJEMPLO","font-size:9px;font-weight:700;color:#8793a5;")); ev->addLayout(eh);
-        auto *eventTable=new QTableWidget(3,4); eventTable->setHorizontalHeaderLabels({"HORA","OBSERVACIÓN","ORIGEN","DETALLE"});
-        eventTable->verticalHeader()->hide(); eventTable->setShowGrid(false); eventTable->setSelectionMode(QAbstractItemView::NoSelection);
-        eventTable->setEditTriggers(QAbstractItemView::NoEditTriggers); eventTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        eventTable->verticalHeader()->setDefaultSectionSize(25); eventTable->setFixedHeight(112);
-        const QString eventRows[3][4]={{"14:02:18","Tráfico observado","192.0.2.10","TCP · metadatos"},{"13:58:42","Nuevo emisor observado","198.51.100.23","ARP · anuncio visto"},{"13:46:05","Sin tráfico reciente","192.0.2.77","Ventana > 5 min"}};
-        for(int r=0;r<3;r++)for(int c=0;c<4;c++){auto *it=new QTableWidgetItem(eventRows[r][c]);it->setForeground(QColor("#536176"));eventTable->setItem(r,c,it);}
-        ev->addWidget(eventTable); v->addWidget(events);
-        return page;
+        QObject::connect(state,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{applyFilters();});
+        QObject::connect(table,&QTableWidget::itemSelectionChanged,this,[=]{
+            const int r=table->currentRow();if(r<0)return;
+            selectedMac->setText(rows[r][0]);
+            historyInfo->setText(QStringLiteral("Historial local de ejemplo para %1. Los registros representan asociaciones observadas, no una atribución de identidad verificada.").arg(rows[r][0]));
+            historyTable->setRowCount(0);
+            const int n=(r==1||r==3||r==6)?3:1;
+            for(int j=0;j<n;j++){
+                const int out=historyTable->rowCount();historyTable->insertRow(out);
+                const QString ip=(j==0?rows[r][3]:(j==1?QStringLiteral("192.168.100.21"):QStringLiteral("10.26.48.22")));
+                const QString net=ip.startsWith("192.168.")?"192.168.100.0/24":"10.26.48.0/23";
+                const QString iface=net.startsWith("192.")?"bridge0":(rows[r][3].startsWith("10.")?"wlan0":"em0");
+                const QStringList cells={ip,net,iface,j==0?rows[r][7]:QStringLiteral("Ayer 20:10"),j==0?rows[r][8]:QStringLiteral("Ayer 20:44"),j==0?rows[r][9]:QStringLiteral("17")};
+                for(int c=0;c<cells.size();c++){auto *it=new QTableWidgetItem(cells[c]);it->setForeground(QColor("#536176"));historyTable->setItem(out,c,it);}
+            }
+        });
+        table->selectRow(0);
+        scroll->setWidget(page);
+        return scroll;
     }
 
     QWidget *auditPage() {
