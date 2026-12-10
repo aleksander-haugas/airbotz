@@ -1479,7 +1479,7 @@ private:
                                 QLabel **value, const QString &body) {
             auto *panel = make_panel(title, QStringLiteral("Sin consultar"),
                                      body, value);
-            panel->setFixedHeight(94);
+            panel->setFixedHeight(108);
             row->addWidget(panel, 1);
         };
 
@@ -1505,6 +1505,12 @@ private:
 
         auto *lanPanel = new QFrame(page);
         lanPanel->setObjectName(QStringLiteral("panel"));
+        lanPanel->setStyleSheet(QStringLiteral(
+            "QFrame#panel { background: #ffffff; border: 1px solid #dce3ec; border-radius: 10px; }"
+            "QLabel { color: #334155; background: transparent; }"
+            "QPushButton { background: #eef2f7; color: #334155; border: 1px solid #dce3ec; border-radius: 6px; padding: 6px 10px; }"
+            "QPushButton:hover { background: #e2e8f0; }"
+            "QPushButton:disabled { color: #94a3b8; background: #f8fafc; }"));
         auto *lanLayout = new QVBoxLayout(lanPanel);
         lanLayout->setContentsMargins(12, 9, 12, 9);
         lanLayout->setSpacing(7);
@@ -1521,7 +1527,7 @@ private:
         network_lan_devices_value_ = new QLabel(QStringLiteral("Sin consultar"), lanPanel);
         network_lan_devices_value_->setStyleSheet(QStringLiteral("font-size: 12px; font-weight: 650; color: #536176; background: transparent;"));
         network_lan_devices_body_ = new QLabel(QStringLiteral("El inventario agrupa las IP históricas bajo una MAC."), lanPanel);
-        network_lan_devices_body_->setObjectName(QStringLiteral("muted"));
+        network_lan_devices_body_->setStyleSheet(QStringLiteral("color: #8491a5; background: transparent;"));
         network_lan_devices_body_->setWordWrap(true);
         lanLayout->addWidget(network_lan_devices_value_);
         lanLayout->addWidget(network_lan_devices_body_);
@@ -1555,6 +1561,7 @@ private:
 
         auto *lanControls = new QHBoxLayout();
         lan_page_value_ = new QLabel(QStringLiteral("Página —"), lanPanel);
+        lan_page_value_->setStyleSheet(QStringLiteral("color: #64748b; background: transparent;"));
         lan_history_button_ = new QPushButton(QStringLiteral("Ver historial del dispositivo"), lanPanel);
         lan_prev_ = new QPushButton(QStringLiteral("Anterior"), lanPanel);
         lan_next_ = new QPushButton(QStringLiteral("Siguiente"), lanPanel);
@@ -1575,6 +1582,12 @@ private:
         lan_history_dialog_->setWindowTitle(QStringLiteral("Historial del dispositivo"));
         lan_history_dialog_->setModal(true);
         lan_history_dialog_->resize(1080, 430);
+        lan_history_dialog_->setStyleSheet(QStringLiteral(
+            "QDialog { background: #ffffff; }"
+            "QLabel { color: #334155; background: transparent; }"
+            "QPushButton { background: #eef2f7; color: #334155; border: 1px solid #dce3ec; border-radius: 6px; padding: 6px 10px; }"
+            "QPushButton:hover { background: #e2e8f0; }"
+            "QPushButton:disabled { color: #94a3b8; background: #f8fafc; }"));
         auto *historyLayout = new QVBoxLayout(lan_history_dialog_);
         historyLayout->setContentsMargins(14, 14, 14, 14);
         historyLayout->setSpacing(8);
@@ -1611,6 +1624,7 @@ private:
         lan_detail_prev_ = new QPushButton(QStringLiteral("Anterior"), lan_history_dialog_);
         lan_detail_next_ = new QPushButton(QStringLiteral("Siguiente"), lan_history_dialog_);
         lan_detail_page_ = new QLabel(QStringLiteral("Registros —"), lan_history_dialog_);
+        lan_detail_page_->setStyleSheet(QStringLiteral("color: #64748b; background: transparent;"));
         auto *historyClose = new QPushButton(QStringLiteral("Cerrar"), lan_history_dialog_);
         lan_detail_prev_->setEnabled(false);
         lan_detail_next_->setEnabled(false);
