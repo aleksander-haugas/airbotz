@@ -909,7 +909,7 @@ private:
             auto *tab = new QWidget(vulnerability_tabs_);
             auto *tabLayout = new QVBoxLayout(tab);
             tabLayout->setContentsMargins(0, 8, 0, 0);
-            tabLayout->setSizeConstraint(QLayout::SetFixedSize);
+            tabLayout->setSizeConstraint(QLayout::SetMinimumSize);
             auto *list = new VulnerabilityResultsList(tab);
             list->setSelectionMode(QAbstractItemView::SingleSelection);
             list->setSpacing(5);
