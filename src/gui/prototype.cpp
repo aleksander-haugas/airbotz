@@ -215,8 +215,8 @@ class Prototype final : public QMainWindow {
             p->setMinimumHeight(98); row->addWidget(p,1);
         };
         auto *connectivity=new QHBoxLayout; connectivity->setSpacing(10);
-        addPanel(connectivity,"RED ASOCIADA","LdH_Gasten","wlan0 · 10.26.48.0/23 · BSSID de la interfaz observadora");
-        addPanel(connectivity,"GATEWAY PREDETERMINADO","10.26.48.1","MAC leída de la ruta y caché ARP local; sin consultas a la red.");
+        addPanel(connectivity,"RED ASOCIADA","Lab-WiFi-Demo","wlan0 · 192.0.2.0/24 · BSSID de la interfaz observadora");
+        addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","MAC leída de la ruta y caché ARP local; sin consultas a la red.");
         v->addLayout(connectivity);
 
         auto *traffic=new QHBoxLayout; traffic->setSpacing(10);
@@ -258,13 +258,13 @@ class Prototype final : public QMainWindow {
         table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Stretch);
         table->verticalHeader()->setDefaultSectionSize(32); table->setMinimumHeight(230); table->setMaximumHeight(275);
         const QString rows[7][10]={
-          {"02:00:00:00:00:10","ONLINE","Workstation","10.26.48.10","1","10.26.48.0/23","0","Hoy 08:14","Ahora","184"},
-          {"02:00:00:00:00:21","ONLINE","NAS","10.26.48.21","2","10.26.48.0/23; 192.168.100.0/24","1","Ayer 19:02","hace 22 s","921"},
-          {"02:00:00:00:00:44","ONLINE","Desconocido","10.26.48.44","1","10.26.48.0/23","0","Hoy 10:11","hace 1 min","36"},
-          {"02:00:00:00:00:71","ONLINE","Móvil","10.26.48.71","3","10.26.48.0/23","4","12 nov 2026","hace 2 min","1.204"},
-          {"02:00:00:00:00:08","ONLINE","Gateway observado","10.26.48.1","1","10.26.48.0/23","0","Hoy 07:30","hace 3 min","8.421"},
-          {"02:00:00:00:00:77","OFFLINE","Impresora","10.26.48.77","1","10.26.48.0/23","2","10 nov 2026","hace 18 min","92"},
-          {"02:00:00:00:00:91","OFFLINE","Sensor","10.26.48.91","2","10.26.48.0/23","1","03 nov 2026","hace 2 h","51"}
+          {"02:00:00:00:00:10","ONLINE","Workstation","192.0.2.10","1","192.0.2.0/23","0","Hoy 08:14","Ahora","184"},
+          {"02:00:00:00:00:21","ONLINE","NAS","192.0.2.21","2","192.0.2.0/23; 198.51.100.0/24","1","Ayer 19:02","hace 22 s","921"},
+          {"02:00:00:00:00:44","ONLINE","Desconocido","192.0.2.44","1","192.0.2.0/23","0","Hoy 10:11","hace 1 min","36"},
+          {"02:00:00:00:00:71","ONLINE","Móvil","192.0.2.71","3","192.0.2.0/23","4","12 nov 2026","hace 2 min","1.204"},
+          {"02:00:00:00:00:08","ONLINE","Gateway observado","192.0.2.1","1","192.0.2.0/23","0","Hoy 07:30","hace 3 min","8.421"},
+          {"02:00:00:00:00:77","OFFLINE","Impresora","192.0.2.77","1","192.0.2.0/23","2","10 nov 2026","hace 18 min","92"},
+          {"02:00:00:00:00:91","OFFLINE","Sensor","192.0.2.91","2","192.0.2.0/23","1","03 nov 2026","hace 2 h","51"}
         };
         for(int r=0;r<7;r++)for(int c=0;c<10;c++){
             auto *it=new QTableWidgetItem(rows[r][c]); it->setForeground(QColor("#536176"));
@@ -292,7 +292,7 @@ class Prototype final : public QMainWindow {
         historyTable->verticalHeader()->hide();historyTable->setShowGrid(false);historyTable->setSelectionMode(QAbstractItemView::NoSelection);
         historyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);historyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         historyTable->verticalHeader()->setDefaultSectionSize(28);historyTable->setFixedHeight(125);
-        const QString hist[3][6]={{"10.26.48.21","10.26.48.0/23","wlan0","Ayer 19:02","Ahora","418"},{"192.168.100.21","192.168.100.0/24","bridge0","Ayer 20:10","Ayer 20:44","17"},{"10.26.48.22","10.26.48.0/23","wlan0","Hoy 09:14","Hoy 09:20","6"}};
+        const QString hist[3][6]={{"192.0.2.21","192.0.2.0/23","wlan0","Ayer 19:02","Ahora","418"},{"198.51.100.21","198.51.100.0/24","bridge0","Ayer 20:10","Ayer 20:44","17"},{"192.0.2.22","192.0.2.0/23","wlan0","Hoy 09:14","Hoy 09:20","6"}};
         for(int r=0;r<3;r++)for(int c=0;c<6;c++){auto *it=new QTableWidgetItem(hist[r][c]);it->setForeground(QColor("#536176"));historyTable->setItem(r,c,it);}
         hv->addWidget(historyTable);v->addWidget(history);
 
@@ -331,8 +331,8 @@ class Prototype final : public QMainWindow {
             const int n=(r==1||r==3||r==6)?3:1;
             for(int j=0;j<n;j++){
                 const int out=historyTable->rowCount();historyTable->insertRow(out);
-                const QString ip=(j==0?rows[r][3]:(j==1?QStringLiteral("192.168.100.21"):QStringLiteral("10.26.48.22")));
-                const QString net=ip.startsWith("192.168.")?"192.168.100.0/24":"10.26.48.0/23";
+                const QString ip=(j==0?rows[r][3]:(j==1?QStringLiteral("198.51.100.21"):QStringLiteral("192.0.2.22")));
+                const QString net=ip.startsWith("192.168.")?"198.51.100.0/24":"192.0.2.0/23";
                 const QString iface=net.startsWith("192.")?"bridge0":(rows[r][3].startsWith("10.")?"wlan0":"em0");
                 const QStringList cells={ip,net,iface,j==0?rows[r][7]:QStringLiteral("Ayer 20:10"),j==0?rows[r][8]:QStringLiteral("Ayer 20:44"),j==0?rows[r][9]:QStringLiteral("17")};
                 for(int c=0;c<cells.size();c++){auto *it=new QTableWidgetItem(cells[c]);it->setForeground(QColor("#536176"));historyTable->setItem(out,c,it);}
