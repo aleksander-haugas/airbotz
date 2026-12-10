@@ -10274,7 +10274,7 @@ inventory_invalid:
     if (read_dashboard_vulnerability_file(report_path,
             4U * 1024U * 1024U, &report, &report_len) != 0) {
         (void)snprintf(response, response_size,
-            "OK schema=1 vuln_state=missing vuln_type=%s vuln_total=0 vuln_offset=%lu vuln_record=none\n",
+            "OK schema=1 vuln_state=missing vuln_type=%s vuln_total=0 vuln_offset=%lu vuln_count=0\n",
             type, offset);
         rc = 0;
         goto out;
