@@ -299,6 +299,13 @@ La salida distingue:
   conserva una de esas procedencias; las líneas `AFFECTED` siguen siendo la
   referencia completa y no se fusionan rangos. Estos agregados no significan
   que el paquete esté explotado ni que el equipo esté comprometido.
+  Cuando la correlación termina sin datos incompletos o truncados, publica
+  atómicamente el informe local en
+  `<storage_dir>/vulnerability-report.db`, con marca temporal `generated_at`.
+  La dashboard lo consulta mediante `VULN_PAGE` en el socket IPC restringido;
+  el daemon solo lee archivos locales validados. Abrir la GUI no ejecuta la
+  correlación, `pkg`, ni conexiones de red. Regenera el informe explícitamente
+  con esta orden para actualizar los datos mostrados.
 - `out_of_range`: coincidencia de origen cuya versión queda fuera del rango.
 - `unknown`: no se pudo evaluar un rango o comparación; nunca se interpreta
   como afectado ni como limpio.
