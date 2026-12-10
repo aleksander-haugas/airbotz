@@ -10377,7 +10377,9 @@ audit_page_field_span(const char *record, const char *key,
     if (!start)
         return -1;
     start += strlen(key);
-    end = next_key ? strstr(start, next_key) : strpbrk(start, "\r\n");
+    end = next_key ? strstr(start, next_key) : NULL;
+    if (!end)
+        end = strpbrk(start, next_key ? " \\r\\n" : "\\r\\n");
     if (!end)
         end = start + strlen(start);
     while (end > start && end[-1] == ' ')
