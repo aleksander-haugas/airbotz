@@ -18,6 +18,7 @@
 #include <QLocalSocket>
 #include <QTimer>
 #include <QHash>
+#include <QRegularExpression>
 #include <QFontDatabase>
 #include <functional>
 #include <unistd.h>
@@ -107,10 +108,15 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
     QLabel *daemonBadge{}, *daemonStateLabel{};
-    QTableWidget *networkLanTable{};
-    QPushButton *networkPrevious{}, *networkNext{};
+    QTableWidget *networkLanTable{}, *networkHistoryTable{};
+    QDialog *networkHistoryDialog{};
+    QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
+    QPushButton *networkPrevious{}, *networkNext{}, *networkHistoryButton{};
+    QPushButton *historyPrevious{}, *historyNext{};
     QTimer *networkRefreshTimer{};
+    QString selectedNetworkMac;
     size_t networkLanOffset=0, networkLanTotal=0;
+    size_t networkHistoryOffset=0, networkHistoryTotal=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
@@ -261,7 +267,64 @@ class AirBotzDashboard final : public QMainWindow {
         networkPrevious=new QPushButton("Anterior"); networkNext=new QPushButton("Siguiente");
         networkPrevious->setEnabled(false); networkNext->setEnabled(false);
         pages->addWidget(networkPageLabel); pages->addStretch(); pages->addWidget(networkPrevious); pages->addWidget(networkNext);
+        networkHistoryButton=new QPushButton("Historial por MAC");
+        networkHistoryButton->setEnabled(false);
+        pages->insertWidget(1,networkHistoryButton);
         lb->addLayout(pages); v->addWidget(lan);
+
+        networkHistoryDialog=new QDialog(this);
+        networkHistoryDialog->setWindowTitle("Historial del dispositivo");
+        networkHistoryDialog->setModal(true);
+        networkHistoryDialog->resize(1080,430);
+        auto *historyLayout=new QVBoxLayout(networkHistoryDialog);
+        historyLayout->setContentsMargins(14,14,14,14);
+        historyLayout->setSpacing(8);
+        networkHistoryStatus=label("Selecciona una MAC para consultar su historial.",
+            "font-size:12px;font-weight:650;color:#334155;");
+        historyLayout->addWidget(networkHistoryStatus);
+        networkHistoryTable=new QTableWidget(8,10,networkHistoryDialog);
+        networkHistoryTable->setHorizontalHeaderLabels({"INTERFAZ","IPv4","PRIMERA DETECCIÓN",
+            "ÚLTIMA DETECCIÓN","OBSERVACIONES","SSID","RED","PREFIJO","ORIGEN","REAPARICIONES"});
+        networkHistoryTable->verticalHeader()->hide();
+        networkHistoryTable->setShowGrid(false);
+        networkHistoryTable->setAlternatingRowColors(true);
+        networkHistoryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkHistoryTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkHistoryTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkHistoryTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        networkHistoryTable->verticalHeader()->setDefaultSectionSize(30);
+        networkHistoryTable->setFixedHeight(8*30+58);
+        historyLayout->addWidget(networkHistoryTable);
+        auto *historyControls=new QHBoxLayout;
+        historyPrevious=new QPushButton("Anterior");
+        historyNext=new QPushButton("Siguiente");
+        networkHistoryPageLabel=label("Registros —","font-size:10px;color:#64748b;");
+        auto *historyClose=new QPushButton("Cerrar");
+        historyPrevious->setEnabled(false); historyNext->setEnabled(false);
+        historyControls->addWidget(historyPrevious);
+        historyControls->addWidget(networkHistoryPageLabel);
+        historyControls->addStretch();
+        historyControls->addWidget(historyNext);
+        historyControls->addWidget(historyClose);
+        historyLayout->addLayout(historyControls);
+        QObject::connect(historyClose,&QPushButton::clicked,networkHistoryDialog,&QDialog::close);
+        QObject::connect(networkHistoryButton,&QPushButton::clicked,this,[this] { openNetworkHistory(); });
+        QObject::connect(networkLanTable,&QTableWidget::itemSelectionChanged,this,[this] {
+            const int row=networkLanTable->currentRow();
+            const bool valid=row>=0 && networkLanTable->item(row,0);
+            networkHistoryButton->setEnabled(valid);
+            if(valid) selectedNetworkMac=networkLanTable->item(row,0)->text();
+        });
+        QObject::connect(networkLanTable,&QTableWidget::cellDoubleClicked,this,[this](int,int) {
+            openNetworkHistory();
+        });
+        QObject::connect(historyPrevious,&QPushButton::clicked,this,[this] {
+            if(networkHistoryOffset>=8) { networkHistoryOffset-=8; refreshNetworkHistory(); }
+        });
+        QObject::connect(historyNext,&QPushButton::clicked,this,[this] {
+            if(networkHistoryOffset+8<networkHistoryTotal) { networkHistoryOffset+=8; refreshNetworkHistory(); }
+        });
+
         auto *health=new QHBoxLayout; health->setSpacing(8);
         addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
         addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
@@ -408,6 +471,94 @@ class AirBotzDashboard final : public QMainWindow {
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         networkPrevious->setEnabled(networkLanOffset>0);
         networkNext->setEnabled(networkLanOffset+10<networkLanTotal);
+    }
+
+    void openNetworkHistory() {
+        const int row=networkLanTable?networkLanTable->currentRow():-1;
+        if(row<0||!networkLanTable->item(row,0)||!networkHistoryDialog) return;
+        const QString mac=networkLanTable->item(row,0)->text();
+        static const QRegularExpression macPattern("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$");
+        if(!macPattern.match(mac).hasMatch()) {
+            networkHistoryStatus->setText("MAC no válida; consulta cancelada.");
+            return;
+        }
+        selectedNetworkMac=mac;
+        networkHistoryOffset=0;
+        networkHistoryTotal=0;
+        networkHistoryStatus->setText(QStringLiteral("Consultando historial de %1…").arg(mac));
+        networkHistoryTable->clearContents();
+        networkHistoryTable->setRowCount(8);
+        networkHistoryPageLabel->setText("Cargando historial…");
+        historyPrevious->setEnabled(false);
+        historyNext->setEnabled(false);
+        networkHistoryDialog->show();
+        networkHistoryDialog->raise();
+        refreshNetworkHistory();
+    }
+
+    void refreshNetworkHistory() {
+        if(selectedNetworkMac.isEmpty()) return;
+        const QByteArray command=QByteArray("LAN_DEVICE ")+selectedNetworkMac.toLatin1()+
+            QByteArray(" ")+QByteArray::number(networkHistoryOffset);
+        requestIpc(command,[this](const QByteArray &line) { applyNetworkHistoryPage(line); },32768);
+    }
+
+    void applyNetworkHistoryPage(const QByteArray &line) {
+        if(!line.startsWith("OK schema=1 device_mac=")) {
+            networkHistoryStatus->setText(QString::fromUtf8(line));
+            networkHistoryTable->clearContents();
+            historyPrevious->setEnabled(false);
+            historyNext->setEnabled(false);
+            return;
+        }
+        const auto x=ipcFields(line);
+        bool offsetOk=false,totalOk=false;
+        const qulonglong offset=x.value("device_offset").toULongLong(&offsetOk);
+        const qulonglong total=x.value("device_records").toULongLong(&totalOk);
+        if(!offsetOk||!totalOk||offset>4096||total>4096||
+           x.value("device_mac")!=selectedNetworkMac) {
+            networkHistoryStatus->setText("Metadatos del historial no válidos; respuesta descartada.");
+            return;
+        }
+        networkHistoryOffset=static_cast<size_t>(offset);
+        networkHistoryTotal=static_cast<size_t>(total);
+        networkHistoryStatus->setText(QStringLiteral("Historial observado para %1 · %2 registros")
+            .arg(selectedNetworkMac,QString::number(total)));
+        networkHistoryTable->clearContents();
+        networkHistoryTable->setRowCount(8);
+        const QStringList records=x.value("device_rows").split(QLatin1Char(';'),Qt::SkipEmptyParts);
+        int row=0;
+        for(const QString &record:records) {
+            if(row>=8) break;
+            const QStringList c=record.split(QLatin1Char('@'));
+            if(c.size()!=10) continue;
+            bool firstOk=false,lastOk=false,observationsOk=false,prefixOk=false,reappearOk=false;
+            const qulonglong first=c.at(2).toULongLong(&firstOk);
+            const qulonglong last=c.at(3).toULongLong(&lastOk);
+            const qulonglong observations=c.at(4).toULongLong(&observationsOk);
+            const uint prefix=c.at(7).toUInt(&prefixOk);
+            const qulonglong reappear=c.at(9).toULongLong(&reappearOk);
+            if(!firstOk||!lastOk||!observationsOk||!prefixOk||!reappearOk) continue;
+            const QString firstText=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(first))
+                .toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QString lastText=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(last))
+                .toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QString ssid=QString::fromUtf8(QByteArray::fromHex(c.at(5).toLatin1()));
+            const QStringList cells={c.at(0),c.at(1),firstText,lastText,QString::number(observations),
+                ssid.isEmpty()?QStringLiteral("—"):ssid,c.at(6),QString::number(prefix),c.at(8),
+                QString::number(reappear)};
+            for(int col=0;col<cells.size();++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==0||col==1) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                networkHistoryTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        networkHistoryPageLabel->setText(QStringLiteral("%1–%2 de %3 registros")
+            .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
+                 QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
+        historyPrevious->setEnabled(networkHistoryOffset>0);
+        historyNext->setEnabled(networkHistoryOffset+8<networkHistoryTotal);
     }
 
     QWidget *auditPage() {
