@@ -478,7 +478,7 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
 public:
-    Prototype() {
+    AirBotzDashboard() {
         setWindowTitle("AirBotz");
         resize(1440, 900); setMinimumSize(1100, 720);
         auto *root = new QWidget; auto *outer = new QHBoxLayout(root); outer->setContentsMargins(0,0,0,0); outer->setSpacing(0);
