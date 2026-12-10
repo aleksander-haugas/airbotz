@@ -734,21 +734,24 @@ class AirBotzDashboard final : public QMainWindow {
                     if(generation!=auditGeneration) return;
                     const auto x=ipcFields(line);
                     if(line.startsWith("OK schema=1")&&x.value("audit_state")=="complete") {
-                        const QString record=x.value("audit_record");
-                        const auto r=ipcFields(QByteArray("RECORD ")+record.toUtf8());
-                        const QString check=r.value("check");
+                        const QString check=x.value("audit_check");
                         if(!check.isEmpty()) {
-                            const QString category=r.value("category","unknown");
-                            const QString status=r.value("status","unknown");
-                            const QString severity=r.value("severity","unknown");
-                            const QString summary=r.value("summary","not_provided");
-                            const QString evidence=r.value("evidence","not_provided");
-                            const QString recommendation=r.value("recommendation","none");
-                            const QString source=r.value("source","unknown");
-                            const QString privilege=r.value("required_privilege","unknown");
-                            const QString context=r.value("execution_context","unknown");
-                            const QString duration=r.value("duration_ms","—");
-                            const QString timestamp=r.value("timestamp","—");
+                            const auto decodeText=[&x](const QString &key,const QString &fallback) {
+                                const QByteArray encoded=x.value(key).toLatin1();
+                                if(encoded.isEmpty()) return fallback;
+                                return QString::fromUtf8(QByteArray::fromBase64(encoded));
+                            };
+                            const QString category=x.value("audit_category","unknown");
+                            const QString status=x.value("audit_status","unknown");
+                            const QString severity=x.value("audit_severity","unknown");
+                            const QString summary=decodeText("audit_summary_b64","Sin resumen proporcionado.");
+                            const QString evidence=decodeText("audit_evidence_b64","Sin evidencia proporcionada.");
+                            const QString recommendation=decodeText("audit_recommendation_b64","Sin recomendación.");
+                            const QString source=x.value("audit_source","unknown");
+                            const QString privilege=x.value("audit_privilege","unknown");
+                            const QString context=x.value("audit_context","unknown");
+                            const QString duration=x.value("audit_duration_ms","—");
+                            const QString timestamp=x.value("audit_timestamp","—");
                             const QStringList row={check,category,status,severity,summary,evidence,
                                 recommendation,source,privilege,context,duration,timestamp};
                             auditRows[static_cast<qsizetype>(index-auditOffset)]=row;
@@ -760,7 +763,7 @@ class AirBotzDashboard final : public QMainWindow {
                             auditReload->setEnabled(true);
                         }
                     }
-                },32768);
+                },131072);
         }
     }
 
