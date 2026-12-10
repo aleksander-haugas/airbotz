@@ -392,7 +392,7 @@ class AirBotzDashboard final : public QMainWindow {
             summaryAuditHint->setText(QString("%1 controles · %2 informativos")
                 .arg(total).arg(info));
             summaryAuditStatus->setText(state=="complete"?
-                QString("COMPLETA · %1/%2").arg(summaryAuditReviewCount).arg(total):
+                QString("COMPLETA · %1 controles").arg(total):
                 state=="running"?"EN EJECUCIÓN":"SIN INFORME");
             updateDashboardAttention();
         });
@@ -439,12 +439,15 @@ class AirBotzDashboard final : public QMainWindow {
                 updateDashboardAttention();
                 return;
             }
-            summaryIntegrityStatus->setText("BASELINE DISPONIBLE · LEYENDO…");
-            requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
+            const qulonglong integrityEntries=x.value("integrity_entries","0").toULongLong();
+            summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · LEYENDO…")
+                .arg(integrityEntries));
+            requestIpcStream("INTEGRITY_RESULT",[this,generation,integrityEntries](const QByteArray &report) {
                 if(generation!=summaryGeneration) return;
                 if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
                     summaryIntegrityVerified=false;
-                    summaryIntegrityStatus->setText("SIN VERIFICACIÓN GUARDADA");
+                    summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · SIN VERIFICAR")
+                        .arg(integrityEntries));
                     updateDashboardAttention();
                     return;
                 }
@@ -463,12 +466,13 @@ class AirBotzDashboard final : public QMainWindow {
                 summaryIntegrityVerified=true;
                 summaryIntegrityChanges=added+removed+modified;
                 summaryIntegrityStatus->setText(summaryIntegrityChanges==0
-                    ?"VERIFICADA · SIN CAMBIOS"
-                    :QString("CAMBIOS DETECTADOS · %1").arg(summaryIntegrityChanges));
+                    ?QString("VERIFICADA · %1 objetos · SIN CAMBIOS").arg(integrityEntries)
+                    :QString("CAMBIOS · %1 · %2 objetos")
+                        .arg(summaryIntegrityChanges).arg(integrityEntries));
                 updateDashboardAttention();
             },65536);
         });
-        summaryUpdatedLabel->setText("Última lectura: "+
+        summaryUpdatedLabel->setText("Consulta iniciada: "+
             QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
     }
 
