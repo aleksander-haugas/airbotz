@@ -92,7 +92,6 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *integrityChangesTable{};
     QLabel *integrityVerifySummary{};
     quint64 integrityGeneration=0;
-    QTimer *dashboardRefreshTimer{};
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
     QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
     QLabel *summaryAuditValue{}, *summaryAuditHint{};
@@ -1657,10 +1656,6 @@ public:
         refreshAuditPage();
         refreshVulnerabilityPage();
         refreshDashboardSummary();
-        dashboardRefreshTimer=new QTimer(this);
-        dashboardRefreshTimer->setInterval(15000);
-        QObject::connect(dashboardRefreshTimer,&QTimer::timeout,this,[this] { refreshDashboardSummary(); });
-        dashboardRefreshTimer->start();
         networkRefreshTimer=new QTimer(this);
         networkRefreshTimer->setInterval(5000);
         QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
