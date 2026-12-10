@@ -35,7 +35,7 @@ publish_vulnerability_report(const char *storage_dir, const char *data,
 {
     enum { REPORT_LIMIT = 4 * 1024 * 1024 };
     struct stat directory_st, file_st;
-    char temporary[96];
+    char temporary[96] = {0};
     int dirfd = -1, fd = -1, rc = -1;
     size_t offset = 0;
 
