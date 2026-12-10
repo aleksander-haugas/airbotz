@@ -391,11 +391,11 @@ run_vulnerability_correlate(const char *config_path)
     }
     report_stream = open_memstream(&report_data, &report_len);
     if (!report_stream) {
-        fprintf(stderr, "Cannot allocate vulnerability report stream\\n");
+        fprintf(stderr, "Cannot allocate vulnerability report stream\n");
         goto out;
     }
-    fprintf(report_stream, "vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
-        inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
+    fprintf(report_stream, "vulnerability_correlation=local generated_at=%lld inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
+        (long long)time(NULL), inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
         unique_cves, unique_packages, unique_package_cves,
@@ -415,7 +415,7 @@ run_vulnerability_correlate(const char *config_path)
             kev_data, kev_len, m->cve) : -1;
         int epss = epss_catalog_available ? vulnerability_inventory_epss_lookup(
             epss_data, epss_len, m->cve, &epss_record) : -1;
-        printf("AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s priority=%s topic=%s\n",
+        fprintf(report_stream, "AFFECTED cve=%s vuxml=%s package=%s version=%s origin=%s range=%s kev=%s epss=%s epss_percentile=%s epss_date=%s priority=%s topic=%s\n",
             m->cve, m->vid, m->package_name, m->package_version,
             m->origin, m->range[0] ? m->range : "unbounded",
             kev == 1 ? "listed" : kev == 0 ? "not_listed" : "unknown",
@@ -524,14 +524,14 @@ run_vulnerability_correlate(const char *config_path)
                     package_epss_state == 0 ? "not_scored" : "unknown");
             }
         }
-        printf("PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s top_cve=%s top_priority=%s top_kev=%s top_epss=%s top_vuxml=%s top_range=%s\n",
+        fprintf(report_stream, "PACKAGE_SUMMARY package=%s version=%s affected_cves=%zu kev_cves=%zu epss_scored_cves=%zu max_epss=%s top_cve=%s top_priority=%s top_kev=%s top_epss=%s top_vuxml=%s top_range=%s\n",
             m->package_name, m->package_version, package_cves, package_kev,
             package_epss, max_epss_text, top_cve, top_priority, top_kev,
             top_epss, top_vid, top_range);
     }
     if (fclose(report_stream) != 0) {
         report_stream = NULL;
-        fprintf(stderr, "Cannot finalize vulnerability report\\n");
+        fprintf(stderr, "Cannot finalize vulnerability report\n");
         goto out;
     }
     report_stream = NULL;
