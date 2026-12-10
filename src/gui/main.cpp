@@ -380,18 +380,18 @@ class AirBotzWindow final : public QMainWindow {
 public:
     AirBotzWindow() {
         setWindowTitle(QStringLiteral("AirBotz"));
-        resize(1180, 760);
-        setMinimumSize(900, 600);
+        resize(1240, 800);
+        setMinimumSize(960, 640);
         auto *root = new QWidget(this);
         auto *layout = new QHBoxLayout(root);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
         auto *sidebar = new QFrame(root);
         sidebar->setObjectName(QStringLiteral("sidebar"));
-        sidebar->setFixedWidth(220);
+        sidebar->setFixedWidth(204);
         auto *side = new QVBoxLayout(sidebar);
-        side->setContentsMargins(18, 24, 18, 18);
-        side->setSpacing(8);
+        side->setContentsMargins(16, 18, 16, 16);
+        side->setSpacing(6);
         auto *brand = new QLabel(QStringLiteral("AIRBOTZ"), sidebar);
         brand->setObjectName(QStringLiteral("brand"));
         side->addWidget(brand);
@@ -421,8 +421,8 @@ public:
 
         auto *content = new QWidget(root);
         auto *content_layout = new QVBoxLayout(content);
-        content_layout->setContentsMargins(30, 24, 30, 28);
-        content_layout->setSpacing(18);
+        content_layout->setContentsMargins(20, 16, 20, 18);
+        content_layout->setSpacing(12);
         auto *top = new QHBoxLayout();
         page_title_ = new QLabel(QStringLiteral("Resumen"), content);
         page_title_->setObjectName(QStringLiteral("pageTitle"));
@@ -441,18 +441,15 @@ public:
         set_status_badge(scan_state_, QStringLiteral("ESCANEOS · DISABLED"), false);
         set_status_badge(connection_state_, QStringLiteral("DAEMON · OFFLINE"), false, true);
         content_layout->addLayout(top);
-        auto *description = new QLabel(QStringLiteral("Supervisión local mediante IPC independiente, con consultas de solo lectura para estado, red, auditoría y vulnerabilidades."), content);
-        description->setObjectName(QStringLiteral("muted"));
-        description->setWordWrap(true);
-        content_layout->addWidget(description);
         auto *scroll = new QScrollArea(content);
         scroll->setWidgetResizable(true);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setFrameShape(QFrame::NoFrame);
         auto *pages_widget = new QWidget(scroll);
+        pages_widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
         auto *pages_layout = new QVBoxLayout(pages_widget);
         pages_layout->setContentsMargins(0, 0, 0, 0);
-        pages_layout->setSpacing(14);
+        pages_layout->setSpacing(10);
         stack_->addWidget(make_overview());
         stack_->addWidget(make_alerts_page());
         stack_->addWidget(make_network_page());
@@ -460,6 +457,7 @@ public:
         stack_->addWidget(make_vulnerabilities_page());
         stack_->addWidget(make_placeholder(QStringLiteral("Integridad"), QStringLiteral("Estado del baseline, última verificación y cambios detectados."), QStringLiteral("La actualización del baseline seguirá siendo una operación administrativa explícita.")));
         stack_->addWidget(make_placeholder(QStringLiteral("Configuración"), QStringLiteral("Vista de configuración efectiva y validación de parámetros."), QStringLiteral("Esta interfaz no modifica archivos, PF, servicios ni políticas.")));
+        stack_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
         pages_layout->addWidget(stack_);
         scroll->setWidget(pages_widget);
         content_layout->addWidget(scroll, 1);
@@ -738,8 +736,8 @@ private:
         auto *panel = new QFrame();
         panel->setObjectName(QStringLiteral("panel"));
         auto *box = new QVBoxLayout(panel);
-        box->setContentsMargins(16, 14, 16, 14);
-        box->setSpacing(8);
+        box->setContentsMargins(12, 10, 12, 10);
+        box->setSpacing(5);
         auto *headingRow = new QHBoxLayout();
         headingRow->setSpacing(8);
         auto *icon = new QLabel(panel);
@@ -769,7 +767,7 @@ private:
         heading->setObjectName(QStringLiteral("panelTitle"));
         heading->setWordWrap(true);
         heading->setMinimumWidth(0);
-        heading->setMinimumHeight(28);
+        heading->setMinimumHeight(22);
         heading->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         heading->setStyleSheet(QStringLiteral("background: transparent;"));
         headingRow->addWidget(icon);
@@ -779,7 +777,7 @@ private:
         main->setObjectName(QStringLiteral("panelValue"));
         main->setWordWrap(true);
         main->setMinimumWidth(0);
-        main->setMinimumHeight(28);
+        main->setMinimumHeight(24);
         main->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         auto *detail = new QLabel(body, panel);
         detail->setObjectName(QStringLiteral("panelBody"));
@@ -792,10 +790,9 @@ private:
         box->addLayout(headingRow);
         box->addWidget(main);
         box->addWidget(detail);
-        box->addStretch();
         panel->setMinimumWidth(0);
         panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        panel->setMinimumHeight(156);
+        panel->setMinimumHeight(118);
         return panel;
     }
     QWidget *make_overview() {
@@ -804,14 +801,13 @@ private:
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(14);
         auto *grid = new QHBoxLayout();
-        grid->setSpacing(14);
+        grid->setSpacing(10);
         grid->addWidget(make_panel(QStringLiteral("SERVICIO"), QStringLiteral("Sin consultar"), QStringLiteral("Estado del proceso AirBotz."), &service_value_));
         grid->addWidget(make_panel(QStringLiteral("CAPTURA DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Estado BPF y paquetes observados."), &network_value_));
         grid->addWidget(make_panel(QStringLiteral("PF"), QStringLiteral("Sin consultar"), QStringLiteral("Estado observado del filtro."), &pf_value_));
         layout->addLayout(grid);
         layout->addWidget(make_panel(QStringLiteral("RESUMEN DE ACTIVIDAD"), QStringLiteral("Esperando estado"), QStringLiteral("Las métricas aparecerán cuando el daemon responda por el socket de solo lectura."), nullptr, &summary_body_));
         layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El canal IPC expone consultas acotadas de estado, red, auditoría y vulnerabilidades. No permite bloquear IP, modificar PF, ejecutar auditorías ni cambiar configuración.")));
-        layout->addStretch();
         return page;
     }
     QWidget *make_vulnerabilities_page() {
@@ -1286,7 +1282,7 @@ private:
         intro->addWidget(subtitle);
         layout->addLayout(intro);
         auto *summary = new QHBoxLayout();
-        summary->setSpacing(14);
+        summary->setSpacing(10);
         summary->addWidget(make_panel(QStringLiteral("ÚLTIMA AUDITORÍA"), QStringLiteral("Sin consultar"), QStringLiteral("Estado de la última ejecución disponible."), &audit_state_value_));
         summary->addWidget(make_panel(QStringLiteral("CONTROLES REGISTRADOS"), QStringLiteral("—"), QStringLiteral("Resultados de la última ejecución."), &audit_total_value_));
         summary->addWidget(make_panel(QStringLiteral("RESULTADO ACTUAL"), QStringLiteral("—"), QStringLiteral("Estado y severidad del control seleccionado."), &audit_result_value_));
@@ -1353,8 +1349,8 @@ private:
         audit_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         audit_table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         audit_table_->setAlternatingRowColors(true);
-        audit_table_->setMinimumHeight(330);
-        audit_table_->setMaximumHeight(390);
+        audit_table_->setMinimumHeight(260);
+        audit_table_->setMaximumHeight(340);
         audit_table_->setFont(QFont(QStringLiteral("Sans Serif"), 11));
         audit_table_->verticalHeader()->setDefaultSectionSize(34);
         audit_table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -1443,7 +1439,7 @@ private:
         layout->addLayout(grid);
         layout->addWidget(make_panel(QStringLiteral("ORIGEN DE EVENTOS SSH"), QStringLiteral("Sin consultar"), QStringLiteral("Fuente de registros configurada."), &ssh_source_value_));
         auto *details = new QHBoxLayout();
-        details->setSpacing(14);
+        details->setSpacing(10);
         details->addWidget(make_panel(QStringLiteral("ENUMERACIÓN DE CUENTAS"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de cuentas inválidas."), &ssh_invalid_accounts_value_));
         details->addWidget(make_panel(QStringLiteral("ÉXITO TRAS FALLOS"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos de autenticación aceptada tras fallos correlacionados."), &ssh_success_after_failures_value_));
         details->addWidget(make_panel(QStringLiteral("VISIBILIDAD DEL DETECTOR"), QStringLiteral("Sin consultar"), QStringLiteral("Indica si hubo pérdida por capacidad del detector."), &ssh_detection_partial_value_));
@@ -1459,7 +1455,7 @@ private:
         layout->setSpacing(14);
 
         auto *connectivityHeading = new QVBoxLayout();
-        connectivityHeading->setSpacing(3);
+        connectivityHeading->setSpacing(2);
         auto *connectivityTitle = new QLabel(QStringLiteral("Conectividad"), page);
         connectivityTitle->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 18px; font-weight: 700;"));
         auto *connectivitySubtitle = new QLabel(QStringLiteral("Contexto de la interfaz y estado de la observación pasiva."), page);
@@ -1476,12 +1472,12 @@ private:
         layout->addLayout(grid);
 
         auto *traffic = new QHBoxLayout();
-        traffic->setSpacing(14);        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
+        traffic->setSpacing(10);        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
         traffic->addWidget(make_panel(QStringLiteral("DETECCIONES DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento observacional."), &network_findings_value_));
         layout->addLayout(traffic);
 
         auto *presence = new QHBoxLayout();
-        presence->setSpacing(14);
+        presence->setSpacing(10);
         presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS ONLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC únicas observadas pasivamente durante los últimos 5 minutos."), &network_online_devices_value_));
         presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS OFFLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC del inventario histórico sin observaciones durante los últimos 5 minutos."), &network_offline_devices_value_));
         layout->addLayout(presence);
@@ -1515,7 +1511,7 @@ private:
         for (int column = 6; column < 10; ++column)
             lan_table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
         lan_table_->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Stretch);
-        lan_table_->setMinimumHeight(300);
+        lan_table_->setMinimumHeight(240);
         lan_table_->setStyleSheet(QStringLiteral(
             "QTableWidget { background: #101a2a; alternate-background-color: #17263a; "
             "gridline-color: #2b3a50; border: 1px solid #2b3a50; border-radius: 8px; }"
@@ -1556,7 +1552,7 @@ private:
         lan_detail_table_->verticalHeader()->setVisible(false);
         lan_detail_table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         lan_detail_table_->horizontalHeader()->setStretchLastSection(true);
-        lan_detail_table_->setMinimumHeight(190);
+        lan_detail_table_->setMinimumHeight(150);
         lan_detail_table_->setStyleSheet(QStringLiteral(
             "QTableWidget { background: #101a2a; alternate-background-color: #17263a; "
             "gridline-color: #2b3a50; border: 1px solid #2b3a50; border-radius: 8px; }"
@@ -1607,12 +1603,12 @@ private:
             if (lan_offset_ + 25 < lan_matched_) { lan_offset_ += 25; refresh_lan_page(); }
         });
         auto *health = new QHBoxLayout();
-        health->setSpacing(14);
+        health->setSpacing(10);
         health->addWidget(make_panel(QStringLiteral("ESCANEOS UDP IPv6"), QStringLiteral("Sin consultar"), QStringLiteral("Cruces de umbral detectados."), &network_ipv6_udp_alerts_value_));
         health->addWidget(make_panel(QStringLiteral("CAMPAÑAS UDP IPv6 ACTIVAS"), QStringLiteral("Sin consultar"), QStringLiteral("Campañas retenidas dentro de la ventana."), &network_ipv6_udp_active_value_));
         layout->addLayout(health);
         auto *capture_health = new QHBoxLayout();
-        capture_health->setSpacing(14);
+        capture_health->setSpacing(10);
         capture_health->addWidget(make_panel(QStringLiteral("DESCARTES DEL KERNEL"), QStringLiteral("Sin consultar"), QStringLiteral("Contador BPF del kernel, si está disponible."), &network_kernel_dropped_value_));
         capture_health->addWidget(make_panel(QStringLiteral("PAQUETES TRUNCADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Paquetes cuyo tamaño capturado fue menor que el tamaño en cable."), &network_truncated_value_));
         capture_health->addWidget(make_panel(QStringLiteral("ERRORES DE LECTURA"), QStringLiteral("Sin consultar"), QStringLiteral("Errores observados al leer interfaces."), &network_read_errors_value_));
