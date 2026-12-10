@@ -129,6 +129,17 @@ class AirBotzDashboard final : public QMainWindow {
     QList<QStringList> auditRows;
     size_t auditOffset=0, auditTotal=0;
     quint64 auditGeneration=0;
+    QLabel *vulnPackagesValue{}, *vulnCvesValue{}, *vulnKevValue{}, *vulnEpssValue{};
+    QLabel *vulnStateLabel{}, *vulnPageLabel{};
+    QTableWidget *vulnTable{};
+    QLineEdit *vulnSearch{};
+    QComboBox *vulnFilter{};
+    QPushButton *vulnPrevious{}, *vulnNext{}, *vulnReload{};
+    QLabel *vulnDetailCve{}, *vulnDetailPriority{}, *vulnDetailPackage{};
+    QLabel *vulnDetailDescription{}, *vulnDetailSource{}, *vulnDetailInterpretation{};
+    QList<QStringList> vulnRows;
+    size_t vulnOffset=0, vulnTotal=0;
+    quint64 vulnGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
@@ -832,52 +843,269 @@ class AirBotzDashboard final : public QMainWindow {
 
 
     QWidget *vulnerabilityPage() {
-        auto *page=new QWidget;auto *v=new QVBoxLayout(page);v->setContentsMargins(0,0,0,0);v->setSpacing(12);
-        auto *stats=new QGridLayout;stats->setSpacing(10);
-        stats->addWidget(statCard("PAQUETES AFECTADOS","6","De 1.289 instalados","#d97706"),0,0);
-        stats->addWidget(statCard("CVEs ÚNICAS","1.137","Según VuXML local","#2563eb"),0,1);
-        stats->addWidget(statCard("CISA KEV","2","Explotación conocida","#dc2626"),0,2);
-        stats->addWidget(statCard("EPSS ELEVADO","1","Probabilidad destacada","#ea580c"),0,3);
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addVulnStat=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:19px;font-weight:750;color:#172338;");
+            box->addWidget(*value); box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(72); stats->addWidget(p,1);
+        };
+        addVulnStat("PAQUETES AFECTADOS",&vulnPackagesValue,"Paquetes instalados con coincidencias VuXML.");
+        addVulnStat("CVEs ÚNICAS",&vulnCvesValue,"Identificadores únicos correlacionados.");
+        addVulnStat("CISA KEV",&vulnKevValue,"Coincidencias con explotación conocida.");
+        addVulnStat("EPSS ELEVADO",&vulnEpssValue,"Prioridad EPSS moderada o superior.");
         v->addLayout(stats);
-        auto *source=new QHBoxLayout;source->addWidget(label("CORRELACIÓN LOCAL · DATOS FICTICIOS","font-size:10px;font-weight:700;color:#64748b;"));source->addStretch();
-        source->addWidget(label("VuXML  ●  KEV  ●  EPSS","font-size:10px;color:#15803d;font-weight:600;"));v->addLayout(source);
-        auto *body=new QHBoxLayout;body->setSpacing(12);
-        auto *left=panel();auto *lv=new QVBoxLayout(left);lv->setContentsMargins(14,12,14,12);lv->setSpacing(9);
-        auto *head=new QHBoxLayout;head->addWidget(label("Hallazgos correlacionados","font-size:14px;font-weight:700;color:#172338;"));head->addStretch();
-        auto *search=new QLineEdit;search->setPlaceholderText("Buscar CVE o paquete…");search->setMaximumWidth(220);head->addWidget(search);lv->addLayout(head);
-        auto *filters=new QHBoxLayout;filters->setSpacing(6);
-        auto *combo=new QComboBox;combo->addItems({"Todas las prioridades","Explotación conocida","EPSS moderado/alto","Prioridad baja"});combo->setMaximumWidth(210);filters->addWidget(combo);
-        auto *kevOnly=new QPushButton("Solo KEV");kevOnly->setCheckable(true);kevOnly->setObjectName("filterChip");filters->addWidget(kevOnly);
-        filters->addStretch();lv->addLayout(filters);
-        auto *table=new QTableWidget(7,5);table->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});table->verticalHeader()->hide();table->setShowGrid(false);table->setSelectionBehavior(QAbstractItemView::SelectRows);table->setSelectionMode(QAbstractItemView::SingleSelection);table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->verticalHeader()->setDefaultSectionSize(36);
-        const QString rows[7][5]={
-          {"CVE-2026-125350","chromium","Sí","0.068","Conocida"},
-          {"CVE-2026-111497","qt6-pdf","Sí","0.99998","Conocida"},
-          {"CVE-2026-134401","qt6-pdf","No","0.02233","Moderada"},
-          {"CVE-2026-147933","chromium","No","0.00440","Baja"},
-          {"CVE-2025-31002","python312","No","0.00431","Baja"},
-          {"CVE-2025-28411","libXfont2","No","0.00206","Baja"},
-          {"CVE-2024-19001","zstd","No","0.00658","Baja"}};
-        for(int r=0;r<7;r++)for(int c=0;c<5;c++){auto *it=new QTableWidgetItem(rows[r][c]);it->setForeground(QColor("#536176"));table->setItem(r,c,it);}
-        lv->addWidget(table,1);
-        auto *detail=panel();detail->setMinimumWidth(275);auto *dv=new QVBoxLayout(detail);dv->setContentsMargins(16,14,16,14);dv->setSpacing(8);
-        dv->addWidget(label("Ficha de vulnerabilidad","font-size:14px;font-weight:700;color:#172338;"));
-        auto *cve=label("Selecciona una CVE","font-size:13px;font-weight:750;color:#172338;");dv->addWidget(cve);
-        auto *priority=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");dv->addWidget(priority,0,Qt::AlignLeft);
-        auto *package=label("Paquete: —\\nVersión instalada: —\\nKEV: —   EPSS: —","font-size:11px;color:#536176;");package->setWordWrap(true);dv->addWidget(package);
-        dv->addWidget(label("DESCRIPCIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
-        auto *desc=label("Los detalles del hallazgo aparecerán aquí.");desc->setWordWrap(true);desc->setStyleSheet("font-size:11px;color:#64748b;");dv->addWidget(desc);
-        dv->addWidget(label("AFECTACIÓN / FUENTE","font-size:9px;font-weight:700;color:#8793a5;"));
-        auto *sourceDetail=label("—");sourceDetail->setWordWrap(true);sourceDetail->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;");dv->addWidget(sourceDetail);
-        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
-        auto *interpret=label("—");interpret->setWordWrap(true);interpret->setStyleSheet("font-size:11px;color:#536176;");dv->addWidget(interpret);dv->addStretch();
-        body->addWidget(left,7);body->addWidget(detail,3);v->addLayout(body,1);
-        auto updateDetail=[=](int r){if(r<0)return;cve->setText(rows[r][0]);priority->setText(rows[r][4].toUpper());priority->setStyleSheet(rows[r][2]=="Sí"?"background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":(rows[r][4]=="Moderada"?"background:#ffedd5;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;"));package->setText(QStringLiteral("Paquete: ")+rows[r][1]+QStringLiteral("\\nVersión instalada: ")+(rows[r][1]=="chromium"?QStringLiteral("156.0.8078.47_1"):rows[r][1]=="qt6-pdf"?QStringLiteral("6.11.2"):QStringLiteral("versión de ejemplo"))+QStringLiteral("\\nKEV: ")+rows[r][2]+QStringLiteral("   EPSS: ")+rows[r][3]);desc->setText(QStringLiteral("Aviso de seguridad simulado asociado a ")+rows[r][1]+QStringLiteral(". La presencia en VuXML indica que la versión coincide con el rango afectado del ejemplo; no implica compromiso del sistema."));sourceDetail->setText(QStringLiteral("VuXML: UUID de demostración\\nRango: lt: versión corregida de ejemplo\\nCISA KEV: ")+(rows[r][2]=="Sí"?QStringLiteral("Incluida en el catálogo"):QStringLiteral("No incluida"))+QStringLiteral("\\nFIRST EPSS: ")+rows[r][3]);interpret->setText(rows[r][2]=="Sí"?"Prioridad superior: figura en KEV en este escenario ficticio.":"La puntuación EPSS es una estimación, no evidencia de explotación ni de compromiso.");};
-        QObject::connect(table,&QTableWidget::cellClicked,this,[=](int r,int){updateDetail(r);});
-        auto applyFilters=[=]{QString needle=search->text();int mode=combo->currentIndex();for(int r=0;r<table->rowCount();r++){bool match=true;QString priorityText=rows[r][4];if(mode==1)match=rows[r][2]=="Sí";else if(mode==2)match=priorityText=="Moderada"||priorityText=="Conocida";else if(mode==3)match=priorityText=="Baja";if(kevOnly->isChecked())match=match&&rows[r][2]=="Sí";QString all;for(int c=0;c<table->columnCount();c++)all+=table->item(r,c)->text()+" ";if(!all.contains(needle,Qt::CaseInsensitive))match=false;table->setRowHidden(r,!match);}};
-        QObject::connect(search,&QLineEdit::textChanged,this,[=]{applyFilters();});QObject::connect(combo,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{applyFilters();});QObject::connect(kevOnly,&QPushButton::toggled,this,[=]{applyFilters();});
-        table->selectRow(0);updateDetail(0);return page;
+        auto *stateLine=new QHBoxLayout;
+        vulnStateLabel=label("Esperando correlación local…","font-size:10px;font-weight:650;color:#64748b;");
+        vulnReload=new QPushButton("Actualizar lectura");
+        stateLine->addWidget(vulnStateLabel); stateLine->addStretch(); stateLine->addWidget(vulnReload);
+        v->addLayout(stateLine);
+        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *left=panel(); auto *lv=new QVBoxLayout(left);
+        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Vulnerabilidades correlacionadas","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        vulnSearch=new QLineEdit; vulnSearch->setPlaceholderText("Buscar CVE o paquete…"); vulnSearch->setMaximumWidth(190);
+        vulnFilter=new QComboBox; vulnFilter->addItems({"Todas","Explotación conocida","EPSS moderado/alto","Prioridad baja"});
+        head->addWidget(vulnSearch); head->addWidget(vulnFilter); lv->addLayout(head);
+        vulnTable=new QTableWidget(10,5);
+        vulnTable->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});
+        vulnTable->verticalHeader()->hide(); vulnTable->setShowGrid(false); vulnTable->setAlternatingRowColors(true);
+        vulnTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        vulnTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        vulnTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        vulnTable->setSortingEnabled(false);
+        vulnTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vulnTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vulnTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        vulnTable->verticalHeader()->setDefaultSectionSize(29);
+        vulnTable->setFixedHeight(10*29+58);
+        lv->addWidget(vulnTable);
+        auto *paging=new QHBoxLayout;
+        vulnPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        vulnPrevious=new QPushButton("Anterior"); vulnNext=new QPushButton("Siguiente");
+        vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
+        paging->addWidget(vulnPageLabel); paging->addStretch(); paging->addWidget(vulnPrevious); paging->addWidget(vulnNext);
+        lv->addLayout(paging);
+        auto *detail=panel(); detail->setMinimumWidth(270);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        dv->addWidget(label("Ficha de vulnerabilidad","font-size:14px;font-weight:750;color:#172338;"));
+        vulnDetailCve=label("Selecciona una CVE","font-size:12px;font-weight:750;color:#172338;");
+        vulnDetailCve->setWordWrap(true); dv->addWidget(vulnDetailCve);
+        vulnDetailPriority=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        dv->addWidget(vulnDetailPriority,0,Qt::AlignLeft);
+        vulnDetailPackage=label("Paquete: —","font-size:10px;color:#536176;");
+        vulnDetailPackage->setWordWrap(true); dv->addWidget(vulnDetailPackage);
+        dv->addWidget(label("DESCRIPCIÓN / TEMA","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailDescription=label("La información del aviso aparecerá aquí.");
+        vulnDetailDescription->setWordWrap(true); vulnDetailDescription->setStyleSheet("font-size:10px;color:#64748b;");
+        dv->addWidget(vulnDetailDescription);
+        dv->addWidget(label("AFECTACIÓN Y FUENTES","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailSource=label("—"); vulnDetailSource->setWordWrap(true);
+        vulnDetailSource->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
+        dv->addWidget(vulnDetailSource);
+        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailInterpretation=label("—"); vulnDetailInterpretation->setWordWrap(true);
+        vulnDetailInterpretation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(vulnDetailInterpretation);
+        dv->addStretch();
+        body->addWidget(left,7); body->addWidget(detail,3); v->addLayout(body,1);
+        QObject::connect(vulnReload,&QPushButton::clicked,this,[this] { refreshVulnerabilityPage(); });
+        QObject::connect(vulnPrevious,&QPushButton::clicked,this,[this] {
+            if(vulnOffset>=10) { vulnOffset-=10; refreshVulnerabilityPage(); }
+        });
+        QObject::connect(vulnNext,&QPushButton::clicked,this,[this] {
+            if(vulnOffset+10<vulnTotal) { vulnOffset+=10; refreshVulnerabilityPage(); }
+        });
+        QObject::connect(vulnSearch,&QLineEdit::textChanged,this,[this] { filterVulnerabilityRows(); });
+        QObject::connect(vulnFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] { filterVulnerabilityRows(); });
+        QObject::connect(vulnTable,&QTableWidget::cellClicked,this,[this](int row,int) { showVulnerabilityDetail(row); });
+        return page;
     }
+
+    void requestIpcStream(const QByteArray &command,
+        const std::function<void(const QByteArray &)> &done,qsizetype limit=131072) {
+        auto *sock=new QLocalSocket(this);
+        auto *timer=new QTimer(sock); timer->setSingleShot(true);
+        auto data=std::make_shared<QByteArray>();
+        auto completed=std::make_shared<bool>(false);
+        auto finish=[sock,timer,completed,done](const QByteArray &response) {
+            if(*completed) return;
+            *completed=true; timer->stop(); done(response);
+            sock->deleteLater();
+        };
+        QObject::connect(sock,&QLocalSocket::connected,sock,[sock,command] {
+            const QByteArray request=command+QByteArray("\n");
+            if(sock->write(request)!=request.size()||!sock->flush()) sock->abort();
+        });
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit] {
+            data->append(sock->readAll());
+            if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); }
+        });
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,[data,finish] { finish(*data); });
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[sock,data,finish](QLocalSocket::LocalSocketError) {
+            if(!data->isEmpty()) finish(*data);
+            else finish("ERROR daemon IPC unavailable");
+        });
+        QObject::connect(timer,&QTimer::timeout,sock,[sock,data,finish] {
+            if(!data->isEmpty()) finish(*data);
+            else finish("ERROR daemon IPC timeout");
+            sock->abort();
+        });
+        timer->start(5000);
+        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
+        sock->connectToServer(path,QIODevice::ReadWrite);
+    }
+
+    void refreshVulnerabilityPage() {
+        const quint64 generation=++vulnGeneration;
+        vulnReload->setEnabled(false);
+        vulnStateLabel->setText("Leyendo informe local de correlación…");
+        requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
+            if(generation!=vulnGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                vulnStateLabel->setText(QString::fromUtf8(line)); vulnReload->setEnabled(true); return;
+            }
+            const auto x=ipcFields(line);
+            if(x.value("vuln_state")!="available") {
+                vulnStateLabel->setText("No hay informe local. Genera el inventario y ejecuta la correlación desde la CLI.");
+                vulnPackagesValue->setText("—"); vulnCvesValue->setText("—");
+                vulnKevValue->setText("—"); vulnEpssValue->setText("—");
+                vulnTotal=0; vulnRows.clear(); renderVulnerabilityRows();
+                vulnReload->setEnabled(true); return;
+            }
+            bool packagesOk=false,cvesOk=false,kevOk=false,epssOk=false,totalOk=false;
+            const qulonglong packages=x.value("unique_packages").toULongLong(&packagesOk);
+            const qulonglong cves=x.value("unique_cves").toULongLong(&cvesOk);
+            const qulonglong kev=x.value("priority_known_exploited").toULongLong(&kevOk);
+            const qulonglong epss=(x.value("priority_elevated","0").toULongLong(&epssOk)+
+                x.value("priority_moderate","0").toULongLong()) ;
+            const qulonglong lower=x.value("priority_lower","0").toULongLong();
+            const qulonglong affected=x.value("matches").toULongLong(&totalOk);
+            if(!packagesOk||!cvesOk||!kevOk||!totalOk) {
+                vulnStateLabel->setText("El resumen de correlación está incompleto o no es válido.");
+                vulnReload->setEnabled(true); return;
+            }
+            vulnTotal=static_cast<size_t>(affected);
+            vulnPackagesValue->setText(QString::number(packages));
+            vulnCvesValue->setText(QString::number(cves));
+            vulnKevValue->setText(QString::number(kev));
+            vulnEpssValue->setText(QString::number(epss));
+            const QString kevState=x.value("kev_catalog","unavailable");
+            const QString epssState=x.value("epss_catalog","unavailable");
+            vulnStateLabel->setText(QStringLiteral("Correlación local · %1 relaciones CVE/paquete · VuXML · KEV %2 · EPSS %3 · prioridad baja %4")
+                .arg(affected).arg(kevState,epssState).arg(lower));
+            if(vulnTotal>0&&vulnOffset>=vulnTotal) vulnOffset=0;
+            loadVulnerabilityRows(generation);
+        });
+    }
+
+    void loadVulnerabilityRows(quint64 generation) {
+        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(vulnOffset)+QByteArray(" 10"),
+            [this,generation](const QByteArray &response) {
+                if(generation!=vulnGeneration) return;
+                const QList<QByteArray> lines=response.split('\n');
+                if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
+                    vulnStateLabel->setText(QString::fromUtf8(response).trimmed());
+                    vulnReload->setEnabled(true); return;
+                }
+                const auto header=ipcFields(lines.first());
+                bool totalOk=false;
+                const qulonglong total=header.value("vuln_total").toULongLong(&totalOk);
+                if(header.value("vuln_state")!="available"||!totalOk||total>32768) {
+                    vulnStateLabel->setText("La página de hallazgos no está disponible.");
+                    vulnReload->setEnabled(true); return;
+                }
+                vulnTotal=static_cast<size_t>(total);
+                vulnRows.clear();
+                for(qsizetype i=1;i<lines.size();++i) {
+                    if(!lines.at(i).startsWith("AFFECTED ")) continue;
+                    const auto r=ipcFields(QByteArray("RECORD ")+lines.at(i));
+                    const QString cve=r.value("cve");
+                    if(cve.isEmpty()) continue;
+                    vulnRows.append({cve,r.value("package"),r.value("version"),r.value("vuxml"),
+                        r.value("origin"),r.value("range"),r.value("kev"),r.value("epss"),
+                        r.value("epss_percentile"),r.value("epss_date"),r.value("priority"),
+                        r.value("topic"),r.value("description")});
+                }
+                renderVulnerabilityRows();
+                vulnReload->setEnabled(true);
+            },131072);
+    }
+
+    void renderVulnerabilityRows() {
+        vulnTable->clearContents(); vulnTable->setRowCount(10);
+        int row=0;
+        for(const QStringList &d:vulnRows) {
+            if(d.size()<13||row>=10) continue;
+            const QString kev=d.at(6)=="listed"?"Sí":d.at(6)=="not_listed"?"No":"Desconocido";
+            const QString priority=d.at(10);
+            const QString epss=d.at(7)=="not_scored"?"Sin dato":d.at(7);
+            const QStringList cells={d.at(0),d.at(1),kev,epss,priority};
+            for(int col=0;col<5;++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                item->setForeground(priority=="known_exploited"?QColor("#b91c1c"):
+                    priority=="elevated"||priority=="moderate"?QColor("#c2410c"):QColor("#536176"));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                vulnTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        vulnPageLabel->setText(QStringLiteral("%1–%2 de %3 relaciones · 10 por página")
+            .arg(vulnTotal==0?QStringLiteral("0"):QString::number(vulnOffset+1),
+                QString::number(vulnOffset+static_cast<size_t>(row)),QString::number(vulnTotal)));
+        vulnPrevious->setEnabled(vulnOffset>0);
+        vulnNext->setEnabled(vulnOffset+10<vulnTotal);
+        filterVulnerabilityRows();
+        if(row>0) { vulnTable->selectRow(0); showVulnerabilityDetail(0); }
+    }
+
+    void filterVulnerabilityRows() {
+        if(!vulnTable||!vulnSearch||!vulnFilter) return;
+        const QString needle=vulnSearch->text().trimmed();
+        const int mode=vulnFilter->currentIndex();
+        for(int row=0;row<vulnTable->rowCount();++row) {
+            QString joined;
+            for(int col=0;col<vulnTable->columnCount();++col)
+                if(vulnTable->item(row,col)) joined+=vulnTable->item(row,col)->text()+" ";
+            bool match=needle.isEmpty()||joined.contains(needle,Qt::CaseInsensitive);
+            const QString priority=vulnTable->item(row,4)?vulnTable->item(row,4)->text():QString();
+            const QString kev=vulnTable->item(row,2)?vulnTable->item(row,2)->text():QString();
+            if(mode==1&&kev!="Sí") match=false;
+            else if(mode==2&&priority!="elevated"&&priority!="moderate"&&priority!="known_exploited") match=false;
+            else if(mode==3&&priority!="lower") match=false;
+            vulnTable->setRowHidden(row,!match||!vulnTable->item(row,0));
+        }
+    }
+
+    void showVulnerabilityDetail(int row) {
+        if(row<0||row>=vulnRows.size()) return;
+        const QStringList d=vulnRows.at(row);
+        if(d.size()<13) return;
+        vulnDetailCve->setText(d.at(0));
+        vulnDetailPriority->setText(d.at(10).toUpper());
+        vulnDetailPriority->setStyleSheet(d.at(10)=="known_exploited"?
+            "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            d.at(10)=="elevated"||d.at(10)=="moderate"?
+            "background:#ffedd5;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        vulnDetailPackage->setText(QStringLiteral("Paquete: %1 · Versión: %2\nOrigen: %3\nKEV: %4 · EPSS: %5 (%6 percentil) · Fecha EPSS: %7")
+            .arg(d.at(1),d.at(2),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        vulnDetailDescription->setText(d.at(11)=="unknown"||d.at(11).isEmpty()?
+            "El registro VuXML no proporciona un tema resumido.":d.at(11));
+        vulnDetailSource->setText(QStringLiteral("VuXML: %1\nRango afectado: %2\nOrigen del paquete: %3\nCISA KEV: %4\nFIRST EPSS: %5 · percentil %6 · fecha %7")
+            .arg(d.at(3),d.at(5),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        vulnDetailInterpretation->setText(d.at(6)=="listed"?
+            "La CVE figura en CISA KEV. Esto indica explotación conocida a escala global, no demuestra explotación ni compromiso de este equipo.":
+            d.at(7)!="unknown"&&d.at(7)!="not_scored"?
+            "EPSS estima la probabilidad de explotación durante los próximos 30 días. La coincidencia VuXML indica que la versión instalada está dentro del rango afectado; no prueba compromiso.":
+            "La coincidencia VuXML identifica una versión afectada. La ausencia de una puntuación EPSS o de KEV no elimina la vulnerabilidad.");
+    }
+
 
 public:
     AirBotzDashboard() {
@@ -952,6 +1180,7 @@ public:
         )");
         refreshNetworkData();
         refreshAuditPage();
+        refreshVulnerabilityPage();
         networkRefreshTimer=new QTimer(this);
         networkRefreshTimer->setInterval(5000);
         QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
