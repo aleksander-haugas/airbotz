@@ -20,6 +20,7 @@
 #include <QHash>
 #include <QFontDatabase>
 #include <functional>
+#include <unistd.h>
 #include <QDialog>
 #include <QScrollArea>
 #include <QSizePolicy>
@@ -222,6 +223,7 @@ class AirBotzDashboard final : public QMainWindow {
             *value=label("—","font-size:17px;font-weight:750;color:#172338;");
             box->addWidget(*value);
             auto *d=label(hint,"font-size:9px;color:#8491a5;"); d->setWordWrap(true); box->addWidget(d);
+            if(title=="RED ASOCIADA") networkContextBody=d;
             p->setFixedHeight(82); row->addWidget(p,1);
         };
         auto *r1=new QHBoxLayout; r1->setSpacing(8);
@@ -536,8 +538,9 @@ public:
         titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
         daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
-        top->addWidget(demo); top->addSpacing(12);
-        top->addWidget(label("●  SISTEMA DE EJEMPLO", "color:#15803d;font-size:10px;font-weight:700;"));
+        top->addWidget(daemonBadge); top->addSpacing(12);
+        daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
+        top->addWidget(daemonStateLabel);
         rv->addLayout(top);
         auto *line = new QFrame; line->setFixedHeight(1); line->setStyleSheet("background:#e5eaf1;border:0;"); rv->addWidget(line);
         pages = new QStackedWidget; pages->setObjectName("pages");
