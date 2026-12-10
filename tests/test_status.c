@@ -178,6 +178,12 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
         if (snprintf(storage_file, sizeof(storage_file),
                      "%s/temporary.list", storage) > 0)
             (void)unlink(storage_file);
+        if (snprintf(storage_file, sizeof(storage_file),
+                     "%s/package-inventory.db", storage) > 0)
+            (void)unlink(storage_file);
+        if (snprintf(storage_file, sizeof(storage_file),
+                     "%s/vulnerability-report.db", storage) > 0)
+            (void)unlink(storage_file);
         (void)rmdir(storage);
     }
     if (socket_path[0] &&
