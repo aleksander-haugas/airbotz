@@ -10163,18 +10163,27 @@ static int
 handle_readonly_vulnerability_page(const char *request, char *response,
     size_t response_size)
 {
-    char type[16], offset_text[24], extra;
+    char type[16], offset_text[24], limit_text[16], extra;
     char report_path[PATH_MAX], inventory_path[PATH_MAX];
     char *report = NULL, *inventory = NULL, *end = NULL;
     size_t report_len = 0, inventory_len = 0, response_used = 0;
-    unsigned long offset;
+    unsigned long offset, page_limit = 10UL;
     int parsed, rc = -1;
 
-    parsed = sscanf(request, "VULN_PAGE %15s %23s%c",
-        type, offset_text, &extra);
+    parsed = sscanf(request, "VULN_PAGE %15s %23s %15s%c",
+        type, offset_text, limit_text, &extra);
     errno = 0;
-    offset = parsed == 2 ? strtoul(offset_text, &end, 10) : 0;
-    if (parsed != 2 || !end || end == offset_text || *end != '\0' ||
+    offset = (parsed == 2 || parsed == 3) ?
+        strtoul(offset_text, &end, 10) : 0;
+    if (parsed == 3) {
+        char *limit_end = NULL;
+        errno = 0;
+        page_limit = strtoul(limit_text, &limit_end, 10);
+        if (errno != 0 || !limit_end || limit_end == limit_text ||
+            *limit_end != '\0' || page_limit == 0 || page_limit > 10UL)
+            parsed = -1;
+    }
+    if ((parsed != 2 && parsed != 3) || !end || end == offset_text || *end != '\0' ||
         offset_text[0] == '-' || errno != 0 || offset > 32768UL ||
         (strcmp(type, "summary") == 0 && offset != 0) ||
         (strcmp(type, "summary") != 0 &&
@@ -10246,7 +10255,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
             size_t batch_count = count - (size_t)offset;
             size_t emitted;
             int n;
-            if (batch_count > 10U) batch_count = 10U;
+            if (batch_count > page_limit) batch_count = page_limit;
             n = snprintf(response, response_size,
                 "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_count=%zu\n",
                 count, offset, batch_count);
