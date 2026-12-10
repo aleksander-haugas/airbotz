@@ -436,7 +436,7 @@ public:
         set_status_badge(scan_state_, QStringLiteral("ESCANEOS · DISABLED"), false);
         set_status_badge(connection_state_, QStringLiteral("DAEMON · OFFLINE"), false, true);
         content_layout->addLayout(top);
-        auto *description = new QLabel(QStringLiteral("Supervisión local mediante un canal IPC independiente y limitado a consultas de estado."), content);
+        auto *description = new QLabel(QStringLiteral("Supervisión local mediante IPC independiente, con consultas de solo lectura para estado, red, auditoría y vulnerabilidades."), content);
         description->setObjectName(QStringLiteral("muted"));
         description->setWordWrap(true);
         content_layout->addWidget(description);
@@ -805,7 +805,7 @@ private:
         grid->addWidget(make_panel(QStringLiteral("PF"), QStringLiteral("Sin consultar"), QStringLiteral("Estado observado del filtro."), &pf_value_));
         layout->addLayout(grid);
         layout->addWidget(make_panel(QStringLiteral("RESUMEN DE ACTIVIDAD"), QStringLiteral("Esperando estado"), QStringLiteral("Las métricas aparecerán cuando el daemon responda por el socket de solo lectura."), nullptr, &summary_body_));
-        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El socket acepta únicamente STATUS. No permite bloquear IP, modificar PF, iniciar auditorías ni cambiar configuración.")));
+        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("GUI sin privilegios"), QStringLiteral("El canal IPC expone consultas acotadas de estado, red, auditoría y vulnerabilidades. No permite bloquear IP, modificar PF, ejecutar auditorías ni cambiar configuración.")));
         layout->addStretch();
         return page;
     }
