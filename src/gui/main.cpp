@@ -1209,13 +1209,14 @@ private:
                         const int kevCount = v.value(QStringLiteral("kev_cves")).toInt(&kevOk);
                         const QString risk = kevOk && kevCount > 0 ? QStringLiteral("red") : QStringLiteral("orange");
                         vulnerability_package_risk_.insert(packageName, risk);
-                        display=QStringLiteral("%1  ·  %2\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5\nPrioridad principal: %6  ·  %7")
+                        display=QStringLiteral("%1  ·  %2\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5  ·  %6 · %7")
                             .arg(packageName,v.value(QStringLiteral("version")),v.value(QStringLiteral("affected_cves")),v.value(QStringLiteral("kev_cves")),v.value(QStringLiteral("max_epss")),v.value(QStringLiteral("top_priority")),v.value(QStringLiteral("top_cve")));
                     } else
                         display=QStringLiteral("%1  ·  %2 %3\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
                             .arg(v.value(QStringLiteral("cve")),v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("priority")),v.value(QStringLiteral("kev")),v.value(QStringLiteral("epss")),v.value(QStringLiteral("epss_percentile")));
                 }
-                auto *item=new QListWidgetItem(display,state.list);\n                item->setSizeHint(QSize(0, 50));
+                auto *item=new QListWidgetItem(display,state.list);
+                item->setSizeHint(QSize(0, 50));
                 item->setData(Qt::UserRole,record);
                 QString risk;
                 if (state.type == QStringLiteral("inventory")) {
