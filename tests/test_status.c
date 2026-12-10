@@ -368,33 +368,33 @@ main(void)
     if (rc == 0) failure_stage = "read-only vulnerability report and inventory pages";
     if (rc == 0) {
         static const char package_inventory_fixture[] =
-            "AIRBOTZ_PACKAGE_INVENTORY|1|123|2|complete\\n"
-            "samplepkg|1.0|devel/samplepkg\\n"
-            "secondpkg|2.0|misc/secondpkg\\n";
+            "AIRBOTZ_PACKAGE_INVENTORY|1|123|2|complete\n"
+            "samplepkg|1.0|devel/samplepkg\n"
+            "secondpkg|2.0|misc/secondpkg\n";
         static const char vulnerability_report_fixture[] =
-            "vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\\n"
-            "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\\n"
-            "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\\n";
+            "vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\n"
+            "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\n"
+            "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\n";
         if (write_text_file(vuln_inventory_path, package_inventory_fixture) != 0 ||
             chmod(vuln_inventory_path, 0600) != 0 ||
             write_text_file(vuln_report_path, vulnerability_report_fixture) != 0 ||
             chmod(vuln_report_path, 0600) != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE summary 0\\n",
-                "OK schema=1 vuln_state=available vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\\n") != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE packages 0\\n",
-                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=0 vuln_count=1\\n"
-                "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\\n") != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE findings 0\\n",
-                "OK schema=1 vuln_state=available vuln_type=findings vuln_total=1 vuln_offset=0 vuln_count=1\\n"
-                "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\\n") != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE inventory 0\\n",
-                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=2 vuln_offset=0 vuln_count=2\\n"
-                "samplepkg|1.0|devel/samplepkg\\n"
-                "secondpkg|2.0|misc/secondpkg\\n") != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE packages 1\\n",
-                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=1 vuln_count=0\\n") != 0 ||
-            readonly_child_request(readonly_path, "VULN_PAGE invalid 0\\n",
-                "ERROR invalid vulnerability page request\\n") != 0)
+            readonly_child_request(readonly_path, "VULN_PAGE summary 0\n",
+                "OK schema=1 vuln_state=available vulnerability_correlation=local generated_at=123 inventory_packages=2 unique_cves=1 unique_packages=1 matches=1 kev_catalog=available epss_catalog=available priority_known_exploited=1\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE packages 0\n",
+                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=0 vuln_count=1\n"
+                "PACKAGE_SUMMARY package=samplepkg version=1.0 affected_cves=1 kev_cves=1 epss_scored_cves=1 max_epss=0.8 top_cve=CVE-2026-123456 top_priority=known_exploited top_kev=listed top_epss=0.8 top_vuxml=11111111-2222-3333-4444-555555555555 top_range=lt:2.0\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE findings 0\n",
+                "OK schema=1 vuln_state=available vuln_type=findings vuln_total=1 vuln_offset=0 vuln_count=1\n"
+                "AFFECTED cve=CVE-2026-123456 vuxml=11111111-2222-3333-4444-555555555555 package=samplepkg version=1.0 origin=devel/samplepkg range=lt:2.0 kev=listed epss=0.8 epss_percentile=0.9 epss_date=2026-12-10 priority=known_exploited topic=sample security fix\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE inventory 0\n",
+                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=2 vuln_offset=0 vuln_count=2\n"
+                "samplepkg|1.0|devel/samplepkg\n"
+                "secondpkg|2.0|misc/secondpkg\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE packages 1\n",
+                "OK schema=1 vuln_state=available vuln_type=packages vuln_total=1 vuln_offset=1 vuln_count=0\n") != 0 ||
+            readonly_child_request(readonly_path, "VULN_PAGE invalid 0\n",
+                "ERROR invalid vulnerability page request\n") != 0)
             rc = 1;
     }
 
