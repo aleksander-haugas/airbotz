@@ -1236,7 +1236,8 @@ persist_audit_report(const char *storage_dir, const char *report,
     size_t report_length, time_t started_at, time_t completed_at)
 {
     char filename[96], header[192], *complete = NULL;
-    struct tm tm_utc;
+    struct tm tm_utc, started_tm;
+    char started_text[32], completed_text[32];
     struct stat st;
     size_t header_length, total_length;
     int storage_fd = -1, reports_fd = -1, rc = -1, n;
@@ -1244,7 +1245,12 @@ persist_audit_report(const char *storage_dir, const char *report,
     if (!storage_dir || !report || report_length == 0 ||
         report_length >= IPC_RESPONSE_SIZE || geteuid() != 0 ||
         strncmp(report, "OK", 2) != 0 ||
-        !gmtime_r(&completed_at, &tm_utc))
+        !gmtime_r(&completed_at, &tm_utc) ||
+        !gmtime_r(&started_at, &started_tm) ||
+        strftime(started_text, sizeof(started_text),
+            "%Y-%m-%dT%H:%M:%SZ", &started_tm) == 0 ||
+        strftime(completed_text, sizeof(completed_text),
+            "%Y-%m-%dT%H:%M:%SZ", &tm_utc) == 0)
         return -1;
     n = snprintf(filename, sizeof(filename),
         "audit-%04d%02d%02d-%02d%02d%02d-%ld.log",
@@ -1253,9 +1259,9 @@ persist_audit_report(const char *storage_dir, const char *report,
     if (n < 0 || (size_t)n >= sizeof(filename))
         return -1;
     n = snprintf(header, sizeof(header),
-        "airbotz_audit_report=1\nstarted_at=%lld\ncompleted_at=%lld\n"
+        "airbotz_audit_report=1\nstarted_at=%s\ncompleted_at=%s\n"
         "report_bytes=%zu\n\n",
-        (long long)started_at, (long long)completed_at, report_length);
+        started_text, completed_text, report_length);
     if (n < 0 || (size_t)n >= sizeof(header))
         return -1;
     header_length = (size_t)n;
