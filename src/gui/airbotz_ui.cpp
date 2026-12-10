@@ -990,8 +990,10 @@ class AirBotzDashboard final : public QMainWindow {
             if(data->count('\n')>=expected+1)
                 finish(*data);
         });
-        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] {
-            if(sock->isOpen())
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,completed,finish] {
+            // A complete page may already have been delivered from readyRead.
+            // Do not read the socket again when the disconnect arrives afterward.
+            if(!*completed && sock->bytesAvailable()>0)
                 data->append(sock->readAll());
             finish(*data);
         });
