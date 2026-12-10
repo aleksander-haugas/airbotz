@@ -119,7 +119,7 @@ class AirBotzDashboard final : public QMainWindow {
     size_t networkLanOffset=0, networkLanTotal=0;
     size_t networkHistoryOffset=0, networkHistoryTotal=0;
     QTableWidget *auditTable{};
-    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{};
+    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{}, *auditInfoValue{};
     QLabel *auditPageLabel{}, *auditStateLabel{};
     QLabel *auditDetailTitle{}, *auditDetailStatus{}, *auditDetailSummary{};
     QLabel *auditDetailEvidence{}, *auditDetailRecommendation{}, *auditDetailMeta{};
@@ -601,6 +601,7 @@ class AirBotzDashboard final : public QMainWindow {
         addAuditStat("CORRECTOS",&auditPassValue,"Estado pass / ok");
         addAuditStat("REVISAR",&auditWarnValue,"Advertencias");
         addAuditStat("ERRORES",&auditErrorValue,"Fallos y errores");
+        addAuditStat("INFO",&auditInfoValue,"Controles informativos");
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         auditStateLabel=label("Esperando la última auditoría del daemon…","font-size:10px;font-weight:650;color:#64748b;");
@@ -707,6 +708,7 @@ class AirBotzDashboard final : public QMainWindow {
             auditTotalValue->setText(QString::number(total));
             auditPassValue->setText(header.value("audit_pass","—"));
             auditWarnValue->setText(header.value("audit_warn","—"));
+            auditInfoValue->setText(header.value("audit_info","0"));
             const qulonglong fail=header.value("audit_fail","0").toULongLong();
             const qulonglong error=header.value("audit_error","0").toULongLong();
             auditErrorValue->setText(QString::number(fail+error));
@@ -767,11 +769,11 @@ class AirBotzDashboard final : public QMainWindow {
             if(data.size()<12) { ++row; continue; }
             if(firstValidRow<0) firstValidRow=row;
             ++displayed;
-            const QString status=data.at(2).toLower();
-            QString statusLabel=status=="pass"||status=="ok"?"Correcto":
-                status=="warn"||status=="warning"?"Revisar":
-                status=="fail"||status=="error"?"Error":
-                status=="info"?"Informativo":status=="skip"?"Omitido":data.at(2);
+            const QString status=data.at(2).trimmed().toUpper();
+            QString statusLabel=status=="PASS"||status=="OK"?"Correcto":
+                status=="WARN"||status=="WARNING"?"Revisar":
+                status=="FAIL"||status=="ERROR"?"Error":
+                status=="INFO"?"Informativo":status=="SKIP"?"Omitido":status;
             QString area=data.at(1);
             if(area=="system") area="Sistema";
             else if(area=="ssh") area="SSH";
@@ -782,6 +784,8 @@ class AirBotzDashboard final : public QMainWindow {
             const QStringList cells={data.at(0),area,statusLabel,data.at(3)};
             for(int col=0;col<4;++col) {
                 auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==2) item->setData(Qt::UserRole,status);
+                if(col==3) item->setText(data.at(3).trimmed().toUpper());
                 item->setForeground(statusLabel=="Correcto"?QColor("#15803d"):
                     statusLabel=="Error"?QColor("#dc2626"):
                     statusLabel=="Revisar"?QColor("#c2410c"):QColor("#536176"));
@@ -813,12 +817,13 @@ class AirBotzDashboard final : public QMainWindow {
             for(int col=0;col<auditTable->columnCount();++col)
                 if(auditTable->item(row,col)) joined+=auditTable->item(row,col)->text()+" ";
             if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) match=false;
-            const QString status=auditTable->item(row,2)?auditTable->item(row,2)->text():QString();
-            if(filter=="Revisar"&&status!="Revisar") match=false;
-            else if(filter=="Correctos"&&status!="Correcto") match=false;
-            else if(filter=="Errores"&&status!="Error") match=false;
-            else if(filter=="Informativos"&&status!="Informativo") match=false;
-            else if(filter=="Omitidos"&&status!="Omitido") match=false;
+            const auto *statusItem=auditTable->item(row,2);
+            const QString status=statusItem?statusItem->data(Qt::UserRole).toString().trimmed().toUpper():QString();
+            if(filter=="Revisar"&&status!="WARN"&&status!="WARNING") match=false;
+            else if(filter=="Correctos"&&status!="PASS"&&status!="OK") match=false;
+            else if(filter=="Errores"&&status!="FAIL"&&status!="ERROR") match=false;
+            else if(filter=="Informativos"&&status!="INFO") match=false;
+            else if(filter=="Omitidos"&&status!="SKIP") match=false;
             auditTable->setRowHidden(row,!match||!auditTable->item(row,0));
         }
     }
