@@ -799,7 +799,7 @@ private:
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(10);
         auto *grid = new QHBoxLayout();
         grid->setSpacing(10);
         grid->addWidget(make_panel(QStringLiteral("SERVICIO"), QStringLiteral("Sin consultar"), QStringLiteral("Estado del proceso AirBotz."), &service_value_));
@@ -1270,7 +1270,7 @@ private:
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(10);
         auto *intro = new QVBoxLayout();
         intro->setSpacing(3);
         auto *title = new QLabel(QStringLiteral("Auditoría del host"), page);
@@ -1413,26 +1413,26 @@ private:
         });
         layout->addWidget(make_panel(QStringLiteral("RECOMENDACIÓN"), QStringLiteral("—"), QStringLiteral("Acción recomendada por el control."), &audit_recommendation_value_));
         layout->addWidget(make_panel(QStringLiteral("EJECUCIÓN ADMINISTRATIVA"), QStringLiteral("CLI · sudo airbotz audit"), QStringLiteral("La GUI solo consulta el último informe; no inicia auditorías ni modifica controles.")));
-        layout->addStretch();
+
         return page;
     }
     QWidget *make_placeholder(const QString &title, const QString &description, const QString &boundary) {
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(10);
         layout->addWidget(make_panel(title.toUpper(), QStringLiteral("Pendiente"), description));
         layout->addWidget(make_panel(QStringLiteral("LÍMITE OPERATIVO"), QStringLiteral("Solo lectura"), boundary));
-        layout->addStretch();
+
         return page;
     }
     QWidget *make_alerts_page() {
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(10);
         auto *grid = new QHBoxLayout();
-        grid->setSpacing(14);
+        grid->setSpacing(10);
         grid->addWidget(make_panel(QStringLiteral("FALLOS DE AUTENTICACIÓN SSH"), QStringLiteral("Sin consultar"), QStringLiteral("Contador acumulado del proceso."), &ssh_failures_value_));
         grid->addWidget(make_panel(QStringLiteral("HALLAZGOS DE FUERZA BRUTA"), QStringLiteral("Sin consultar"), QStringLiteral("Detecciones acumuladas."), &ssh_bruteforce_value_));
         grid->addWidget(make_panel(QStringLiteral("HALLAZGOS PASSWORD SPRAY"), QStringLiteral("Sin consultar"), QStringLiteral("Detecciones acumuladas."), &ssh_spray_value_));
@@ -1445,14 +1445,14 @@ private:
         details->addWidget(make_panel(QStringLiteral("VISIBILIDAD DEL DETECTOR"), QStringLiteral("Sin consultar"), QStringLiteral("Indica si hubo pérdida por capacidad del detector."), &ssh_detection_partial_value_));
         layout->addLayout(details);
         /* Se elimina la sección de límites de interpretación: la vista ya presenta los datos disponibles. */
-        layout->addStretch();
+
         return page;
     }
     QWidget *make_network_page() {
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(10);
 
         auto *connectivityHeading = new QVBoxLayout();
         connectivityHeading->setSpacing(2);
@@ -1466,7 +1466,7 @@ private:
         layout->addLayout(connectivityHeading);
 
         auto *grid = new QHBoxLayout();
-        grid->setSpacing(14);
+        grid->setSpacing(10);
         grid->addWidget(make_panel(QStringLiteral("RED ASOCIADA"), QStringLiteral("Sin consultar"), QStringLiteral("SSID e interfaz observadora. El BSSID identifica el punto de acceso local."), &network_context_value_, &network_context_body_));
         grid->addWidget(make_panel(QStringLiteral("GATEWAY PREDETERMINADO"), QStringLiteral("Sin consultar"), QStringLiteral("IP y MAC leídas de la ruta por defecto y la caché ARP local; sin consultas a la red."), &arp_gateway_state_value_, &arp_gateway_body_));
         layout->addLayout(grid);
@@ -1482,7 +1482,7 @@ private:
         presence->addWidget(make_panel(QStringLiteral("DISPOSITIVOS OFFLINE"), QStringLiteral("Sin consultar"), QStringLiteral("MAC del inventario histórico sin observaciones durante los últimos 5 minutos."), &network_offline_devices_value_));
         layout->addLayout(presence);
         auto *details = new QHBoxLayout();
-        details->setSpacing(14);
+        details->setSpacing(10);
         details->addWidget(make_panel(QStringLiteral("OBSERVACIONES ARP DE AIRBOTZ"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones IPv4→MAC aprendidas por AirBotz al observar paquetes ARP. No es el contenido de arp -an ni un recuento de todos los equipos conectados."), &network_arp_neighbors_value_));
         details->addWidget(make_panel(QStringLiteral("REGISTROS IP PERSISTENTES"), QStringLiteral("Sin consultar"), QStringLiteral("Asociaciones históricas IP/MAC guardadas en disco. Un mismo dispositivo puede tener varios registros IP."), &network_arp_inventory_value_));
         layout->addLayout(details);
@@ -1614,7 +1614,7 @@ private:
         capture_health->addWidget(make_panel(QStringLiteral("ERRORES DE LECTURA"), QStringLiteral("Sin consultar"), QStringLiteral("Errores observados al leer interfaces."), &network_read_errors_value_));
         layout->addLayout(capture_health);
         layout->addWidget(make_panel(QStringLiteral("LÍMITE DE INTERPRETACIÓN"), QStringLiteral("Observación, no confianza"), QStringLiteral("Los hallazgos son indicadores de actividad; no prueban por sí solos que un dispositivo sea malicioso. La detección de red no aplica bloqueos PF. Los contadores de descarte del kernel pueden no estar disponibles en todas las interfaces.")));
-        layout->addStretch();
+
         return page;
     }
     void apply_audit_category_filter() {
