@@ -10789,11 +10789,14 @@ handle_readonly_status(const char *request, char *response,
         return handle_readonly_vulnerability_page(request, response, response_size);
     if (strncmp(request, "AUDIT_PAGE ", 11) == 0) {
         char *end = NULL;
-        unsigned long offset;
+        const char *cursor = request + 11;
+        unsigned long offset, page_limit = 1;
         const char *line;
-        size_t total = 0, index = 0;
-        size_t pass_count = 0, warn_count = 0, fail_count = 0;
-        size_t error_count = 0, info_count = 0;
+        size_t total = 0, index = 0, pass_count = 0, warn_count = 0;
+        size_t fail_count = 0, error_count = 0, info_count = 0;
+        size_t batch_count, emitted = 0, used = 0;
+        int n;
+
         audit_worker_poll();
         /*
          * Never replace an active or freshly completed worker buffer: the
@@ -10803,100 +10806,126 @@ handle_readonly_status(const char *request, char *response,
         if (audit_worker_pid <= 0 && !audit_worker_pending &&
             strncmp(audit_worker_report, "OK", 2) != 0)
             (void)audit_load_persisted_report();
+
         errno = 0;
-        offset = strtoul(request + 11, &end, 10);
-        if (errno != 0 || !end || end == request + 11 || *end != '\0' ||
-            request[11] == '-' || offset > 1024UL) {
+        offset = strtoul(cursor, &end, 10);
+        if (errno != 0 || !end || end == cursor || *cursor == '-' ||
+            (*end != '\0' && *end != ' ' && *end != '\t')) {
             (void)snprintf(response, response_size,
-                "ERROR invalid audit page request\n");
+                "ERROR invalid audit page request\\n");
+            return -1;
+        }
+        cursor = end;
+        while (*cursor == ' ' || *cursor == '\t') cursor++;
+        if (*cursor != '\0') {
+            errno = 0;
+            page_limit = strtoul(cursor, &end, 10);
+            if (errno != 0 || !end || end == cursor || *cursor == '-' ||
+                page_limit == 0 || page_limit > 25) {
+                (void)snprintf(response, response_size,
+                    "ERROR invalid audit page limit\\n");
+                return -1;
+            }
+            cursor = end;
+            while (*cursor == ' ' || *cursor == '\t') cursor++;
+            if (*cursor != '\0') {
+                (void)snprintf(response, response_size,
+                    "ERROR invalid audit page request\\n");
+                return -1;
+            }
+        }
+        if (offset > 1024UL) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid audit page offset\\n");
             return -1;
         }
         if (audit_worker_pid > 0 || audit_worker_pending) {
             (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=running audit_total=0 audit_offset=%lu\n",
+                "OK schema=1 audit_state=running audit_total=0 audit_offset=%lu audit_count=0\\n",
                 offset);
             return 0;
         }
         if (!audit_worker_done || strncmp(audit_worker_report, "OK", 2) != 0) {
             (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=none audit_total=0 audit_offset=%lu\n",
+                "OK schema=1 audit_state=none audit_total=0 audit_offset=%lu audit_count=0\\n",
                 offset);
             return 0;
         }
+
         line = audit_worker_report;
         while (*line) {
-            const char *next = strchr(line, '\n');
+            const char *next = strchr(line, '\\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
             if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
                 (length >= 6 && strncmp(line, "check=", 6) == 0)) {
-                char record[4096], *save = NULL, *field;
-                size_t copy = length < sizeof(record) - 1 ? length : sizeof(record) - 1;
-                memcpy(record, line, copy);
-                record[copy] = '\0';
                 total++;
-                for (field = strtok_r(record, " ", &save); field;
-                     field = strtok_r(NULL, " ", &save)) {
-                    if (strncmp(field, "status=", 7) != 0) continue;
-                    field += 7;
-                    if (strcasecmp(field, "pass") == 0 || strcasecmp(field, "ok") == 0) pass_count++;
-                    else if (strcasecmp(field, "warn") == 0 || strcasecmp(field, "warning") == 0) warn_count++;
-                    else if (strcasecmp(field, "fail") == 0) fail_count++;
-                    else if (strcasecmp(field, "error") == 0) error_count++;
-                    else if (strcasecmp(field, "info") == 0) info_count++;
-                    break;
+                {
+                    const char *status = strstr(line, " status=");
+                    if (status) {
+                        status += 8;
+                        if (strncmp(status, "pass", 4) == 0 || strncmp(status, "ok", 2) == 0) pass_count++;
+                        else if (strncmp(status, "warn", 4) == 0 || strncmp(status, "warning", 7) == 0) warn_count++;
+                        else if (strncmp(status, "fail", 4) == 0) fail_count++;
+                        else if (strncmp(status, "error", 5) == 0) error_count++;
+                        else if (strncmp(status, "info", 4) == 0) info_count++;
+                    }
                 }
             }
             if (!next) break;
             line = next + 1;
         }
-        if (offset >= total) {
-            (void)snprintf(response, response_size,
-                "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_record=none\n",
-                total, offset, pass_count, warn_count, fail_count, error_count, info_count);
-            return 0;
+        if ((size_t)offset >= total) batch_count = 0;
+        else {
+            batch_count = total - (size_t)offset;
+            if (batch_count > (size_t)page_limit) batch_count = (size_t)page_limit;
         }
+
+        n = snprintf(response, response_size,
+            "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_count=%zu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu\\n",
+            total, offset, batch_count, pass_count, warn_count, fail_count,
+            error_count, info_count);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used = (size_t)n;
+
         line = audit_worker_report;
-        while (*line) {
-            const char *next = strchr(line, '\n');
+        while (*line && emitted < batch_count) {
+            const char *next = strchr(line, '\\n');
             size_t length = next ? (size_t)(next - line) : strlen(line);
             if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
                 (length >= 6 && strncmp(line, "check=", 6) == 0)) {
-                if (index++ == (size_t)offset) {
+                if (index++ >= (size_t)offset) {
                     char *record;
                     const char *value;
-                    size_t value_length, used_local;
-                    int n, rc = 0;
+                    size_t value_length, record_used;
+                    int rc = 0;
 
                     record = malloc(length + 1U);
-                    if (!record)
-                        return -1;
+                    if (!record) return -1;
                     memcpy(record, line, length);
                     record[length] = '\0';
-                    n = snprintf(response, response_size,
-                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu",
-                        total, offset, pass_count, warn_count, fail_count,
-                        error_count, info_count);
-                    if (n < 0 || (size_t)n >= response_size) {
-                        free(record);
-                        return -1;
+                    n = snprintf(response + used, response_size - used,
+                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu",
+                        total, offset + (unsigned long)emitted);
+                    if (n < 0 || (size_t)n >= response_size - used) {
+                        free(record); return -1;
                     }
-                    used_local = (size_t)n;
+                    record_used = used + (size_t)n;
 
-#define AUDIT_PAGE_APPEND(key, next, outkey, fallback) do { \
-    value = NULL; value_length = 0; \
-    if (audit_page_field_span(record, key, next, &value, &value_length) != 0) { \
-        value = fallback; value_length = strlen(fallback); \
-    } \
-    if (audit_page_append_span(response, response_size, &used_local, \
-            outkey, value, value_length) != 0) rc = -1; \
+#define AUDIT_PAGE_APPEND(key, next_key, outkey, fallback) do { \\
+    value = NULL; value_length = 0; \\
+    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \\
+        value = fallback; value_length = strlen(fallback); \\
+    } \\
+    if (audit_page_append_span(response, response_size, &record_used, \\
+            outkey, value, value_length) != 0) rc = -1; \\
 } while (0)
-#define AUDIT_PAGE_APPEND_B64(key, next, outkey, fallback) do { \
-    value = NULL; value_length = 0; \
-    if (audit_page_field_span(record, key, next, &value, &value_length) != 0) { \
-        value = fallback; value_length = strlen(fallback); \
-    } \
-    if (audit_page_append_b64(response, response_size, &used_local, \
-            outkey, value, value_length) != 0) rc = -1; \
+#define AUDIT_PAGE_APPEND_B64(key, next_key, outkey, fallback) do { \\
+    value = NULL; value_length = 0; \\
+    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \\
+        value = fallback; value_length = strlen(fallback); \\
+    } \\
+    if (audit_page_append_b64(response, response_size, &record_used, \\
+            outkey, value, value_length) != 0) rc = -1; \\
 } while (0)
 
                     AUDIT_PAGE_APPEND("check=", " category=", "audit_check", "unknown");
@@ -10917,18 +10946,17 @@ handle_readonly_status(const char *request, char *response,
 #undef AUDIT_PAGE_APPEND
 #undef AUDIT_PAGE_APPEND_B64
                     free(record);
-                    if (rc != 0 || used_local + 2U > response_size)
-                        return -1;
-                    response[used_local++] = '\n';
-                    response[used_local] = '\0';
-                    return 0;
+                    if (rc != 0 || record_used + 1U >= response_size) return -1;
+                    response[record_used++] = '\\n';
+                    response[record_used] = '\0';
+                    used = record_used;
+                    emitted++;
                 }
             }
-            if (!next)
-                break;
+            if (!next) break;
             line = next + 1;
         }
-        return -1;
+        return emitted == batch_count ? 0 : -1;
     }
     if (strcmp(request, "STATUS") != 0) {
         (void)snprintf(response, response_size, "ERROR command not allowed\n");
