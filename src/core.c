@@ -10132,8 +10132,8 @@ read_dashboard_vulnerability_file(const char *path, size_t limit,
     *length_out = 0;
     fd = path_open_file(path, O_RDONLY, 0);
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_uid != 0 || (st.st_mode & 0077) != 0 ||
-        st.st_size <= 0 || (uintmax_t)st.st_size > limit)
+        st.st_uid != 0 || st.st_nlink != 1 ||
+        (st.st_mode & 0077) != 0 || st.st_size <= 0 || (uintmax_t)st.st_size > limit)
         goto out;
     data = malloc((size_t)st.st_size + 1U);
     if (!data)
@@ -10176,6 +10176,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
     offset = parsed == 2 ? strtoul(offset_text, &end, 10) : 0;
     if (parsed != 2 || !end || end == offset_text || *end != '\0' ||
         offset_text[0] == '-' || errno != 0 || offset > 32768UL ||
+        (strcmp(type, "summary") == 0 && offset != 0) ||
         (strcmp(type, "summary") != 0 &&
          strcmp(type, "inventory") != 0 &&
          strcmp(type, "packages") != 0 &&
