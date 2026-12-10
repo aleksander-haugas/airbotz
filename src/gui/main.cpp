@@ -866,6 +866,8 @@ private:
             list->setSelectionMode(QAbstractItemView::SingleSelection);
             list->setSpacing(5);
             list->setAlternatingRowColors(true);
+            list->setWordWrap(true);
+            list->setTextElideMode(Qt::ElideNone);
             list->setStyleSheet(QStringLiteral(
                 "QListWidget { background: #111c2c; border: 1px solid #2b3a50; border-radius: 9px; padding: 5px; } "
                 "QListWidget::item { background: #172234; border: 1px solid #2b3a50; border-radius: 7px; padding: 10px 12px; margin: 3px; } "
@@ -917,8 +919,7 @@ private:
 
     void show_vulnerability_detail(const QString &record, const QString &type) {
         auto *dialog=new QDialog(this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(type=="inventory"?QStringLiteral("Detalle del paquete"):QStringLiteral("Detalle de vulnerabilidad"));
+        dialog->setWindowTitle(type == QStringLiteral("inventory")?QStringLiteral("Detalle del paquete"):QStringLiteral("Detalle de vulnerabilidad"));
         dialog->setMinimumSize(720,520);
         auto *layout=new QVBoxLayout(dialog);
         auto *browser=new QTextBrowser(dialog);
@@ -926,11 +927,11 @@ private:
         browser->setStyleSheet(QStringLiteral("QTextBrowser { background:#111c2c; color:#e5e7eb; border:1px solid #34445b; border-radius:8px; padding:12px; }"));
         QString html=QStringLiteral("<html><body style='font-family:sans-serif;color:#e5e7eb'>");
         auto field=[&html](const QString &k,const QString &v){
-            if(!v.isEmpty()&&v!="unknown")html+=QStringLiteral("<p><b style='color:#93c5fd'>%1</b><br/>%2</p>").arg(k.toHtmlEscaped(),v.toHtmlEscaped());
+            if(!v.isEmpty()&&v != QStringLiteral("unknown"))html+=QStringLiteral("<p><b style='color:#93c5fd'>%1</b><br/>%2</p>").arg(k.toHtmlEscaped(),v.toHtmlEscaped());
         };
         if(type=="inventory"){
             const QStringList c=record.split(QLatin1Char('|'));
-            if(c.size()==3){field("Paquete",c.at(0));field("Versión instalada",c.at(1));field("Origen",c.at(2));}
+            if(c.size()==3){field(QStringLiteral("Paquete"),c.at(0));field(QStringLiteral("Versión instalada"),c.at(1));field(QStringLiteral("Origen"),c.at(2));}
         }else{
             const QStringList t=record.split(QLatin1Char(' '),Qt::SkipEmptyParts);
             QHash<QString,QString> v;
@@ -938,20 +939,20 @@ private:
             const qsizetype ts=record.indexOf(" topic="), ds=record.indexOf(" description=");
             const QString topic=ts>=0?record.mid(ts+7,(ds>ts?ds:record.size())-(ts+7)):QString();
             const QString desc=ds>=0?record.mid(ds+13):QString();
-            if(type=="packages"){
-                field("Paquete",v.value("package"));field("Versión",v.value("version"));
-                field("CVEs afectadas",v.value("affected_cves"));field("CVEs en CISA KEV",v.value("kev_cves"));
-                field("CVEs con EPSS",v.value("epss_scored_cves"));field("EPSS máximo",v.value("max_epss"));
-                field("CVE prioritaria",v.value("top_cve"));field("Prioridad",v.value("top_priority"));
-                field("KEV",v.value("top_kev"));field("EPSS prioritario",v.value("top_epss"));
-                field("Rango VuXML",v.value("top_range"));
+            if(type == QStringLiteral("packages")){
+                field(QStringLiteral("Paquete"),v.value(QStringLiteral("package")));field(QStringLiteral("Versión"),v.value(QStringLiteral("version")));
+                field(QStringLiteral("CVEs afectadas"),v.value(QStringLiteral("affected_cves")));field(QStringLiteral("CVEs en CISA KEV"),v.value(QStringLiteral("kev_cves")));
+                field(QStringLiteral("CVEs con EPSS"),v.value(QStringLiteral("epss_scored_cves")));field(QStringLiteral("EPSS máximo"),v.value(QStringLiteral("max_epss")));
+                field(QStringLiteral("CVE prioritaria"),v.value(QStringLiteral("top_cve")));field(QStringLiteral("Prioridad"),v.value(QStringLiteral("top_priority")));
+                field(QStringLiteral("KEV"),v.value(QStringLiteral("top_kev")));field(QStringLiteral("EPSS prioritario"),v.value(QStringLiteral("top_epss")));
+                field(QStringLiteral("Rango VuXML"),v.value(QStringLiteral("top_range")));
             }else{
-                field("CVE",v.value("cve"));field("Paquete",v.value("package"));field("Versión instalada",v.value("version"));
-                field("Prioridad",v.value("priority"));field("CISA KEV",v.value("kev"));field("EPSS",v.value("epss"));
-                field("Percentil EPSS",v.value("epss_percentile"));field("Fecha EPSS",v.value("epss_date"));
-                field("Rango VuXML",v.value("range"));field("Tema",topic);field("Descripción",desc);
+                field(QStringLiteral("CVE"),v.value(QStringLiteral("cve")));field(QStringLiteral("Paquete"),v.value(QStringLiteral("package")));field(QStringLiteral("Versión instalada"),v.value(QStringLiteral("version")));
+                field(QStringLiteral("Prioridad"),v.value(QStringLiteral("priority")));field(QStringLiteral("CISA KEV"),v.value(QStringLiteral("kev")));field(QStringLiteral("EPSS"),v.value(QStringLiteral("epss")));
+                field(QStringLiteral("Percentil EPSS"),v.value(QStringLiteral("epss_percentile")));field(QStringLiteral("Fecha EPSS"),v.value(QStringLiteral("epss_date")));
+                field(QStringLiteral("Rango VuXML"),v.value(QStringLiteral("range")));field(QStringLiteral("Tema"),topic);field(QStringLiteral("Descripción"),desc);
             }
-            const QString id=v.value("vuxml",v.value("top_vuxml"));
+            const QString id=v.value("vuxml",v.value(QStringLiteral("top_vuxml")));
             bool valid=id.size()==36;
             for(QChar ch:id)if(!(ch.isDigit()||(ch>='a'&&ch<='f')||(ch>='A'&&ch<='F')||ch=='-')){valid=false;break;}
             if(valid)html+=QStringLiteral("<p><a style='color:#60a5fa' href='https://vuxml.freebsd.org/freebsd/%1.html'>Abrir aviso VuXML %1</a></p>").arg(id.toHtmlEscaped());
@@ -962,6 +963,7 @@ private:
         connect(close,&QPushButton::clicked,dialog,&QDialog::accept);
         layout->addWidget(browser,1);layout->addWidget(close,0,Qt::AlignRight);
         dialog->exec();
+        dialog->deleteLater();
     }
 
     void request_vulnerability_summary() {
@@ -1126,7 +1128,7 @@ private:
                 if (state.type == QStringLiteral("inventory")) {
                     const QStringList c = record.split(QLatin1Char('|'));
                     if (c.size() != 3) continue;
-                    display = QStringLiteral("%1  ·  %2\\nOrigen: %3").arg(c.at(0), c.at(1), c.at(2));
+                    display = QStringLiteral("%1  ·  %2\nOrigen: %3").arg(c.at(0), c.at(1), c.at(2));
                 } else {
                     const QStringList t = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
                     QHash<QString, QString> v;
@@ -1135,11 +1137,11 @@ private:
                         if(e>0)v.insert(t.at(n).left(e),t.at(n).mid(e+1));
                     }
                     if(state.type==QStringLiteral("packages"))
-                        display=QStringLiteral("%1  ·  %2\\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5\\nPrioridad principal: %6  ·  %7")
-                            .arg(v.value("package"),v.value("version"),v.value("affected_cves"),v.value("kev_cves"),v.value("max_epss"),v.value("top_priority"),v.value("top_cve"));
+                        display=QStringLiteral("%1  ·  %2\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5\nPrioridad principal: %6  ·  %7")
+                            .arg(v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("affected_cves")),v.value(QStringLiteral("kev_cves")),v.value(QStringLiteral("max_epss")),v.value(QStringLiteral("top_priority")),v.value(QStringLiteral("top_cve")));
                     else
-                        display=QStringLiteral("%1  ·  %2 %3\\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
-                            .arg(v.value("cve"),v.value("package"),v.value("version"),v.value("priority"),v.value("kev"),v.value("epss"),v.value("epss_percentile"));
+                        display=QStringLiteral("%1  ·  %2 %3\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
+                            .arg(v.value(QStringLiteral("cve")),v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("priority")),v.value(QStringLiteral("kev")),v.value(QStringLiteral("epss")),v.value(QStringLiteral("epss_percentile")));
                 }
                 auto *item=new QListWidgetItem(display,state.list);
                 item->setData(Qt::UserRole,record);
@@ -1149,10 +1151,10 @@ private:
                         record.contains("priority=elevated")||record.contains("top_priority=elevated")?QStringLiteral("elevated"):
                         record.contains("priority=moderate")||record.contains("top_priority=moderate")?QStringLiteral("moderate"):
                         record.contains("priority=lower")||record.contains("top_priority=lower")?QStringLiteral("lower"):QString();
-                    if(p=="known_exploited")item->setForeground(QColor("#f87171"));
-                    else if(p=="elevated")item->setForeground(QColor("#fb923c"));
-                    else if(p=="moderate")item->setForeground(QColor("#fbbf24"));
-                    else if(p=="lower")item->setForeground(QColor("#4ade80"));
+                    if(p == QStringLiteral("known_exploited"))item->setForeground(QColor(QStringLiteral("#f87171")));
+                    else if(p == QStringLiteral("elevated"))item->setForeground(QColor(QStringLiteral("#fb923c")));
+                    else if(p == QStringLiteral("moderate"))item->setForeground(QColor(QStringLiteral("#fbbf24")));
+                    else if(p == QStringLiteral("lower"))item->setForeground(QColor(QStringLiteral("#4ade80")));
                 }
             }
             const size_t visible = static_cast<size_t>(state.list->count());
