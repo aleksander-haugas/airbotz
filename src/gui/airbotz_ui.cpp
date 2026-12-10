@@ -943,47 +943,69 @@ class AirBotzDashboard final : public QMainWindow {
         auto *timer=new QTimer(sock); timer->setSingleShot(true);
         auto data=std::make_shared<QByteArray>();
         auto completed=std::make_shared<bool>(false);
+        const bool auditCommand=command.startsWith("AUDIT_PAGE ");
+        const QString countKey=auditCommand?QStringLiteral("audit_count"):QStringLiteral("vuln_count");
+        const int maxCount=auditCommand?25:10;
         auto finish=[sock,timer,completed,done](const QByteArray &response) {
             if(*completed) return;
-            *completed=true; timer->stop(); done(response);
+            *completed=true;
+            timer->stop();
+            done(response);
             sock->deleteLater();
         };
         QObject::connect(sock,&QLocalSocket::connected,sock,[sock,command] {
             const QByteArray request=command+QByteArray("\n");
-            if(sock->write(request)!=request.size()||!sock->flush()) sock->abort();
+            if(sock->write(request)!=request.size()||!sock->flush())
+                sock->abort();
         });
-        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit] {
-            data->append(sock->readAll());
-            if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); return; }
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit,countKey,maxCount] {
+            if(sock->isOpen())
+                data->append(sock->readAll());
+            if(data->size()>limit) {
+                finish("ERROR oversized IPC response");
+                return;
+            }
             const qsizetype headerEnd=data->indexOf('\n');
             if(headerEnd<0) return;
             const QByteArray header=data->left(headerEnd);
             if(!header.startsWith("OK schema=1")) {
-                finish(header); sock->abort(); return;
+                finish(header);
+                return;
             }
-            const QRegularExpression countRe(QStringLiteral("(?:^|\\s)vuln_count=([0-9]+)(?:\\s|$)"));
+            const QRegularExpression countRe(
+                QStringLiteral("(?:^|\\s)%1=([0-9]+)(?:\\s|$)").arg(countKey));
             const auto match=countRe.match(QString::fromLatin1(header));
             if(!match.hasMatch()) {
-                finish("ERROR malformed vulnerability page header"); sock->abort(); return;
+                finish("ERROR malformed page header: missing record count");
+                return;
             }
             bool countOk=false;
             const int expected=match.captured(1).toInt(&countOk);
-            if(!countOk||expected<0||expected>10) {
-                finish("ERROR invalid vulnerability page count"); sock->abort(); return;
+            if(!countOk||expected<0||expected>maxCount) {
+                finish("ERROR invalid page record count");
+                return;
             }
-            if(data->count('\n')>=expected+1) finish(*data);        });
-        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] { data->append(sock->readAll()); finish(*data); });
-        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[data,finish](QLocalSocket::LocalSocketError) {
-            if(!data->isEmpty()) finish(*data);
-            else finish("ERROR daemon IPC unavailable");
+            if(data->count('\n')>=expected+1)
+                finish(*data);
         });
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] {
+            if(sock->isOpen())
+                data->append(sock->readAll());
+            finish(*data);
+        });
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,
+            [data,finish](QLocalSocket::LocalSocketError) {
+                if(!data->isEmpty()) finish(*data);
+                else finish("ERROR daemon IPC unavailable");
+            });
         QObject::connect(timer,&QTimer::timeout,sock,[sock,data,finish] {
             if(!data->isEmpty()) finish(*data);
             else finish("ERROR daemon IPC timeout");
             sock->abort();
         });
         timer->start(5000);
-        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
+        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
 
