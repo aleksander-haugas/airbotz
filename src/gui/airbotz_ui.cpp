@@ -790,7 +790,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     void renderAuditRows() {
         auditTable->clearContents();
-        auditTable->setRowCount(10);
+        auditTable->setRowCount(25);
         int row=0;
         for(const QStringList &data:auditRows) {
             if(data.size()<12) { ++row; continue; }
