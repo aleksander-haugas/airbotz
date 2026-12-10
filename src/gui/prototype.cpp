@@ -207,7 +207,7 @@ class Prototype final : public QMainWindow {
         heading->addWidget(label("Contexto de red e inventario basado exclusivamente en observaciones pasivas.","font-size:11px;color:#8793a5;"));
         v->addLayout(heading);
 
-        auto *addPanel=[&](QHBoxLayout *row,const QString &title,const QString &value,const QString &body) {
+        auto addPanel=[&](QHBoxLayout *row,const QString &title,const QString &value,const QString &body) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
             box->setContentsMargins(12,8,12,8); box->setSpacing(3);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
