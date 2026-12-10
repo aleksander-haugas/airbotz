@@ -21,6 +21,7 @@
 #include <QFont>
 #include <QColor>
 #include <QStringList>
+#include <memory>
 
 class MiniChart final : public QWidget {
 public:
@@ -219,20 +220,17 @@ class Prototype final : public QMainWindow {
         addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","Ruta local y caché ARP; sin consultas activas.");
         v->addLayout(connectivity);
 
-        auto *traffic=new QHBoxLayout; traffic->setSpacing(8);
-        addPanel(traffic,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura.");
-        addPanel(traffic,"DETECCIONES DE RED","3","Hallazgos observacionales agregados.");
-        v->addLayout(traffic);
+        addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura.");
+        addPanel(connectivity,"DETECCIONES DE RED","3","Hallazgos observacionales agregados.");
+        addPanel(connectivity,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
+        v->addLayout(connectivity);
 
-        auto *presence=new QHBoxLayout; presence->setSpacing(8);
-        addPanel(presence,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
-        addPanel(presence,"DISPOSITIVOS OFFLINE","6","Sin observaciones recientes.");
-        v->addLayout(presence);
-
-        auto *arp=new QHBoxLayout; arp->setSpacing(8);
-        addPanel(arp,"OBSERVACIONES ARP AIRBOTZ","24","Asociaciones aprendidas al observar tráfico ARP.");
-        addPanel(arp,"REGISTROS IP PERSISTENTES","31","Histórico IP/MAC; una MAC puede tener varias IP.");
-        v->addLayout(arp);
+        auto *inventoryStats=new QHBoxLayout; inventoryStats->setSpacing(8);
+        addPanel(inventoryStats,"DISPOSITIVOS OFFLINE","6","Sin observaciones recientes.");
+        addPanel(inventoryStats,"OBSERVACIONES ARP AIRBOTZ","24","Asociaciones aprendidas al observar tráfico ARP.");
+        addPanel(inventoryStats,"REGISTROS IP PERSISTENTES","31","Histórico IP/MAC; una MAC puede tener varias IP.");
+        addPanel(inventoryStats,"MÉTODO","PASIVO","Sin sondeos, ping ni consultas activas.");
+        v->addLayout(inventoryStats);
 
         auto *lan=panel(); auto *lanBox=new QVBoxLayout(lan);
         lanBox->setContentsMargins(12,9,12,9); lanBox->setSpacing(6);
@@ -281,7 +279,7 @@ class Prototype final : public QMainWindow {
         table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSortingEnabled(false);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         table->verticalHeader()->setDefaultSectionSize(27);
-        table->setFixedHeight(10*27+42);
+        table->setFixedHeight(10*27+58);
         lanBox->addWidget(table);
 
         auto *pageLine=new QHBoxLayout;
@@ -295,20 +293,19 @@ class Prototype final : public QMainWindow {
         auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. El inventario agrupa todas las IP históricas bajo una MAC.","font-size:10px;color:#64748b;");
         note->setWordWrap(true); v->addWidget(note);
 
-        QList<int> filtered;
-        int currentPage=0;
+        auto filtered=std::make_shared<QList<int>>();
+        auto currentPage=std::make_shared<int>(0);
         auto openHistory=[=]() {
-            int row=table->currentRow();
+            const int row=table->currentRow();
             if(row<0) return;
-            int idx=filtered.value(currentPage*10+row,-1);
+            const int idx=filtered->value((*currentPage)*10+row,-1);
             if(idx<0) return;
             const auto device=devices[idx];
             QDialog dialog(this);
             dialog.setWindowTitle(QStringLiteral("Historial del dispositivo · ")+device[0]);
             dialog.setModal(true); dialog.resize(900,310);
             auto *layout=new QVBoxLayout(&dialog);
-            auto *title=label(device[0],"font-size:15px;font-weight:750;color:#172338;");
-            layout->addWidget(title);
+            layout->addWidget(label(device[0],"font-size:15px;font-weight:750;color:#172338;"));
             layout->addWidget(label(QStringLiteral("%1 · %2 · IP más reciente: %3").arg(device[2],device[1],device[3]),"font-size:11px;color:#64748b;"));
             auto *hist=new QTableWidget(3,6);
             hist->setHorizontalHeaderLabels({"IP","RED","INTERFAZ","PRIMERA VEZ","ÚLTIMA VEZ","OBSERVACIONES"});
@@ -318,12 +315,8 @@ class Prototype final : public QMainWindow {
             const QStringList nets={"192.0.2.0/24","198.51.100.0/24","192.0.2.0/24"};
             const QStringList ifaces={"wlan0","bridge0","wlan0"};
             for(int r=0;r<3;r++) {
-                hist->setItem(r,0,new QTableWidgetItem(ips[r]));
-                hist->setItem(r,1,new QTableWidgetItem(nets[r]));
-                hist->setItem(r,2,new QTableWidgetItem(ifaces[r]));
-                hist->setItem(r,3,new QTableWidgetItem(r==0?"Primera observación":"Registro histórico"));
-                hist->setItem(r,4,new QTableWidgetItem(r==0?device[6]:"Hace días"));
-                hist->setItem(r,5,new QTableWidgetItem(r==0?"184":"17"));
+                const QStringList cells={ips[r],nets[r],ifaces[r],r==0?QStringLiteral("Primera observación"):QStringLiteral("Registro histórico"),r==0?device[6]:QStringLiteral("Hace días"),r==0?QStringLiteral("184"):QStringLiteral("17")};
+                for(int c=0;c<cells.size();c++) hist->setItem(r,c,new QTableWidgetItem(cells[c]));
             }
             layout->addWidget(hist);
             auto *close=new QPushButton("Cerrar"); close->setDefault(true);
@@ -331,43 +324,44 @@ class Prototype final : public QMainWindow {
             QObject::connect(close,&QPushButton::clicked,&dialog,&QDialog::accept);
             dialog.exec();
         };
-        auto refresh=[=,&filtered,&currentPage]() {
-            filtered.clear();
+        auto refresh=[=]() {
+            filtered->clear();
             const QString needle=search->text();
             const int mode=state->currentIndex();
             for(int i=0;i<devices.size();i++) {
                 const auto d=devices[i];
                 bool ok=mode==0||(mode==1&&d[1]=="ONLINE")||(mode==2&&d[1]=="OFFLINE");
-                if(!QStringList(d).join(" ").contains(needle,Qt::CaseInsensitive)) ok=false;
-                if(ok) filtered.append(i);
+                if(!d.join(" ").contains(needle,Qt::CaseInsensitive)) ok=false;
+                if(ok) filtered->append(i);
             }
-            const int pagesCount=qMax(1,(filtered.size()+9)/10);
-            currentPage=qBound(0,currentPage,pagesCount-1);
+            const int pagesCount=qMax(1,(filtered->size()+9)/10);
+            *currentPage=qBound(0,*currentPage,pagesCount-1);
             table->setRowCount(10);
             for(int r=0;r<10;r++) {
-                const int pos=currentPage*10+r;
+                const int pos=(*currentPage)*10+r;
                 for(int c=0;c<7;c++) {
                     auto *item=new QTableWidgetItem;
-                    if(pos<filtered.size()) {
-                        const auto d=devices[filtered[pos]];
+                    if(pos<filtered->size()) {
+                        const auto d=devices[filtered->at(pos)];
                         const QString value=(c==0?d[0]:c==1?d[1]:c==2?d[2]:c==3?d[3]:c==4?d[4]:c==5?d[5]:d[6]);
-                        item->setText(value); item->setForeground(c==1?(d[1]=="ONLINE"?QColor("#15803d"):QColor("#64748b")):QColor("#536176"));
+                        item->setText(value);
+                        item->setForeground(c==1?(d[1]=="ONLINE"?QColor("#15803d"):QColor("#64748b")):QColor("#536176"));
                         if(c==0)item->setFont(QFont("Monospace",9));
                     }
                     table->setItem(r,c,item);
                 }
             }
-            const int first=filtered.isEmpty()?0:currentPage*10+1;
-            const int last=qMin((currentPage+1)*10,filtered.size());
-            count->setText(QStringLiteral("%1 dispositivos coincidentes").arg(filtered.size()));
-            pageText->setText(QStringLiteral("Mostrando %1–%2 de %3 · Página %4 de %5").arg(first).arg(last).arg(filtered.size()).arg(currentPage+1).arg(pagesCount));
-            prev->setEnabled(currentPage>0); next->setEnabled(currentPage+1<pagesCount);
+            const int first=filtered->isEmpty()?0:(*currentPage)*10+1;
+            const int last=qMin(((*currentPage)+1)*10,filtered->size());
+            count->setText(QStringLiteral("%1 dispositivos coincidentes").arg(filtered->size()));
+            pageText->setText(QStringLiteral("Mostrando %1–%2 de %3 · Página %4 de %5").arg(first).arg(last).arg(filtered->size()).arg((*currentPage)+1).arg(pagesCount));
+            prev->setEnabled(*currentPage>0); next->setEnabled((*currentPage)+1<pagesCount);
             table->clearSelection(); table->setCurrentCell(-1,-1);
         };
-        QObject::connect(search,&QLineEdit::textChanged,this,[=,&currentPage]{currentPage=0;refresh();});
-        QObject::connect(state,qOverload<int>(&QComboBox::currentIndexChanged),this,[=,&currentPage]{currentPage=0;refresh();});
-        QObject::connect(prev,&QPushButton::clicked,this,[=,&currentPage]{currentPage--;refresh();});
-        QObject::connect(next,&QPushButton::clicked,this,[=,&currentPage]{currentPage++;refresh();});
+        QObject::connect(search,&QLineEdit::textChanged,this,[=]{*currentPage=0;refresh();});
+        QObject::connect(state,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{*currentPage=0;refresh();});
+        QObject::connect(prev,&QPushButton::clicked,this,[=]{(*currentPage)--;refresh();});
+        QObject::connect(next,&QPushButton::clicked,this,[=]{(*currentPage)++;refresh();});
         QObject::connect(historyButton,&QPushButton::clicked,this,openHistory);
         QObject::connect(table,&QTableWidget::cellDoubleClicked,this,[=](int,int){openHistory();});
         refresh();
