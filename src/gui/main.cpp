@@ -1066,8 +1066,10 @@ private:
             int receivedLines = 0;
             for (qsizetype i = headerEnd + 1; i < buffer.size(); ++i)
                 if (buffer.at(i) == '\n') receivedLines++;
-            if (receivedLines < count)
+            if (receivedLines < count) {
+                socket->setProperty("responseBuffer", buffer);
                 return;
+            }
 
             auto &state = vulnerability_tab_states_[index];
             bool totalOk = false;
