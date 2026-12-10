@@ -117,6 +117,17 @@ class AirBotzDashboard final : public QMainWindow {
     QString selectedNetworkMac;
     size_t networkLanOffset=0, networkLanTotal=0;
     size_t networkHistoryOffset=0, networkHistoryTotal=0;
+    QTableWidget *auditTable{};
+    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{};
+    QLabel *auditPageLabel{}, *auditStateLabel{};
+    QLabel *auditDetailTitle{}, *auditDetailStatus{}, *auditDetailSummary{};
+    QLabel *auditDetailEvidence{}, *auditDetailRecommendation{}, *auditDetailMeta{};
+    QLineEdit *auditSearch{};
+    QComboBox *auditFilter{};
+    QPushButton *auditPrevious{}, *auditNext{}, *auditReload{};
+    QList<QStringList> auditRows;
+    size_t auditOffset=0, auditTotal=0;
+    quint64 auditGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
@@ -563,60 +574,255 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *auditPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(12);
-        auto *stats=new QGridLayout; stats->setSpacing(10);
-        stats->addWidget(statCard("CONTROLES","64","Catálogo de ejemplo","#2563eb"),0,0);
-        stats->addWidget(statCard("CORRECTOS","52","81% del catálogo","#16a34a"),0,1);
-        stats->addWidget(statCard("REVISAR","9","Requieren atención","#d97706"),0,2);
-        stats->addWidget(statCard("ERRORES","3","Prioridad alta","#dc2626"),0,3);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addAuditStat=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:19px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(72); stats->addWidget(p,1);
+        };
+        addAuditStat("CONTROLES",&auditTotalValue,"Catálogo ejecutado");
+        addAuditStat("CORRECTOS",&auditPassValue,"Estado pass / ok");
+        addAuditStat("REVISAR",&auditWarnValue,"Advertencias");
+        addAuditStat("ERRORES",&auditErrorValue,"Fallos y errores");
         v->addLayout(stats);
-        auto *areas=panel(); auto *av=new QVBoxLayout(areas);
-        av->setContentsMargins(14,11,14,11); av->setSpacing(8);
-        av->addWidget(label("Estado por área","font-size:13px;font-weight:700;color:#172338;"));
-        auto *ar=new QHBoxLayout; ar->setSpacing(8);
-        const QString areaNames[]={"Sistema","SSH","Red","Cuentas","Integridad"};
-        const QString areaValues[]={"14/15","10/12","8/10","9/10","11/17"};
-        const QString areaHints[]={"1 revisar","2 revisar","2 revisar","1 revisar","3 revisar"};
-        for(int i=0;i<5;i++){
-            auto *tile=new QFrame; tile->setObjectName("areaTile");
-            auto *tv=new QVBoxLayout(tile); tv->setContentsMargins(11,8,11,8); tv->setSpacing(3);
-            tv->addWidget(label(areaNames[i],"font-size:11px;font-weight:700;color:#526176;"));
-            tv->addWidget(label(areaValues[i],"font-size:19px;font-weight:750;color:#172338;"));
-            tv->addWidget(label(areaHints[i],"font-size:10px;color:#d97706;"));
-            ar->addWidget(tile,1);
-        }
-        av->addLayout(ar); v->addWidget(areas);
-        auto *body=new QHBoxLayout; body->setSpacing(12);
-        auto *list=panel(); auto *lv=new QVBoxLayout(list); lv->setContentsMargins(14,12,14,12); lv->setSpacing(9);
-        auto *lh=new QHBoxLayout; lh->addWidget(label("Controles de auditoría","font-size:14px;font-weight:700;color:#172338;")); lh->addStretch();
-        auto *search=new QLineEdit; search->setPlaceholderText("Buscar control…"); search->setMaximumWidth(210); lh->addWidget(search); lv->addLayout(lh);
-        auto *filters=new QHBoxLayout; filters->setSpacing(6);
-        QStringList filterNames={"Todos","Revisar","Correctos","Errores"};
-        QList<QPushButton*> filterButtons;
-        for(int i=0;i<filterNames.size();i++){auto *b=new QPushButton(filterNames[i]);b->setCheckable(true);b->setChecked(i==0);b->setObjectName("filterChip");filterButtons<<b;filters->addWidget(b);}
-        filters->addStretch();lv->addLayout(filters);
-        auto *table=new QTableWidget(8,4); table->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
-        table->verticalHeader()->hide();table->setShowGrid(false);table->setSelectionBehavior(QAbstractItemView::SelectRows);table->setSelectionMode(QAbstractItemView::SingleSelection);table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->verticalHeader()->setDefaultSectionSize(35);
-        const QString rows[8][4]={
-          {"SSH · MAC heredados","SSH","Revisar","Baja"},{"PF · Reglas cargadas","Red","Correcto","—"},{"Integridad · Archivos","Integridad","Revisar","Alta"},{"Cuentas · Acceso remoto","Cuentas","Correcto","—"},{"Servicios · Exposición","Sistema","Correcto","—"},{"SSH · Restricciones","SSH","Revisar","Media"},{"PF · Estado del kernel","Red","Correcto","—"},{"BSM · Auditoría","Sistema","Informativo","—"}};
-        for(int r=0;r<8;r++)for(int c=0;c<4;c++){auto *it=new QTableWidgetItem(rows[r][c]);it->setForeground(QColor("#536176"));table->setItem(r,c,it);}
-        lv->addWidget(table,1);
-        auto *detail=panel();detail->setMinimumWidth(255);auto *dv=new QVBoxLayout(detail);dv->setContentsMargins(16,14,16,14);dv->setSpacing(9);
-        dv->addWidget(label("Detalle del control","font-size:14px;font-weight:700;color:#172338;"));
-        auto *detailTitle=label("Selecciona un control","font-size:13px;font-weight:700;color:#334155;");dv->addWidget(detailTitle);
-        auto *status=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");dv->addWidget(status,0,Qt::AlignLeft);
-        auto *evidence=label("La evidencia y la recomendación aparecerán aquí al seleccionar un control.", "font-size:11px;color:#64748b;");evidence->setWordWrap(true);dv->addWidget(evidence);
-        dv->addWidget(label("EVIDENCIA","font-size:9px;font-weight:700;color:#8793a5;"));
-        auto *raw=label("—");raw->setWordWrap(true);raw->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:9px;font-size:10px;");dv->addWidget(raw);
-        dv->addWidget(label("RECOMENDACIÓN","font-size:9px;font-weight:700;color:#8793a5;"));
-        auto *rec=label("—");rec->setWordWrap(true);rec->setStyleSheet("font-size:11px;color:#536176;");dv->addWidget(rec);dv->addStretch();
-        body->addWidget(list,7);body->addWidget(detail,3);v->addLayout(body,1);
-        auto updateDetail=[=](int row){if(row<0)return;detailTitle->setText(rows[row][0]);status->setText(rows[row][2].toUpper());status->setStyleSheet(rows[row][2]=="Correcto"?"background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":"background:#fff7ed;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");evidence->setText(QStringLiteral("Control simulado · Área: ")+rows[row][1]+QStringLiteral(". Resultado obtenido durante una ejecución ficticia de auditoría."));raw->setText(rows[row][2]=="Correcto"?"Estado verificado en el escenario de demostración.":"Se detectó una condición que merece revisión manual.");rec->setText(rows[row][2]=="Correcto"?"No se requiere ninguna acción.":"Revisar la configuración relacionada y validar el cambio antes de aplicarlo.");};
-        QObject::connect(table,&QTableWidget::cellClicked,this,[=](int r,int){updateDetail(r);});
-        QObject::connect(search,&QLineEdit::textChanged,table,[=](const QString&s){for(int r=0;r<table->rowCount();r++){bool ok=false;for(int c=0;c<table->columnCount();c++)if(table->item(r,c)->text().contains(s,Qt::CaseInsensitive))ok=true;table->setRowHidden(r,!ok);}});
-        for(int i=0;i<filterButtons.size();i++)QObject::connect(filterButtons[i],&QPushButton::clicked,this,[=]{for(int j=0;j<filterButtons.size();j++)filterButtons[j]->setChecked(i==j);for(int r=0;r<table->rowCount();r++){QString s=table->item(r,2)->text();bool show=i==0||(i==1&&s=="Revisar")||(i==2&&s=="Correcto")||(i==3&&s=="Error");table->setRowHidden(r,!show);}});
-        table->selectRow(0);updateDetail(0);return page;
+        auto *stateLine=new QHBoxLayout;
+        auditStateLabel=label("Esperando la última auditoría del daemon…","font-size:10px;font-weight:650;color:#64748b;");
+        auditReload=new QPushButton("Actualizar lectura");
+        stateLine->addWidget(auditStateLabel); stateLine->addStretch(); stateLine->addWidget(auditReload);
+        v->addLayout(stateLine);
+        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *list=panel(); auto *lv=new QVBoxLayout(list);
+        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Controles de auditoría","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        auditSearch=new QLineEdit; auditSearch->setPlaceholderText("Buscar control…"); auditSearch->setMaximumWidth(190);
+        auditFilter=new QComboBox; auditFilter->addItems({"Todos","Revisar","Correctos","Errores","Informativos","Omitidos"});
+        head->addWidget(auditSearch); head->addWidget(auditFilter); lv->addLayout(head);
+        auditTable=new QTableWidget(10,4);
+        auditTable->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
+        auditTable->verticalHeader()->hide(); auditTable->setShowGrid(false);
+        auditTable->setAlternatingRowColors(true);
+        auditTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        auditTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        auditTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        auditTable->setSortingEnabled(false);
+        auditTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auditTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auditTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        auditTable->verticalHeader()->setDefaultSectionSize(29);
+        auditTable->setFixedHeight(10*29+58);
+        lv->addWidget(auditTable);
+        auto *paging=new QHBoxLayout;
+        auditPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        auditPrevious=new QPushButton("Anterior"); auditNext=new QPushButton("Siguiente");
+        auditPrevious->setEnabled(false); auditNext->setEnabled(false);
+        paging->addWidget(auditPageLabel); paging->addStretch(); paging->addWidget(auditPrevious); paging->addWidget(auditNext);
+        lv->addLayout(paging);
+        auto *detail=panel(); detail->setMinimumWidth(270);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        dv->addWidget(label("Detalle del control","font-size:14px;font-weight:750;color:#172338;"));
+        auditDetailTitle=label("Selecciona un control","font-size:12px;font-weight:750;color:#334155;");
+        auditDetailTitle->setWordWrap(true); dv->addWidget(auditDetailTitle);
+        auditDetailStatus=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        dv->addWidget(auditDetailStatus,0,Qt::AlignLeft);
+        auditDetailSummary=label("El resumen del control aparecerá aquí.","font-size:10px;color:#64748b;");
+        auditDetailSummary->setWordWrap(true); dv->addWidget(auditDetailSummary);
+        dv->addWidget(label("EVIDENCIA","font-size:9px;font-weight:800;color:#8793a5;"));
+        auditDetailEvidence=label("—"); auditDetailEvidence->setWordWrap(true);
+        auditDetailEvidence->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
+        dv->addWidget(auditDetailEvidence);
+        dv->addWidget(label("RECOMENDACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        auditDetailRecommendation=label("—"); auditDetailRecommendation->setWordWrap(true);
+        auditDetailRecommendation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(auditDetailRecommendation);
+        auditDetailMeta=label("—","font-size:9px;color:#8491a5;"); auditDetailMeta->setWordWrap(true); dv->addWidget(auditDetailMeta);
+        dv->addStretch();
+        body->addWidget(list,7); body->addWidget(detail,3); v->addLayout(body,1);
+        QObject::connect(auditReload,&QPushButton::clicked,this,[this] { refreshAuditPage(); });
+        QObject::connect(auditPrevious,&QPushButton::clicked,this,[this] {
+            if(auditOffset>=10) { auditOffset-=10; refreshAuditPage(); }
+        });
+        QObject::connect(auditNext,&QPushButton::clicked,this,[this] {
+            if(auditOffset+10<auditTotal) { auditOffset+=10; refreshAuditPage(); }
+        });
+        QObject::connect(auditSearch,&QLineEdit::textChanged,this,[this] { filterAuditRows(); });
+        QObject::connect(auditFilter,&QComboBox::currentTextChanged,this,[this] { filterAuditRows(); });
+        QObject::connect(auditTable,&QTableWidget::cellClicked,this,[this](int row,int) { showAuditDetail(row); });
+        return page;
     }
+
+    void refreshAuditPage() {
+        const quint64 generation=++auditGeneration;
+        auditStateLabel->setText("Consultando la última auditoría almacenada…");
+        auditReload->setEnabled(false);
+        auditRows.clear();
+        auditTable->clearContents();
+        auditTable->setRowCount(10);
+        auditDetailTitle->setText("Selecciona un control");
+        auditDetailStatus->setText("CARGANDO");
+        auditDetailSummary->setText("Leyendo resultados existentes; esta consulta no ejecuta una auditoría.");
+        auditDetailEvidence->setText("—");
+        auditDetailRecommendation->setText("—");
+        requestIpc(QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset),
+            [this,generation](const QByteArray &line) {
+                if(generation!=auditGeneration) return;
+                const auto x=ipcFields(line);
+                if(!line.startsWith("OK schema=1")) {
+                    auditStateLabel->setText(QString::fromUtf8(line));
+                    auditReload->setEnabled(true); return;
+                }
+                const QString state=x.value("audit_state");
+                bool totalOk=false;
+                const qulonglong total=x.value("audit_total").toULongLong(&totalOk);
+                if(!totalOk||total>1024) {
+                    auditStateLabel->setText("Respuesta de auditoría no válida.");
+                    auditReload->setEnabled(true); return;
+                }
+                auditTotal=static_cast<size_t>(total);
+                auditTotalValue->setText(QString::number(total));
+                auditPassValue->setText(x.value("audit_pass","—"));
+                auditWarnValue->setText(x.value("audit_warn","—"));
+                const qulonglong fail=x.value("audit_fail","0").toULongLong();
+                const qulonglong error=x.value("audit_error","0").toULongLong();
+                auditErrorValue->setText(QString::number(fail+error));
+                if(state=="running") {
+                    auditStateLabel->setText("Auditoría en ejecución en el daemon; vuelve a consultar en unos segundos.");
+                    auditPageLabel->setText("En ejecución"); auditReload->setEnabled(true); return;
+                }
+                if(state=="none"||total==0) {
+                    auditStateLabel->setText("No hay resultados de auditoría disponibles. Ejecuta la auditoría desde la CLI.");
+                    auditPageLabel->setText("Sin resultados"); auditReload->setEnabled(true); return;
+                }
+                auditStateLabel->setText(QStringLiteral("Último resultado disponible · %1 controles · solo lectura").arg(total));
+                loadAuditRows(generation);
+            });
+    }
+
+    void loadAuditRows(quint64 generation) {
+        const size_t count=std::min<size_t>(10,auditTotal>auditOffset?auditTotal-auditOffset:0);
+        auditRows=QList<QStringList>(static_cast<qsizetype>(count));
+        if(count==0) { renderAuditRows(); auditReload->setEnabled(true); return; }
+        auto remaining=std::make_shared<size_t>(count);
+        for(size_t i=0;i<count;++i) {
+            const size_t index=auditOffset+i;
+            requestIpc(QByteArray("AUDIT_PAGE ")+QByteArray::number(index),
+                [this,generation,index,remaining](const QByteArray &line) {
+                    if(generation!=auditGeneration) return;
+                    const auto x=ipcFields(line);
+                    if(line.startsWith("OK schema=1")&&x.value("audit_state")=="complete") {
+                        const QString record=x.value("audit_record");
+                        const auto r=ipcFields(QByteArray("RECORD ")+record.toUtf8());
+                        const QString check=r.value("check");
+                        if(!check.isEmpty()) {
+                            const QString category=r.value("category","unknown");
+                            const QString status=r.value("status","unknown");
+                            const QString severity=r.value("severity","unknown");
+                            const QString summary=r.value("summary","not_provided");
+                            const QString evidence=r.value("evidence","not_provided");
+                            const QString recommendation=r.value("recommendation","none");
+                            const QString source=r.value("source","unknown");
+                            const QString privilege=r.value("required_privilege","unknown");
+                            const QString context=r.value("execution_context","unknown");
+                            const QString duration=r.value("duration_ms","—");
+                            const QString timestamp=r.value("timestamp","—");
+                            const QStringList row={check,category,status,severity,summary,evidence,
+                                recommendation,source,privilege,context,duration,timestamp};
+                            auditRows[static_cast<qsizetype>(index-auditOffset)]=row;
+                        }
+                    }
+                    if(--(*remaining)==0) {
+                        if(generation==auditGeneration) {
+                            renderAuditRows();
+                            auditReload->setEnabled(true);
+                        }
+                    }
+                },32768);
+        }
+    }
+
+    void renderAuditRows() {
+        auditTable->clearContents();
+        auditTable->setRowCount(10);
+        int row=0;
+        for(const QStringList &data:auditRows) {
+            if(data.size()<12) continue;
+            const QString status=data.at(2).toLower();
+            QString statusLabel=status=="pass"||status=="ok"?"Correcto":
+                status=="warn"||status=="warning"?"Revisar":
+                status=="fail"||status=="error"?"Error":
+                status=="info"?"Informativo":status=="skip"?"Omitido":data.at(2);
+            QString area=data.at(1);
+            if(area=="system") area="Sistema";
+            else if(area=="ssh") area="SSH";
+            else if(area=="network") area="Red";
+            else if(area=="accounts") area="Cuentas";
+            else if(area=="integrity") area="Integridad";
+            else if(area=="vulnerability") area="Vulnerabilidades";
+            const QStringList cells={data.at(0),area,statusLabel,data.at(3)};
+            for(int col=0;col<4;++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                item->setForeground(statusLabel=="Correcto"?QColor("#15803d"):
+                    statusLabel=="Error"?QColor("#dc2626"):
+                    statusLabel=="Revisar"?QColor("#c2410c"):QColor("#536176"));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                auditTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · 10 por página")
+            .arg(auditTotal==0?QStringLiteral("0"):QString::number(auditOffset+1),
+                QString::number(auditOffset+static_cast<size_t>(row)),QString::number(auditTotal)));
+        auditPrevious->setEnabled(auditOffset>0);
+        auditNext->setEnabled(auditOffset+10<auditTotal);
+        filterAuditRows();
+        if(row>0) { auditTable->selectRow(0); showAuditDetail(0); }
+    }
+
+    void filterAuditRows() {
+        if(!auditTable||!auditSearch||!auditFilter) return;
+        const QString query=auditSearch->text().trimmed();
+        const QString filter=auditFilter->currentText();
+        for(int row=0;row<auditTable->rowCount();++row) {
+            bool match=true;
+            QString joined;
+            for(int col=0;col<auditTable->columnCount();++col)
+                if(auditTable->item(row,col)) joined+=auditTable->item(row,col)->text()+" ";
+            if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) match=false;
+            const QString status=auditTable->item(row,2)?auditTable->item(row,2)->text():QString();
+            if(filter=="Revisar"&&status!="Revisar") match=false;
+            else if(filter=="Correctos"&&status!="Correcto") match=false;
+            else if(filter=="Errores"&&status!="Error") match=false;
+            else if(filter=="Informativos"&&status!="Informativo") match=false;
+            else if(filter=="Omitidos"&&status!="Omitido") match=false;
+            auditTable->setRowHidden(row,!match||!auditTable->item(row,0));
+        }
+    }
+
+    void showAuditDetail(int row) {
+        if(row<0||row>=auditRows.size()) return;
+        const QStringList d=auditRows.at(row);
+        if(d.size()<12) return;
+        const QString status=d.at(2).toUpper();
+        auditDetailTitle->setText(d.at(0)+" · "+d.at(1));
+        auditDetailStatus->setText(status+" · "+d.at(3).toUpper());
+        auditDetailStatus->setStyleSheet(status=="PASS"||status=="OK"?
+            "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            status=="ERROR"||status=="FAIL"?
+            "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            "background:#fff7ed;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        auditDetailSummary->setText(d.at(4));
+        auditDetailEvidence->setText(d.at(5));
+        auditDetailRecommendation->setText(d.at(6));
+        auditDetailMeta->setText(QStringLiteral("Fuente: %1 · Privilegio: %2 · Contexto: %3 · %4 ms · %5")
+            .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
+    }
+
+
     QWidget *vulnerabilityPage() {
         auto *page=new QWidget;auto *v=new QVBoxLayout(page);v->setContentsMargins(0,0,0,0);v->setSpacing(12);
         auto *stats=new QGridLayout;stats->setSpacing(10);
