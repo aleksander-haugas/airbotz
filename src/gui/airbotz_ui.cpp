@@ -973,8 +973,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void refreshVulnerabilityPage() {
         const quint64 generation=++vulnGeneration;
-        vulnOffset=0; vulnSourceTotal=0;
+        vulnOffset=0; vulnTotal=0; vulnSourceTotal=0;
         vulnAllRows.clear(); vulnFilteredRows.clear(); vulnRows.clear();
+        vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
+        vulnTable->clearContents(); vulnTable->setRowCount(25);
+        vulnPageLabel->setText("Cargando relaciones…");
         vulnReload->setEnabled(false);
         vulnStateLabel->setText("Leyendo informe local de correlación…");
         requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
