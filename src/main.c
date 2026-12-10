@@ -1308,7 +1308,7 @@ persist_integrity_verify_report(int dirfd,
 {
     enum { REPORT_LIMIT = 65536, DISPLAY_LIMIT = 100, PATH_DISPLAY_LIMIT = 256 };
     char *data = NULL;
-    size_t used = 0, i, shown = 0;
+    size_t used = 0, i, shown = 0, total_changes, display_count;
     int n, rc = -1;
     time_t now = time(NULL);
 
@@ -1317,13 +1317,16 @@ persist_integrity_verify_report(int dirfd,
     data = calloc(1, REPORT_LIMIT);
     if (!data)
         return -1;
+    total_changes = result->changes.added + result->changes.removed +
+        result->changes.modified;
+    display_count = total_changes < DISPLAY_LIMIT ?
+        total_changes : DISPLAY_LIMIT;
     n = snprintf(data, REPORT_LIMIT,
         "integrity_report=1 timestamp=%lld entries=%zu unchanged=%zu added=%zu removed=%zu modified=%zu missing_optional_roots=%zu bytes_hashed=%llu integrity_count=%zu\n",
         (long long)now, result->scan.entries, result->changes.unchanged,
         result->changes.added, result->changes.removed,
         result->changes.modified, result->missing_optional_roots,
-        (unsigned long long)result->scan.bytes_hashed,
-        change_count < DISPLAY_LIMIT ? change_count : DISPLAY_LIMIT);
+        (unsigned long long)result->scan.bytes_hashed, display_count);
     if (n < 0 || (size_t)n >= REPORT_LIMIT)
         goto out;
     used = (size_t)n;
