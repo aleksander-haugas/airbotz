@@ -1219,7 +1219,7 @@ private:
                 }
                 apply_vulnerability_risk_style(item, risk);
             }
-            if (auto *resultsList = qobject_cast<VulnerabilityResultsList *>(state.list))
+            if (auto *resultsList = static_cast<VulnerabilityResultsList *>(state.list))
                 resultsList->distributeRows();
             if (state.type == QStringLiteral("packages")) {
                 vulnerability_package_risk_loaded_ = true;
