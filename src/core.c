@@ -10481,9 +10481,9 @@ audit_load_persisted_report(void)
             goto out;
     }
     data[used] = '\0';
-    if (strncmp(data, "airbotz_audit_report=1\\n", 23) != 0)
+    if (strncmp(data, "airbotz_audit_report=1\n", 23) != 0)
         goto out;
-    separator = strstr(data, "\\n\\n");
+    separator = strstr(data, "\n\n");
     if (!separator)
         goto out;
     separator += 2;
