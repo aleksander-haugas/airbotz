@@ -461,6 +461,8 @@ public:
         auto *scroll = new QScrollArea(content);
         scroll->setWidgetResizable(true);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        scroll->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         scroll->setFrameShape(QFrame::NoFrame);
         auto *pages_widget = new QWidget(scroll);
         pages_widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
@@ -1138,7 +1140,7 @@ private:
         connect(socket, &QLocalSocket::connected, socket,
             [socket, type = state.type, requested]() {
                 const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
-                    QByteArray(" ") + QByteArray::number(requested) + QByteArray(" 5\n");
+                    QByteArray(" ") + QByteArray::number(requested) + QByteArray("\n");
                 if (socket->write(request) != request.size() || !socket->flush())
                     socket->abort();
             });
@@ -1167,7 +1169,7 @@ private:
             bool countOk = false;
             const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
             if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
-                !countOk || count < 0 || count > 5) {
+                !countOk || count < 0 || count > 10) {
                 vulnerability_tab_states_[index].page_label->setText(
                     QStringLiteral("Respuesta IPC no válida"));
                 socket->setProperty("responseComplete", true);
@@ -1229,7 +1231,7 @@ private:
                             .arg(v.value(QStringLiteral("cve")),v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("priority")),v.value(QStringLiteral("kev")),v.value(QStringLiteral("epss")),v.value(QStringLiteral("epss_percentile")));
                 }
                 auto *item=new QListWidgetItem(display,state.list);
-                item->setSizeHint(QSize(0, 50));
+                item->setSizeHint(QSize(0, 46));
                 item->setData(Qt::UserRole,record);
                 QString risk;
                 if (state.type == QStringLiteral("inventory")) {
@@ -1261,7 +1263,7 @@ private:
                 }
             }
 
-            state.list->setFixedHeight(qMax(54, state.list->count() * 53 + 10));
+            state.list->setFixedHeight(qMax(54, state.list->count() * 49 + 8));
             stack_->updateGeometry();
             if (stack_->parentWidget()) stack_->parentWidget()->adjustSize();
             const size_t visible = static_cast<size_t>(state.list->count());
@@ -1270,7 +1272,7 @@ private:
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
-            state.next->setEnabled(state.offset + 5 < state.total);
+            state.next->setEnabled(state.offset + 10 < state.total);
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
         });
