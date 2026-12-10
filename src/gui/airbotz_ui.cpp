@@ -857,7 +857,7 @@ class AirBotzDashboard final : public QMainWindow {
         addVulnStat("PAQUETES AFECTADOS",&vulnPackagesValue,"Paquetes instalados con coincidencias VuXML.");
         addVulnStat("CVEs ÚNICAS",&vulnCvesValue,"Identificadores únicos correlacionados.");
         addVulnStat("CISA KEV",&vulnKevValue,"Coincidencias con explotación conocida.");
-        addVulnStat("EPSS ELEVADO",&vulnEpssValue,"Prioridad EPSS moderada o superior.");
+        addVulnStat("EPSS MODERADO+",&vulnEpssValue,"Prioridad moderada o elevada.");
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         vulnStateLabel=label("Esperando correlación local…","font-size:10px;font-weight:650;color:#64748b;");
