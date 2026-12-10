@@ -212,17 +212,14 @@ class Prototype final : public QMainWindow {
         };
         auto *connectivity=new QHBoxLayout; connectivity->setSpacing(8);
         addPanel(connectivity,"RED ASOCIADA","Lab-WiFi-Demo","wlan0 · 192.0.2.0/24 · BSSID del observador");
-        addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","Ruta local y caché ARP; sin consultas activas.");
-        v->addLayout(connectivity);
-
-        addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura.");
-        addPanel(connectivity,"DETECCIONES DE RED","3","Hallazgos observacionales agregados.");
+        addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","Ruta local; sin consultas activas.");
+        addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura pasiva.");
+        addPanel(connectivity,"DETECCIONES DE RED","3","Patrones detectados a partir del tráfico observado.");
         v->addLayout(connectivity);
 
         auto *inventoryStats=new QHBoxLayout; inventoryStats->setSpacing(8);
         addPanel(inventoryStats,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
         addPanel(inventoryStats,"DISPOSITIVOS OFFLINE","6","Sin observaciones recientes.");
-        addPanel(inventoryStats,"OBSERVACIONES ARP AIRBOTZ","24","Asociaciones aprendidas al observar tráfico ARP.");
         addPanel(inventoryStats,"REGISTROS IP PERSISTENTES","31","Histórico IP/MAC; una MAC puede tener varias IP.");
         v->addLayout(inventoryStats);
 
