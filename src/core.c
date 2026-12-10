@@ -10166,7 +10166,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
     char type[16], offset_text[24], extra;
     char report_path[PATH_MAX], inventory_path[PATH_MAX];
     char *report = NULL, *inventory = NULL, *end = NULL;
-    size_t report_len = 0, inventory_len = 0;
+    size_t report_len = 0, inventory_len = 0, response_used = 0;
     unsigned long offset;
     int parsed, rc = -1;
 
@@ -10201,7 +10201,7 @@ handle_readonly_vulnerability_page(const char *request, char *response,
         if (read_dashboard_vulnerability_file(inventory_path,
                 8U * 1024U * 1024U, &inventory, &inventory_len) != 0) {
             (void)snprintf(response, response_size,
-                "OK schema=1 vuln_state=missing vuln_type=inventory vuln_total=0 vuln_offset=%lu vuln_record=none\n",
+                "OK schema=1 vuln_state=missing vuln_type=inventory vuln_total=0 vuln_offset=%lu vuln_count=0\n",
                 offset);
             return 0;
         }
@@ -10241,21 +10241,27 @@ handle_readonly_vulnerability_page(const char *request, char *response,
             line = next + 1;
             index++;
         }
-        if (index == count) {
-            (void)snprintf(response, response_size,
-                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_record=none\n",
-                count, offset);
-            rc = 0;
-            goto out;
-        }
         {
-            char *next = strchr(line, '\n');
-            size_t length = next ? (size_t)(next - line) : strlen(line);
-            int n = snprintf(response, response_size,
-                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_record=%.*s\n",
-                count, offset, (int)length, line);
-            if (n < 0 || (size_t)n >= response_size)
-                goto out;
+            size_t batch_count = count - (size_t)offset;
+            size_t emitted;
+            int n;
+            if (batch_count > 25U) batch_count = 25U;
+            n = snprintf(response, response_size,
+                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_count=%zu\n",
+                count, offset, batch_count);
+            if (n < 0 || (size_t)n >= response_size) goto out;
+            response_used = (size_t)n;
+            for (emitted = 0; emitted < batch_count; emitted++) {
+                char *next = strchr(line, '\n');
+                size_t length = next ? (size_t)(next - line) : strlen(line);
+                n = snprintf(response + response_used,
+                    response_size - response_used, "%.*s\n",
+                    (int)length, line);
+                if (n < 0 || (size_t)n >= response_size - response_used)
+                    goto out;
+                response_used += (size_t)n;
+                if (next) line = next + 1;
+            }
         }
         rc = 0;
         goto out;
@@ -10300,30 +10306,36 @@ inventory_invalid:
         }
         if (offset > count)
             goto out;
-        line = report;
-        while (line && *line) {
-            char *next = strchr(line, '\n');
-            size_t length = next ? (size_t)(next - line) : strlen(line);
-            if (length >= prefix_len &&
-                strncmp(line, prefix, prefix_len) == 0) {
-                if (index++ == (size_t)offset) {
-                    int n = snprintf(response, response_size,
-                        "OK schema=1 vuln_state=available vuln_type=%s vuln_total=%zu vuln_offset=%lu vuln_record=%.*s\n",
-                        type, count, offset, (int)length, line);
-                    if (n < 0 || (size_t)n >= response_size)
-                        goto out;
-                    rc = 0;
-                    goto out;
-                }
-            }
-            if (!next) break;
-            line = next + 1;
-        }
         {
-            int n = snprintf(response, response_size,
-                "OK schema=1 vuln_state=available vuln_type=%s vuln_total=%zu vuln_offset=%lu vuln_record=none\n",
-                type, count, offset);
+            size_t batch_count = count - (size_t)offset, emitted = 0;
+            int n;
+            if (batch_count > 25U) batch_count = 25U;
+            n = snprintf(response, response_size,
+                "OK schema=1 vuln_state=available vuln_type=%s vuln_total=%zu vuln_offset=%lu vuln_count=%zu\n",
+                type, count, offset, batch_count);
             if (n < 0 || (size_t)n >= response_size)
+                goto out;
+            response_used = (size_t)n;
+            line = report;
+            while (line && *line && emitted < batch_count) {
+                char *next = strchr(line, '\n');
+                size_t length = next ? (size_t)(next - line) : strlen(line);
+                if (length >= prefix_len &&
+                    strncmp(line, prefix, prefix_len) == 0) {
+                    if (index++ >= (size_t)offset) {
+                        n = snprintf(response + response_used,
+                            response_size - response_used, "%.*s\n",
+                            (int)length, line);
+                        if (n < 0 || (size_t)n >= response_size - response_used)
+                            goto out;
+                        response_used += (size_t)n;
+                        emitted++;
+                    }
+                }
+                if (!next) break;
+                line = next + 1;
+            }
+            if (emitted != batch_count)
                 goto out;
         }
         rc = 0;
