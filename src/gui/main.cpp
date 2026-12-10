@@ -842,6 +842,14 @@ private:
         summary->addWidget(make_panel(QStringLiteral("PRIORIDAD"), QStringLiteral("—"), QStringLiteral("Conocidas como explotadas / EPSS elevado / moderado."), &vulnerability_priority_value_));
         layout->addLayout(summary);
 
+        auto *riskLegend = new QLabel(QStringLiteral(
+            "Riesgo: ROJO · CVE incluida en CISA KEV (explotación conocida)   "
+            "NARANJA · CVE afectada según VuXML   "
+            "VERDE · sin CVE afectada en el inventario local"), page);
+        riskLegend->setObjectName(QStringLiteral("muted"));
+        riskLegend->setWordWrap(true);
+        layout->addWidget(riskLegend);
+
         vulnerability_sources_value_ = new QLabel(QStringLiteral("Fuentes: pendientes de lectura."), page);
         vulnerability_sources_value_->setObjectName(QStringLiteral("muted"));
         vulnerability_sources_value_->setWordWrap(true);
@@ -870,7 +878,7 @@ private:
             list->setTextElideMode(Qt::ElideNone);
             list->setStyleSheet(QStringLiteral(
                 "QListWidget { background: #111c2c; border: 1px solid #2b3a50; border-radius: 9px; padding: 5px; } "
-                "QListWidget::item { background: #172234; border: 1px solid #2b3a50; border-radius: 7px; padding: 10px 12px; margin: 3px; } "
+                "QListWidget::item { border: 1px solid #2b3a50; border-radius: 7px; padding: 10px 12px; margin: 3px; } "
                 "QListWidget::item:selected { background: #263b55; border: 1px solid #60a5fa; }"));
             auto *pager = new QHBoxLayout();
             auto *previous = new QPushButton(QStringLiteral("Anterior"), tab);
