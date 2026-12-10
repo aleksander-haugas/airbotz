@@ -982,7 +982,7 @@ private:
                 bool timestampOk = false;
                 const qint64 timestamp = values.value(QStringLiteral("generated_at")).toLongLong(&timestampOk);
                 const QString generated = timestampOk
-                    ? QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC).toLocalTime().toString(Qt::ISODate)
+                    ? QDateTime::fromSecsSinceEpoch(timestamp).toLocalTime().toString(Qt::ISODate)
                     : QStringLiteral("fecha desconocida");
                 vulnerability_status_value_->setText(QStringLiteral("Informe local · %1").arg(generated));
                 vulnerability_sources_value_->setText(QStringLiteral("VuXML: local · CISA KEV: %1 · FIRST EPSS: %2 · relaciones afectadas: %3 · paquetes afectados: %4 · CVE únicas: %5")
