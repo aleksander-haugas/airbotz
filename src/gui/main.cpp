@@ -8,6 +8,7 @@
 #include <QHeaderView>
 #include <QFrame>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QHash>
 #include <QFile>
 #include <QFileInfo>
