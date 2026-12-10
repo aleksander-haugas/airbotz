@@ -1491,7 +1491,8 @@ private:
         layout->addLayout(grid);
 
         auto *traffic = new QHBoxLayout();
-        traffic->setSpacing(10);        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
+        traffic->setSpacing(10);
+        traffic->addWidget(make_panel(QStringLiteral("PAQUETES OBSERVADOS"), QStringLiteral("Sin consultar"), QStringLiteral("Contador de paquetes vistos por la captura."), &network_packets_value_));
         traffic->addWidget(make_panel(QStringLiteral("DETECCIONES DE RED"), QStringLiteral("Sin consultar"), QStringLiteral("Hallazgos agregados de reconocimiento observacional."), &network_findings_value_));
         layout->addLayout(traffic);
 
