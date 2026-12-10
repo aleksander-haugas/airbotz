@@ -857,11 +857,10 @@ private:
             QStringLiteral("findings"),
             QStringLiteral("inventory")
         };
-        const QStringList headers[3] = {
-            {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("CVEs"), QStringLiteral("KEV"), QStringLiteral("EPSS máx."), QStringLiteral("CVE prioritaria"), QStringLiteral("Prioridad"), QStringLiteral("VuXML"), QStringLiteral("Rango")},
-            {QStringLiteral("CVE"), QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Prioridad"), QStringLiteral("KEV"), QStringLiteral("EPSS"), QStringLiteral("Percentil"), QStringLiteral("VuXML"), QStringLiteral("Rango")},
-            {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Origen")}
-        };
+        const QStringList headers[3];
+        headers[0] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("CVEs"), QStringLiteral("KEV"), QStringLiteral("EPSS máx."), QStringLiteral("CVE prioritaria"), QStringLiteral("Prioridad"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
+        headers[1] = {QStringLiteral("CVE"), QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Prioridad"), QStringLiteral("KEV"), QStringLiteral("EPSS"), QStringLiteral("Percentil"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
+        headers[2] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Origen")};
         const int columnCounts[3] = {9, 9, 3};
         for (int i = 0; i < 3; ++i) {
             auto *tab = new QWidget(vulnerability_tabs_);
@@ -900,15 +899,15 @@ private:
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 25) {
-                    state.offset -= 25;
+                if (state.offset >= 50) {
+                    state.offset -= 50;
                     load_vulnerability_tab(i);
                 }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 25 < state.total) {
-                    state.offset += 25;
+                if (state.offset + 50 < state.total) {
+                    state.offset += 50;
                     load_vulnerability_tab(i);
                 }
             });
@@ -1009,8 +1008,6 @@ private:
         if (index < 0 || index >= 3) return;
         auto &state = vulnerability_tab_states_[index];
         state.table->setRowCount(0);
-        state.batch_next = state.offset;
-        state.batch_end = state.offset + 25;
         state.page_label->setText(QStringLiteral("Cargando…"));
         state.previous->setEnabled(state.offset > 0);
         state.next->setEnabled(false);
@@ -1056,7 +1053,7 @@ private:
             bool countOk = false;
             const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
             if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
-                !countOk || count < 0 || count > 25) {
+                !countOk || count < 0 || count > 50) {
                 vulnerability_tab_states_[index].page_label->setText(
                     QStringLiteral("Respuesta IPC no válida"));
                 socket->setProperty("responseComplete", true);
@@ -1133,7 +1130,7 @@ private:
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
-            state.next->setEnabled(state.offset + 25 < state.total);
+            state.next->setEnabled(state.offset + 50 < state.total);
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
         });
