@@ -376,32 +376,6 @@ vuxml_details_for_cves(const QStringList &requestedCves)
     return html;
 }
 
-class VulnerabilityResultsList final : public QListWidget {
-public:
-    using QListWidget::QListWidget;
-    void updateContentGeometry() {
-        const int textWidth = qMax(160, viewport()->width() - 34);
-        const QFontMetrics metrics(font());
-        int contentHeight = 0;
-        for (int i = 0; i < count(); ++i) {
-            auto *entry = item(i);
-            const QRect bounds = metrics.boundingRect(QRect(0, 0, textWidth, 1200),
-                Qt::TextWordWrap, entry->text());
-            const int rowHeight = qMax(44, bounds.height() + 18);
-            entry->setSizeHint(QSize(0, rowHeight));
-            contentHeight += rowHeight;
-        }
-        contentHeight += qMax(0, count() - 1) * spacing();
-        setFixedHeight(qMax(48, contentHeight + 2 * frameWidth() + 14));
-        updateGeometry();
-    }
-protected:
-    void resizeEvent(QResizeEvent *event) override {
-        QListWidget::resizeEvent(event);
-        updateContentGeometry();
-    }
-};
-
 class AirBotzWindow final : public QMainWindow {
 public:
     AirBotzWindow() {
@@ -842,77 +816,100 @@ private:
     }
     QWidget *make_vulnerabilities_page() {
         auto *page = new QWidget();
+        page->setMinimumWidth(0);
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(8);
+        layout->setSpacing(12);
+
         auto *toolbar = new QHBoxLayout();
+        toolbar->setContentsMargins(0, 0, 0, 0);
+        toolbar->setSpacing(10);
         auto *refresh = new QPushButton(QStringLiteral("Leer informe local"), page);
         refresh->setObjectName(QStringLiteral("secondaryButton"));
+        refresh->setMinimumWidth(150);
         vulnerability_status_value_ = new QLabel(QStringLiteral("Sin consultar"), page);
         vulnerability_status_value_->setObjectName(QStringLiteral("muted"));
+        vulnerability_status_value_->setMinimumWidth(0);
         toolbar->addWidget(refresh);
         toolbar->addWidget(vulnerability_status_value_, 1);
         layout->addLayout(toolbar);
 
         auto *summary = new QHBoxLayout();
-        summary->setSpacing(8);
+        summary->setContentsMargins(0, 0, 0, 0);
+        summary->setSpacing(10);
         auto addMetric = [page, summary](const QString &heading,
                                          const QString &value, QLabel **out) {
             auto *panel = new QFrame(page);
             panel->setObjectName(QStringLiteral("panel"));
+            panel->setMinimumWidth(0);
+            panel->setFixedHeight(82);
+            panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             auto *box = new QVBoxLayout(panel);
-            box->setContentsMargins(10, 7, 10, 7);
-            box->setSpacing(3);
+            box->setContentsMargins(12, 9, 12, 9);
+            box->setSpacing(5);
             auto *title = new QLabel(heading, panel);
             title->setObjectName(QStringLiteral("panelTitle"));
-            title->setWordWrap(true);
+            title->setMinimumWidth(0);
             auto *number = new QLabel(value, panel);
             number->setObjectName(QStringLiteral("panelValue"));
-            number->setWordWrap(true);
             number->setMinimumWidth(0);
+            number->setWordWrap(true);
             if (heading == QStringLiteral("PRIORIDAD"))
-                number->setStyleSheet(QStringLiteral("font-size: 12px;"));
+                number->setStyleSheet(QStringLiteral("font-size: 11px;"));
             box->addWidget(title);
-            box->addWidget(number);
-            panel->setFixedHeight(76);
-            panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            box->addWidget(number, 1);
             *out = number;
             summary->addWidget(panel, 1);
         };
-        addMetric(QStringLiteral("PAQUETES"), QStringLiteral("—"), &vulnerability_inventory_value_);
+        addMetric(QStringLiteral("PAQUETES INSTALADOS"), QStringLiteral("—"), &vulnerability_inventory_value_);
         addMetric(QStringLiteral("CVEs ÚNICAS"), QStringLiteral("—"), &vulnerability_cves_value_);
-        addMetric(QStringLiteral("RELACIONES KEV"), QStringLiteral("—"), &vulnerability_kev_value_);
+        addMetric(QStringLiteral("CVEs EN KEV"), QStringLiteral("—"), &vulnerability_kev_value_);
         addMetric(QStringLiteral("PRIORIDAD"), QStringLiteral("—"), &vulnerability_priority_value_);
         layout->addLayout(summary);
 
+        auto *sourcesPanel = new QFrame(page);
+        sourcesPanel->setObjectName(QStringLiteral("panel"));
+        sourcesPanel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        auto *sourcesLayout = new QVBoxLayout(sourcesPanel);
+        sourcesLayout->setContentsMargins(12, 8, 12, 8);
+        sourcesLayout->setSpacing(4);
         auto *riskLegend = new QLabel(QStringLiteral(
-            "Riesgo: ROJO · KEV   NARANJA · afectada según VuXML   VERDE · sin CVE afectada"), page);
+            "RIESGO   Rojo: CISA KEV   ·   Naranja: afectada según VuXML   ·   Verde: sin CVE afectada"), sourcesPanel);
         riskLegend->setObjectName(QStringLiteral("muted"));
         riskLegend->setWordWrap(true);
-        layout->addWidget(riskLegend);
         vulnerability_sources_value_ = new QLabel(
-            QStringLiteral("Fuentes locales: pendientes de lectura."), page);
+            QStringLiteral("Fuentes locales: pendientes de lectura."), sourcesPanel);
         vulnerability_sources_value_->setObjectName(QStringLiteral("muted"));
         vulnerability_sources_value_->setWordWrap(true);
-        layout->addWidget(vulnerability_sources_value_);
+        vulnerability_sources_value_->setMinimumWidth(0);
+        sourcesLayout->addWidget(riskLegend);
+        sourcesLayout->addWidget(vulnerability_sources_value_);
+        layout->addWidget(sourcesPanel);
 
         vulnerability_tabs_ = new QTabWidget(page);
-        vulnerability_tabs_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+        vulnerability_tabs_->setMinimumWidth(0);
+        vulnerability_tabs_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         const QStringList tabNames = {QStringLiteral("Paquetes afectados"),
             QStringLiteral("CVE y avisos"), QStringLiteral("Inventario completo")};
         const QStringList tabTypes = {QStringLiteral("packages"),
             QStringLiteral("findings"), QStringLiteral("inventory")};
         for (int i = 0; i < 3; ++i) {
             auto *tab = new QWidget(vulnerability_tabs_);
+            tab->setMinimumWidth(0);
             auto *tabLayout = new QVBoxLayout(tab);
-            tabLayout->setContentsMargins(0, 5, 0, 0);
-            tabLayout->setSpacing(6);
-            auto *list = new VulnerabilityResultsList(tab);
+            tabLayout->setContentsMargins(0, 8, 0, 0);
+            tabLayout->setSpacing(8);
+
+            auto *list = new QListWidget(tab);
+            list->setMinimumWidth(0);
+            list->setMinimumHeight(54);
+            list->setFixedHeight(54);
             list->setSelectionMode(QAbstractItemView::SingleSelection);
+            list->setUniformItemSizes(true);
             list->setSpacing(3);
-            list->setAlternatingRowColors(true);
-            list->setWordWrap(true);
-            list->setTextElideMode(Qt::ElideNone);
+            list->setAlternatingRowColors(false);
+            list->setWordWrap(false);
+            list->setTextElideMode(Qt::ElideRight);
             list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             list->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -920,17 +917,22 @@ private:
                 "QListWidget { background:#111c2c; border:1px solid #2b3a50; border-radius:8px; padding:4px; } "
                 "QListWidget::item { border:1px solid #2b3a50; border-radius:6px; padding:5px 8px; margin:1px; } "
                 "QListWidget::item:selected { background:#263b55; border:1px solid #60a5fa; }"));
+
             auto *pager = new QHBoxLayout();
+            pager->setContentsMargins(0, 0, 0, 0);
+            pager->setSpacing(8);
             auto *previous = new QPushButton(QStringLiteral("Anterior"), tab);
             auto *next = new QPushButton(QStringLiteral("Siguiente"), tab);
             auto *pageLabel = new QLabel(QStringLiteral("Sin datos"), tab);
             pageLabel->setObjectName(QStringLiteral("muted"));
             pager->addWidget(previous);
             pager->addWidget(next);
-            pager->addWidget(pageLabel, 1);
+            pager->addStretch(1);
+            pager->addWidget(pageLabel);
             tabLayout->addWidget(list);
             tabLayout->addLayout(pager);
             vulnerability_tabs_->addTab(tab, tabNames.at(i));
+
             vulnerability_tab_states_[i].type = tabTypes.at(i);
             vulnerability_tab_states_[i].list = list;
             vulnerability_tab_states_[i].page_label = pageLabel;
@@ -938,18 +940,19 @@ private:
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 6) { state.offset -= 6; load_vulnerability_tab(i); }
+                if (state.offset >= 5) { state.offset -= 5; load_vulnerability_tab(i); }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 6 < state.total) { state.offset += 6; load_vulnerability_tab(i); }
+                if (state.offset + 5 < state.total) { state.offset += 5; load_vulnerability_tab(i); }
             });
             connect(list, &QListWidget::itemClicked, this, [this, i](QListWidgetItem *item) {
                 if (item) show_vulnerability_detail(item->data(Qt::UserRole).toString(),
                     vulnerability_tab_states_[i].type);
             });
         }
-        layout->addWidget(vulnerability_tabs_);
+        layout->addWidget(vulnerability_tabs_, 0);
+
         connect(refresh, &QPushButton::clicked, this, [this]() {
             const int index = vulnerability_tabs_->currentIndex();
             vulnerability_tab_states_[index].offset = 0;
@@ -1151,7 +1154,7 @@ private:
             bool countOk = false;
             const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
             if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
-                !countOk || count < 0 || count > 6) {
+                !countOk || count < 0 || count > 5) {
                 vulnerability_tab_states_[index].page_label->setText(
                     QStringLiteral("Respuesta IPC no válida"));
                 socket->setProperty("responseComplete", true);
@@ -1212,7 +1215,7 @@ private:
                         display=QStringLiteral("%1  ·  %2 %3\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
                             .arg(v.value(QStringLiteral("cve")),v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("priority")),v.value(QStringLiteral("kev")),v.value(QStringLiteral("epss")),v.value(QStringLiteral("epss_percentile")));
                 }
-                auto *item=new QListWidgetItem(display,state.list);
+                auto *item=new QListWidgetItem(display,state.list);\n                item->setSizeHint(QSize(0, 50));
                 item->setData(Qt::UserRole,record);
                 QString risk;
                 if (state.type == QStringLiteral("inventory")) {
@@ -1230,8 +1233,7 @@ private:
                 }
                 apply_vulnerability_risk_style(item, risk);
             }
-            if (auto *resultsList = static_cast<VulnerabilityResultsList *>(state.list))
-                resultsList->updateContentGeometry();
+
             if (state.type == QStringLiteral("packages")) {
                 vulnerability_package_risk_loaded_ = true;
                 auto &inventoryState = vulnerability_tab_states_[2];
@@ -1244,15 +1246,14 @@ private:
                             QStringLiteral("green")));
                 }
             }
-            if (auto *resultsList = static_cast<VulnerabilityResultsList *>(state.list))
-                resultsList->updateContentGeometry();
-            const size_t visible = static_cast<size_t>(state.list->count());
+
+            state.list->setFixedHeight(qMax(54, state.list->count() * 53 + 10));\n            const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
-            state.next->setEnabled(state.offset + 6 < state.total);
+            state.next->setEnabled(state.offset + 5 < state.total);
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
         });
