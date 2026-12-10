@@ -31,6 +31,7 @@
 #include <QTimer>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTabWidget>
 #include <QAbstractItemView>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -587,6 +588,19 @@ protected:
     }
 
 private:
+    struct VulnerabilityTabState {
+        QString type;
+        QTableWidget *table = nullptr;
+        QLabel *detail = nullptr;
+        QLabel *page_label = nullptr;
+        QPushButton *previous = nullptr;
+        QPushButton *next = nullptr;
+        size_t offset = 0;
+        size_t total = 0;
+        size_t batch_next = 0;
+        size_t batch_end = 0;
+    };
+
     void set_status_badge(QLabel *label, const QString &text, bool enabled,
                           bool disconnected = false) {
         if (!label)
@@ -801,24 +815,311 @@ private:
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(14);
+        layout->setSpacing(12);
         auto *title = new QLabel(QStringLiteral("Inteligencia de vulnerabilidades"), page);
         title->setStyleSheet(QStringLiteral("color: #f8fafc; background: transparent; font-size: 18px; font-weight: 700;"));
-        auto *subtitle = new QLabel(QStringLiteral("Módulo independiente de Auditoría del sistema. Correlaciona el inventario local de paquetes con VuXML, CISA KEV y FIRST EPSS, y prioriza los avisos por evidencia."), page);
+        auto *subtitle = new QLabel(QStringLiteral("Inventario local, avisos VuXML y enriquecimiento CISA KEV / FIRST EPSS. Separado de Auditoría del sistema."), page);
         subtitle->setObjectName(QStringLiteral("muted"));
         subtitle->setWordWrap(true);
         layout->addWidget(title);
         layout->addWidget(subtitle);
+
+        auto *toolbar = new QHBoxLayout();
+        auto *refresh = new QPushButton(QStringLiteral("Leer informe local"), page);
+        refresh->setObjectName(QStringLiteral("secondaryButton"));
+        vulnerability_status_value_ = new QLabel(QStringLiteral("Sin consultar"), page);
+        vulnerability_status_value_->setObjectName(QStringLiteral("muted"));
+        toolbar->addWidget(refresh);
+        toolbar->addWidget(vulnerability_status_value_, 1);
+        layout->addLayout(toolbar);
+
         auto *summary = new QHBoxLayout();
-        summary->setSpacing(14);
-        summary->addWidget(make_panel(QStringLiteral("INVENTARIO DE PAQUETES"), QStringLiteral("Pendiente de consulta"), QStringLiteral("Paquetes instalados, versión y origen registrados localmente.")));
-        summary->addWidget(make_panel(QStringLiteral("VULNERABILIDADES"), QStringLiteral("Pendiente de consulta"), QStringLiteral("Relación paquete → versión afectada → CVE → aviso VuXML.")));
-        summary->addWidget(make_panel(QStringLiteral("PRIORIZACIÓN"), QStringLiteral("Pendiente de consulta"), QStringLiteral("CISA KEV, puntuación EPSS y prioridad explicable por CVE.")));
+        summary->setSpacing(12);
+        summary->addWidget(make_panel(QStringLiteral("PAQUETES INVENTARIADOS"), QStringLiteral("—"), QStringLiteral("Inventario local de pkg."), &vulnerability_inventory_value_));
+        summary->addWidget(make_panel(QStringLiteral("CVEs ÚNICAS"), QStringLiteral("—"), QStringLiteral("CVE distintas asociadas a versiones instaladas."), &vulnerability_cves_value_));
+        summary->addWidget(make_panel(QStringLiteral("RELACIONES KEV"), QStringLiteral("—"), QStringLiteral("Relaciones CVE/paquete incluidas en CISA KEV."), &vulnerability_kev_value_));
+        summary->addWidget(make_panel(QStringLiteral("PRIORIDAD"), QStringLiteral("—"), QStringLiteral("Conocidas como explotadas / EPSS elevado / moderado."), &vulnerability_priority_value_));
         layout->addLayout(summary);
-        layout->addWidget(make_panel(QStringLiteral("ACTUALIZACIÓN DE FUENTES"), QStringLiteral("Operación explícita por CLI"), QStringLiteral("VuXML se consulta desde la base local de FreeBSD. Las actualizaciones de CISA KEV y FIRST EPSS seguirán siendo manuales y nunca se descargarán al abrir esta página.")));
-        layout->addWidget(make_panel(QStringLiteral("LÍMITE DE SEGURIDAD"), QStringLiteral("Solo lectura"), QStringLiteral("La GUI no ejecuta pkg, no descarga catálogos, no actualiza paquetes ni modifica el sistema. Las consultas y actualizaciones administrativas permanecen en la CLI.")));
-        layout->addStretch();
+
+        vulnerability_sources_value_ = new QLabel(QStringLiteral("Fuentes: pendientes de lectura."), page);
+        vulnerability_sources_value_->setObjectName(QStringLiteral("muted"));
+        vulnerability_sources_value_->setWordWrap(true);
+        layout->addWidget(vulnerability_sources_value_);
+
+        vulnerability_tabs_ = new QTabWidget(page);
+        const QStringList tabNames = {
+            QStringLiteral("Paquetes afectados"),
+            QStringLiteral("CVE y avisos"),
+            QStringLiteral("Inventario completo")
+        };
+        const QStringList tabTypes = {
+            QStringLiteral("packages"),
+            QStringLiteral("findings"),
+            QStringLiteral("inventory")
+        };
+        const QStringList headers[3] = {
+            {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("CVEs"), QStringLiteral("KEV"), QStringLiteral("EPSS máx."), QStringLiteral("CVE prioritaria"), QStringLiteral("Prioridad"), QStringLiteral("VuXML"), QStringLiteral("Rango")},
+            {QStringLiteral("CVE"), QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Prioridad"), QStringLiteral("KEV"), QStringLiteral("EPSS"), QStringLiteral("Percentil"), QStringLiteral("VuXML"), QStringLiteral("Rango")},
+            {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Origen")}
+        };
+        const int columnCounts[3] = {9, 9, 3};
+        for (int i = 0; i < 3; ++i) {
+            auto *tab = new QWidget(vulnerability_tabs_);
+            auto *tabLayout = new QVBoxLayout(tab);
+            tabLayout->setContentsMargins(0, 8, 0, 0);
+            auto *table = new QTableWidget(tab);
+            table->setColumnCount(columnCounts[i]);
+            table->setHorizontalHeaderLabels(headers[i]);
+            table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            table->setSelectionBehavior(QAbstractItemView::SelectRows);
+            table->setSelectionMode(QAbstractItemView::SingleSelection);
+            table->verticalHeader()->setVisible(false);
+            table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+            table->horizontalHeader()->setStretchLastSection(true);
+            table->setAlternatingRowColors(true);
+            auto *detail = new QLabel(QStringLiteral("Selecciona una fila para consultar sus datos."), tab);
+            detail->setObjectName(QStringLiteral("muted"));
+            detail->setWordWrap(true);
+            auto *pager = new QHBoxLayout();
+            auto *previous = new QPushButton(QStringLiteral("Anterior"), tab);
+            auto *next = new QPushButton(QStringLiteral("Siguiente"), tab);
+            auto *pageLabel = new QLabel(QStringLiteral("Sin datos"), tab);
+            pageLabel->setObjectName(QStringLiteral("muted"));
+            pager->addWidget(previous);
+            pager->addWidget(next);
+            pager->addWidget(pageLabel, 1);
+            tabLayout->addWidget(table, 1);
+            tabLayout->addWidget(detail);
+            tabLayout->addLayout(pager);
+            vulnerability_tabs_->addTab(tab, tabNames.at(i));
+            vulnerability_tab_states_[i].type = tabTypes.at(i);
+            vulnerability_tab_states_[i].table = table;
+            vulnerability_tab_states_[i].detail = detail;
+            vulnerability_tab_states_[i].page_label = pageLabel;
+            vulnerability_tab_states_[i].previous = previous;
+            vulnerability_tab_states_[i].next = next;
+            connect(previous, &QPushButton::clicked, this, [this, i]() {
+                auto &state = vulnerability_tab_states_[i];
+                if (state.offset >= 25) {
+                    state.offset -= 25;
+                    load_vulnerability_tab(i);
+                }
+            });
+            connect(next, &QPushButton::clicked, this, [this, i]() {
+                auto &state = vulnerability_tab_states_[i];
+                if (state.offset + 25 < state.total) {
+                    state.offset += 25;
+                    load_vulnerability_tab(i);
+                }
+            });
+            connect(table, &QTableWidget::itemSelectionChanged, this, [this, i]() {
+                auto &state = vulnerability_tab_states_[i];
+                const int row = state.table->currentRow();
+                if (row < 0 || !state.table->item(row, 0)) return;
+                state.detail->setText(state.table->item(row, 0)->data(Qt::UserRole).toString());
+            });
+        }
+        layout->addWidget(vulnerability_tabs_, 1);
+        auto *note = new QLabel(QStringLiteral("Solo lectura: esta página no ejecuta pkg ni descarga catálogos. Para regenerar los datos usa explícitamente la CLI: sudo airbotz vulnerability correlate. Las actualizaciones de KEV y EPSS también son operaciones explícitas."), page);
+        note->setObjectName(QStringLiteral("muted"));
+        note->setWordWrap(true);
+        layout->addWidget(note);
+
+        connect(refresh, &QPushButton::clicked, this, [this]() {
+            request_vulnerability_summary();
+            load_vulnerability_tab(vulnerability_tabs_->currentIndex());
+        });
+        connect(vulnerability_tabs_, &QTabWidget::currentChanged, this,
+            [this](int index) { load_vulnerability_tab(index); });
+        request_vulnerability_summary();
+        load_vulnerability_tab(0);
         return page;
+    }
+
+    void request_vulnerability_summary() {
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        auto *socket = new QLocalSocket(this);
+        socket->setProperty("responseBuffer", QByteArray());
+        connect(socket, &QLocalSocket::connected, this, [socket]() {
+            const QByteArray request("VULN_PAGE summary 0\\n");
+            if (socket->write(request) != request.size() || !socket->flush())
+                socket->abort();
+        });
+        connect(socket, &QLocalSocket::readyRead, this, [socket, this]() {
+            QByteArray buffer = socket->property("responseBuffer").toByteArray();
+            buffer.append(socket->readAll());
+            if (buffer.size() > 131072) {
+                vulnerability_status_value_->setText(QStringLiteral("Respuesta demasiado grande"));
+                socket->abort(); socket->deleteLater(); return;
+            }
+            const qsizetype newline = buffer.indexOf('\\n');
+            if (newline < 0) { socket->setProperty("responseBuffer", buffer); return; }
+            const QString line = QString::fromUtf8(buffer.left(newline));
+            const QStringList tokens = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> values;
+            for (qsizetype i = 1; i < tokens.size(); ++i) {
+                const qsizetype equals = tokens.at(i).indexOf(QLatin1Char('='));
+                if (equals > 0) values.insert(tokens.at(i).left(equals), tokens.at(i).mid(equals + 1));
+            }
+            if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK")) {
+                vulnerability_status_value_->setText(QStringLiteral("No se pudo leer el informe"));
+            } else if (values.value(QStringLiteral("vuln_state")) != QStringLiteral("available")) {
+                vulnerability_status_value_->setText(QStringLiteral("Sin informe. Ejecuta la correlación desde la CLI."));
+                vulnerability_inventory_value_->setText(QStringLiteral("—"));
+                vulnerability_cves_value_->setText(QStringLiteral("—"));
+                vulnerability_kev_value_->setText(QStringLiteral("—"));
+                vulnerability_priority_value_->setText(QStringLiteral("—"));
+                vulnerability_sources_value_->setText(QStringLiteral("Genera primero el inventario y el informe de correlación local."));
+            } else {
+                vulnerability_inventory_value_->setText(values.value(QStringLiteral("inventory_packages"), QStringLiteral("—")));
+                vulnerability_cves_value_->setText(values.value(QStringLiteral("unique_cves"), QStringLiteral("—")));
+                vulnerability_kev_value_->setText(values.value(QStringLiteral("priority_known_exploited"), QStringLiteral("—")));
+                vulnerability_priority_value_->setText(QStringLiteral("KEV %1 · EPSS alto %2 · medio %3")
+                    .arg(values.value(QStringLiteral("priority_known_exploited"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("priority_elevated"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("priority_moderate"), QStringLiteral("0"))));
+                bool timestampOk = false;
+                const qint64 timestamp = values.value(QStringLiteral("generated_at")).toLongLong(&timestampOk);
+                const QString generated = timestampOk
+                    ? QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC).toLocalTime().toString(Qt::ISODate)
+                    : QStringLiteral("fecha desconocida");
+                vulnerability_status_value_->setText(QStringLiteral("Informe local · %1").arg(generated));
+                vulnerability_sources_value_->setText(QStringLiteral("VuXML: local · CISA KEV: %1 · FIRST EPSS: %2 · relaciones afectadas: %3 · paquetes afectados: %4 · CVE únicas: %5")
+                    .arg(values.value(QStringLiteral("kev_catalog"), QStringLiteral("unknown")))
+                    .arg(values.value(QStringLiteral("epss_catalog"), QStringLiteral("unknown")))
+                    .arg(values.value(QStringLiteral("matches"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("unique_packages"), QStringLiteral("0")))
+                    .arg(values.value(QStringLiteral("unique_cves"), QStringLiteral("0"))));
+            }
+            socket->setProperty("responseComplete", true);
+            socket->disconnectFromServer();
+        });
+        connect(socket, &QLocalSocket::errorOccurred, this,
+            [socket, this](QLocalSocket::LocalSocketError) {
+                if (socket->property("responseComplete").toBool()) return;
+                vulnerability_status_value_->setText(QStringLiteral("Daemon no disponible o IPC rechazado"));
+                socket->deleteLater();
+            });
+        connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+        socket->connectToServer(path, QIODevice::ReadWrite);
+    }
+
+    void load_vulnerability_tab(int index) {
+        if (index < 0 || index >= 3) return;
+        auto &state = vulnerability_tab_states_[index];
+        state.table->setRowCount(0);
+        state.batch_next = state.offset;
+        state.batch_end = state.offset + 25;
+        state.page_label->setText(QStringLiteral("Cargando…"));
+        state.previous->setEnabled(state.offset > 0);
+        state.next->setEnabled(false);
+        request_vulnerability_tab_item(index);
+    }
+
+    void request_vulnerability_tab_item(int index) {
+        auto &state = vulnerability_tab_states_[index];
+        if (state.batch_next >= state.batch_end ||
+            (state.total > 0 && state.batch_next >= state.total)) {
+            const size_t visible = static_cast<size_t>(state.table->rowCount());
+            const size_t first = state.total == 0 ? 0 : state.offset + 1;
+            const size_t last = state.offset + visible;
+            state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
+                QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
+            state.previous->setEnabled(state.offset > 0);
+            state.next->setEnabled(state.offset + 25 < state.total);
+            return;
+        }
+        const size_t requested = state.batch_next;
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        auto *socket = new QLocalSocket(this);
+        socket->setProperty("responseBuffer", QByteArray());
+        connect(socket, &QLocalSocket::connected, socket, [socket, type = state.type, requested]() {
+            const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
+                QByteArray(" ") + QByteArray::number(requested) + QByteArray("\\n");
+            if (socket->write(request) != request.size() || !socket->flush())
+                socket->abort();
+        });
+        connect(socket, &QLocalSocket::readyRead, this, [socket, this, index, requested]() {
+            QByteArray buffer = socket->property("responseBuffer").toByteArray();
+            buffer.append(socket->readAll());
+            if (buffer.size() > 131072) {
+                auto &state = vulnerability_tab_states_[index];
+                state.page_label->setText(QStringLiteral("Respuesta demasiado grande"));
+                socket->abort(); socket->deleteLater(); return;
+            }
+            const qsizetype newline = buffer.indexOf('\\n');
+            if (newline < 0) { socket->setProperty("responseBuffer", buffer); return; }
+            const QString line = QString::fromUtf8(buffer.left(newline));
+            const QStringList tokens = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> values;
+            for (qsizetype i = 1; i < tokens.size(); ++i) {
+                const qsizetype equals = tokens.at(i).indexOf(QLatin1Char('='));
+                if (equals > 0) values.insert(tokens.at(i).left(equals), tokens.at(i).mid(equals + 1));
+            }
+            auto &state = vulnerability_tab_states_[index];
+            if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK")) {
+                state.page_label->setText(QStringLiteral("Error al consultar datos locales"));
+                socket->abort(); socket->deleteLater(); return;
+            }
+            bool totalOk = false;
+            const qulonglong total = values.value(QStringLiteral("vuln_total")).toULongLong(&totalOk);
+            if (totalOk) state.total = static_cast<size_t>(total);
+            const QString status = values.value(QStringLiteral("vuln_state"));
+            const int marker = line.indexOf(QStringLiteral("vuln_record="));
+            QString record = marker >= 0 ? line.mid(marker + 12) : QString();
+            if (record == QStringLiteral("none") || status != QStringLiteral("available")) {
+                state.batch_next = state.batch_end;
+                socket->setProperty("responseComplete", true);
+                socket->disconnectFromServer();
+                QTimer::singleShot(0, this, [this, index]() { request_vulnerability_tab_item(index); });
+                return;
+            }
+            QStringList cells;
+            if (state.type == QStringLiteral("inventory")) {
+                cells = record.split(QLatin1Char('|'));
+            } else {
+                const QStringList recordTokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                QHash<QString, QString> item;
+                for (qsizetype i = 1; i < recordTokens.size(); ++i) {
+                    const qsizetype equals = recordTokens.at(i).indexOf(QLatin1Char('='));
+                    if (equals > 0) item.insert(recordTokens.at(i).left(equals), recordTokens.at(i).mid(equals + 1));
+                }
+                if (state.type == QStringLiteral("packages")) {
+                    cells = {item.value(QStringLiteral("package")), item.value(QStringLiteral("version")),
+                        item.value(QStringLiteral("affected_cves")), item.value(QStringLiteral("kev_cves")),
+                        item.value(QStringLiteral("max_epss")), item.value(QStringLiteral("top_cve")),
+                        item.value(QStringLiteral("top_priority")), item.value(QStringLiteral("top_vuxml")),
+                        item.value(QStringLiteral("top_range"))};
+                } else {
+                    cells = {item.value(QStringLiteral("cve")), item.value(QStringLiteral("package")),
+                        item.value(QStringLiteral("version")), item.value(QStringLiteral("priority")),
+                        item.value(QStringLiteral("kev")), item.value(QStringLiteral("epss")),
+                        item.value(QStringLiteral("epss_percentile")), item.value(QStringLiteral("vuxml")),
+                        item.value(QStringLiteral("range"))};
+                }
+            }
+            const int row = state.table->rowCount();
+            state.table->insertRow(row);
+            for (int column = 0; column < cells.size(); ++column) {
+                auto *cell = new QTableWidgetItem(cells.at(column));
+                if (column == 0) cell->setData(Qt::UserRole, record);
+                state.table->setItem(row, column, cell);
+            }
+            state.batch_next = requested + 1;
+            socket->setProperty("responseComplete", true);
+            socket->disconnectFromServer();
+            QTimer::singleShot(0, this, [this, index]() { request_vulnerability_tab_item(index); });
+        });
+        connect(socket, &QLocalSocket::errorOccurred, this,
+            [socket, this, index](QLocalSocket::LocalSocketError) {
+                if (socket->property("responseComplete").toBool()) return;
+                vulnerability_tab_states_[index].page_label->setText(QStringLiteral("Error al consultar el socket de solo lectura"));
+                socket->deleteLater();
+            });
+        connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+        socket->connectToServer(path, QIODevice::ReadWrite);
     }
     QWidget *make_audit_page() {
         auto *page = new QWidget();
@@ -1830,6 +2131,14 @@ private:
     QLabel *audit_evidence_value_ = nullptr;
     QLabel *audit_recommendation_value_ = nullptr;
     QLabel *audit_page_label_ = nullptr;
+    QLabel *vulnerability_status_value_ = nullptr;
+    QLabel *vulnerability_inventory_value_ = nullptr;
+    QLabel *vulnerability_cves_value_ = nullptr;
+    QLabel *vulnerability_kev_value_ = nullptr;
+    QLabel *vulnerability_priority_value_ = nullptr;
+    QLabel *vulnerability_sources_value_ = nullptr;
+    QTabWidget *vulnerability_tabs_ = nullptr;
+    VulnerabilityTabState vulnerability_tab_states_[3];
     QTableWidget *audit_table_ = nullptr;
     QTableWidget *audit_package_table_ = nullptr;
     QLabel *audit_package_title_ = nullptr;
