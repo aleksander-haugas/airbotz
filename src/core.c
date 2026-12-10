@@ -10436,6 +10436,78 @@ audit_page_append_b64(char *response, size_t response_size, size_t *used,
 }
 
 /*
+ * Load the most recently completed CLI audit. The report file is written by
+ * the root CLI with restrictive permissions and an atomic rename; the GUI
+ * reaches it only through this bounded read-only IPC path.
+ */
+static int
+audit_load_persisted_report(void)
+{
+    struct stat directory_st, file_st;
+    char *data = NULL, *separator;
+    size_t used = 0;
+    int storage_fd = -1, reports_fd = -1, fd = -1, rc = -1;
+
+    storage_fd = path_open_file(cfg.storage_dir,
+        O_RDONLY | O_DIRECTORY, 0);
+    if (storage_fd < 0 || fstat(storage_fd, &directory_st) != 0 ||
+        !S_ISDIR(directory_st.st_mode) || directory_st.st_uid != 0 ||
+        (directory_st.st_mode & 0077) != 0)
+        goto out;
+    reports_fd = openat(storage_fd, "audit-reports",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (reports_fd < 0 || fstat(reports_fd, &directory_st) != 0 ||
+        !S_ISDIR(directory_st.st_mode) || directory_st.st_uid != 0 ||
+        (directory_st.st_mode & 0077) != 0)
+        goto out;
+    fd = openat(reports_fd, "audit-latest.log",
+        O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0 || fstat(fd, &file_st) != 0 ||
+        !S_ISREG(file_st.st_mode) || file_st.st_uid != 0 ||
+        (file_st.st_mode & 0077) != 0 || file_st.st_size <= 0 ||
+        (uintmax_t)file_st.st_size > (uintmax_t)IPC_RESPONSE_SIZE + 512U)
+        goto out;
+    data = malloc((size_t)file_st.st_size + 1U);
+    if (!data)
+        goto out;
+    while (used < (size_t)file_st.st_size) {
+        ssize_t n = read(fd, data + used,
+            (size_t)file_st.st_size - used);
+        if (n > 0)
+            used += (size_t)n;
+        else if (n < 0 && errno == EINTR)
+            continue;
+        else
+            goto out;
+    }
+    data[used] = '\0';
+    if (strncmp(data, "airbotz_audit_report=1\\n", 23) != 0)
+        goto out;
+    separator = strstr(data, "\\n\\n");
+    if (!separator)
+        goto out;
+    separator += 2;
+    used -= (size_t)(separator - data);
+    if (used == 0 || used >= sizeof(audit_worker_report) ||
+        strncmp(separator, "OK", 2) != 0)
+        goto out;
+    memcpy(audit_worker_report, separator, used);
+    audit_worker_report[used] = '\0';
+    audit_worker_used = used;
+    audit_worker_done = 1;
+    rc = 0;
+out:
+    free(data);
+    if (fd >= 0)
+        close(fd);
+    if (reports_fd >= 0)
+        close(reports_fd);
+    if (storage_fd >= 0)
+        close(storage_fd);
+    return rc;
+}
+
+/*
  * The dashboard has a deliberately separate command surface. It can request
  * bounded status, LAN, audit and vulnerability pages, but never administrative
  * mutations or commands that trigger scans, package operations or downloads.
@@ -10723,6 +10795,7 @@ handle_readonly_status(const char *request, char *response,
         size_t pass_count = 0, warn_count = 0, fail_count = 0;
         size_t error_count = 0, info_count = 0;
         audit_worker_poll();
+        (void)audit_load_persisted_report();
         errno = 0;
         offset = strtoul(request + 11, &end, 10);
         if (errno != 0 || !end || end == request + 11 || *end != '\0' ||
