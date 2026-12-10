@@ -10795,7 +10795,14 @@ handle_readonly_status(const char *request, char *response,
         size_t pass_count = 0, warn_count = 0, fail_count = 0;
         size_t error_count = 0, info_count = 0;
         audit_worker_poll();
-        (void)audit_load_persisted_report();
+        /*
+         * Never replace an active or freshly completed worker buffer: the
+         * CLI still needs that exact response to persist this run. Reload
+         * disk only when no successful in-memory report is available.
+         */
+        if (audit_worker_pid <= 0 && !audit_worker_pending &&
+            strncmp(audit_worker_report, "OK", 2) != 0)
+            (void)audit_load_persisted_report();
         errno = 0;
         offset = strtoul(request + 11, &end, 10);
         if (errno != 0 || !end || end == request + 11 || *end != '\0' ||
