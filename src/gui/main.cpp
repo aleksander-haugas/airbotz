@@ -1212,7 +1212,6 @@ private:
         addAuditFilter(QStringLiteral("SSH"), QStringLiteral("ssh"));
         addAuditFilter(QStringLiteral("Red"), QStringLiteral("network"));
         addAuditFilter(QStringLiteral("Integridad"), QStringLiteral("integrity"));
-        addAuditFilter(QStringLiteral("Vulnerabilidades"), QStringLiteral("vulnerability"));
         areas->addStretch();
         layout->addLayout(areas);
         auto *resultsTitle = new QLabel(QStringLiteral("Resultado del control"), page);
