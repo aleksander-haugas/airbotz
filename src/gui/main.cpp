@@ -1125,6 +1125,21 @@ private:
                     auto *cell = new QTableWidgetItem(cells.at(column));
                     if (column == 0)
                         cell->setData(Qt::UserRole, record);
+                    const int priorityColumn = state.type == QStringLiteral("packages") ? 6 :
+                        state.type == QStringLiteral("findings") ? 3 : -1;
+                    if (column == priorityColumn) {
+                        const QString priority = cells.at(column);
+                        const QColor priorityColor =
+                            priority == QStringLiteral("known_exploited") ? QColor(QStringLiteral("#f87171")) :
+                            priority == QStringLiteral("elevated") ? QColor(QStringLiteral("#fb923c")) :
+                            priority == QStringLiteral("moderate") ? QColor(QStringLiteral("#fbbf24")) :
+                            priority == QStringLiteral("lower") ? QColor(QStringLiteral("#4ade80")) :
+                            QColor(QStringLiteral("#94a3b8"));
+                        cell->setForeground(priorityColor);
+                    }
+                    if (state.type == QStringLiteral("findings") && column == 4 &&
+                        cells.at(column) == QStringLiteral("listed"))
+                        cell->setForeground(QColor(QStringLiteral("#f87171")));
                     state.table->setItem(row, column, cell);
                 }
             }
