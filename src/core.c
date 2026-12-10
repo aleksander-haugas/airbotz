@@ -10911,21 +10911,21 @@ handle_readonly_status(const char *request, char *response,
                     }
                     record_used = used + (size_t)n;
 
-#define AUDIT_PAGE_APPEND(key, next_key, outkey, fallback) do { \\
-    value = NULL; value_length = 0; \\
-    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \\
-        value = fallback; value_length = strlen(fallback); \\
-    } \\
-    if (audit_page_append_span(response, response_size, &record_used, \\
-            outkey, value, value_length) != 0) rc = -1; \\
+#define AUDIT_PAGE_APPEND(key, next_key, outkey, fallback) do { \
+    value = NULL; value_length = 0; \
+    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \
+        value = fallback; value_length = strlen(fallback); \
+    } \
+    if (audit_page_append_span(response, response_size, &record_used, \
+            outkey, value, value_length) != 0) rc = -1; \
 } while (0)
-#define AUDIT_PAGE_APPEND_B64(key, next_key, outkey, fallback) do { \\
-    value = NULL; value_length = 0; \\
-    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \\
-        value = fallback; value_length = strlen(fallback); \\
-    } \\
-    if (audit_page_append_b64(response, response_size, &record_used, \\
-            outkey, value, value_length) != 0) rc = -1; \\
+#define AUDIT_PAGE_APPEND_B64(key, next_key, outkey, fallback) do { \
+    value = NULL; value_length = 0; \
+    if (audit_page_field_span(record, key, next_key, &value, &value_length) != 0) { \
+        value = fallback; value_length = strlen(fallback); \
+    } \
+    if (audit_page_append_b64(response, response_size, &record_used, \
+            outkey, value, value_length) != 0) rc = -1; \
 } while (0)
 
                     AUDIT_PAGE_APPEND("check=", " category=", "audit_check", "unknown");
