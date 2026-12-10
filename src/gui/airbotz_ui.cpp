@@ -946,7 +946,7 @@ class AirBotzDashboard final : public QMainWindow {
             data->append(sock->readAll());
             if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); }
         });
-        QObject::connect(sock,&QLocalSocket::disconnected,sock,[data,finish] { finish(*data); });
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] { data->append(sock->readAll()); finish(*data); });
         QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[sock,data,finish](QLocalSocket::LocalSocketError) {
             if(!data->isEmpty()) finish(*data);
             else finish("ERROR daemon IPC unavailable");
@@ -978,15 +978,17 @@ class AirBotzDashboard final : public QMainWindow {
                 vulnTotal=0; vulnRows.clear(); renderVulnerabilityRows();
                 vulnReload->setEnabled(true); return;
             }
-            bool packagesOk=false,cvesOk=false,kevOk=false,epssOk=false,totalOk=false;
+            bool packagesOk=false,cvesOk=false,kevOk=false,epssElevatedOk=false;
+            bool epssModerateOk=false,totalOk=false;
             const qulonglong packages=x.value("unique_packages").toULongLong(&packagesOk);
             const qulonglong cves=x.value("unique_cves").toULongLong(&cvesOk);
             const qulonglong kev=x.value("priority_known_exploited").toULongLong(&kevOk);
-            const qulonglong epss=(x.value("priority_elevated","0").toULongLong(&epssOk)+
-                x.value("priority_moderate","0").toULongLong()) ;
+            const qulonglong epssElevated=x.value("priority_elevated","0").toULongLong(&epssElevatedOk);
+            const qulonglong epssModerate=x.value("priority_moderate","0").toULongLong(&epssModerateOk);
+            const qulonglong epss=epssElevated+epssModerate;
             const qulonglong lower=x.value("priority_lower","0").toULongLong();
             const qulonglong affected=x.value("matches").toULongLong(&totalOk);
-            if(!packagesOk||!cvesOk||!kevOk||!totalOk) {
+            if(!packagesOk||!cvesOk||!kevOk||!epssElevatedOk||!epssModerateOk||!totalOk) {
                 vulnStateLabel->setText("El resumen de correlación está incompleto o no es válido.");
                 vulnReload->setEnabled(true); return;
             }
