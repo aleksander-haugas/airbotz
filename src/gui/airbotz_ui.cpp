@@ -388,7 +388,8 @@ class AirBotzDashboard final : public QMainWindow {
             const QByteArray request=command+QByteArray("\n");
             if(sock->write(request)!=request.size()||!sock->flush()) sock->abort();
         });
-        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit] {
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,completed,finish,limit] {
+            if(*completed||!sock->isOpen()) return;
             data->append(sock->readAll());
             if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); return; }
             const qsizetype newline=data->indexOf('\n');
@@ -945,7 +946,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto completed=std::make_shared<bool>(false);
         const bool auditCommand=command.startsWith("AUDIT_PAGE ");
         const QString countKey=auditCommand?QStringLiteral("audit_count"):QStringLiteral("vuln_count");
-        const int maxCount=auditCommand?25:10;
+        const int maxCount=auditCommand?25:50;
         auto finish=[sock,timer,completed,done](const QByteArray &response) {
             if(*completed) return;
             *completed=true;
@@ -959,8 +960,9 @@ class AirBotzDashboard final : public QMainWindow {
                 sock->abort();
         });
         QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit,countKey,maxCount] {
-            if(sock->isOpen())
+            if(!*completed&&sock->isOpen())
                 data->append(sock->readAll());
+            if(*completed) return;
             if(data->size()>limit) {
                 finish("ERROR oversized IPC response");
                 return;
@@ -1058,7 +1060,7 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void loadVulnerabilityBatch(quint64 generation,size_t offset) {
-        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(offset)+QByteArray(" 10"),
+        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(offset)+QByteArray(" 50"),
             [this,generation,offset](const QByteArray &response) {
                 if(generation!=vulnGeneration) return;
                 const QList<QByteArray> lines=response.split('\n');
@@ -1088,7 +1090,11 @@ class AirBotzDashboard final : public QMainWindow {
                         r.value("epss_percentile"),r.value("epss_date"),r.value("priority"),
                         r.value("topic"),r.value("description")});
                 }
-                const size_t next=offset+10;
+                const size_t received=static_cast<size_t>(vulnAllRows.size());
+                vulnStateLabel->setText(QStringLiteral("Cargando vulnerabilidades · %1 de %2 relaciones (%3%)")
+                    .arg(received).arg(vulnSourceTotal)
+                    .arg(vulnSourceTotal?static_cast<qulonglong>(received*100/vulnSourceTotal):100));
+                const size_t next=offset+50;
                 if(next<vulnSourceTotal) {
                     loadVulnerabilityBatch(generation,next);
                     return;
@@ -1102,7 +1108,7 @@ class AirBotzDashboard final : public QMainWindow {
                     .arg(vulnAllRows.size()));
                 filterVulnerabilityRows();
                 vulnReload->setEnabled(true);
-            },131072);
+            },240000);
     }
 
     void filterVulnerabilityRows() {
