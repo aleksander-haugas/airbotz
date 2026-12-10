@@ -1248,7 +1248,8 @@ private:
                 }
             }
 
-            state.list->setFixedHeight(qMax(54, state.list->count() * 53 + 10));\n            const size_t visible = static_cast<size_t>(state.list->count());
+            state.list->setFixedHeight(qMax(54, state.list->count() * 53 + 10));
+            const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
