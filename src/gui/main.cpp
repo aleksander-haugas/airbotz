@@ -376,6 +376,21 @@ vuxml_details_for_cves(const QStringList &requestedCves)
     return html;
 }
 
+class AdaptivePageStack final : public QStackedWidget {
+public:
+    using QStackedWidget::QStackedWidget;
+
+    QSize sizeHint() const override {
+        const QWidget *page = currentWidget();
+        return page ? page->sizeHint() : QStackedWidget::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override {
+        const QWidget *page = currentWidget();
+        return page ? page->minimumSizeHint() : QStackedWidget::minimumSizeHint();
+    }
+};
+
 class AirBotzWindow final : public QMainWindow {
 public:
     AirBotzWindow() {
@@ -399,7 +414,7 @@ public:
         subtitle->setObjectName(QStringLiteral("muted"));
         side->addWidget(subtitle);
         side->addSpacing(28);
-        stack_ = new QStackedWidget(root);
+        stack_ = new AdaptivePageStack(root);
         const QStringList pages = {QStringLiteral("Resumen"), QStringLiteral("Alertas"), QStringLiteral("Red"), QStringLiteral("Auditoría"), QStringLiteral("Vulnerabilidades"), QStringLiteral("Integridad"), QStringLiteral("Configuración")};
         for (int i = 0; i < pages.size(); ++i) {
             auto *button = new QPushButton(pages.at(i), sidebar);
@@ -408,6 +423,8 @@ public:
             side->addWidget(button);
             connect(button, &QPushButton::clicked, this, [this, i, pages, button]() {
                 stack_->setCurrentIndex(i);
+                stack_->updateGeometry();
+                if (stack_->parentWidget()) stack_->parentWidget()->adjustSize();
                 for (auto *item : findChildren<QPushButton *>(QStringLiteral("navButton")))
                     item->setChecked(item == button);
                 page_title_->setText(pages.at(i));
@@ -1245,6 +1262,8 @@ private:
             }
 
             state.list->setFixedHeight(qMax(54, state.list->count() * 53 + 10));
+            stack_->updateGeometry();
+            if (stack_->parentWidget()) stack_->parentWidget()->adjustSize();
             const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
