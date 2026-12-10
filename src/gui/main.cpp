@@ -1125,7 +1125,7 @@ private:
         connect(socket, &QLocalSocket::connected, socket,
             [socket, type = state.type, requested]() {
                 const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
-                    QByteArray(" ") + QByteArray::number(requested) + QByteArray(" 6\n");
+                    QByteArray(" ") + QByteArray::number(requested) + QByteArray(" 5\n");
                 if (socket->write(request) != request.size() || !socket->flush())
                     socket->abort();
             });
