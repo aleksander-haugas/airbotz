@@ -430,11 +430,15 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const qulonglong cves=x.value("unique_cves","0").toULongLong();
             const qulonglong packages=x.value("unique_packages","0").toULongLong();
+            const qulonglong epssElevated=x.value("priority_elevated","0").toULongLong();
+            const qulonglong epssModerate=x.value("priority_moderate","0").toULongLong();
+            const qulonglong epssPriority=epssElevated+epssModerate;
             summaryKevCount=x.value("priority_known_exploited","0").toULongLong();
             summaryCvesValue->setText(QString::number(cves));
-            summaryCvesHint->setText(QString("%1 paquetes · KEV: %2")
-                .arg(packages).arg(summaryKevCount));
-            summaryVulnStatus->setText(QString("DISPONIBLE · %1 KEV").arg(summaryKevCount));
+            summaryCvesHint->setText(QString("%1 paquetes · KEV: %2 · EPSS prioritaria: %3")
+                .arg(packages).arg(summaryKevCount).arg(epssPriority));
+            summaryVulnStatus->setText(QString("DISPONIBLE · KEV %1 · EPSS %2")
+                .arg(summaryKevCount).arg(epssPriority));
             updateDashboardAttention();
         });
 
