@@ -942,7 +942,7 @@ private:
         auto *socket = new QLocalSocket(this);
         socket->setProperty("responseBuffer", QByteArray());
         connect(socket, &QLocalSocket::connected, this, [socket]() {
-            const QByteArray request("VULN_PAGE summary 0\\n");
+            const QByteArray request("VULN_PAGE summary 0\n");
             if (socket->write(request) != request.size() || !socket->flush())
                 socket->abort();
         });
@@ -953,7 +953,7 @@ private:
                 vulnerability_status_value_->setText(QStringLiteral("Respuesta demasiado grande"));
                 socket->abort(); socket->deleteLater(); return;
             }
-            const qsizetype newline = buffer.indexOf('\\n');
+            const qsizetype newline = buffer.indexOf('\n');
             if (newline < 0) { socket->setProperty("responseBuffer", buffer); return; }
             const QString line = QString::fromUtf8(buffer.left(newline));
             const QStringList tokens = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
@@ -1037,7 +1037,7 @@ private:
         socket->setProperty("responseBuffer", QByteArray());
         connect(socket, &QLocalSocket::connected, socket, [socket, type = state.type, requested]() {
             const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
-                QByteArray(" ") + QByteArray::number(requested) + QByteArray("\\n");
+                QByteArray(" ") + QByteArray::number(requested) + QByteArray("\n");
             if (socket->write(request) != request.size() || !socket->flush())
                 socket->abort();
         });
@@ -1049,7 +1049,7 @@ private:
                 state.page_label->setText(QStringLiteral("Respuesta demasiado grande"));
                 socket->abort(); socket->deleteLater(); return;
             }
-            const qsizetype newline = buffer.indexOf('\\n');
+            const qsizetype newline = buffer.indexOf('\n');
             if (newline < 0) { socket->setProperty("responseBuffer", buffer); return; }
             const QString line = QString::fromUtf8(buffer.left(newline));
             const QStringList tokens = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
