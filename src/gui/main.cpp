@@ -897,15 +897,15 @@ private:
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 50) {
-                    state.offset -= 50;
+                if (state.offset >= 40) {
+                    state.offset -= 40;
                     load_vulnerability_tab(i);
                 }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 50 < state.total) {
-                    state.offset += 50;
+                if (state.offset + 40 < state.total) {
+                    state.offset += 40;
                     load_vulnerability_tab(i);
                 }
             });
@@ -1054,7 +1054,7 @@ private:
             bool countOk = false;
             const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
             if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
-                !countOk || count < 0 || count > 50) {
+                !countOk || count < 0 || count > 40) {
                 vulnerability_tab_states_[index].page_label->setText(
                     QStringLiteral("Respuesta IPC no válida"));
                 socket->setProperty("responseComplete", true);
@@ -1131,7 +1131,7 @@ private:
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
-            state.next->setEnabled(state.offset + 50 < state.total);
+            state.next->setEnabled(state.offset + 40 < state.total);
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
         });
