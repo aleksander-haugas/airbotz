@@ -140,6 +140,9 @@ class AirBotzDashboard final : public QMainWindow {
     QList<QStringList> vulnRows, vulnAllRows, vulnFilteredRows;
     size_t vulnOffset=0, vulnTotal=0, vulnSourceTotal=0;
     quint64 vulnGeneration=0;
+    QLabel *integrityStateLabel{}, *integrityEntriesValue{}, *integrityFilesValue{};
+    QLabel *integrityDirectoriesValue{}, *integritySymlinksValue{}, *integrityOtherValue{};
+    quint64 integrityGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
@@ -940,6 +943,90 @@ class AirBotzDashboard final : public QMainWindow {
         return page;
     }
 
+    QWidget *integrityPage() {
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addMetric=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(13,10,13,9); box->setSpacing(4);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:22px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(82); stats->addWidget(p,1);
+        };
+        addMetric("ENTRADAS EN BASELINE",&integrityEntriesValue,"Objetos registrados en la referencia local.");
+        addMetric("ARCHIVOS",&integrityFilesValue,"Archivos regulares con metadatos y SHA-256.");
+        addMetric("DIRECTORIOS",&integrityDirectoriesValue,"Directorios incluidos en el perfil.");
+        addMetric("ENLACES SIMBÓLICOS",&integritySymlinksValue,"Enlaces registrados sin seguir su destino.");
+        v->addLayout(stats);
+        auto *status=panel(); auto *sv=new QVBoxLayout(status);
+        sv->setContentsMargins(15,12,15,12); sv->setSpacing(6);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Estado de la línea base","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        auto *reload=new QPushButton("Actualizar lectura");
+        head->addWidget(reload); sv->addLayout(head);
+        integrityStateLabel=label("Consultando baseline local…","font-size:11px;font-weight:650;color:#536176;");
+        integrityStateLabel->setWordWrap(true); sv->addWidget(integrityStateLabel);
+        auto *note=label("Vista de solo lectura. La GUI no ejecuta escaneos ni modifica la baseline. Para verificar o actualizar la referencia utiliza la CLI con privilegios de root.",
+            "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
+        note->setWordWrap(true); sv->addWidget(note);
+        v->addWidget(status);
+        auto *details=panel(); auto *dv=new QVBoxLayout(details);
+        dv->setContentsMargins(15,12,15,12); dv->setSpacing(6);
+        dv->addWidget(label("Cobertura","font-size:14px;font-weight:750;color:#172338;"));
+        integrityOtherValue=label("Otros objetos: —","font-size:11px;color:#536176;");
+        dv->addWidget(integrityOtherValue);
+        dv->addWidget(label("La baseline contiene el estado de referencia. Los resultados de una verificación en vivo y sus diferencias se incorporarán en la siguiente fase; esta pantalla no interpreta la existencia de una baseline como una verificación recién ejecutada.",
+            "font-size:10px;color:#8491a5;"));
+        v->addWidget(details); v->addStretch();
+        QObject::connect(reload,&QPushButton::clicked,this,[this] { refreshIntegrityPage(); });
+        return page;
+    }
+
+    void refreshIntegrityPage() {
+        const quint64 generation=++integrityGeneration;
+        integrityStateLabel->setText("Leyendo manifiesto persistente de solo lectura…");
+        requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
+            if(generation!=integrityGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                integrityStateLabel->setText(QString::fromUtf8(line).trimmed());
+                integrityEntriesValue->setText("—"); integrityFilesValue->setText("—");
+                integrityDirectoriesValue->setText("—"); integritySymlinksValue->setText("—");
+                integrityOtherValue->setText("Otros objetos: —");
+                return;
+            }
+            const auto x=ipcFields(line);
+            if(x.value("integrity_state")!="available") {
+                integrityStateLabel->setText("No hay una baseline de integridad disponible. Inicialízala explícitamente desde la CLI.");
+                integrityEntriesValue->setText("0"); integrityFilesValue->setText("0");
+                integrityDirectoriesValue->setText("0"); integritySymlinksValue->setText("0");
+                integrityOtherValue->setText("Otros objetos: 0");
+                return;
+            }
+            bool entriesOk=false,filesOk=false,dirsOk=false,linksOk=false,otherOk=false;
+            const qulonglong entries=x.value("integrity_entries").toULongLong(&entriesOk);
+            const qulonglong files=x.value("integrity_files").toULongLong(&filesOk);
+            const qulonglong dirs=x.value("integrity_directories").toULongLong(&dirsOk);
+            const qulonglong links=x.value("integrity_symlinks").toULongLong(&linksOk);
+            const qulonglong other=x.value("integrity_other").toULongLong(&otherOk);
+            if(!entriesOk||!filesOk||!dirsOk||!linksOk||!otherOk||
+               files+dirs+links+other!=entries) {
+                integrityStateLabel->setText("Respuesta de baseline incompleta o inconsistente; se descarta.");
+                return;
+            }
+            integrityEntriesValue->setText(QString::number(entries));
+            integrityFilesValue->setText(QString::number(files));
+            integrityDirectoriesValue->setText(QString::number(dirs));
+            integritySymlinksValue->setText(QString::number(links));
+            integrityOtherValue->setText(QStringLiteral("Otros objetos: %1 · Política v%2 · %3 raíces")
+                .arg(other).arg(x.value("integrity_policy","—"),x.value("integrity_roots","—")));
+            integrityStateLabel->setText("Baseline disponible y legible · manifiesto persistente · consulta sin escaneo ni cambios.");
+        });
+    }
+
     void requestIpcStream(const QByteArray &command,
         const std::function<void(const QByteArray &)> &done,qsizetype limit=131072) {
         auto *sock=new QLocalSocket(this);
@@ -1235,11 +1322,7 @@ public:
         pages->addWidget(networkPage());
         pages->addWidget(auditPage());
         pages->addWidget(vulnerabilityPage());
-        pages->addWidget(dataPage("Integridad de archivos","Estado ficticio de una línea base local.",{"RUTA","ESTADO","ÚLTIMA MODIFICACIÓN","ACCIÓN"},{
-            {"/etc/ssh/sshd_config","Sin cambios","Hoy · 09:14","Ninguna"},
-            {"/etc/rc.conf","Modificado","Hoy · 08:42","Revisar"},
-            {"/usr/local/bin/demo-agent","Sin cambios","Ayer · 17:20","Ninguna"},
-            {"/boot/loader.conf","Añadido","Ayer · 16:02","Validar"}}));
+        pages->addWidget(integrityPage());
         rv->addWidget(pages,1);
         outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
         for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
@@ -1247,6 +1330,7 @@ public:
             pages->setCurrentIndex(i);
             const QString titles[]={"Resumen general","Red","Auditoría","Vulnerabilidades","Integridad"};
             pageTitle->setText(titles[i]);
+            if(i==4) refreshIntegrityPage();
         });
         setStyleSheet(R"(
             QMainWindow { background:#f4f6fa; }

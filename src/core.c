@@ -20,6 +20,8 @@
 #include "arp_gateway.h"
 #include "path_security.h"
 #include "notify_publisher.h"
+#include "integrity_baseline.h"
+#include "integrity_db.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -10784,6 +10786,36 @@ handle_readonly_status(const char *request, char *response,
         response[used++] = '\n';
         response[used] = '\0';
         return 0;
+    }
+    if (strcmp(request, "INTEGRITY_SUMMARY") == 0) {
+        struct integrity_db_profile profile;
+        struct integrity_entry *entries = NULL;
+        size_t count = 0, i, files = 0, directories = 0, symlinks = 0, other = 0;
+        int dirfd, n;
+        dirfd = path_open_file(cfg.storage_dir, O_RDONLY | O_DIRECTORY, 0);
+        if (dirfd < 0 || integrity_db_read_at(dirfd,
+                INTEGRITY_BASELINE_DEFAULT_NAME, 0, &profile,
+                &entries, &count) != 0) {
+            if (dirfd >= 0) close(dirfd);
+            (void)snprintf(response, response_size,
+                "OK schema=1 integrity_state=missing integrity_entries=0 integrity_files=0 integrity_directories=0 integrity_symlinks=0 integrity_other=0\n");
+            return 0;
+        }
+        close(dirfd);
+        for (i = 0; i < count; i++) {
+            switch (entries[i].type) {
+            case INTEGRITY_OBJECT_REGULAR: files++; break;
+            case INTEGRITY_OBJECT_DIRECTORY: directories++; break;
+            case INTEGRITY_OBJECT_SYMLINK: symlinks++; break;
+            default: other++; break;
+            }
+        }
+        n = snprintf(response, response_size,
+            "OK schema=1 integrity_state=available integrity_entries=%zu integrity_files=%zu integrity_directories=%zu integrity_symlinks=%zu integrity_other=%zu integrity_policy=%u integrity_roots=%u\n",
+            count, files, directories, symlinks, other,
+            profile.policy_version, profile.root_count);
+        integrity_db_free(entries);
+        return n < 0 || (size_t)n >= response_size ? -1 : 0;
     }
     if (strncmp(request, "VULN_PAGE ", 10) == 0)
         return handle_readonly_vulnerability_page(request, response, response_size);
