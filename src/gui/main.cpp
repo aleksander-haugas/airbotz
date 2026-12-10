@@ -917,6 +917,24 @@ private:
         return page;
     }
 
+    static void apply_vulnerability_risk_style(QListWidgetItem *item,
+                                                const QString &risk) {
+        if (!item) return;
+        if (risk == QStringLiteral("red")) {
+            item->setForeground(QColor(QStringLiteral("#fecaca")));
+            item->setBackground(QColor(QStringLiteral("#4c1d24")));
+        } else if (risk == QStringLiteral("orange")) {
+            item->setForeground(QColor(QStringLiteral("#fed7aa")));
+            item->setBackground(QColor(QStringLiteral("#4a2b16")));
+        } else if (risk == QStringLiteral("green")) {
+            item->setForeground(QColor(QStringLiteral("#bbf7d0")));
+            item->setBackground(QColor(QStringLiteral("#123322")));
+        } else {
+            item->setForeground(QColor(QStringLiteral("#cbd5e1")));
+            item->setBackground(QColor(QStringLiteral("#273449")));
+        }
+    }
+
     void show_vulnerability_detail(const QString &record, const QString &type) {
         auto *dialog=new QDialog(this);
         dialog->setWindowTitle(type == QStringLiteral("inventory")?QStringLiteral("Detalle del paquete"):QStringLiteral("Detalle de vulnerabilidad"));
@@ -1154,7 +1172,9 @@ private:
                 QString risk;
                 if (state.type == QStringLiteral("inventory")) {
                     const QString packageName = record.section(QLatin1Char('|'), 0, 0);
-                    risk = vulnerability_package_risk_.value(packageName, QStringLiteral("green"));
+                    risk = vulnerability_package_risk_loaded_
+                        ? vulnerability_package_risk_.value(packageName, QStringLiteral("green"))
+                        : QStringLiteral("unknown");
                 } else if (state.type == QStringLiteral("packages")) {
                     risk = vulnerability_package_risk_.value(
                         record.section(QStringLiteral("package="), 1, 1).section(QLatin1Char(' '), 0, 0),
@@ -1163,16 +1183,20 @@ private:
                     risk = record.contains(QStringLiteral("kev=listed"))
                         ? QStringLiteral("red") : QStringLiteral("orange");
                 }
-                if (risk == QStringLiteral("red")) {
-                    item->setForeground(QColor(QStringLiteral("#fecaca")));
-                    item->setBackground(QColor(QStringLiteral("#4c1d24")));
-                } else if (risk == QStringLiteral("orange")) {
-                    item->setForeground(QColor(QStringLiteral("#fed7aa")));
-                    item->setBackground(QColor(QStringLiteral("#4a2b16")));
-                } else {
-                    item->setForeground(QColor(QStringLiteral("#bbf7d0")));
-                    item->setBackground(QColor(QStringLiteral("#123322")));
-                }            }
+                apply_vulnerability_risk_style(item, risk);
+            }
+            if (state.type == QStringLiteral("packages")) {
+                vulnerability_package_risk_loaded_ = true;
+                auto &inventoryState = vulnerability_tab_states_[2];
+                for (int row = 0; row < inventoryState.list->count(); ++row) {
+                    auto *inventoryItem = inventoryState.list->item(row);
+                    const QString packageName = inventoryItem->data(Qt::UserRole)
+                        .toString().section(QLatin1Char('|'), 0, 0);
+                    apply_vulnerability_risk_style(inventoryItem,
+                        vulnerability_package_risk_.value(packageName,
+                            QStringLiteral("green")));
+                }
+            }
             const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
@@ -2212,6 +2236,7 @@ private:
     QTabWidget *vulnerability_tabs_ = nullptr;
     VulnerabilityTabState vulnerability_tab_states_[3];
     QHash<QString, QString> vulnerability_package_risk_;
+    bool vulnerability_package_risk_loaded_ = false;
     QTableWidget *audit_table_ = nullptr;
     QTableWidget *audit_package_table_ = nullptr;
     QLabel *audit_package_title_ = nullptr;
