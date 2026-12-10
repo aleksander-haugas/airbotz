@@ -10817,6 +10817,52 @@ handle_readonly_status(const char *request, char *response,
         integrity_db_free(entries);
         return n < 0 || (size_t)n >= response_size ? -1 : 0;
     }
+    if (strcmp(request, "INTEGRITY_RESULT") == 0) {
+        struct stat report_st;
+        char report[65536];
+        size_t used = 0;
+        int dirfd = -1, fd = -1;
+        ssize_t got;
+        dirfd = path_open_file(cfg.storage_dir, O_RDONLY | O_DIRECTORY, 0);
+        if (dirfd >= 0)
+            fd = openat(dirfd, "integrity-verify.db",
+                O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0 || fstat(fd, &report_st) != 0 ||
+            !S_ISREG(report_st.st_mode) || report_st.st_uid != 0 ||
+            (report_st.st_mode & 0077) != 0 || report_st.st_size <= 0 ||
+            (uintmax_t)report_st.st_size >= sizeof(report)) {
+            if (fd >= 0) close(fd);
+            if (dirfd >= 0) close(dirfd);
+            (void)snprintf(response, response_size,
+                "OK schema=1 integrity_report_state=none integrity_count=0\n");
+            return 0;
+        }
+        while (used < (size_t)report_st.st_size) {
+            got = read(fd, report + used, (size_t)report_st.st_size - used);
+            if (got > 0) used += (size_t)got;
+            else if (got < 0 && errno == EINTR) continue;
+            else break;
+        }
+        close(fd);
+        close(dirfd);
+        if (used != (size_t)report_st.st_size ||
+            used + sizeof("OK schema=1 ") > response_size ||
+            memchr(report, '\0', used) != NULL) {
+            (void)snprintf(response, response_size,
+                "ERROR integrity report unreadable\n");
+            return -1;
+        }
+        report[used] = '\0';
+        if (strncmp(report, "integrity_report=1 ", 19) != 0 ||
+            report[used - 1] != '\n') {
+            (void)snprintf(response, response_size,
+                "ERROR integrity report invalid\n");
+            return -1;
+        }
+        memcpy(response, "OK schema=1 ", sizeof("OK schema=1 ") - 1);
+        memcpy(response + sizeof("OK schema=1 ") - 1, report, used + 1);
+        return 0;
+    }
     if (strncmp(request, "VULN_PAGE ", 10) == 0)
         return handle_readonly_vulnerability_page(request, response, response_size);
     if (strncmp(request, "AUDIT_PAGE ", 11) == 0) {

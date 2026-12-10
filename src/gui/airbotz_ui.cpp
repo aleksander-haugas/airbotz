@@ -142,6 +142,8 @@ class AirBotzDashboard final : public QMainWindow {
     quint64 vulnGeneration=0;
     QLabel *integrityStateLabel{}, *integrityEntriesValue{}, *integrityFilesValue{};
     QLabel *integrityDirectoriesValue{}, *integritySymlinksValue{}, *integrityOtherValue{};
+    QTableWidget *integrityChangesTable{};
+    QLabel *integrityVerifySummary{};
     quint64 integrityGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
@@ -979,9 +981,27 @@ class AirBotzDashboard final : public QMainWindow {
         dv->addWidget(label("Cobertura","font-size:14px;font-weight:750;color:#172338;"));
         integrityOtherValue=label("Otros objetos: —","font-size:11px;color:#536176;");
         dv->addWidget(integrityOtherValue);
-        dv->addWidget(label("La baseline contiene el estado de referencia. Los resultados de una verificación en vivo y sus diferencias se incorporarán en la siguiente fase; esta pantalla no interpreta la existencia de una baseline como una verificación recién ejecutada.",
+        dv->addWidget(label("La baseline contiene el estado de referencia. La verificación se ejecuta únicamente desde la CLI; aquí se muestran los resultados guardados.",
             "font-size:10px;color:#8491a5;"));
-        v->addWidget(details); v->addStretch();
+        v->addWidget(details);
+        auto *verify=panel(); auto *vv=new QVBoxLayout(verify);
+        vv->setContentsMargins(15,12,15,12); vv->setSpacing(7);
+        vv->addWidget(label("Última verificación","font-size:14px;font-weight:750;color:#172338;"));
+        integrityVerifySummary=label("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify",
+            "font-size:11px;color:#536176;");
+        integrityVerifySummary->setWordWrap(true); vv->addWidget(integrityVerifySummary);
+        integrityChangesTable=new QTableWidget(0,3);
+        integrityChangesTable->setHorizontalHeaderLabels({"TIPO","RUTA","RESULTADO"});
+        integrityChangesTable->verticalHeader()->hide();
+        integrityChangesTable->setShowGrid(false);
+        integrityChangesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        integrityChangesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
+        integrityChangesTable->setMinimumHeight(130);
+        vv->addWidget(integrityChangesTable);
+        v->addWidget(verify); v->addStretch();
         QObject::connect(reload,&QPushButton::clicked,this,[this] { refreshIntegrityPage(); });
         return page;
     }
@@ -1024,6 +1044,49 @@ class AirBotzDashboard final : public QMainWindow {
             integrityOtherValue->setText(QStringLiteral("Otros objetos: %1 · Política v%2 · %3 raíces")
                 .arg(other).arg(x.value("integrity_policy","—"),x.value("integrity_roots","—")));
             integrityStateLabel->setText("Baseline disponible y legible · manifiesto persistente · consulta sin escaneo ni cambios.");
+            requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
+                if(generation!=integrityGeneration) return;
+                integrityChangesTable->setRowCount(0);
+                if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
+                    integrityVerifySummary->setText("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify");
+                    return;
+                }
+                const QList<QByteArray> lines=report.split('\n');
+                const auto header=ipcFields(lines.value(0));
+                bool countOk=false;
+                const int count=header.value("integrity_count").toInt(&countOk);
+                if(!countOk||count<0||count>100||lines.size()<count+1) {
+                    integrityVerifySummary->setText("El informe de verificación está incompleto o no es válido.");
+                    return;
+                }
+                const auto number=[&header](const QString &key) {
+                    return header.value(key,"0");
+                };
+                const QDateTime checked=QDateTime::fromSecsSinceEpoch(
+                    header.value("timestamp").toLongLong(),Qt::UTC);
+                integrityVerifySummary->setText(QStringLiteral(
+                    "%1 · %2 entradas · %3 sin cambios · %4 añadidas · %5 eliminadas · %6 modificadas · %7 bytes examinados")
+                    .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):"Fecha no disponible",
+                         number("entries"),number("unchanged"),number("added"),
+                         number("removed"),number("modified"),number("bytes_hashed")));
+                for(int i=0;i<count;i++) {
+                    const QByteArray record=lines.value(i+1);
+                    const int sep=record.indexOf(" path_hex=");
+                    if(!record.startsWith("change=")||sep<0) continue;
+                    const QString kind=QString::fromLatin1(record.mid(7,sep-7));
+                    const QByteArray hex=record.mid(sep+10);
+                    if(hex.size()%2!=0||hex.size()>512) continue;
+                    const QByteArray path=QByteArray::fromHex(hex);
+                    auto *itemType=new QTableWidgetItem(kind.toUpper());
+                    auto *itemPath=new QTableWidgetItem(QString::fromUtf8(path));
+                    auto *itemResult=new QTableWidgetItem("Detectado");
+                    integrityChangesTable->insertRow(integrityChangesTable->rowCount());
+                    const int row=integrityChangesTable->rowCount()-1;
+                    integrityChangesTable->setItem(row,0,itemType);
+                    integrityChangesTable->setItem(row,1,itemPath);
+                    integrityChangesTable->setItem(row,2,itemResult);
+                }
+            },65536);
         });
     }
 
@@ -1034,8 +1097,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto data=std::make_shared<QByteArray>();
         auto completed=std::make_shared<bool>(false);
         const bool auditCommand=command.startsWith("AUDIT_PAGE ");
-        const QString countKey=auditCommand?QStringLiteral("audit_count"):QStringLiteral("vuln_count");
-        const int maxCount=auditCommand?25:50;
+        const bool integrityCommand=command=="INTEGRITY_RESULT";
+        const QString countKey=auditCommand?QStringLiteral("audit_count"):
+            integrityCommand?QStringLiteral("integrity_count"):QStringLiteral("vuln_count");
+        const int maxCount=auditCommand?25:(integrityCommand?100:50);
         auto finish=[sock,timer,completed,done](const QByteArray &response) {
             if(*completed) return;
             *completed=true;

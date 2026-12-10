@@ -1302,6 +1302,70 @@ out:
 }
 
 static int
+persist_integrity_verify_report(int dirfd,
+    const struct integrity_baseline_result *result,
+    const struct integrity_change *changes, size_t change_count)
+{
+    enum { REPORT_LIMIT = 65536, DISPLAY_LIMIT = 100, PATH_DISPLAY_LIMIT = 256 };
+    char *data = NULL;
+    size_t used = 0, i, shown = 0;
+    int n, rc = -1;
+    time_t now = time(NULL);
+
+    if (dirfd < 0 || !result || (change_count && !changes))
+        return -1;
+    data = calloc(1, REPORT_LIMIT);
+    if (!data)
+        return -1;
+    n = snprintf(data, REPORT_LIMIT,
+        "integrity_report=1 timestamp=%lld entries=%zu unchanged=%zu added=%zu removed=%zu modified=%zu missing_optional_roots=%zu bytes_hashed=%llu integrity_count=%zu\n",
+        (long long)now, result->scan.entries, result->changes.unchanged,
+        result->changes.added, result->changes.removed,
+        result->changes.modified, result->missing_optional_roots,
+        (unsigned long long)result->scan.bytes_hashed,
+        change_count < DISPLAY_LIMIT ? change_count : DISPLAY_LIMIT);
+    if (n < 0 || (size_t)n >= REPORT_LIMIT)
+        goto out;
+    used = (size_t)n;
+    for (i = 0; i < change_count && shown < DISPLAY_LIMIT; i++) {
+        const char *kind;
+        const unsigned char *p;
+        size_t path_length, path_bytes;
+        if (changes[i].type == INTEGRITY_CHANGE_UNCHANGED)
+            continue;
+        kind = changes[i].type == INTEGRITY_CHANGE_ADDED ? "added" :
+            changes[i].type == INTEGRITY_CHANGE_REMOVED ? "removed" : "modified";
+        n = snprintf(data + used, REPORT_LIMIT - used, "change=%s path_hex=",
+            kind);
+        if (n < 0 || (size_t)n >= REPORT_LIMIT - used)
+            goto out;
+        used += (size_t)n;
+        path_length = strnlen(changes[i].path, sizeof(changes[i].path));
+        path_bytes = path_length > PATH_DISPLAY_LIMIT ?
+            PATH_DISPLAY_LIMIT : path_length;
+        for (p = (const unsigned char *)changes[i].path;
+             (size_t)(p - (const unsigned char *)changes[i].path) < path_bytes;
+             p++) {
+            n = snprintf(data + used, REPORT_LIMIT - used, "%02x", *p);
+            if (n != 2 || (size_t)n >= REPORT_LIMIT - used)
+                goto out;
+            used += 2;
+        }
+        if (used + 1 >= REPORT_LIMIT)
+            goto out;
+        data[used++] = '\n';
+        data[used] = '\0';
+        shown++;
+    }
+    if (write_audit_report_file(dirfd, "integrity-verify.db", data, used) != 0)
+        goto out;
+    rc = 0;
+out:
+    free(data);
+    return rc;
+}
+
+static int
 run_integrity_cli(int argc, char **argv, const char *config_path)
 {
     struct ab_config cfg;
@@ -1393,6 +1457,9 @@ run_integrity_cli(int argc, char **argv, const char *config_path)
         goto out;
     }
     if (strcmp(operation, "verify") == 0) {
+        if (persist_integrity_verify_report(dirfd, &result, changes,
+                change_count) != 0)
+            fprintf(stderr, "Warning: verification succeeded but its GUI report could not be saved\n");
         printf("integrity=verified entries=%zu unchanged=%zu added=%zu removed=%zu modified=%zu missing_optional_roots=%zu bytes_hashed=%llu\n",
             result.scan.entries, result.changes.unchanged, result.changes.added,
             result.changes.removed, result.changes.modified,
