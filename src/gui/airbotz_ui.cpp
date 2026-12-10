@@ -955,13 +955,13 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit] {
             data->append(sock->readAll());
             if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); return; }
-            const qsizetype headerEnd=data->indexOf('\\n');
+            const qsizetype headerEnd=data->indexOf('\n');
             if(headerEnd<0) return;
             const QByteArray header=data->left(headerEnd);
             if(!header.startsWith("OK schema=1")) {
                 finish(header); sock->abort(); return;
             }
-            const QRegularExpression countRe(QStringLiteral("(?:^|\\\\s)vuln_count=([0-9]+)(?:\\\\s|$)"));
+            const QRegularExpression countRe(QStringLiteral("(?:^|\\s)vuln_count=([0-9]+)(?:\\s|$)"));
             const auto match=countRe.match(QString::fromLatin1(header));
             if(!match.hasMatch()) {
                 finish("ERROR malformed vulnerability page header"); sock->abort(); return;
@@ -971,8 +971,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(!countOk||expected<0||expected>10) {
                 finish("ERROR invalid vulnerability page count"); sock->abort(); return;
             }
-            if(data->count('\\n')>=expected+1) finish(*data);
-        });
+            if(data->count('\n')>=expected+1) finish(*data);        });
         QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,finish] { data->append(sock->readAll()); finish(*data); });
         QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[data,finish](QLocalSocket::LocalSocketError) {
             if(!data->isEmpty()) finish(*data);
