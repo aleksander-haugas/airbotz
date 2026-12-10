@@ -597,8 +597,6 @@ private:
         QPushButton *next = nullptr;
         size_t offset = 0;
         size_t total = 0;
-        size_t batch_next = 0;
-        size_t batch_end = 0;
     };
 
     void set_status_badge(QLabel *label, const QString &text, bool enabled,
@@ -857,7 +855,7 @@ private:
             QStringLiteral("findings"),
             QStringLiteral("inventory")
         };
-        const QStringList headers[3];
+        QStringList headers[3];
         headers[0] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("CVEs"), QStringLiteral("KEV"), QStringLiteral("EPSS máx."), QStringLiteral("CVE prioritaria"), QStringLiteral("Prioridad"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
         headers[1] = {QStringLiteral("CVE"), QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Prioridad"), QStringLiteral("KEV"), QStringLiteral("EPSS"), QStringLiteral("Percentil"), QStringLiteral("VuXML"), QStringLiteral("Rango")};
         headers[2] = {QStringLiteral("Paquete"), QStringLiteral("Versión"), QStringLiteral("Origen")};
