@@ -30,6 +30,67 @@
 
 #if defined(__FreeBSD__)
 static int
+publish_vulnerability_report(const char *storage_dir, const char *data,
+    size_t length)
+{
+    enum { REPORT_LIMIT = 4 * 1024 * 1024 };
+    struct stat directory_st, file_st;
+    char temporary[96];
+    int dirfd = -1, fd = -1, rc = -1;
+    size_t offset = 0;
+
+    if (!storage_dir || !data || length == 0 || length > REPORT_LIMIT ||
+        strncmp(data, "vulnerability_correlation=local ", 32) != 0)
+        return -1;
+    dirfd = path_open_file(storage_dir, O_RDONLY | O_DIRECTORY, 0);
+    if (dirfd < 0 || fstat(dirfd, &directory_st) != 0 ||
+        !S_ISDIR(directory_st.st_mode) || directory_st.st_uid != 0 ||
+        (directory_st.st_mode & 0077) != 0)
+        goto out;
+    if (snprintf(temporary, sizeof(temporary),
+            "vulnerability-report.db.tmp.%ld", (long)getpid()) >=
+        (int)sizeof(temporary))
+        goto out;
+    fd = openat(dirfd, temporary,
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        goto out;
+    while (offset < length) {
+        ssize_t written = write(fd, data + offset, length - offset);
+        if (written > 0)
+            offset += (size_t)written;
+        else if (written < 0 && errno == EINTR)
+            continue;
+        else
+            goto out;
+    }
+    if (fsync(fd) != 0 || fstat(fd, &file_st) != 0 ||
+        !S_ISREG(file_st.st_mode) || file_st.st_uid != 0 ||
+        (file_st.st_mode & 0077) != 0)
+        goto out;
+    if (close(fd) != 0) {
+        fd = -1;
+        goto out;
+    }
+    fd = -1;
+    if (renameat(dirfd, temporary, dirfd, "vulnerability-report.db") != 0 ||
+        fsync(dirfd) != 0)
+        goto out;
+    rc = 0;
+out:
+    if (fd >= 0)
+        close(fd);
+    if (dirfd >= 0) {
+        if (rc != 0 && temporary[0] != '\0')
+            (void)unlinkat(dirfd, temporary, 0);
+        close(dirfd);
+    }
+    return rc;
+}
+#endif
+
+#if defined(__FreeBSD__)
+static int
 read_vulnerability_file(const char *path, size_t limit, int require_private,
     char **data_out, size_t *length_out)
 {
@@ -184,7 +245,9 @@ run_vulnerability_correlate(const char *config_path)
     struct vulnerability_stream_context stream_context;
     char inventory_path[PATH_MAX];
     char *inventory_data = NULL, *vuxml_data = NULL, *kev_data = NULL;
-    char *epss_data = NULL;
+    char *epss_data = NULL, *report_data = NULL;
+    FILE *report_stream = NULL;
+    size_t report_len = 0;
     size_t inventory_len = 0, vuxml_len = 0, kev_len = 0, epss_len = 0;
     size_t inventory_count = 0, advisory_count = 0, i, header_len;
     size_t kev_match_records = 0, epss_match_records = 0;
@@ -326,7 +389,12 @@ run_vulnerability_correlate(const char *config_path)
         if (!seen_package) unique_packages++;
         if (!seen_package_cve) unique_package_cves++;
     }
-    printf("vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
+    report_stream = open_memstream(&report_data, &report_len);
+    if (!report_stream) {
+        fprintf(stderr, "Cannot allocate vulnerability report stream\\n");
+        goto out;
+    }
+    fprintf(report_stream, "vulnerability_correlation=local inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
         stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,
@@ -461,6 +529,19 @@ run_vulnerability_correlate(const char *config_path)
             package_epss, max_epss_text, top_cve, top_priority, top_kev,
             top_epss, top_vid, top_range);
     }
+    if (fclose(report_stream) != 0) {
+        report_stream = NULL;
+        fprintf(stderr, "Cannot finalize vulnerability report\\n");
+        goto out;
+    }
+    report_stream = NULL;
+    if (!stream_context.summary.input_incomplete &&
+        !stream_context.summary.output_truncated &&
+        stream_context.summary.unknown_package_advisories == 0 &&
+        publish_vulnerability_report(cfg.storage_dir, report_data, report_len) != 0)
+        fprintf(stderr, "Warning: vulnerability report was not published; GUI data may remain stale\\n");
+    if (report_data && report_len > 0)
+        (void)fwrite(report_data, 1, report_len, stdout);
     if (stream_context.summary.affected_package_advisories)
         rc = 10;
     else if (stream_context.summary.input_incomplete || stream_context.summary.output_truncated ||
@@ -469,6 +550,9 @@ run_vulnerability_correlate(const char *config_path)
     else
         rc = 0;
 out:
+    if (report_stream)
+        (void)fclose(report_stream);
+    free(report_data);
     free(temporary_matches);
     free(matches);
     free(packages);
