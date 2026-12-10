@@ -684,7 +684,7 @@ class AirBotzDashboard final : public QMainWindow {
         const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset)+QByteArray(" 25");
         requestIpcStream(command,[this,generation](const QByteArray &response) {
             if(generation!=auditGeneration) return;
-            const QList<QByteArray> lines=response.split('\n');
+                            const QList<QByteArray> lines=response.split('\n');
             if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
                 auditStateLabel->setText(QString::fromUtf8(response).trimmed());
                 auditReload->setEnabled(true); return;
