@@ -1019,8 +1019,112 @@ private:
 
     void request_vulnerability_tab_item(int index) {
         auto &state = vulnerability_tab_states_[index];
-        if (state.batch_next >= state.batch_end ||
-            (state.total > 0 && state.batch_next >= state.total)) {
+        const size_t requested = state.offset;
+        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        auto *socket = new QLocalSocket(this);
+        socket->setProperty("responseBuffer", QByteArray());
+        connect(socket, &QLocalSocket::connected, socket,
+            [socket, type = state.type, requested]() {
+                const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
+                    QByteArray(" ") + QByteArray::number(requested) + QByteArray("\n");
+                if (socket->write(request) != request.size() || !socket->flush())
+                    socket->abort();
+            });
+        connect(socket, &QLocalSocket::readyRead, this, [socket, this, index]() {
+            QByteArray buffer = socket->property("responseBuffer").toByteArray();
+            buffer.append(socket->readAll());
+            if (buffer.size() > 131072) {
+                vulnerability_tab_states_[index].page_label->setText(
+                    QStringLiteral("Respuesta demasiado grande"));
+                socket->abort();
+                return;
+            }
+            const qsizetype headerEnd = buffer.indexOf('\n');
+            if (headerEnd < 0) {
+                socket->setProperty("responseBuffer", buffer);
+                return;
+            }
+            const QString header = QString::fromUtf8(buffer.left(headerEnd));
+            const QStringList tokens = header.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            QHash<QString, QString> values;
+            for (qsizetype i = 1; i < tokens.size(); ++i) {
+                const qsizetype equals = tokens.at(i).indexOf(QLatin1Char('='));
+                if (equals > 0)
+                    values.insert(tokens.at(i).left(equals), tokens.at(i).mid(equals + 1));
+            }
+            bool countOk = false;
+            const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
+            if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
+                !countOk || count < 0 || count > 25) {
+                vulnerability_tab_states_[index].page_label->setText(
+                    QStringLiteral("Respuesta IPC no válida"));
+                socket->setProperty("responseComplete", true);
+                socket->disconnectFromServer();
+                return;
+            }
+            int receivedLines = 0;
+            for (qsizetype i = headerEnd + 1; i < buffer.size(); ++i)
+                if (buffer.at(i) == '\n') receivedLines++;
+            if (receivedLines < count)
+                return;
+
+            auto &state = vulnerability_tab_states_[index];
+            bool totalOk = false;
+            const qulonglong total = values.value(QStringLiteral("vuln_total")).toULongLong(&totalOk);
+            if (!totalOk || total > 32768ULL) {
+                state.page_label->setText(QStringLiteral("Total de registros no válido"));
+                socket->setProperty("responseComplete", true);
+                socket->disconnectFromServer();
+                return;
+            }
+            state.total = static_cast<size_t>(total);
+            const QString status = values.value(QStringLiteral("vuln_state"));
+            const QStringList records = QString::fromUtf8(buffer.mid(headerEnd + 1))
+                .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            if (status != QStringLiteral("available") || records.size() != count) {
+                state.page_label->setText(status == QStringLiteral("missing")
+                    ? QStringLiteral("Sin datos locales") :
+                      QStringLiteral("Respuesta de datos incompleta"));
+                socket->setProperty("responseComplete", true);
+                socket->disconnectFromServer();
+                return;
+            }
+            for (const QString &record : records) {
+                QStringList cells;
+                if (state.type == QStringLiteral("inventory")) {
+                    cells = record.split(QLatin1Char('|'));
+                } else {
+                    const QStringList recordTokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    QHash<QString, QString> item;
+                    for (qsizetype i = 1; i < recordTokens.size(); ++i) {
+                        const qsizetype equals = recordTokens.at(i).indexOf(QLatin1Char('='));
+                        if (equals > 0)
+                            item.insert(recordTokens.at(i).left(equals), recordTokens.at(i).mid(equals + 1));
+                    }
+                    if (state.type == QStringLiteral("packages")) {
+                        cells = {item.value(QStringLiteral("package")), item.value(QStringLiteral("version")),
+                            item.value(QStringLiteral("affected_cves")), item.value(QStringLiteral("kev_cves")),
+                            item.value(QStringLiteral("max_epss")), item.value(QStringLiteral("top_cve")),
+                            item.value(QStringLiteral("top_priority")), item.value(QStringLiteral("top_vuxml")),
+                            item.value(QStringLiteral("top_range"))};
+                    } else {
+                        cells = {item.value(QStringLiteral("cve")), item.value(QStringLiteral("package")),
+                            item.value(QStringLiteral("version")), item.value(QStringLiteral("priority")),
+                            item.value(QStringLiteral("kev")), item.value(QStringLiteral("epss")),
+                            item.value(QStringLiteral("epss_percentile")), item.value(QStringLiteral("vuxml")),
+                            item.value(QStringLiteral("range"))};
+                    }
+                }
+                const int row = state.table->rowCount();
+                state.table->insertRow(row);
+                for (int column = 0; column < cells.size(); ++column) {
+                    auto *cell = new QTableWidgetItem(cells.at(column));
+                    if (column == 0)
+                        cell->setData(Qt::UserRole, record);
+                    state.table->setItem(row, column, cell);
+                }
+            }
             const size_t visible = static_cast<size_t>(state.table->rowCount());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
@@ -1028,99 +1132,20 @@ private:
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
             state.next->setEnabled(state.offset + 25 < state.total);
-            return;
-        }
-        const size_t requested = state.batch_next;
-        const QString path = QStringLiteral("/var/run/airbotz-readonly-%1.sock")
-            .arg(static_cast<qulonglong>(getuid()));
-        auto *socket = new QLocalSocket(this);
-        socket->setProperty("responseBuffer", QByteArray());
-        connect(socket, &QLocalSocket::connected, socket, [socket, type = state.type, requested]() {
-            const QByteArray request = QByteArray("VULN_PAGE ") + type.toUtf8() +
-                QByteArray(" ") + QByteArray::number(requested) + QByteArray("\n");
-            if (socket->write(request) != request.size() || !socket->flush())
-                socket->abort();
-        });
-        connect(socket, &QLocalSocket::readyRead, this, [socket, this, index, requested]() {
-            QByteArray buffer = socket->property("responseBuffer").toByteArray();
-            buffer.append(socket->readAll());
-            if (buffer.size() > 131072) {
-                auto &state = vulnerability_tab_states_[index];
-                state.page_label->setText(QStringLiteral("Respuesta demasiado grande"));
-                socket->abort(); socket->deleteLater(); return;
-            }
-            const qsizetype newline = buffer.indexOf('\n');
-            if (newline < 0) { socket->setProperty("responseBuffer", buffer); return; }
-            const QString line = QString::fromUtf8(buffer.left(newline));
-            const QStringList tokens = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-            QHash<QString, QString> values;
-            for (qsizetype i = 1; i < tokens.size(); ++i) {
-                const qsizetype equals = tokens.at(i).indexOf(QLatin1Char('='));
-                if (equals > 0) values.insert(tokens.at(i).left(equals), tokens.at(i).mid(equals + 1));
-            }
-            auto &state = vulnerability_tab_states_[index];
-            if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK")) {
-                state.page_label->setText(QStringLiteral("Error al consultar datos locales"));
-                socket->abort(); socket->deleteLater(); return;
-            }
-            bool totalOk = false;
-            const qulonglong total = values.value(QStringLiteral("vuln_total")).toULongLong(&totalOk);
-            if (totalOk) state.total = static_cast<size_t>(total);
-            const QString status = values.value(QStringLiteral("vuln_state"));
-            const int marker = line.indexOf(QStringLiteral("vuln_record="));
-            QString record = marker >= 0 ? line.mid(marker + 12) : QString();
-            if (record == QStringLiteral("none") || status != QStringLiteral("available")) {
-                state.batch_next = state.batch_end;
-                socket->setProperty("responseComplete", true);
-                socket->disconnectFromServer();
-                QTimer::singleShot(0, this, [this, index]() { request_vulnerability_tab_item(index); });
-                return;
-            }
-            QStringList cells;
-            if (state.type == QStringLiteral("inventory")) {
-                cells = record.split(QLatin1Char('|'));
-            } else {
-                const QStringList recordTokens = record.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-                QHash<QString, QString> item;
-                for (qsizetype i = 1; i < recordTokens.size(); ++i) {
-                    const qsizetype equals = recordTokens.at(i).indexOf(QLatin1Char('='));
-                    if (equals > 0) item.insert(recordTokens.at(i).left(equals), recordTokens.at(i).mid(equals + 1));
-                }
-                if (state.type == QStringLiteral("packages")) {
-                    cells = {item.value(QStringLiteral("package")), item.value(QStringLiteral("version")),
-                        item.value(QStringLiteral("affected_cves")), item.value(QStringLiteral("kev_cves")),
-                        item.value(QStringLiteral("max_epss")), item.value(QStringLiteral("top_cve")),
-                        item.value(QStringLiteral("top_priority")), item.value(QStringLiteral("top_vuxml")),
-                        item.value(QStringLiteral("top_range"))};
-                } else {
-                    cells = {item.value(QStringLiteral("cve")), item.value(QStringLiteral("package")),
-                        item.value(QStringLiteral("version")), item.value(QStringLiteral("priority")),
-                        item.value(QStringLiteral("kev")), item.value(QStringLiteral("epss")),
-                        item.value(QStringLiteral("epss_percentile")), item.value(QStringLiteral("vuxml")),
-                        item.value(QStringLiteral("range"))};
-                }
-            }
-            const int row = state.table->rowCount();
-            state.table->insertRow(row);
-            for (int column = 0; column < cells.size(); ++column) {
-                auto *cell = new QTableWidgetItem(cells.at(column));
-                if (column == 0) cell->setData(Qt::UserRole, record);
-                state.table->setItem(row, column, cell);
-            }
-            state.batch_next = requested + 1;
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
-            QTimer::singleShot(0, this, [this, index]() { request_vulnerability_tab_item(index); });
         });
         connect(socket, &QLocalSocket::errorOccurred, this,
             [socket, this, index](QLocalSocket::LocalSocketError) {
                 if (socket->property("responseComplete").toBool()) return;
-                vulnerability_tab_states_[index].page_label->setText(QStringLiteral("Error al consultar el socket de solo lectura"));
+                vulnerability_tab_states_[index].page_label->setText(
+                    QStringLiteral("Error al consultar el socket de solo lectura"));
                 socket->deleteLater();
             });
         connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
         socket->connectToServer(path, QIODevice::ReadWrite);
     }
+
     QWidget *make_audit_page() {
         auto *page = new QWidget();
         auto *layout = new QVBoxLayout(page);
