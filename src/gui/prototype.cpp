@@ -222,14 +222,13 @@ class Prototype final : public QMainWindow {
 
         addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura.");
         addPanel(connectivity,"DETECCIONES DE RED","3","Hallazgos observacionales agregados.");
-        addPanel(connectivity,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
         v->addLayout(connectivity);
 
         auto *inventoryStats=new QHBoxLayout; inventoryStats->setSpacing(8);
+        addPanel(inventoryStats,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
         addPanel(inventoryStats,"DISPOSITIVOS OFFLINE","6","Sin observaciones recientes.");
         addPanel(inventoryStats,"OBSERVACIONES ARP AIRBOTZ","24","Asociaciones aprendidas al observar tráfico ARP.");
         addPanel(inventoryStats,"REGISTROS IP PERSISTENTES","31","Histórico IP/MAC; una MAC puede tener varias IP.");
-        addPanel(inventoryStats,"MÉTODO","PASIVO","Sin sondeos, ping ni consultas activas.");
         v->addLayout(inventoryStats);
 
         auto *lan=panel(); auto *lanBox=new QVBoxLayout(lan);
@@ -277,6 +276,7 @@ class Prototype final : public QMainWindow {
         table->verticalHeader()->hide(); table->setShowGrid(false); table->setAlternatingRowColors(true);
         table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::SingleSelection);
         table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSortingEnabled(false);
+        table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         table->verticalHeader()->setDefaultSectionSize(27);
         table->setFixedHeight(10*27+58);
@@ -310,6 +310,7 @@ class Prototype final : public QMainWindow {
             auto *hist=new QTableWidget(3,6);
             hist->setHorizontalHeaderLabels({"IP","RED","INTERFAZ","PRIMERA VEZ","ÚLTIMA VEZ","OBSERVACIONES"});
             hist->verticalHeader()->hide(); hist->setShowGrid(false); hist->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            hist->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); hist->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             hist->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); hist->verticalHeader()->setDefaultSectionSize(30);
             const QStringList ips={device[3],QStringLiteral("198.51.100.%1").arg(20+idx),QStringLiteral("192.0.2.%1").arg(120+idx)};
             const QStringList nets={"192.0.2.0/24","198.51.100.0/24","192.0.2.0/24"};
