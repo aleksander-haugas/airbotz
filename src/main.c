@@ -1188,6 +1188,114 @@ audit_report_exit_code(const char *response)
 }
 
 static int
+write_audit_report_file(int dirfd, const char *name, const char *data,
+    size_t length)
+{
+    char temporary[128];
+    struct stat st;
+    size_t offset = 0;
+    int fd = -1, rc = -1;
+
+    if (snprintf(temporary, sizeof(temporary), ".%s.tmp.%ld", name,
+            (long)getpid()) >= (int)sizeof(temporary))
+        return -1;
+    fd = openat(dirfd, temporary,
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return -1;
+    while (offset < length) {
+        ssize_t written = write(fd, data + offset, length - offset);
+        if (written > 0)
+            offset += (size_t)written;
+        else if (written < 0 && errno == EINTR)
+            continue;
+        else
+            goto out;
+    }
+    if (fsync(fd) != 0 || fstat(fd, &st) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0077) != 0)
+        goto out;
+    if (close(fd) != 0) {
+        fd = -1;
+        goto out;
+    }
+    fd = -1;
+    if (renameat(dirfd, temporary, dirfd, name) != 0 || fsync(dirfd) != 0)
+        goto out;
+    rc = 0;
+out:
+    if (fd >= 0)
+        close(fd);
+    if (rc != 0)
+        (void)unlinkat(dirfd, temporary, 0);
+    return rc;
+}
+
+static int
+persist_audit_report(const char *storage_dir, const char *report,
+    size_t report_length, time_t started_at, time_t completed_at)
+{
+    char filename[96], latest[96], header[192], *complete = NULL;
+    struct tm tm_utc;
+    struct stat st;
+    size_t header_length, total_length;
+    int storage_fd = -1, reports_fd = -1, rc = -1, n;
+
+    if (!storage_dir || !report || report_length == 0 ||
+        report_length >= IPC_RESPONSE_SIZE || geteuid() != 0 ||
+        strncmp(report, "OK", 2) != 0 ||
+        !gmtime_r(&completed_at, &tm_utc))
+        return -1;
+    n = snprintf(filename, sizeof(filename),
+        "audit-%04d%02d%02d-%02d%02d%02d-%ld.log",
+        tm_utc.tm_year + 1900, tm_utc.tm_mon + 1, tm_utc.tm_mday,
+        tm_utc.tm_hour, tm_utc.tm_min, tm_utc.tm_sec, (long)getpid());
+    if (n < 0 || (size_t)n >= sizeof(filename))
+        return -1;
+    n = snprintf(header, sizeof(header),
+        "airbotz_audit_report=1\nstarted_at=%lld\ncompleted_at=%lld\n"
+        "report_bytes=%zu\n\n",
+        (long long)started_at, (long long)completed_at, report_length);
+    if (n < 0 || (size_t)n >= sizeof(header))
+        return -1;
+    header_length = (size_t)n;
+    if (report_length > SIZE_MAX - header_length)
+        return -1;
+    total_length = header_length + report_length;
+    complete = malloc(total_length);
+    if (!complete)
+        return -1;
+    memcpy(complete, header, header_length);
+    memcpy(complete + header_length, report, report_length);
+
+    storage_fd = path_open_file(storage_dir, O_RDONLY | O_DIRECTORY, 0);
+    if (storage_fd < 0 || fstat(storage_fd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0077) != 0)
+        goto out;
+    if (mkdirat(storage_fd, "audit-reports", 0700) != 0 && errno != EEXIST)
+        goto out;
+    reports_fd = openat(storage_fd, "audit-reports",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (reports_fd < 0 || fstat(reports_fd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0077) != 0)
+        goto out;
+    if (write_audit_report_file(reports_fd, filename, complete,
+            total_length) != 0)
+        goto out;
+    if (write_audit_report_file(reports_fd, "audit-latest.log", complete,
+            total_length) != 0)
+        goto out;
+    rc = 0;
+out:
+    if (reports_fd >= 0)
+        close(reports_fd);
+    if (storage_fd >= 0)
+        close(storage_fd);
+    free(complete);
+    return rc;
+}
+
+static int
 run_integrity_cli(int argc, char **argv, const char *config_path)
 {
     struct ab_config cfg;
@@ -1687,6 +1795,7 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
     {
         int audit_request = strncmp(request, "AUDIT", 5) == 0;
         unsigned poll_count = 0;
+        time_t audit_started_at = audit_request ? time(NULL) : 0;
 
         if (ipc_client_request(cfg.socket_path, request,
                                response, sizeof(response)) != 0) {
@@ -1706,6 +1815,10 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
                 return AUDIT_EXIT_EXECUTION_ERROR;
             }
         }
+        if (audit_request && strncmp(response, "OK", 2) == 0 &&
+            persist_audit_report(cfg.storage_dir, response, strlen(response),
+                audit_started_at, time(NULL)) != 0)
+            fprintf(stderr, "Warning: audit completed but its persistent report could not be saved safely\\n");
         fputs(response, stdout);
         if (audit_request)
             return audit_report_exit_code(response);
