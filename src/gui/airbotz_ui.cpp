@@ -137,8 +137,8 @@ class AirBotzDashboard final : public QMainWindow {
     QPushButton *vulnPrevious{}, *vulnNext{}, *vulnReload{};
     QLabel *vulnDetailCve{}, *vulnDetailPriority{}, *vulnDetailPackage{};
     QLabel *vulnDetailDescription{}, *vulnDetailSource{}, *vulnDetailInterpretation{};
-    QList<QStringList> vulnRows;
-    size_t vulnOffset=0, vulnTotal=0;
+    QList<QStringList> vulnRows, vulnAllRows, vulnFilteredRows;
+    size_t vulnOffset=0, vulnTotal=0, vulnSourceTotal=0;
     quint64 vulnGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
@@ -879,7 +879,7 @@ class AirBotzDashboard final : public QMainWindow {
         vulnSearch=new QLineEdit; vulnSearch->setPlaceholderText("Buscar CVE o paquete…"); vulnSearch->setMaximumWidth(190);
         vulnFilter=new QComboBox; vulnFilter->addItems({"Todas","Explotación conocida","EPSS moderado/alto","Prioridad baja"});
         head->addWidget(vulnSearch); head->addWidget(vulnFilter); lv->addLayout(head);
-        vulnTable=new QTableWidget(10,5);
+        vulnTable=new QTableWidget(25,5);
         vulnTable->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});
         vulnTable->verticalHeader()->hide(); vulnTable->setShowGrid(false); vulnTable->setAlternatingRowColors(true);
         vulnTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -890,7 +890,7 @@ class AirBotzDashboard final : public QMainWindow {
         vulnTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         vulnTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         vulnTable->verticalHeader()->setDefaultSectionSize(29);
-        vulnTable->setFixedHeight(10*29+58);
+        vulnTable->setFixedHeight(25*29+58);
         lv->addWidget(vulnTable);
         auto *paging=new QHBoxLayout;
         vulnPageLabel=label("Página —","font-size:10px;color:#8491a5;");
@@ -922,13 +922,17 @@ class AirBotzDashboard final : public QMainWindow {
         body->addWidget(left,7); body->addWidget(detail,3); v->addLayout(body,1);
         QObject::connect(vulnReload,&QPushButton::clicked,this,[this] { refreshVulnerabilityPage(); });
         QObject::connect(vulnPrevious,&QPushButton::clicked,this,[this] {
-            if(vulnOffset>=10) { vulnOffset-=10; refreshVulnerabilityPage(); }
+            if(vulnOffset>=25) { vulnOffset-=25; renderVulnerabilityRows(); }
         });
         QObject::connect(vulnNext,&QPushButton::clicked,this,[this] {
-            if(vulnOffset+10<vulnTotal) { vulnOffset+=10; refreshVulnerabilityPage(); }
+            if(vulnOffset+25<vulnTotal) { vulnOffset+=25; renderVulnerabilityRows(); }
         });
-        QObject::connect(vulnSearch,&QLineEdit::textChanged,this,[this] { filterVulnerabilityRows(); });
-        QObject::connect(vulnFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] { filterVulnerabilityRows(); });
+        QObject::connect(vulnSearch,&QLineEdit::textChanged,this,[this] {
+            vulnOffset=0; filterVulnerabilityRows();
+        });
+        QObject::connect(vulnFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            vulnOffset=0; filterVulnerabilityRows();
+        });
         QObject::connect(vulnTable,&QTableWidget::cellClicked,this,[this](int row,int) { showVulnerabilityDetail(row); });
         return page;
     }
@@ -969,6 +973,8 @@ class AirBotzDashboard final : public QMainWindow {
 
     void refreshVulnerabilityPage() {
         const quint64 generation=++vulnGeneration;
+        vulnOffset=0; vulnSourceTotal=0;
+        vulnAllRows.clear(); vulnFilteredRows.clear(); vulnRows.clear();
         vulnReload->setEnabled(false);
         vulnStateLabel->setText("Leyendo informe local de correlación…");
         requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
@@ -981,8 +987,8 @@ class AirBotzDashboard final : public QMainWindow {
                 vulnStateLabel->setText("No hay informe local. Genera el inventario y ejecuta la correlación desde la CLI.");
                 vulnPackagesValue->setText("—"); vulnCvesValue->setText("—");
                 vulnKevValue->setText("—"); vulnEpssValue->setText("—");
-                vulnTotal=0; vulnRows.clear(); renderVulnerabilityRows();
-                vulnReload->setEnabled(true); return;
+                vulnTotal=0; vulnSourceTotal=0; vulnAllRows.clear();
+                filterVulnerabilityRows(); vulnReload->setEnabled(true); return;
             }
             bool packagesOk=false,cvesOk=false,kevOk=false,epssElevatedOk=false;
             bool epssModerateOk=false,totalOk=false;
@@ -998,7 +1004,6 @@ class AirBotzDashboard final : public QMainWindow {
                 vulnStateLabel->setText("El resumen de correlación está incompleto o no es válido.");
                 vulnReload->setEnabled(true); return;
             }
-            vulnTotal=static_cast<size_t>(affected);
             vulnPackagesValue->setText(QString::number(packages));
             vulnCvesValue->setText(QString::number(cves));
             vulnKevValue->setText(QString::number(kev));
@@ -1007,16 +1012,15 @@ class AirBotzDashboard final : public QMainWindow {
             const QString epssState=x.value("epss_catalog","unavailable");
             vulnStateLabel->setText(QStringLiteral("Correlación local · %1 relaciones CVE/paquete · VuXML · KEV %2 · EPSS %3 · prioridad baja %4")
                 .arg(affected).arg(kevState,epssState).arg(lower));
-            if(vulnTotal>0&&vulnOffset>=vulnTotal) vulnOffset=0;
-            loadVulnerabilityRows(generation);
+            loadVulnerabilityBatch(generation,0);
         });
     }
 
-    void loadVulnerabilityRows(quint64 generation) {
-        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(vulnOffset)+QByteArray(" 10"),
-            [this,generation](const QByteArray &response) {
+    void loadVulnerabilityBatch(quint64 generation,size_t offset) {
+        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(offset)+QByteArray(" 10"),
+            [this,generation,offset](const QByteArray &response) {
                 if(generation!=vulnGeneration) return;
-                const QList<QByteArray> lines=response.split('\n');
+                const QList<QByteArray> lines=response.split('\\n');
                 if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
                     vulnStateLabel->setText(QString::fromUtf8(response).trimmed());
                     vulnReload->setEnabled(true); return;
@@ -1024,36 +1028,77 @@ class AirBotzDashboard final : public QMainWindow {
                 const auto header=ipcFields(lines.first());
                 bool totalOk=false;
                 const qulonglong total=header.value("vuln_total").toULongLong(&totalOk);
-                if(header.value("vuln_state")!="available"||!totalOk||total>32768) {
-                    vulnStateLabel->setText("La página de hallazgos no está disponible.");
+                if(header.value("vuln_state")!="available"||!totalOk||total>32768||offset>total) {
+                    vulnStateLabel->setText("La lista completa de hallazgos no está disponible o supera el límite permitido.");
                     vulnReload->setEnabled(true); return;
                 }
-                vulnTotal=static_cast<size_t>(total);
-                vulnRows.clear();
+                if(offset==0) vulnSourceTotal=static_cast<size_t>(total);
+                else if(vulnSourceTotal!=static_cast<size_t>(total)) {
+                    vulnStateLabel->setText("El informe cambió durante la lectura; vuelve a cargarlo.");
+                    vulnReload->setEnabled(true); return;
+                }
                 for(qsizetype i=1;i<lines.size();++i) {
                     if(!lines.at(i).startsWith("AFFECTED ")) continue;
                     const auto r=ipcFields(QByteArray("RECORD ")+lines.at(i));
                     const QString cve=r.value("cve");
                     if(cve.isEmpty()) continue;
-                    vulnRows.append({cve,r.value("package"),r.value("version"),r.value("vuxml"),
+                    vulnAllRows.append({cve,r.value("package"),r.value("version"),r.value("vuxml"),
                         r.value("origin"),r.value("range"),r.value("kev"),r.value("epss"),
                         r.value("epss_percentile"),r.value("epss_date"),r.value("priority"),
                         r.value("topic"),r.value("description")});
                 }
-                renderVulnerabilityRows();
+                const size_t next=offset+10;
+                if(next<vulnSourceTotal) {
+                    loadVulnerabilityBatch(generation,next);
+                    return;
+                }
+                if(vulnAllRows.size()!=static_cast<qsizetype>(vulnSourceTotal)) {
+                    vulnStateLabel->setText(QStringLiteral("Lectura incompleta: %1 de %2 relaciones recibidas.")
+                        .arg(vulnAllRows.size()).arg(vulnSourceTotal));
+                    vulnReload->setEnabled(true); return;
+                }
+                vulnStateLabel->setText(vulnStateLabel->text()+QStringLiteral(" · %1 registros cargados")
+                    .arg(vulnAllRows.size()));
+                filterVulnerabilityRows();
                 vulnReload->setEnabled(true);
             },131072);
     }
 
+    void filterVulnerabilityRows() {
+        if(!vulnTable||!vulnSearch||!vulnFilter) return;
+        const QString needle=vulnSearch->text().trimmed();
+        const int mode=vulnFilter->currentIndex();
+        vulnFilteredRows.clear();
+        for(const QStringList &d:vulnAllRows) {
+            if(d.size()<13) continue;
+            const QString joined=d.join(" ");
+            bool match=needle.isEmpty()||joined.contains(needle,Qt::CaseInsensitive);
+            const QString priority=d.at(10);
+            const QString kev=d.at(6);
+            if(mode==1&&kev!="listed") match=false;
+            else if(mode==2&&priority!="elevated"&&priority!="moderate"&&priority!="known_exploited") match=false;
+            else if(mode==3&&priority!="lower") match=false;
+            if(match) vulnFilteredRows.append(d);
+        }
+        vulnTotal=static_cast<size_t>(vulnFilteredRows.size());
+        const size_t maxOffset=vulnTotal==0?0:((vulnTotal-1)/25)*25;
+        if(vulnOffset>maxOffset) vulnOffset=maxOffset;
+        renderVulnerabilityRows();
+    }
+
     void renderVulnerabilityRows() {
-        vulnTable->clearContents(); vulnTable->setRowCount(10);
+        if(!vulnTable) return;
+        vulnRows.clear();
+        const size_t begin=std::min(vulnOffset,vulnTotal);
+        const size_t end=std::min(begin+25,vulnTotal);
+        for(size_t i=begin;i<end;++i) vulnRows.append(vulnFilteredRows.at(static_cast<qsizetype>(i)));
+        vulnTable->clearContents(); vulnTable->setRowCount(25);
         int row=0;
         for(const QStringList &d:vulnRows) {
-            if(d.size()<13||row>=10) continue;
             const QString kev=d.at(6)=="listed"?"Sí":d.at(6)=="not_listed"?"No":"Desconocido";
             const QString priority=d.at(10);
             const QString epss=d.at(7)=="not_scored"?"Sin dato":d.at(7);
-            const QStringList cells={d.at(0),d.at(1),kev,epss,priority};
+            const QStringList cells={d.at(0),d.at(1),kev,epss,priority.toUpper()};
             for(int col=0;col<5;++col) {
                 auto *item=new QTableWidgetItem(cells.at(col));
                 item->setForeground(priority=="known_exploited"?QColor("#b91c1c"):
@@ -1063,30 +1108,18 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        vulnPageLabel->setText(QStringLiteral("%1–%2 de %3 relaciones · 10 por página")
+        vulnPageLabel->setText(QStringLiteral("%1–%2 de %3 relaciones · 25 por página")
             .arg(vulnTotal==0?QStringLiteral("0"):QString::number(vulnOffset+1),
                 QString::number(vulnOffset+static_cast<size_t>(row)),QString::number(vulnTotal)));
         vulnPrevious->setEnabled(vulnOffset>0);
-        vulnNext->setEnabled(vulnOffset+10<vulnTotal);
-        filterVulnerabilityRows();
+        vulnNext->setEnabled(vulnOffset+25<vulnTotal);
         if(row>0) { vulnTable->selectRow(0); showVulnerabilityDetail(0); }
-    }
-
-    void filterVulnerabilityRows() {
-        if(!vulnTable||!vulnSearch||!vulnFilter) return;
-        const QString needle=vulnSearch->text().trimmed();
-        const int mode=vulnFilter->currentIndex();
-        for(int row=0;row<vulnTable->rowCount();++row) {
-            QString joined;
-            for(int col=0;col<vulnTable->columnCount();++col)
-                if(vulnTable->item(row,col)) joined+=vulnTable->item(row,col)->text()+" ";
-            bool match=needle.isEmpty()||joined.contains(needle,Qt::CaseInsensitive);
-            const QString priority=vulnTable->item(row,4)?vulnTable->item(row,4)->text():QString();
-            const QString kev=vulnTable->item(row,2)?vulnTable->item(row,2)->text():QString();
-            if(mode==1&&kev!="Sí") match=false;
-            else if(mode==2&&priority!="elevated"&&priority!="moderate"&&priority!="known_exploited") match=false;
-            else if(mode==3&&priority!="lower") match=false;
-            vulnTable->setRowHidden(row,!match||!vulnTable->item(row,0));
+        else {
+            vulnDetailCve->setText("Sin resultados");
+            vulnDetailPriority->setText("SIN SELECCIÓN");
+            vulnDetailPackage->setText("Paquete: —");
+            vulnDetailDescription->setText("No hay vulnerabilidades que coincidan con la búsqueda y los filtros.");
+            vulnDetailSource->setText("—"); vulnDetailInterpretation->setText("—");
         }
     }
 
