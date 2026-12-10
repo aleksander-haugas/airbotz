@@ -955,11 +955,11 @@ private:
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 5) { state.offset -= 5; load_vulnerability_tab(i); }
+                if (state.offset >= 10) { state.offset -= 10; load_vulnerability_tab(i); }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 5 < state.total) { state.offset += 5; load_vulnerability_tab(i); }
+                if (state.offset + 10 < state.total) { state.offset += 10; load_vulnerability_tab(i); }
             });
             connect(list, &QListWidget::itemClicked, this, [this, i](QListWidgetItem *item) {
                 if (item) show_vulnerability_detail(item->data(Qt::UserRole).toString(),
