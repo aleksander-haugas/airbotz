@@ -145,74 +145,333 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *integrityChangesTable{};
     QLabel *integrityVerifySummary{};
     quint64 integrityGeneration=0;
+    QTimer *dashboardRefreshTimer{};
+    QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
+    QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
+    QLabel *summaryAuditValue{}, *summaryAuditHint{};
+    QLabel *summaryCvesValue{}, *summaryCvesHint{};
+    QLabel *summaryDaemonStatus{}, *summaryCaptureStatus{}, *summaryAuditStatus{};
+    QLabel *summaryVulnStatus{}, *summaryIntegrityStatus{}, *summarySshStatus{};
+    QLabel *summaryAttentionText{}, *summaryUpdatedLabel{};
+    qulonglong summaryAuditReviewCount=0, summaryKevCount=0;
+    qulonglong summaryIntegrityChanges=0, summaryNetworkFindings=0;
+    qulonglong summarySshDetections=0;
+    bool summaryDaemonAvailable=false, summaryAuditAvailable=false;
+    bool summaryVulnAvailable=false, summaryIntegrityBaselineAvailable=false;
+    bool summaryIntegrityVerified=false;
+    quint64 summaryGeneration=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(16);
-        auto *stats = new QGridLayout; stats->setSpacing(12);
-        stats->addWidget(statCard("DISPOSITIVOS OBSERVADOS", "24", "+3 en las últimas 24 h", "#16a34a"),0,0);
-        stats->addWidget(statCard("EVENTOS DE RED", "1.284", "−8% frente a ayer", "#2563eb"),0,1);
-        stats->addWidget(statCard("HALLAZGOS DE AUDITORÍA", "6", "2 requieren revisión", "#d97706"),0,2);
-        stats->addWidget(statCard("CVEs AFECTADAS", "18", "3 con prioridad alta", "#dc2626"),0,3);
+        v->setContentsMargins(0,0,0,0);
+        v->setSpacing(12);
+
+        auto *stats = new QGridLayout;
+        stats->setSpacing(10);
+        auto addMetric = [&](const QString &name, QLabel **value, QLabel **hint,
+                             const QString &accent) {
+            auto *card = panel();
+            auto *box = new QVBoxLayout(card);
+            box->setContentsMargins(15,11,15,10);
+            box->setSpacing(4);
+            auto *head = new QHBoxLayout;
+            head->addWidget(label(name,
+                "color:#68758a;font-size:10px;font-weight:750;"));
+            head->addStretch();
+            head->addWidget(label("●",QString("color:%1;font-size:10px;").arg(accent)));
+            box->addLayout(head);
+            *value = label("—","color:#172338;font-size:25px;font-weight:750;");
+            *hint = label("Esperando datos reales…","color:#8491a5;font-size:10px;");
+            (*hint)->setWordWrap(true);
+            box->addWidget(*value);
+            box->addWidget(*hint);
+            card->setMinimumHeight(88);
+            return card;
+        };
+        stats->addWidget(addMetric("DISPOSITIVOS OBSERVADOS",
+            &summaryDevicesValue,&summaryDevicesHint,"#16a34a"),0,0);
+        stats->addWidget(addMetric("PAQUETES OBSERVADOS",
+            &summaryPacketsValue,&summaryPacketsHint,"#2563eb"),0,1);
+        stats->addWidget(addMetric("AUDITORÍA · REVISAR",
+            &summaryAuditValue,&summaryAuditHint,"#d97706"),0,2);
+        stats->addWidget(addMetric("CVEs AFECTADAS",
+            &summaryCvesValue,&summaryCvesHint,"#dc2626"),0,3);
         v->addLayout(stats);
 
-        auto *mid = new QHBoxLayout; mid->setSpacing(12);
-        auto *traffic = panel(); traffic->setMinimumWidth(420);
-        auto *tv = new QVBoxLayout(traffic); tv->setContentsMargins(18,16,18,12); tv->setSpacing(7);
-        auto *th = new QHBoxLayout;
-        th->addWidget(label("Actividad de red", "font-size:15px;font-weight:700;color:#172338;"));
-        th->addStretch(); th->addWidget(label("Últimas 6 horas  ▾", "font-size:11px;color:#718096;"));
-        tv->addLayout(th);
-        tv->addWidget(label("Paquetes observados por intervalo · datos simulados", "font-size:11px;color:#8793a5;"));
-        tv->addWidget(new MiniChart);
-        auto *health = panel(); health->setMinimumWidth(250);
-        auto *hv = new QVBoxLayout(health); hv->setContentsMargins(18,16,18,16); hv->setSpacing(12);
-        hv->addWidget(label("Estado del sistema", "font-size:15px;font-weight:700;color:#172338;"));
-        auto addHealth = [&](const QString &a, const QString &b, const QString &c) {
-            auto *r = new QHBoxLayout;
-            r->addWidget(label(a, "font-size:12px;color:#536176;")); r->addStretch();
-            r->addWidget(label(b, QString("font-size:11px;font-weight:700;color:%1;").arg(c)));
-            hv->addLayout(r);
+        auto *middle = new QHBoxLayout;
+        middle->setSpacing(10);
+        auto *health = panel();
+        auto *hv = new QVBoxLayout(health);
+        hv->setContentsMargins(15,12,15,12);
+        hv->setSpacing(9);
+        hv->addWidget(label("Estado de los módulos",
+            "font-size:14px;font-weight:750;color:#172338;"));
+        auto addStatus = [&](const QString &name, QLabel **target) {
+            auto *row = new QHBoxLayout;
+            row->setSpacing(8);
+            row->addWidget(label(name,"font-size:11px;color:#536176;"));
+            row->addStretch();
+            *target = label("CONSULTANDO…",
+                "font-size:10px;font-weight:750;color:#64748b;");
+            row->addWidget(*target);
+            hv->addLayout(row);
         };
-        addHealth("Captura pasiva","ACTIVA","#15803d");
-        addHealth("Daemon","EN LÍNEA","#15803d");
-        addHealth("Auditoría","COMPLETADA","#2563eb");
-        addHealth("VuXML local","ACTUALIZADO","#15803d");
-        addHealth("CISA KEV","DISPONIBLE","#15803d");
-        addHealth("EPSS","DISPONIBLE","#15803d");
-        hv->addStretch();
-        auto *notice = label("●  Sin acciones automáticas", "background:#eff6ff;color:#1d4ed8;padding:10px;border-radius:7px;font-size:11px;font-weight:600;");
-        hv->addWidget(notice);
-        mid->addWidget(traffic, 3); mid->addWidget(health, 2);
-        v->addLayout(mid);
+        addStatus("Daemon / IPC",&summaryDaemonStatus);
+        addStatus("Captura pasiva",&summaryCaptureStatus);
+        addStatus("Auditoría",&summaryAuditStatus);
+        addStatus("Vulnerabilidades",&summaryVulnStatus);
+        addStatus("Integridad",&summaryIntegrityStatus);
+        addStatus("SSH",&summarySshStatus);
+        summaryUpdatedLabel=label("Última lectura: pendiente",
+            "font-size:9px;color:#94a3b8;");
+        hv->addSpacing(2);
+        hv->addWidget(summaryUpdatedLabel);
+        middle->addWidget(health,2);
 
-        auto *bottom = new QHBoxLayout; bottom->setSpacing(12);
-        auto *events = panel(); auto *ev = new QVBoxLayout(events); ev->setContentsMargins(18,15,18,14); ev->setSpacing(8);
-        auto *eh = new QHBoxLayout; eh->addWidget(label("Eventos recientes", "font-size:15px;font-weight:700;color:#172338;")); eh->addStretch(); eh->addWidget(label("Ver todos  →", "font-size:11px;color:#2563eb;font-weight:600;")); ev->addLayout(eh);
-        auto *table = new QTableWidget(4,4);
-        table->setHorizontalHeaderLabels({"HORA","TIPO","ORIGEN","ESTADO"});
-        table->verticalHeader()->hide(); table->setShowGrid(false); table->setAlternatingRowColors(false);
-        table->setSelectionMode(QAbstractItemView::NoSelection); table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        table->setFixedHeight(172);
-        const QString rows[4][4] = {
-            {"13:42:08","Nuevo dispositivo","192.0.2.44","Observado"},
-            {"13:37:51","Patrón de sondeo","198.51.100.23","Informativo"},
-            {"13:21:16","Auditoría completada","localhost","Correcto"},
-            {"12:58:02","CVE prioritaria","Inventario local","Revisión"}
-        };
-        for(int r=0;r<4;r++) for(int c=0;c<4;c++) {
-            auto *it = new QTableWidgetItem(rows[r][c]); it->setForeground(QColor("#536176")); table->setItem(r,c,it);
+        auto *attention = panel();
+        auto *av = new QVBoxLayout(attention);
+        av->setContentsMargins(15,12,15,12);
+        av->setSpacing(8);
+        av->addWidget(label("Puntos que requieren revisión",
+            "font-size:14px;font-weight:750;color:#172338;"));
+        summaryAttentionText=label("Consolidando los informes locales…",
+            "font-size:11px;color:#536176;");
+        summaryAttentionText->setWordWrap(true);
+        summaryAttentionText->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+        av->addWidget(summaryAttentionText,1);
+        auto *notice=label(
+            "Los hallazgos son indicadores para revisar; por sí solos no confirman un compromiso.",
+            "background:#f8fafc;color:#64748b;border:1px solid #edf1f5;"
+            "border-radius:6px;padding:8px;font-size:9px;");
+        notice->setWordWrap(true);
+        av->addWidget(notice);
+        middle->addWidget(attention,3);
+        v->addLayout(middle,1);
+
+        auto *quick=panel();
+        auto *qv=new QHBoxLayout(quick);
+        qv->setContentsMargins(12,9,12,9);
+        qv->setSpacing(8);
+        qv->addWidget(label("IR A MÓDULO",
+            "font-size:9px;font-weight:800;color:#68758a;"));
+        qv->addStretch();
+        const QString quickNames[]={"Red","Auditoría","Vulnerabilidades","Integridad"};
+        const int quickIndexes[]={1,2,3,4};
+        for(int i=0;i<4;i++) {
+            auto *button=new QPushButton(quickNames[i]+"  →");
+            button->setObjectName("quick");
+            button->setCursor(Qt::PointingHandCursor);
+            qv->addWidget(button);
+            QObject::connect(button,&QPushButton::clicked,this,[this,i,quickIndexes] {
+                Q_UNUSED(i);
+                if(quickIndexes[i]>=0 && quickIndexes[i]<nav.size())
+                    nav[quickIndexes[i]]->click();
+            });
         }
-        ev->addWidget(table); bottom->addWidget(events, 3);
-        auto *quick = panel(); auto *qv = new QVBoxLayout(quick); qv->setContentsMargins(18,15,18,14); qv->setSpacing(10);
-        qv->addWidget(label("Accesos rápidos", "font-size:15px;font-weight:700;color:#172338;"));
-        for (const QString &s : {"Abrir inventario de red  →","Consultar auditoría  →","Ver vulnerabilidades  →"}) {
-            auto *b = new QPushButton(s); b->setObjectName("quick"); b->setCursor(Qt::PointingHandCursor); qv->addWidget(b);
-        }
-        qv->addStretch(); bottom->addWidget(quick, 2); v->addLayout(bottom);
+        v->addWidget(quick);
         return page;
     }
+
+    void updateDashboardAttention() {
+        QStringList items;
+        if(summaryAuditReviewCount>0)
+            items.append(QString("Auditoría: %1 controles con WARN, FAIL o ERROR.")
+                .arg(summaryAuditReviewCount));
+        if(summaryKevCount>0)
+            items.append(QString("Vulnerabilidades: %1 CVEs figuran en CISA KEV.")
+                .arg(summaryKevCount));
+        if(summaryIntegrityChanges>0)
+            items.append(QString("Integridad: %1 cambios detectados respecto a la baseline.")
+                .arg(summaryIntegrityChanges));
+        if(summaryNetworkFindings>0)
+            items.append(QString("Red: %1 hallazgos pasivos retenidos.")
+                .arg(summaryNetworkFindings));
+        if(summarySshDetections>0)
+            items.append(QString("SSH: %1 detecciones de comportamiento registradas.")
+                .arg(summarySshDetections));
+        if(items.isEmpty()) {
+            const bool complete=summaryDaemonAvailable && summaryAuditAvailable &&
+                summaryVulnAvailable && summaryIntegrityBaselineAvailable &&
+                summaryIntegrityVerified;
+            summaryAttentionText->setText(complete
+                ? "No hay elementos pendientes en los últimos informes consultados."
+                : "No se han recibido hallazgos en los datos disponibles. "
+                  "Revisa los estados de los módulos: un informe ausente o una "
+                  "verificación pendiente no equivale a un resultado limpio.");
+        } else {
+            summaryAttentionText->setText(items.join("\n"));
+        }
+    }
+
+    void refreshDashboardSummary() {
+        const quint64 generation=++summaryGeneration;
+        summaryDaemonAvailable=false;
+        summaryAuditAvailable=false;
+        summaryVulnAvailable=false;
+        summaryIntegrityBaselineAvailable=false;
+        summaryIntegrityVerified=false;
+        summaryAuditReviewCount=0;
+        summaryKevCount=0;
+        summaryIntegrityChanges=0;
+        summaryNetworkFindings=0;
+        summarySshDetections=0;
+        summaryDevicesValue->setText("—");
+        summaryDevicesHint->setText("Leyendo inventario observado…");
+        summaryPacketsValue->setText("—");
+        summaryPacketsHint->setText("Leyendo captura pasiva…");
+        summaryAuditValue->setText("—");
+        summaryAuditHint->setText("Leyendo último informe…");
+        summaryCvesValue->setText("—");
+        summaryCvesHint->setText("Leyendo correlación local…");
+        summaryDaemonStatus->setText("CONSULTANDO…");
+        summaryCaptureStatus->setText("CONSULTANDO…");
+        summaryAuditStatus->setText("CONSULTANDO…");
+        summaryVulnStatus->setText("CONSULTANDO…");
+        summaryIntegrityStatus->setText("CONSULTANDO…");
+        summarySshStatus->setText("CONSULTANDO…");
+        summaryAttentionText->setText("Consolidando los informes locales…");
+
+        requestIpc("STATUS",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryDaemonStatus->setText("SIN CONEXIÓN");
+                summaryCaptureStatus->setText("NO DISPONIBLE");
+                summaryDevicesHint->setText("Daemon no disponible");
+                summaryPacketsHint->setText("Daemon no disponible");
+                summarySshStatus->setText("SIN DATOS");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryDaemonAvailable=true;
+            const qulonglong devices=x.value("network_device_inventory_count","0").toULongLong();
+            const qulonglong packets=x.value("network_packets","0").toULongLong();
+            const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
+            const qulonglong network6=x.value("ipv6_network_findings_retained","0").toULongLong();
+            const qulonglong sshFailures=x.value("ssh_auth_failures","0").toULongLong();
+            const qulonglong sshBrute=x.value("ssh_bruteforce_findings","0").toULongLong();
+            const qulonglong sshSpray=x.value("ssh_password_spray_findings","0").toULongLong();
+            const qulonglong sshInvalid=x.value("ssh_invalid_account_enumeration_findings","0").toULongLong();
+            const qulonglong sshSuccess=x.value("ssh_success_after_failure_findings","0").toULongLong();
+            summaryNetworkFindings=network4+network6;
+            summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
+            summaryDevicesValue->setText(QString::number(devices));
+            summaryDevicesHint->setText("MAC observadas en el inventario persistente");
+            summaryPacketsValue->setText(QString::number(packets));
+            summaryPacketsHint->setText(QString("Hallazgos de red retenidos: %1")
+                .arg(summaryNetworkFindings));
+            const QString capture=x.value("network_capture","unavailable").toUpper();
+            summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
+                capture=="DEGRADED"?"DEGRADADA":
+                capture=="DISABLED"?"DESACTIVADA":"NO DISPONIBLE");
+            summaryDaemonStatus->setText("CONECTADO");
+            summarySshStatus->setText(QString("%1 fallos · %2 detecciones")
+                .arg(sshFailures).arg(summarySshDetections));
+            updateDashboardAttention();
+        });
+
+        requestIpc("AUDIT_PAGE 0 1",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryAuditStatus->setText("NO DISPONIBLE");
+                summaryAuditValue->setText("—");
+                summaryAuditHint->setText("No se pudo leer el informe");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            const QString state=x.value("audit_state","none");
+            const qulonglong total=x.value("audit_total","0").toULongLong();
+            const qulonglong warn=x.value("audit_warn","0").toULongLong();
+            const qulonglong fail=x.value("audit_fail","0").toULongLong();
+            const qulonglong error=x.value("audit_error","0").toULongLong();
+            const qulonglong info=x.value("audit_info","0").toULongLong();
+            summaryAuditReviewCount=warn+fail+error;
+            summaryAuditAvailable=state=="complete" && total>0;
+            summaryAuditValue->setText(QString::number(summaryAuditReviewCount));
+            summaryAuditHint->setText(QString("%1 controles · %2 informativos")
+                .arg(total).arg(info));
+            summaryAuditStatus->setText(state=="complete"?
+                QString("COMPLETA · %1/%2").arg(summaryAuditReviewCount).arg(total):
+                state=="running"?"EN EJECUCIÓN":"SIN INFORME");
+            updateDashboardAttention();
+        });
+
+        requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryVulnStatus->setText("NO DISPONIBLE");
+                summaryCvesValue->setText("—");
+                summaryCvesHint->setText("No se pudo leer la correlación");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryVulnAvailable=x.value("vuln_state")=="available";
+            if(!summaryVulnAvailable) {
+                summaryVulnStatus->setText("SIN INFORME");
+                summaryCvesValue->setText("—");
+                summaryCvesHint->setText("Sin correlación local disponible");
+                updateDashboardAttention();
+                return;
+            }
+            const qulonglong cves=x.value("unique_cves","0").toULongLong();
+            const qulonglong packages=x.value("unique_packages","0").toULongLong();
+            summaryKevCount=x.value("priority_known_exploited","0").toULongLong();
+            summaryCvesValue->setText(QString::number(cves));
+            summaryCvesHint->setText(QString("%1 paquetes · KEV: %2")
+                .arg(packages).arg(summaryKevCount));
+            summaryVulnStatus->setText(QString("DISPONIBLE · %1 KEV").arg(summaryKevCount));
+            updateDashboardAttention();
+        });
+
+        requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryIntegrityStatus->setText("NO DISPONIBLE");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryIntegrityBaselineAvailable=x.value("integrity_state")=="available";
+            if(!summaryIntegrityBaselineAvailable) {
+                summaryIntegrityStatus->setText("SIN BASELINE");
+                updateDashboardAttention();
+                return;
+            }
+            summaryIntegrityStatus->setText("BASELINE DISPONIBLE · LEYENDO…");
+            requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
+                if(generation!=summaryGeneration) return;
+                if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
+                    summaryIntegrityVerified=false;
+                    summaryIntegrityStatus->setText("SIN VERIFICACIÓN GUARDADA");
+                    updateDashboardAttention();
+                    return;
+                }
+                const QList<QByteArray> lines=report.split('\n');
+                const auto header=ipcFields(lines.value(0));
+                bool countOk=false;
+                const qulonglong added=header.value("added","0").toULongLong();
+                const qulonglong removed=header.value("removed","0").toULongLong();
+                const qulonglong modified=header.value("modified","0").toULongLong();
+                const int count=header.value("integrity_count","0").toInt(&countOk);
+                if(!countOk||count<0||count>100) {
+                    summaryIntegrityStatus->setText("INFORME NO VÁLIDO");
+                    updateDashboardAttention();
+                    return;
+                }
+                summaryIntegrityVerified=true;
+                summaryIntegrityChanges=added+removed+modified;
+                summaryIntegrityStatus->setText(summaryIntegrityChanges==0
+                    ?"VERIFICADA · SIN CAMBIOS"
+                    :QString("CAMBIOS DETECTADOS · %1").arg(summaryIntegrityChanges));
+                updateDashboardAttention();
+            },65536);
+        });
+        summaryUpdatedLabel->setText("Última lectura: "+
+            QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
+    }
+
     QWidget *dataPage(const QString &title, const QString &subtitle, const QStringList &headers, const QList<QStringList> &rows) {
         auto *page = new QWidget; auto *v = new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0); v->setSpacing(14);
@@ -1395,6 +1654,7 @@ public:
             pages->setCurrentIndex(i);
             const QString titles[]={"Resumen general","Red","Auditoría","Vulnerabilidades","Integridad"};
             pageTitle->setText(titles[i]);
+            if(i==0) refreshDashboardSummary();
             if(i==4) refreshIntegrityPage();
         });
         setStyleSheet(R"(
@@ -1422,6 +1682,11 @@ public:
         refreshNetworkData();
         refreshAuditPage();
         refreshVulnerabilityPage();
+        refreshDashboardSummary();
+        dashboardRefreshTimer=new QTimer(this);
+        dashboardRefreshTimer->setInterval(15000);
+        QObject::connect(dashboardRefreshTimer,&QTimer::timeout,this,[this] { refreshDashboardSummary(); });
+        dashboardRefreshTimer->start();
         networkRefreshTimer=new QTimer(this);
         networkRefreshTimer->setInterval(5000);
         QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
