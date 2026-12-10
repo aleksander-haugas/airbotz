@@ -10359,6 +10359,81 @@ out:
 }
 
 /*
+ * Audit report text fields may contain spaces. Keep the read-only IPC record
+ * unambiguous by extracting fields using the report's fixed key order and
+ * base64-encoding free-form text before placing it in the space-delimited
+ * dashboard protocol.
+ */
+static int
+audit_page_field_span(const char *record, const char *key,
+                      const char *next_key, const char **value,
+                      size_t *value_length)
+{
+    const char *start, *end;
+
+    if (!record || !key || !value || !value_length)
+        return -1;
+    start = strstr(record, key);
+    if (!start)
+        return -1;
+    start += strlen(key);
+    end = next_key ? strstr(start, next_key) : strpbrk(start, "\r\n");
+    if (!end)
+        end = start + strlen(start);
+    while (end > start && end[-1] == ' ')
+        end--;
+    *value = start;
+    *value_length = (size_t)(end - start);
+    return 0;
+}
+
+static int
+audit_page_append_span(char *response, size_t response_size, size_t *used,
+                       const char *key, const char *value, size_t value_length)
+{
+    int n;
+
+    if (!response || !used || !key || !value ||
+        value_length > (size_t)INT_MAX)
+        return -1;
+    n = snprintf(response + *used, response_size - *used, " %s=%.*s",
+                 key, (int)value_length, value);
+    if (n < 0 || (size_t)n >= response_size - *used)
+        return -1;
+    *used += (size_t)n;
+    return 0;
+}
+
+static int
+audit_page_append_b64(char *response, size_t response_size, size_t *used,
+                      const char *key, const char *value, size_t value_length)
+{
+    size_t encoded_length;
+    int n, encoded;
+
+    if (!response || !used || !key || (!value && value_length != 0) ||
+        value_length > (size_t)INT_MAX)
+        return -1;
+    if (value_length > (SIZE_MAX - 2U) / 4U * 3U)
+        return -1;
+    encoded_length = 4U * ((value_length + 2U) / 3U);
+    n = snprintf(response + *used, response_size - *used, " %s=", key);
+    if (n < 0 || (size_t)n >= response_size - *used)
+        return -1;
+    *used += (size_t)n;
+    if (encoded_length >= response_size - *used)
+        return -1;
+    encoded = EVP_EncodeBlock((unsigned char *)(response + *used),
+        (const unsigned char *)(value ? value : ""),
+        (int)value_length);
+    if (encoded < 0 || (size_t)encoded != encoded_length)
+        return -1;
+    *used += encoded_length;
+    response[*used] = '\0';
+    return 0;
+}
+
+/*
  * The dashboard has a deliberately separate command surface. It can request
  * bounded status, LAN, audit and vulnerability pages, but never administrative
  * mutations or commands that trigger scans, package operations or downloads.
@@ -10705,12 +10780,65 @@ handle_readonly_status(const char *request, char *response,
             if ((length >= 7 && strncmp(line, "schema=", 7) == 0) ||
                 (length >= 6 && strncmp(line, "check=", 6) == 0)) {
                 if (index++ == (size_t)offset) {
-                    int n = snprintf(response, response_size,
-                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_record=%.*s\n",
-                        total, offset, pass_count, warn_count, fail_count, error_count, info_count,
-                        (int)length, line);
-                    if (n < 0 || (size_t)n >= response_size)
+                    char *record;
+                    const char *value;
+                    size_t value_length, used_local;
+                    int n, rc = 0;
+
+                    record = malloc(length + 1U);
+                    if (!record)
                         return -1;
+                    memcpy(record, line, length);
+                    record[length] = '\0';
+                    n = snprintf(response, response_size,
+                        "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu",
+                        total, offset, pass_count, warn_count, fail_count,
+                        error_count, info_count);
+                    if (n < 0 || (size_t)n >= response_size) {
+                        free(record);
+                        return -1;
+                    }
+                    used_local = (size_t)n;
+
+#define AUDIT_PAGE_APPEND(key, next, outkey, fallback) do { \
+    value = NULL; value_length = 0; \
+    if (audit_page_field_span(record, key, next, &value, &value_length) != 0) { \
+        value = fallback; value_length = strlen(fallback); \
+    } \
+    if (audit_page_append_span(response, response_size, &used_local, \
+            outkey, value, value_length) != 0) rc = -1; \
+} while (0)
+#define AUDIT_PAGE_APPEND_B64(key, next, outkey, fallback) do { \
+    value = NULL; value_length = 0; \
+    if (audit_page_field_span(record, key, next, &value, &value_length) != 0) { \
+        value = fallback; value_length = strlen(fallback); \
+    } \
+    if (audit_page_append_b64(response, response_size, &used_local, \
+            outkey, value, value_length) != 0) rc = -1; \
+} while (0)
+
+                    AUDIT_PAGE_APPEND("check=", " category=", "audit_check", "unknown");
+                    AUDIT_PAGE_APPEND("category=", " status=", "audit_category", "daemon");
+                    AUDIT_PAGE_APPEND("status=", " severity=", "audit_status", "unknown");
+                    AUDIT_PAGE_APPEND("severity=", " summary=", "audit_severity", "info");
+                    AUDIT_PAGE_APPEND_B64("summary=", " evidence=", "audit_summary_b64",
+                        "Daemon IPC respondió correctamente.");
+                    AUDIT_PAGE_APPEND_B64("evidence=", " recommendation=", "audit_evidence_b64",
+                        "request_served_by_existing_root_only_daemon");
+                    AUDIT_PAGE_APPEND_B64("recommendation=", " source=", "audit_recommendation_b64",
+                        "none");
+                    AUDIT_PAGE_APPEND("source=", " required_privilege=", "audit_source", "daemon_ipc");
+                    AUDIT_PAGE_APPEND("required_privilege=", " execution_context=", "audit_privilege", "none");
+                    AUDIT_PAGE_APPEND("execution_context=", " duration_ms=", "audit_context", "root");
+                    AUDIT_PAGE_APPEND("duration_ms=", " timestamp=", "audit_duration_ms", "0");
+                    AUDIT_PAGE_APPEND("timestamp=", NULL, "audit_timestamp", "unavailable");
+#undef AUDIT_PAGE_APPEND
+#undef AUDIT_PAGE_APPEND_B64
+                    free(record);
+                    if (rc != 0 || used_local + 2U > response_size)
+                        return -1;
+                    response[used_local++] = '\n';
+                    response[used_local] = '\0';
                     return 0;
                 }
             }
