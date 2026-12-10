@@ -101,6 +101,7 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *summaryVulnStatus{}, *summaryIntegrityStatus{}, *summarySshStatus{};
     QLabel *summaryAttentionText{}, *summaryUpdatedLabel{};
     qulonglong summaryAuditReviewCount=0, summaryKevCount=0;
+    qulonglong summaryEpssPriorityCount=0;
     qulonglong summaryIntegrityChanges=0, summaryNetworkFindings=0;
     qulonglong summarySshDetections=0;
     bool summaryDaemonAvailable=false, summaryAuditAvailable=false;
@@ -227,6 +228,9 @@ class AirBotzDashboard final : public QMainWindow {
         if(summaryKevCount>0)
             items.append(QString("Vulnerabilidades: %1 CVEs figuran en CISA KEV.")
                 .arg(summaryKevCount));
+        if(summaryEpssPriorityCount>0)
+            items.append(QString("EPSS: %1 CVEs con prioridad elevada o moderada.")
+                .arg(summaryEpssPriorityCount));
         if(summaryIntegrityChanges>0)
             items.append(QString("Integridad: %1 cambios detectados respecto a la baseline.")
                 .arg(summaryIntegrityChanges));
@@ -259,6 +263,7 @@ class AirBotzDashboard final : public QMainWindow {
         summaryIntegrityVerified=false;
         summaryAuditReviewCount=0;
         summaryKevCount=0;
+        summaryEpssPriorityCount=0;
         summaryIntegrityChanges=0;
         summaryNetworkFindings=0;
         summarySshDetections=0;
@@ -380,6 +385,7 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong epssElevated=x.value("priority_elevated","0").toULongLong();
             const qulonglong epssModerate=x.value("priority_moderate","0").toULongLong();
             const qulonglong epssPriority=epssElevated+epssModerate;
+            summaryEpssPriorityCount=epssPriority;
             summaryKevCount=x.value("priority_known_exploited","0").toULongLong();
             summaryCvesValue->setText(QString::number(cves));
             summaryCvesHint->setText(QString("%1 paquetes · KEV: %2 · EPSS prioritaria: %3")
