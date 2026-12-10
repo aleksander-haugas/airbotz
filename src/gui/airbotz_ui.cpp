@@ -10,8 +10,6 @@
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QHeaderView>
-#include <QPainter>
-#include <QPaintEvent>
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDateTime>
@@ -24,46 +22,11 @@
 #include <unistd.h>
 #include <QDialog>
 #include <QScrollArea>
-#include <QSizePolicy>
 #include <QFont>
 #include <QColor>
 #include <QStringList>
 #include <memory>
 #include <algorithm>
-
-class MiniChart final : public QWidget {
-public:
-    explicit MiniChart(QWidget *parent = nullptr) : QWidget(parent) {
-        setMinimumHeight(190);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    }
-protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const int left = 34, right = width() - 12, top = 14, bottom = height() - 28;
-        p.setPen(QPen(QColor("#e8edf4"), 1));
-        for (int i = 0; i < 4; ++i) {
-            int y = top + (bottom - top) * i / 3;
-            p.drawLine(left, y, right, y);
-        }
-        const int vals[] = {42, 58, 46, 74, 62, 88, 54, 68, 48, 82, 59, 72};
-        const int n = 12;
-        const double step = double(right - left) / n;
-        for (int i = 0; i < n; ++i) {
-            int h = (bottom - top - 8) * vals[i] / 100;
-            QRectF r(left + i * step + step * .22, bottom - h, step * .56, h);
-            p.setPen(Qt::NoPen);
-            p.setBrush(i == 9 ? QColor("#2563eb") : QColor("#bfdbfe"));
-            p.drawRoundedRect(r, 4, 4);
-        }
-        p.setPen(QColor("#8491a5"));
-        QFont f = p.font(); f.setPixelSize(10); p.setFont(f);
-        const QString labels[] = {"08:00","09:00","10:00","11:00","12:00","13:00"};
-        for (int i = 0; i < 6; ++i)
-            p.drawText(QRectF(left + i * (right-left) / 5.0 - 20, bottom + 7, 42, 16), Qt::AlignCenter, labels[i]);
-    }
-};
 
 static QLabel *label(const QString &s, const QString &style = QString()) {
     auto *w = new QLabel(s);
@@ -84,22 +47,6 @@ static QPushButton *navButton(const QString &text, bool active = false) {
     b->setProperty("nav", true);
     return b;
 }
-static QWidget *statCard(const QString &name, const QString &value, const QString &hint, const QString &accent) {
-    auto *f = panel();
-    auto *l = new QVBoxLayout(f);
-    l->setContentsMargins(18, 15, 18, 14);
-    l->setSpacing(7);
-    auto *top = new QHBoxLayout;
-    top->addWidget(label(name, "color:#68758a;font-size:12px;font-weight:600;"));
-    top->addStretch();
-    auto *dot = label("●", QString("color:%1;font-size:12px;").arg(accent));
-    top->addWidget(dot);
-    l->addLayout(top);
-    l->addWidget(label(value, "color:#172338;font-size:27px;font-weight:700;"));
-    l->addWidget(label(hint, "color:#8491a5;font-size:11px;"));
-    return f;
-}
-
 class AirBotzDashboard final : public QMainWindow {
     QStackedWidget *pages{};
     QList<QPushButton*> nav;
