@@ -10347,9 +10347,9 @@ out:
 }
 
 /*
- * The dashboard has a deliberately separate command surface. It can ask for
- * STATUS only, and receives a small allow-listed projection rather than the
- * administrative socket's complete response.
+ * The dashboard has a deliberately separate command surface. It can request
+ * bounded status, LAN, audit and vulnerability pages, but never administrative
+ * mutations or commands that trigger scans, package operations or downloads.
  */
 static int
 handle_readonly_status(const char *request, char *response,
