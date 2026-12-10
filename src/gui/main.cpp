@@ -887,11 +887,11 @@ private:
             vulnerability_tab_states_[i].next = next;
             connect(previous, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset >= 40) { state.offset -= 40; load_vulnerability_tab(i); }
+                if (state.offset >= 10) { state.offset -= 10; load_vulnerability_tab(i); }
             });
             connect(next, &QPushButton::clicked, this, [this, i]() {
                 auto &state = vulnerability_tab_states_[i];
-                if (state.offset + 40 < state.total) { state.offset += 40; load_vulnerability_tab(i); }
+                if (state.offset + 10 < state.total) { state.offset += 10; load_vulnerability_tab(i); }
             });
             connect(list, &QListWidget::itemClicked, this, [this, i](QListWidgetItem *item) {
                 if (item) show_vulnerability_detail(item->data(Qt::UserRole).toString(),
@@ -1087,7 +1087,7 @@ private:
             bool countOk = false;
             const int count = values.value(QStringLiteral("vuln_count")).toInt(&countOk);
             if (tokens.size() < 2 || tokens.at(0) != QStringLiteral("OK") ||
-                !countOk || count < 0 || count > 40) {
+                !countOk || count < 0 || count > 10) {
                 vulnerability_tab_states_[index].page_label->setText(
                     QStringLiteral("Respuesta IPC no válida"));
                 socket->setProperty("responseComplete", true);
@@ -1136,34 +1136,50 @@ private:
                         const qsizetype e=t.at(n).indexOf(QLatin1Char('='));
                         if(e>0)v.insert(t.at(n).left(e),t.at(n).mid(e+1));
                     }
-                    if(state.type==QStringLiteral("packages"))
+                    if(state.type==QStringLiteral("packages")) {
+                        const QString packageName = v.value(QStringLiteral("package"));
+                        bool kevOk = false;
+                        const int kevCount = v.value(QStringLiteral("kev_cves")).toInt(&kevOk);
+                        const QString risk = kevOk && kevCount > 0 ? QStringLiteral("red") : QStringLiteral("orange");
+                        vulnerability_package_risk_.insert(packageName, risk);
                         display=QStringLiteral("%1  ·  %2\n%3 CVE  ·  KEV: %4  ·  EPSS máx.: %5\nPrioridad principal: %6  ·  %7")
-                            .arg(v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("affected_cves")),v.value(QStringLiteral("kev_cves")),v.value(QStringLiteral("max_epss")),v.value(QStringLiteral("top_priority")),v.value(QStringLiteral("top_cve")));
-                    else
+                            .arg(packageName,v.value(QStringLiteral("version")),v.value(QStringLiteral("affected_cves")),v.value(QStringLiteral("kev_cves")),v.value(QStringLiteral("max_epss")),v.value(QStringLiteral("top_priority")),v.value(QStringLiteral("top_cve")));
+                    } else
                         display=QStringLiteral("%1  ·  %2 %3\nPrioridad: %4  ·  KEV: %5  ·  EPSS: %6  ·  Percentil: %7")
                             .arg(v.value(QStringLiteral("cve")),v.value(QStringLiteral("package")),v.value(QStringLiteral("version")),v.value(QStringLiteral("priority")),v.value(QStringLiteral("kev")),v.value(QStringLiteral("epss")),v.value(QStringLiteral("epss_percentile")));
                 }
                 auto *item=new QListWidgetItem(display,state.list);
                 item->setData(Qt::UserRole,record);
                 item->setSizeHint(QSize(item->sizeHint().width(),state.type==QStringLiteral("findings")?68:58));
-                if(state.type!=QStringLiteral("inventory")) {
-                    const QString p=record.contains(QStringLiteral("priority=known_exploited"))||record.contains(QStringLiteral("top_priority=known_exploited"))?QStringLiteral("known_exploited"):
-                        record.contains(QStringLiteral("priority=elevated"))||record.contains(QStringLiteral("top_priority=elevated"))?QStringLiteral("elevated"):
-                        record.contains(QStringLiteral("priority=moderate"))||record.contains(QStringLiteral("top_priority=moderate"))?QStringLiteral("moderate"):
-                        record.contains(QStringLiteral("priority=lower"))||record.contains(QStringLiteral("top_priority=lower"))?QStringLiteral("lower"):QString();
-                    if(p == QStringLiteral("known_exploited"))item->setForeground(QColor(QStringLiteral("#f87171")));
-                    else if(p == QStringLiteral("elevated"))item->setForeground(QColor(QStringLiteral("#fb923c")));
-                    else if(p == QStringLiteral("moderate"))item->setForeground(QColor(QStringLiteral("#fbbf24")));
-                    else if(p == QStringLiteral("lower"))item->setForeground(QColor(QStringLiteral("#4ade80")));
+                QString risk;
+                if (state.type == QStringLiteral("inventory")) {
+                    const QString packageName = record.section(QLatin1Char('|'), 0, 0);
+                    risk = vulnerability_package_risk_.value(packageName, QStringLiteral("green"));
+                } else if (state.type == QStringLiteral("packages")) {
+                    risk = vulnerability_package_risk_.value(
+                        record.section(QStringLiteral("package="), 1, 1).section(QLatin1Char(' '), 0, 0),
+                        QStringLiteral("orange"));
+                } else {
+                    risk = record.contains(QStringLiteral("kev=listed"))
+                        ? QStringLiteral("red") : QStringLiteral("orange");
                 }
-            }
+                if (risk == QStringLiteral("red")) {
+                    item->setForeground(QColor(QStringLiteral("#fecaca")));
+                    item->setBackground(QColor(QStringLiteral("#4c1d24")));
+                } else if (risk == QStringLiteral("orange")) {
+                    item->setForeground(QColor(QStringLiteral("#fed7aa")));
+                    item->setBackground(QColor(QStringLiteral("#4a2b16")));
+                } else {
+                    item->setForeground(QColor(QStringLiteral("#bbf7d0")));
+                    item->setBackground(QColor(QStringLiteral("#123322")));
+                }            }
             const size_t visible = static_cast<size_t>(state.list->count());
             const size_t first = state.total == 0 ? 0 : state.offset + 1;
             const size_t last = state.offset + visible;
             state.page_label->setText(state.total == 0 ? QStringLiteral("Sin registros") :
                 QStringLiteral("%1–%2 de %3").arg(first).arg(last).arg(state.total));
             state.previous->setEnabled(state.offset > 0);
-            state.next->setEnabled(state.offset + 40 < state.total);
+            state.next->setEnabled(state.offset + 10 < state.total);
             socket->setProperty("responseComplete", true);
             socket->disconnectFromServer();
         });
@@ -2195,6 +2211,7 @@ private:
     QLabel *vulnerability_sources_value_ = nullptr;
     QTabWidget *vulnerability_tabs_ = nullptr;
     VulnerabilityTabState vulnerability_tab_states_[3];
+    QHash<QString, QString> vulnerability_package_risk_;
     QTableWidget *audit_table_ = nullptr;
     QTableWidget *audit_package_table_ = nullptr;
     QLabel *audit_package_title_ = nullptr;
