@@ -10117,6 +10117,223 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
     return -1;
 }
 
+static int
+read_dashboard_vulnerability_file(const char *path, size_t limit,
+    char **data_out, size_t *length_out)
+{
+    struct stat st;
+    char *data = NULL;
+    size_t used = 0;
+    int fd = -1, rc = -1;
+
+    if (!path || !data_out || !length_out)
+        return -1;
+    *data_out = NULL;
+    *length_out = 0;
+    fd = path_open_file(path, O_RDONLY, 0);
+    if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || (st.st_mode & 0077) != 0 ||
+        st.st_size <= 0 || (uintmax_t)st.st_size > limit)
+        goto out;
+    data = malloc((size_t)st.st_size + 1U);
+    if (!data)
+        goto out;
+    while (used < (size_t)st.st_size) {
+        ssize_t n = read(fd, data + used, (size_t)st.st_size - used);
+        if (n > 0)
+            used += (size_t)n;
+        else if (n < 0 && errno == EINTR)
+            continue;
+        else
+            goto out;
+    }
+    data[used] = '\0';
+    *data_out = data;
+    *length_out = used;
+    data = NULL;
+    rc = 0;
+out:
+    free(data);
+    if (fd >= 0)
+        close(fd);
+    return rc;
+}
+
+static int
+handle_readonly_vulnerability_page(const char *request, char *response,
+    size_t response_size)
+{
+    char type[16], offset_text[24], extra;
+    char report_path[PATH_MAX], inventory_path[PATH_MAX];
+    char *report = NULL, *inventory = NULL, *end = NULL;
+    size_t report_len = 0, inventory_len = 0;
+    unsigned long offset;
+    int parsed, rc = -1;
+
+    parsed = sscanf(request, "VULN_PAGE %15s %23s%c",
+        type, offset_text, &extra);
+    errno = 0;
+    offset = parsed == 2 ? strtoul(offset_text, &end, 10) : 0;
+    if (parsed != 2 || !end || end == offset_text || *end != '\0' ||
+        offset_text[0] == '-' || errno != 0 || offset > 32768UL ||
+        (strcmp(type, "summary") != 0 &&
+         strcmp(type, "inventory") != 0 &&
+         strcmp(type, "packages") != 0 &&
+         strcmp(type, "findings") != 0)) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid vulnerability page request\n");
+        return -1;
+    }
+    if (snprintf(report_path, sizeof(report_path),
+            "%s/vulnerability-report.db", cfg.storage_dir) >=
+            (int)sizeof(report_path) ||
+        snprintf(inventory_path, sizeof(inventory_path),
+            "%s/package-inventory.db", cfg.storage_dir) >=
+            (int)sizeof(inventory_path))
+        return -1;
+
+    if (strcmp(type, "inventory") == 0) {
+        char *newline, *save = NULL, *field;
+        unsigned long long declared = 0;
+        size_t count = 0, index = 0;
+        char *line;
+
+        if (read_dashboard_vulnerability_file(inventory_path,
+                8U * 1024U * 1024U, &inventory, &inventory_len) != 0) {
+            (void)snprintf(response, response_size,
+                "OK schema=1 vuln_state=missing vuln_type=inventory vuln_total=0 vuln_offset=%lu vuln_record=none\n",
+                offset);
+            return 0;
+        }
+        newline = memchr(inventory, '\n', inventory_len);
+        if (!newline) goto inventory_invalid;
+        *newline = '\0';
+        field = strtok_r(inventory, "|", &save);
+        if (!field || strcmp(field, "AIRBOTZ_PACKAGE_INVENTORY") != 0 ||
+            !(field = strtok_r(NULL, "|", &save)) || strcmp(field, "1") != 0 ||
+            !(field = strtok_r(NULL, "|", &save)) || !*field ||
+            !(field = strtok_r(NULL, "|", &save)))
+            goto inventory_invalid;
+        errno = 0;
+        declared = strtoull(field, &end, 10);
+        if (errno != 0 || !end || end == field || *end != '\0' ||
+            declared == 0 || declared > 32768ULL ||
+            !(field = strtok_r(NULL, "|", &save)) ||
+            strcmp(field, "complete") != 0 ||
+            strtok_r(NULL, "|", &save) != NULL)
+            goto inventory_invalid;
+        line = newline + 1;
+        while (*line) {
+            char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            if (length == 0 || length >= 512U)
+                goto inventory_invalid;
+            count++;
+            if (!next) break;
+            line = next + 1;
+        }
+        if (count != (size_t)declared || offset > count)
+            goto inventory_invalid;
+        line = newline + 1;
+        while (*line && index < (size_t)offset) {
+            char *next = strchr(line, '\n');
+            if (!next) break;
+            line = next + 1;
+            index++;
+        }
+        if (index == count) {
+            (void)snprintf(response, response_size,
+                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_record=none\n",
+                count, offset);
+            rc = 0;
+            goto out;
+        }
+        {
+            char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            int n = snprintf(response, response_size,
+                "OK schema=1 vuln_state=available vuln_type=inventory vuln_total=%zu vuln_offset=%lu vuln_record=%.*s\n",
+                count, offset, (int)length, line);
+            if (n < 0 || (size_t)n >= response_size)
+                goto out;
+        }
+        rc = 0;
+        goto out;
+inventory_invalid:
+        (void)snprintf(response, response_size,
+            "ERROR local package inventory is invalid or incomplete\n");
+        goto out;
+    }
+
+    if (read_dashboard_vulnerability_file(report_path,
+            4U * 1024U * 1024U, &report, &report_len) != 0) {
+        (void)snprintf(response, response_size,
+            "OK schema=1 vuln_state=missing vuln_type=%s vuln_total=0 vuln_offset=%lu vuln_record=none\n",
+            type, offset);
+        rc = 0;
+        goto out;
+    }
+    if (strncmp(report, "vulnerability_correlation=local ", 32) != 0)
+        goto out;
+    if (strcmp(type, "summary") == 0) {
+        char *newline = memchr(report, '\n', report_len);
+        size_t length = newline ? (size_t)(newline - report) : report_len;
+        int n = snprintf(response, response_size,
+            "OK schema=1 vuln_state=available %.*s\n", (int)length, report);
+        if (n < 0 || (size_t)n >= response_size)
+            goto out;
+        rc = 0;
+        goto out;
+    } else {
+        const char *prefix = strcmp(type, "packages") == 0 ?
+            "PACKAGE_SUMMARY " : "AFFECTED ";
+        size_t prefix_len = strlen(prefix), count = 0, index = 0;
+        char *line = report;
+        while (line && *line) {
+            char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            if (length >= prefix_len &&
+                strncmp(line, prefix, prefix_len) == 0)
+                count++;
+            if (!next) break;
+            line = next + 1;
+        }
+        if (offset > count)
+            goto out;
+        line = report;
+        while (line && *line) {
+            char *next = strchr(line, '\n');
+            size_t length = next ? (size_t)(next - line) : strlen(line);
+            if (length >= prefix_len &&
+                strncmp(line, prefix, prefix_len) == 0) {
+                if (index++ == (size_t)offset) {
+                    int n = snprintf(response, response_size,
+                        "OK schema=1 vuln_state=available vuln_type=%s vuln_total=%zu vuln_offset=%lu vuln_record=%.*s\n",
+                        type, count, offset, (int)length, line);
+                    if (n < 0 || (size_t)n >= response_size)
+                        goto out;
+                    rc = 0;
+                    goto out;
+                }
+            }
+            if (!next) break;
+            line = next + 1;
+        }
+        {
+            int n = snprintf(response, response_size,
+                "OK schema=1 vuln_state=available vuln_type=%s vuln_total=%zu vuln_offset=%lu vuln_record=none\n",
+                type, count, offset);
+            if (n < 0 || (size_t)n >= response_size)
+                goto out;
+        }
+        rc = 0;
+    }
+out:
+    free(report);
+    free(inventory);
+    return rc;
+}
+
 /*
  * The dashboard has a deliberately separate command surface. It can ask for
  * STATUS only, and receives a small allow-listed projection rather than the
@@ -10395,6 +10612,8 @@ handle_readonly_status(const char *request, char *response,
         response[used] = '\0';
         return 0;
     }
+    if (strncmp(request, "VULN_PAGE ", 10) == 0)
+        return handle_readonly_vulnerability_page(request, response, response_size);
     if (strncmp(request, "AUDIT_PAGE ", 11) == 0) {
         char *end = NULL;
         unsigned long offset;
