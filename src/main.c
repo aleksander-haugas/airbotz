@@ -701,7 +701,7 @@ run_epss_refresh(void)
         snprintf(url, sizeof(url),
             "https://epss.empiricalsecurity.com/epss_scores-%s.csv.gz",
             date) >= (int)sizeof(url)) {
-        fprintf(stderr, "Cannot determine the UTC date for the EPSS catalog URL\\n");
+        fprintf(stderr, "Cannot determine the UTC date for the EPSS catalog URL\n");
         goto out;
     }
     if (getuid() != 0 || geteuid() != 0) {
