@@ -383,6 +383,7 @@ public:
     void sizeRowsToContent() {
         const int textWidth = qMax(120, viewport()->width() - 42);
         const QFontMetrics metrics(font());
+        int rowsHeight = 0;
         for (int i = 0; i < count(); ++i) {
             auto *entry = item(i);
             const QRect bounds = metrics.boundingRect(
@@ -390,7 +391,11 @@ public:
                 Qt::TextWordWrap, entry->text());
             const int contentHeight = qMax(58, bounds.height() + 28);
             entry->setSizeHint(QSize(viewport()->width(), contentHeight));
+            rowsHeight += contentHeight;
         }
+        const int gaps = qMax(0, count() - 1) * spacing();
+        const int frameAndPadding = 2 * frameWidth() + 12;
+        setFixedHeight(rowsHeight + gaps + frameAndPadding);
     }
 
 protected:
@@ -911,7 +916,7 @@ private:
             auto *pageLabel = new QLabel(QStringLiteral("Sin datos"), tab);
             pageLabel->setObjectName(QStringLiteral("muted"));
             pager->addWidget(previous); pager->addWidget(next); pager->addWidget(pageLabel, 1);
-            tabLayout->addWidget(list, 1); tabLayout->addLayout(pager);
+            tabLayout->addWidget(list); tabLayout->addLayout(pager);
             vulnerability_tabs_->addTab(tab, tabNames.at(i));
             vulnerability_tab_states_[i].type = tabTypes.at(i);
             vulnerability_tab_states_[i].list = list;
@@ -931,11 +936,12 @@ private:
                                                     vulnerability_tab_states_[i].type);
             });
         }
-        layout->addWidget(vulnerability_tabs_, 1);
+        layout->addWidget(vulnerability_tabs_);
         auto *note = new QLabel(QStringLiteral("Solo lectura: la GUI no ejecuta comandos ni descarga catálogos. CLI explícita: sudo airbotz vulnerability inventory · sudo airbotz vulnerability correlate · sudo pkg audit -F (VuXML) · sudo airbotz audit refresh-kev · sudo airbotz vulnerability refresh-epss. La correlación local debe regenerarse después de actualizar el inventario o las fuentes."), page);
         note->setObjectName(QStringLiteral("muted"));
         note->setWordWrap(true);
         layout->addWidget(note);
+        layout->addStretch(1);
 
         connect(refresh, &QPushButton::clicked, this, [this]() {
             const int index = vulnerability_tabs_->currentIndex();
