@@ -15,6 +15,11 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDateTime>
+#include <QLocalSocket>
+#include <QTimer>
+#include <QHash>
+#include <QFontDatabase>
+#include <functional>
 #include <QDialog>
 #include <QScrollArea>
 #include <QSizePolicy>
@@ -96,6 +101,15 @@ class AirBotzDashboard final : public QMainWindow {
     QStackedWidget *pages{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
+    QLabel *networkContextValue{}, *networkContextBody{}, *networkGatewayValue{};
+    QLabel *networkPacketsValue{}, *networkOnlineValue{}, *networkOfflineValue{}, *networkIpRecordsValue{};
+    QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
+    QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
+    QLabel *daemonBadge{}, *daemonStateLabel{};
+    QTableWidget *networkLanTable{};
+    QPushButton *networkPrevious{}, *networkNext{};
+    QTimer *networkRefreshTimer{};
+    size_t networkLanOffset=0, networkLanTotal=0;
     QWidget *dashboardPage() {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
@@ -201,176 +215,195 @@ class AirBotzDashboard final : public QMainWindow {
         auto *page=new QWidget;
         auto *v=new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0); v->setSpacing(8);
-
-        auto addPanel=[&](QHBoxLayout *row,const QString &title,const QString &value,const QString &body) {
+        auto addMetric=[&](QHBoxLayout *row,const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
             box->setContentsMargins(12,8,12,8); box->setSpacing(3);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
-            box->addWidget(label(value,"font-size:17px;font-weight:750;color:#172338;"));
-            auto *d=label(body,"font-size:9px;color:#8491a5;"); d->setWordWrap(true); box->addWidget(d);
+            *value=label("—","font-size:17px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            auto *d=label(hint,"font-size:9px;color:#8491a5;"); d->setWordWrap(true); box->addWidget(d);
             p->setFixedHeight(82); row->addWidget(p,1);
         };
-        auto *connectivity=new QHBoxLayout; connectivity->setSpacing(8);
-        addPanel(connectivity,"RED ASOCIADA","Lab-WiFi-Demo","wlan0 · 192.0.2.0/24 · BSSID del observador");
-        addPanel(connectivity,"GATEWAY PREDETERMINADO","192.0.2.1","Ruta local; sin consultas activas.");
-        addPanel(connectivity,"PAQUETES OBSERVADOS","128.430","Contador acumulado de captura pasiva.");
-        v->addLayout(connectivity);
-
-        auto *inventoryStats=new QHBoxLayout; inventoryStats->setSpacing(8);
-        addPanel(inventoryStats,"DISPOSITIVOS ONLINE","18","Vistos en los últimos 5 minutos.");
-        addPanel(inventoryStats,"DISPOSITIVOS OFFLINE","6","Sin observaciones recientes.");
-        addPanel(inventoryStats,"REGISTROS IP PERSISTENTES","31","Histórico IP/MAC; una MAC puede tener varias IP.");
-        v->addLayout(inventoryStats);
-
-        auto *lan=panel(); auto *lanBox=new QVBoxLayout(lan);
-        lanBox->setContentsMargins(12,9,12,9); lanBox->setSpacing(6);
-        auto *lanHead=new QHBoxLayout;
-        lanHead->addWidget(label("Dispositivos de esta LAN · agrupados por MAC","font-size:14px;font-weight:750;color:#172338;"));
-        lanHead->addStretch();
-        lanHead->addWidget(label("INVENTARIO PASIVO","font-size:9px;font-weight:800;color:#64748b;"));
-        lanBox->addLayout(lanHead);
-        auto *tools=new QHBoxLayout; tools->setSpacing(8);
-        auto *search=new QLineEdit; search->setPlaceholderText("Filtrar MAC, IP o tipo…"); search->setMaximumWidth(250);
-        auto *state=new QComboBox; state->addItems({"Todos","Online","Offline"}); state->setMaximumWidth(140);
-        tools->addWidget(search); tools->addWidget(state); tools->addStretch();
-        auto *count=label("24 dispositivos","font-size:10px;color:#8491a5;"); tools->addWidget(count);
-        lanBox->addLayout(tools);
-
-        const QList<QStringList> devices={
-          {"02:00:00:00:00:10","ONLINE","Workstation","192.0.2.10","1","1","Ahora"},
-          {"02:00:00:00:00:21","ONLINE","NAS","192.0.2.21","2","2","hace 22 s"},
-          {"02:00:00:00:00:44","ONLINE","Desconocido","192.0.2.44","1","0","hace 1 min"},
-          {"02:00:00:00:00:71","ONLINE","Móvil","192.0.2.71","3","4","hace 2 min"},
-          {"02:00:00:00:00:08","ONLINE","Gateway","192.0.2.1","1","0","hace 3 min"},
-          {"02:00:00:00:00:32","ONLINE","Portátil","192.0.2.32","2","1","hace 48 s"},
-          {"02:00:00:00:00:53","ONLINE","Tablet","192.0.2.53","1","0","hace 90 s"},
-          {"02:00:00:00:00:62","ONLINE","Televisor","192.0.2.62","1","2","hace 3 min"},
-          {"02:00:00:00:00:84","ONLINE","Punto de acceso","192.0.2.84","2","1","hace 4 min"},
-          {"02:00:00:00:00:95","ONLINE","Consola","192.0.2.95","1","0","hace 4 min"},
-          {"02:00:00:00:00:77","OFFLINE","Impresora","192.0.2.77","1","2","hace 18 min"},
-          {"02:00:00:00:00:91","OFFLINE","Sensor","192.0.2.91","2","1","hace 2 h"},
-          {"02:00:00:00:00:12","OFFLINE","Móvil","192.0.2.12","2","3","hace 3 h"},
-          {"02:00:00:00:00:25","OFFLINE","Workstation","192.0.2.25","1","0","ayer"},
-          {"02:00:00:00:00:36","OFFLINE","Cámara","192.0.2.36","1","1","ayer"},
-          {"02:00:00:00:00:47","OFFLINE","Desconocido","192.0.2.47","1","0","hace 2 días"},
-          {"02:00:00:00:00:58","OFFLINE","Portátil","192.0.2.58","2","1","hace 2 días"},
-          {"02:00:00:00:00:69","OFFLINE","Sensor","192.0.2.69","1","0","hace 3 días"},
-          {"02:00:00:00:00:73","OFFLINE","Impresora","192.0.2.73","1","0","hace 4 días"},
-          {"02:00:00:00:00:86","OFFLINE","Móvil","192.0.2.86","3","2","hace 5 días"},
-          {"02:00:00:00:00:97","OFFLINE","NAS","192.0.2.97","2","1","hace 6 días"},
-          {"02:00:00:00:00:a1","OFFLINE","Tablet","192.0.2.161","1","0","hace 7 días"},
-          {"02:00:00:00:00:b2","OFFLINE","Cámara","192.0.2.178","1","0","hace 8 días"},
-          {"02:00:00:00:00:c3","OFFLINE","Desconocido","192.0.2.195","1","0","hace 9 días"}
-        };
-        auto *table=new QTableWidget(10,7);
-        QPalette tablePalette=table->palette();
-        tablePalette.setColor(QPalette::Base,QColor("#ffffff"));
-        tablePalette.setColor(QPalette::AlternateBase,QColor("#f8fafc"));
-        tablePalette.setColor(QPalette::Text,QColor("#536176"));
-        tablePalette.setColor(QPalette::Highlight,QColor("#dbeafe"));
-        tablePalette.setColor(QPalette::HighlightedText,QColor("#1d4ed8"));
-        table->setPalette(tablePalette);
-        table->viewport()->setAutoFillBackground(true);
-        table->setHorizontalHeaderLabels({"MAC","ESTADO","TIPO","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
-        table->verticalHeader()->hide(); table->setShowGrid(false); table->setAlternatingRowColors(true);
-        table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::SingleSelection);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setSortingEnabled(false);
-        table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        table->verticalHeader()->setDefaultSectionSize(27);
-        table->setFixedHeight(10*27+58);
-        lanBox->addWidget(table);
-
-        auto *pageLine=new QHBoxLayout;
-        auto *pageText=label("Página 1 de 3","font-size:10px;color:#8491a5;");
-        auto *historyButton=new QPushButton("Ver historial del dispositivo");
-        auto *prev=new QPushButton("Anterior"),*next=new QPushButton("Siguiente");
-        pageLine->addWidget(pageText); pageLine->addStretch(); pageLine->addWidget(historyButton); pageLine->addWidget(prev); pageLine->addWidget(next);
-        lanBox->addLayout(pageLine);
-        v->addWidget(lan);
-
-        auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. El inventario agrupa todas las IP históricas bajo una MAC.","font-size:10px;color:#64748b;");
-        note->setWordWrap(true); v->addWidget(note);
-
-        auto filtered=std::make_shared<QList<int>>();
-        auto currentPage=std::make_shared<int>(0);
-        auto openHistory=[=]() {
-            const int row=table->currentRow();
-            if(row<0) return;
-            const int idx=filtered->value((*currentPage)*10+row,-1);
-            if(idx<0) return;
-            const auto device=devices[idx];
-            QDialog dialog(this);
-            dialog.setWindowTitle(QStringLiteral("Historial del dispositivo · ")+device[0]);
-            dialog.setModal(true); dialog.resize(900,310);
-            auto *layout=new QVBoxLayout(&dialog);
-            layout->addWidget(label(device[0],"font-size:15px;font-weight:750;color:#172338;"));
-            layout->addWidget(label(QStringLiteral("%1 · %2 · IP más reciente: %3").arg(device[2],device[1],device[3]),"font-size:11px;color:#64748b;"));
-            auto *hist=new QTableWidget(3,6);
-            hist->setHorizontalHeaderLabels({"IP","RED","INTERFAZ","PRIMERA VEZ","ÚLTIMA VEZ","OBSERVACIONES"});
-            hist->verticalHeader()->hide(); hist->setShowGrid(false); hist->setEditTriggers(QAbstractItemView::NoEditTriggers);
-            hist->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); hist->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            hist->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); hist->verticalHeader()->setDefaultSectionSize(30);
-            const QStringList ips={device[3],QStringLiteral("198.51.100.%1").arg(20+idx),QStringLiteral("192.0.2.%1").arg(120+idx)};
-            const QStringList nets={"192.0.2.0/24","198.51.100.0/24","192.0.2.0/24"};
-            const QStringList ifaces={"wlan0","bridge0","wlan0"};
-            for(int r=0;r<3;r++) {
-                const QStringList cells={ips[r],nets[r],ifaces[r],r==0?QStringLiteral("Primera observación"):QStringLiteral("Registro histórico"),r==0?device[6]:QStringLiteral("Hace días"),r==0?QStringLiteral("184"):QStringLiteral("17")};
-                for(int c=0;c<cells.size();c++) hist->setItem(r,c,new QTableWidgetItem(cells[c]));
-            }
-            layout->addWidget(hist);
-            auto *close=new QPushButton("Cerrar"); close->setDefault(true);
-            auto *buttons=new QHBoxLayout; buttons->addStretch(); buttons->addWidget(close); layout->addLayout(buttons);
-            QObject::connect(close,&QPushButton::clicked,&dialog,&QDialog::accept);
-            dialog.exec();
-        };
-        auto refresh=[=]() {
-            filtered->clear();
-            const QString needle=search->text();
-            const int mode=state->currentIndex();
-            for(int i=0;i<devices.size();i++) {
-                const auto d=devices[i];
-                bool ok=mode==0||(mode==1&&d[1]=="ONLINE")||(mode==2&&d[1]=="OFFLINE");
-                if(!d.join(" ").contains(needle,Qt::CaseInsensitive)) ok=false;
-                if(ok) filtered->append(i);
-            }
-            const int pagesCount=qMax(1,(filtered->size()+9)/10);
-            *currentPage=qBound(0,*currentPage,pagesCount-1);
-            table->setRowCount(10);
-            for(int r=0;r<10;r++) {
-                const int pos=(*currentPage)*10+r;
-                for(int c=0;c<7;c++) {
-                    auto *item=new QTableWidgetItem;
-                    if(pos<filtered->size()) {
-                        const auto d=devices[filtered->at(pos)];
-                        const QString value=(c==0?d[0]:c==1?d[1]:c==2?d[2]:c==3?d[3]:c==4?d[4]:c==5?d[5]:d[6]);
-                        item->setText(value);
-                        item->setForeground(c==1?(d[1]=="ONLINE"?QColor("#15803d"):QColor("#64748b")):QColor("#536176"));
-                        if(c==0)item->setFont(QFont("Monospace",9));
-                    }
-                    table->setItem(r,c,item);
-                }
-            }
-            const int first=filtered->isEmpty()?0:(*currentPage)*10+1;
-            const int last=qMin(((*currentPage)+1)*10,filtered->size());
-            count->setText(QStringLiteral("%1 dispositivos coincidentes").arg(filtered->size()));
-            pageText->setText(QStringLiteral("Mostrando %1–%2 de %3 · Página %4 de %5").arg(first).arg(last).arg(filtered->size()).arg((*currentPage)+1).arg(pagesCount));
-            prev->setEnabled(*currentPage>0); next->setEnabled((*currentPage)+1<pagesCount);
-            table->clearSelection(); table->setCurrentCell(-1,-1);
-        };
-        QObject::connect(search,&QLineEdit::textChanged,this,[=]{*currentPage=0;refresh();});
-        QObject::connect(state,qOverload<int>(&QComboBox::currentIndexChanged),this,[=]{*currentPage=0;refresh();});
-        QObject::connect(prev,&QPushButton::clicked,this,[=]{(*currentPage)--;refresh();});
-        QObject::connect(next,&QPushButton::clicked,this,[=]{(*currentPage)++;refresh();});
-        QObject::connect(historyButton,&QPushButton::clicked,this,openHistory);
-        QObject::connect(table,&QTableWidget::cellDoubleClicked,this,[=](int,int){openHistory();});
-        refresh();
+        auto *r1=new QHBoxLayout; r1->setSpacing(8);
+        addMetric(r1,"RED ASOCIADA",&networkContextValue,"SSID y BSSID del punto de acceso local.");
+        addMetric(r1,"GATEWAY PREDETERMINADO",&networkGatewayValue,"Estado y dirección de la puerta de enlace.");
+        addMetric(r1,"PAQUETES OBSERVADOS",&networkPacketsValue,"Contador acumulado de captura pasiva.");
+        v->addLayout(r1);
+        auto *r2=new QHBoxLayout; r2->setSpacing(8);
+        addMetric(r2,"DISPOSITIVOS ONLINE",&networkOnlineValue,"Observados durante los últimos cinco minutos.");
+        addMetric(r2,"DISPOSITIVOS OFFLINE",&networkOfflineValue,"Sin observaciones recientes.");
+        addMetric(r2,"REGISTROS IP PERSISTENTES",&networkIpRecordsValue,"Histórico de IP asociadas a las MAC.");
+        v->addLayout(r2);
+        auto *lan=panel(); auto *lb=new QVBoxLayout(lan);
+        lb->setContentsMargins(12,9,12,9); lb->setSpacing(6);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Dispositivos de esta LAN · agrupados por MAC","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch(); head->addWidget(label("INVENTARIO PASIVO","font-size:9px;font-weight:800;color:#64748b;"));
+        lb->addLayout(head);
+        networkLanSummary=label("Esperando datos del daemon…","font-size:11px;font-weight:650;color:#536176;");
+        networkLanHint=label("Consulta de solo lectura al inventario persistente.","font-size:9px;color:#8491a5;");
+        networkLanHint->setWordWrap(true); lb->addWidget(networkLanSummary); lb->addWidget(networkLanHint);
+        networkLanTable=new QTableWidget(10,7);
+        networkLanTable->setHorizontalHeaderLabels({"MAC","ESTADO","CLASIFICACIÓN","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
+        networkLanTable->verticalHeader()->hide(); networkLanTable->setShowGrid(false);
+        networkLanTable->setAlternatingRowColors(true); networkLanTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkLanTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        networkLanTable->setEditTriggers(QAbstractItemView::NoEditTriggers); networkLanTable->setSortingEnabled(false);
+        networkLanTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkLanTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkLanTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        networkLanTable->verticalHeader()->setDefaultSectionSize(27); networkLanTable->setFixedHeight(10*27+58);
+        lb->addWidget(networkLanTable);
+        auto *pages=new QHBoxLayout;
+        networkPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        networkPrevious=new QPushButton("Anterior"); networkNext=new QPushButton("Siguiente");
+        networkPrevious->setEnabled(false); networkNext->setEnabled(false);
+        pages->addWidget(networkPageLabel); pages->addStretch(); pages->addWidget(networkPrevious); pages->addWidget(networkNext);
+        lb->addLayout(pages); v->addWidget(lan);
         auto *health=new QHBoxLayout; health->setSpacing(8);
-        addPanel(health,"DETECCIONES DE RED","3","Patrones detectados a partir del tráfico observado.");
-        addPanel(health,"DESCARTES DEL KERNEL","—","Contador BPF, si está disponible.");
-        addPanel(health,"ERRORES DE CAPTURA","0","Errores observados al leer interfaces.");
+        addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
+        addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
+        addMetric(health,"ERRORES DE CAPTURA",&networkReadErrorsValue,"Errores al leer las interfaces.");
         v->addLayout(health);
+        auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. AirBotz no realiza sondeos activos.","font-size:10px;color:#64748b;");
+        note->setWordWrap(true); v->addWidget(note);
+        QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
+            if(networkLanOffset>=10) { networkLanOffset-=10; refreshNetworkLan(); }
+        });
+        QObject::connect(networkNext,&QPushButton::clicked,this,[this] {
+            if(networkLanOffset+10<networkLanTotal) { networkLanOffset+=10; refreshNetworkLan(); }
+        });
         return page;
+    }
+
+    static QHash<QString,QString> ipcFields(const QByteArray &line) {
+        QHash<QString,QString> out;
+        const QStringList fields=QString::fromUtf8(line).split(QLatin1Char(' '),Qt::SkipEmptyParts);
+        for(qsizetype i=1;i<fields.size();++i) {
+            const qsizetype pos=fields.at(i).indexOf(QLatin1Char('='));
+            if(pos>0) out.insert(fields.at(i).left(pos),fields.at(i).mid(pos+1));
+        }
+        return out;
+    }
+
+    void requestIpc(const QByteArray &command,const std::function<void(const QByteArray &)> &done,qsizetype limit=32768) {
+        auto *sock=new QLocalSocket(this);
+        auto *timer=new QTimer(sock); timer->setSingleShot(true);
+        auto data=std::make_shared<QByteArray>();
+        auto completed=std::make_shared<bool>(false);
+        auto finish=[sock,timer,completed,done](const QByteArray &line) {
+            if(*completed) return;
+            *completed=true; timer->stop(); done(line);
+            sock->disconnectFromServer(); sock->deleteLater();
+        };
+        QObject::connect(sock,&QLocalSocket::connected,sock,[sock,command] {
+            const QByteArray request=command+QByteArray("\n");
+            if(sock->write(request)!=request.size()||!sock->flush()) sock->abort();
+        });
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,finish,limit] {
+            data->append(sock->readAll());
+            if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); return; }
+            const qsizetype newline=data->indexOf('\n');
+            if(newline>=0) finish(data->left(newline));
+        });
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[finish](QLocalSocket::LocalSocketError) {
+            finish("ERROR daemon IPC unavailable");
+        });
+        QObject::connect(timer,&QTimer::timeout,sock,[sock,finish] {
+            finish("ERROR daemon IPC timeout"); sock->abort();
+        });
+        timer->start(3500);
+        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
+        sock->connectToServer(path,QIODevice::ReadWrite);
+    }
+
+    void refreshNetworkData() {
+        requestIpc("STATUS",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                daemonBadge->setText("IPC · SIN CONEXIÓN");
+                daemonStateLabel->setText("●  DAEMON NO DISPONIBLE");
+                networkContextValue->setText("Sin datos"); networkGatewayValue->setText("Sin datos");
+                networkPacketsValue->setText("—"); networkFindingsValue->setText("—");
+                networkKernelValue->setText("—"); networkReadErrorsValue->setText("—");
+                networkLanHint->setText("No se pudo consultar el daemon; se muestran estados vacíos, no datos simulados.");
+                return;
+            }
+            const auto x=ipcFields(line);
+            daemonBadge->setText("RED · DATOS REALES");
+            daemonStateLabel->setText("●  DAEMON CONECTADO");
+            const QString ssid=QString::fromUtf8(QByteArray::fromHex(x.value("network_context_ssid_hex").toLatin1()));
+            const QString bssid=x.value("network_context_bssid");
+            networkContextValue->setText(ssid.isEmpty()?"SSID no disponible":ssid);
+            networkContextBody->setText(QStringLiteral("%1 · %2/%3 · BSSID %4")
+                .arg(x.value("network_context_interface","—"),x.value("network_context_network","—"),
+                     x.value("network_context_prefix","—"),bssid.isEmpty()?QStringLiteral("no disponible"):bssid));
+            const QString gw=x.value("arp_gateway_ip");
+            networkGatewayValue->setText(gw.isEmpty()?"No disponible":gw);
+            networkPacketsValue->setText(x.value("network_packets","—"));
+            networkFindingsValue->setText(x.value("network_scan_findings","—"));
+            networkKernelValue->setText(x.value("network_kernel_dropped","—"));
+            networkReadErrorsValue->setText(x.value("network_read_errors","—"));
+        });
+        refreshNetworkLan();
+    }
+
+    void refreshNetworkLan() {
+        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset),
+            [this](const QByteArray &line) { applyNetworkLanPage(line); });
+    }
+
+    void applyNetworkLanPage(const QByteArray &line) {
+        if(!line.startsWith("OK schema=4")) {
+            networkLanSummary->setText("Inventario no disponible");
+            networkLanHint->setText(QString::fromUtf8(line));
+            networkLanTable->clearContents(); networkLanTable->setRowCount(10);
+            networkPageLabel->setText("Página —"); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
+            return;
+        }
+        const auto x=ipcFields(line);
+        bool offsetOk=false,totalOk=false,ipsOk=false,onOk=false,offOk=false;
+        const qulonglong offset=x.value("lan_offset").toULongLong(&offsetOk);
+        const qulonglong total=x.value("lan_matched").toULongLong(&totalOk);
+        const qulonglong ips=x.value("lan_ip_records").toULongLong(&ipsOk);
+        const qulonglong online=x.value("lan_online").toULongLong(&onOk);
+        const qulonglong offline=x.value("lan_offline").toULongLong(&offOk);
+        if(!offsetOk||!totalOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||ips>4096||
+           online>total||offline>total||online+offline!=total) {
+            networkLanHint->setText("Metadatos de inventario no válidos; respuesta descartada."); return;
+        }
+        networkLanOffset=static_cast<size_t>(offset); networkLanTotal=static_cast<size_t>(total);
+        networkOnlineValue->setText(QString::number(online)); networkOfflineValue->setText(QString::number(offline));
+        networkIpRecordsValue->setText(QString::number(ips));
+        networkLanSummary->setText(QStringLiteral("%1 MAC · %2 registros IP históricos").arg(QString::number(total),QString::number(ips)));
+        networkLanHint->setText("Inventario persistente agrupado por MAC · datos del daemon.");
+        networkLanTable->clearContents(); networkLanTable->setRowCount(10);
+        const QStringList records=x.value("lan_records").split(QLatin1Char(';'),Qt::SkipEmptyParts);
+        int row=0;
+        for(const QString &record:records) {
+            if(row>=10) break;
+            const QStringList c=record.split(QLatin1Char('@'));
+            if(c.size()!=11) continue;
+            bool firstOk=false,lastOk=false,obsOk=false,ipCountOk=false,reappearOk=false;
+            (void)c.at(2).toULongLong(&firstOk); const qulonglong last=c.at(3).toULongLong(&lastOk);
+            (void)c.at(4).toULongLong(&obsOk); const qulonglong ipCount=c.at(7).toULongLong(&ipCountOk);
+            const qulonglong reappear=c.at(9).toULongLong(&reappearOk);
+            if(!firstOk||!lastOk||!obsOk||!ipCountOk||!reappearOk) continue;
+            const QString seen=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(last)).toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QStringList cells={c.at(0),c.at(6),c.at(10),c.at(1),QString::number(ipCount),QString::number(reappear),seen};
+            for(int col=0;col<cells.size();++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==1) item->setForeground(c.at(6)=="ONLINE"?QColor("#15803d"):QColor("#64748b"));
+                if(col==0||col==3) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==4||col==5) item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                networkLanTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 MAC · 10 por página")
+            .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
+                 QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
+        networkPrevious->setEnabled(networkLanOffset>0);
+        networkNext->setEnabled(networkLanOffset+10<networkLanTotal);
     }
 
     QWidget *auditPage() {
@@ -494,15 +527,15 @@ public:
         const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad"};
         for(int i=0;i<5;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
         sv->addStretch();
-        sv->addWidget(label("ENTORNO DE PRUEBA", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
-        sv->addWidget(label("●  Datos ficticios\n   Sin conexión al daemon", "color:#a9b8cb;font-size:10px;line-height:1.5;background:#1e293b;border-radius:8px;padding:11px;"));
+        sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
+        sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
         auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
         auto *top = new QHBoxLayout;
         auto *titles = new QVBoxLayout; titles->setSpacing(2);
         pageTitle = label("Resumen general", "font-size:22px;font-weight:750;color:#172338;");
         titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
-        auto *demo = label("DEMO · DATOS SIMULADOS", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
+        daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
         top->addWidget(demo); top->addSpacing(12);
         top->addWidget(label("●  SISTEMA DE EJEMPLO", "color:#15803d;font-size:10px;font-weight:700;"));
         rv->addLayout(top);
@@ -547,6 +580,11 @@ public:
             QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
         )");
+        refreshNetworkData();
+        networkRefreshTimer=new QTimer(this);
+        networkRefreshTimer->setInterval(5000);
+        QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
+        networkRefreshTimer->start();
     }
 };
 
