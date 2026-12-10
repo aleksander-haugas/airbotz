@@ -262,10 +262,10 @@ class AirBotzDashboard final : public QMainWindow {
             button->setObjectName("quick");
             button->setCursor(Qt::PointingHandCursor);
             qv->addWidget(button);
-            QObject::connect(button,&QPushButton::clicked,this,[this,i,quickIndexes] {
-                Q_UNUSED(i);
-                if(quickIndexes[i]>=0 && quickIndexes[i]<nav.size())
-                    nav[quickIndexes[i]]->click();
+            const int targetIndex=quickIndexes[i];
+            QObject::connect(button,&QPushButton::clicked,this,[this,targetIndex] {
+                if(targetIndex>=0 && targetIndex<nav.size())
+                    nav[targetIndex]->click();
             });
         }
         v->addWidget(quick);
