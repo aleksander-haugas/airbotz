@@ -433,6 +433,13 @@ main(void)
     assert(load_text("poll_interval=18446744073709551617\n",
                      sizeof("poll_interval=18446744073709551617\n") - 1,
                      &cfg) == -1);
+    assert(load_text("network_risk_decay_half_life_seconds=31536000\n",
+                     sizeof("network_risk_decay_half_life_seconds=31536000\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.network_risk_decay_half_life_seconds == 31536000);
+    assert(load_text("network_risk_decay_half_life_seconds=31536001\n",
+                     sizeof("network_risk_decay_half_life_seconds=31536001\n") - 1,
+                     &cfg) == -1);
     assert(load_text("storage_dir=relative\n",
                      sizeof("storage_dir=relative\n") - 1, &cfg) == -1);
 
