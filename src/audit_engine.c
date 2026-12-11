@@ -681,7 +681,8 @@ check_kernel_entropy_state(struct audit_check_result *result)
         "block_seeded_status", "read_random_bypassed_before_seeding",
         "arc4random_bypassed_before_seeding", "nist_healthtest_enabled"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Four fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
