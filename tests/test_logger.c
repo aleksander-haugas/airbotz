@@ -151,7 +151,7 @@ main(void)
     assert(fd >= 0);
     n = read(fd, buffer, sizeof(buffer) - 1);
     assert(n > 0);
-    buffer[n] = '\\0';
+    buffer[n] = '\0';
     assert(strstr(buffer, "active logger before failed reinit") != NULL);
     assert(strstr(buffer, "active logger after failed reinit") != NULL);
     assert(strstr(buffer, "replacement logger active") == NULL);
@@ -160,7 +160,7 @@ main(void)
     assert(fd >= 0);
     n = read(fd, buffer, sizeof(buffer) - 1);
     assert(n > 0);
-    buffer[n] = '\\0';
+    buffer[n] = '\0';
     assert(strstr(buffer, "replacement logger active") != NULL);
     assert(close(fd) == 0);
     assert(unlink(regular) == 0);
