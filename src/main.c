@@ -1521,6 +1521,57 @@ out:
 }
 
 static int
+inventory_hex_value(unsigned char ch)
+{
+    if (ch >= '0' && ch <= '9') return (int)(ch - '0');
+    if (ch >= 'a' && ch <= 'f') return (int)(ch - 'a') + 10;
+    if (ch >= 'A' && ch <= 'F') return (int)(ch - 'A') + 10;
+    return -1;
+}
+
+static int
+inventory_mac_valid(const char *value)
+{
+    unsigned char mac[6];
+    size_t i;
+
+    if (!value || strlen(value) != 17)
+        return 0;
+    for (i = 0; i < 6; i++) {
+        int high, low;
+
+        if (i && value[i * 3 - 1] != ':')
+            return 0;
+        high = inventory_hex_value((unsigned char)value[i * 3]);
+        low = inventory_hex_value((unsigned char)value[i * 3 + 1]);
+        if (high < 0 || low < 0)
+            return 0;
+        mac[i] = (unsigned char)((high << 4) | low);
+    }
+    return !(mac[0] & 1U) &&
+        (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) != 0;
+}
+
+static int
+inventory_interface_valid(const char *value)
+{
+    const unsigned char *p = (const unsigned char *)value;
+
+    if (!value || !*value || strlen(value) >= 32)
+        return 0;
+    if (strcmp(value, "-") == 0)
+        return 1;
+    for (; *p; p++) {
+        if (!((*p >= 'a' && *p <= 'z') ||
+              (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') ||
+              *p == '_' || *p == '-' || *p == '.'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
 run_client(int argc, char **argv, const char *config_path)
 {
     char request[256], response[IPC_RESPONSE_SIZE];
@@ -1671,8 +1722,8 @@ run_client(int argc, char **argv, const char *config_path)
                 order = argc >= 7 ? argv[6] : "recent";
             }
         }
-        if (offset > 512 || strlen(interface_name) >= 32 ||
-            (strcmp(mac, "-") != 0 && strlen(mac) != 17) ||
+        if (offset > 512 || !inventory_interface_valid(interface_name) ||
+            (strcmp(mac, "-") != 0 && !inventory_mac_valid(mac)) ||
             (strcmp(order, "recent") != 0 && strcmp(order, "oldest") != 0)) {
             fprintf(stderr, "Invalid inventory filter; use offset, interface, MAC and recent|oldest\n");
             return 2;
@@ -1751,8 +1802,8 @@ run_client(int argc, char **argv, const char *config_path)
                 order = argc >= 7 ? argv[6] : "recent";
             }
         }
-        if (offset > 512 || strlen(interface_name) >= 32 ||
-            (strcmp(mac, "-") != 0 && strlen(mac) != 17) ||
+        if (offset > 512 || !inventory_interface_valid(interface_name) ||
+            (strcmp(mac, "-") != 0 && !inventory_mac_valid(mac)) ||
             (strcmp(order, "recent") != 0 && strcmp(order, "oldest") != 0)) {
             fprintf(stderr, "Invalid IPv6 inventory filter; use offset, interface, MAC and recent|oldest\n");
             return 2;
