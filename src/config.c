@@ -233,7 +233,6 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
     while (cursor && *cursor) {
         char *entry, *equals;
         unsigned char ip[4], mac[6];
-        size_t mac_length;
         comma = strchr(cursor, ',');
         if (comma)
             *comma = '\0';
@@ -244,11 +243,10 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
         *equals++ = '\0';
         entry = trim(entry);
         equals = trim(equals);
-        mac_length = strlen(equals);
         if (inet_pton(AF_INET, entry, ip) != 1 ||
             ip[0] == 0 || ip[0] >= 224 ||
             (ip[0] == 255 && ip[1] == 255 && ip[2] == 255 && ip[3] == 255) ||
-            mac_length != 17 || parse_unicast_mac(equals, mac) != 0 ||
+            parse_unicast_mac(equals, mac) != 0 ||
             cfg->arp_trusted_mapping_count >= ARP_TRUSTED_MAPPING_MAX)
             return -1;
         for (i = 0; i < cfg->arp_trusted_mapping_count; i++)
