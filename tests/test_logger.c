@@ -172,8 +172,10 @@ main(void)
     assert(fd >= 0);
     assert(close(fd) == 0);
     assert(logger_init(regular) == 0);
-    logger_log_rate_limited("TEST", 60, "rate limit regression");
-    logger_log_rate_limited("TEST", 60, "rate limit regression");
+    logger_log_rate_limited("TEST", 1, "rate limit regression");
+    logger_log_rate_limited("TEST", 1, "rate limit regression");
+    sleep(2);
+    logger_log_rate_limited("TEST", 1, "rate limit regression");
     logger_close();
     fd = open(regular, O_RDONLY);
     assert(fd >= 0);
@@ -182,8 +184,8 @@ main(void)
     buffer[n] = '\0';
     assert(strstr(buffer, "rate limit regression") != NULL);
     assert(strstr(strstr(buffer, "rate limit regression") + 1,
-                  "rate limit regression") == NULL);
-    assert(strstr(buffer, "suppressed=1") == NULL);
+                  "rate limit regression") != NULL);
+    assert(strstr(buffer, "suppressed=1") != NULL);
     assert(close(fd) == 0);
     assert(unlink(regular) == 0);
 
