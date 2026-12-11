@@ -126,6 +126,47 @@ main(void)
     logger_close();
     assert(rmdir(directory) == 0);
 
+    /* Reinitialization replaces the stream only after the new one is ready. */
+    fd = mkstemp(regular);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    fd = mkstemp(target);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    fd = mkstemp(linkpath);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    assert(unlink(linkpath) == 0);
+    assert(symlink(target, linkpath) == 0);
+    assert(logger_init(regular) == 0);
+    logger_log("TEST", "active logger before failed reinit");
+    assert(logger_init(linkpath) == -1);
+    logger_log("TEST", "active logger after failed reinit");
+    assert(logger_init(target) == 0);
+    logger_log("TEST", "replacement logger active");
+    assert(logger_init(NULL) == 0);
+    logger_close();
+
+    fd = open(regular, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\\0';
+    assert(strstr(buffer, "active logger before failed reinit") != NULL);
+    assert(strstr(buffer, "active logger after failed reinit") != NULL);
+    assert(strstr(buffer, "replacement logger active") == NULL);
+    assert(close(fd) == 0);
+    fd = open(target, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\\0';
+    assert(strstr(buffer, "replacement logger active") != NULL);
+    assert(close(fd) == 0);
+    assert(unlink(regular) == 0);
+    assert(unlink(linkpath) == 0);
+    assert(unlink(target) == 0);
+
     /* A stderr fallback is not an acceptable durable audit destination. */
     assert(logger_init(NULL) == 0);
     assert(logger_log_sync("TEST", "must not use stderr") == -1);
