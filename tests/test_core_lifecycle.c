@@ -75,7 +75,7 @@ test_audit_worker_lifecycle(void)
         if (strncmp(response, "RUNNING", 7) != 0)
             break;
     }
-    if (i == 200 || rc != 0 || strncmp(response, "OK audit completed", 18) != 0)
+    if (i == 200 || rc != 0 || strncmp(response, "OK audit selection completed", 28) != 0)
         return -1;
 
     if (core_test_audit_worker_start() != 0)
