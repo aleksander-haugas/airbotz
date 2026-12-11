@@ -311,6 +311,70 @@ test_arp_malformed_and_non_arp(void)
     assert(net_packet_parse_arp(&packet, &observation) == 0);
 }
 
+
+static void
+build_ipv6_fragment(unsigned char *bytes, unsigned identification,
+    unsigned offset, int more, unsigned char fill)
+{
+    unsigned char *ip6, *fragment;
+    size_t i;
+
+    memset(bytes, 0, 14 + 40 + 8 + 8);
+    ethernet(bytes, 0x86dd);
+    ip6 = bytes + 14;
+    ip6[0] = 0x60;
+    put16(ip6 + 4, 16);
+    ip6[6] = 44; /* Fragment header */
+    ip6[7] = 64;
+    ip6[8] = 0x20; ip6[23] = 1;
+    ip6[24] = 0x20; ip6[39] = 2;
+    fragment = ip6 + 40;
+    fragment[0] = 17; /* Reassembled payload is UDP */
+    put16(fragment + 2, (offset & 0xfff8U) | (more ? 1U : 0U));
+    put32(fragment + 4, identification);
+    for (i = 0; i < 8; i++)
+        fragment[8 + i] = (unsigned char)(fill + i);
+}
+
+static void
+test_ipv6_fragment_reassembly(void)
+{
+    unsigned char first[14 + 40 + 8 + 8];
+    unsigned char last[14 + 40 + 8 + 8];
+    unsigned char output[128];
+    struct net_capture_packet packet, output_packet;
+    size_t i;
+
+    /* Out-of-order arrival must still produce one complete datagram. */
+    build_ipv6_fragment(last, 0x10203040U, 8, 0, 0x20);
+    packet = packet_view(last, sizeof(last));
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    build_ipv6_fragment(first, 0x10203040U, 0, 1, 0x10);
+    packet = packet_view(first, sizeof(first));
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+    assert(output_packet.captured_length == 14 + 40 + 16);
+    assert(output[14 + 6] == 17);
+    assert(output[14 + 4] == 0 && output[14 + 5] == 16);
+    for (i = 0; i < 8; i++) {
+        assert(output[14 + 40 + i] == (unsigned char)(0x10 + i));
+        assert(output[14 + 40 + 8 + i] == (unsigned char)(0x20 + i));
+    }
+
+    /* A duplicate/overlapping fragment invalidates the datagram. */
+    build_ipv6_fragment(first, 0x10203041U, 0, 1, 0x30);
+    packet = packet_view(first, sizeof(first));
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+    build_ipv6_fragment(last, 0x10203041U, 0, 0, 0x40);
+    packet = packet_view(last, sizeof(last));
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == -1);
+}
+
+
 int
 main(void)
 {
@@ -323,6 +387,7 @@ main(void)
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
+    test_ipv6_fragment_reassembly();
     puts("PASS: bounded Ethernet/VLAN, IPv4 ICMP/UDP/TCP, IPv6 TCP/UDP, ARP and malformed packet parsing");
     return 0;
 }
