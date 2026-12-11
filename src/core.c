@@ -7518,8 +7518,34 @@ network_packet_received(const char *interface_name,
         struct net_ipv6_udp_observation udp6;
         struct net_ipv6_tcp_observation tcp6;
         struct net_ipv6_icmp_error_observation icmp6_error;
-        int udp6_result, tcp6_result, icmp6_result, nd_result;
+        int udp6_result, tcp6_result = 0, icmp6_result = 0;
+        int nd_result = 0, parse_tcp6 = 1, parse_icmp6 = 1, parse_nd6 = 1;
         slot->ipv6_packets++;
+
+        /*
+         * Keep UDP parsing as the common IPv6 structural-validation path
+         * (including its existing valid/other/malformed counters). For a
+         * packet whose base Next Header directly identifies a transport
+         * protocol, avoid invoking parsers for unrelated protocols. Extension
+         * headers and fragments retain the full multi-parser path.
+         */
+        if (analysis_packet->captured_length >= offset + 40U) {
+            uint8_t base_next_header = analysis_packet->data[offset + 6U];
+            if (base_next_header == 17U) {
+                parse_tcp6 = parse_icmp6 = parse_nd6 = 0;
+            } else if (base_next_header == 6U) {
+                parse_icmp6 = parse_nd6 = 0;
+            } else if (base_next_header == 58U) {
+                parse_tcp6 = 0;
+            } else if (base_next_header == 0U || base_next_header == 43U ||
+                       base_next_header == 44U || base_next_header == 51U ||
+                       base_next_header == 60U) {
+                /* Extension-header chain: preserve complete parser coverage. */
+            } else {
+                parse_tcp6 = parse_icmp6 = parse_nd6 = 0;
+            }
+        }
+
         udp6_result = net_packet_parse_ipv6_udp(analysis_packet, &udp6);
         if (udp6_result == 1) {
             slot->ipv6_udp_parse_valid++;
@@ -7530,12 +7556,15 @@ network_packet_received(const char *interface_name,
         } else {
             slot->ipv6_udp_parse_malformed++;
         }
-        tcp6_result = net_packet_parse_ipv6_tcp(analysis_packet, &tcp6);
+        if (parse_tcp6)
+            tcp6_result = net_packet_parse_ipv6_tcp(analysis_packet, &tcp6);
         if (tcp6_result == 1) {
             slot->tcp_packets++;
             network_ipv6_tcp_service_observe(interface_name, &tcp6);
         }
-        icmp6_result = net_packet_parse_ipv6_icmp_error(analysis_packet, &icmp6_error);
+        if (parse_icmp6)
+            icmp6_result = net_packet_parse_ipv6_icmp_error(analysis_packet,
+                                                             &icmp6_error);
         if (icmp6_result == 1) {
             network_ipv6_tcp_scan_icmp_error_observe(interface_name,
                                                      &icmp6_error);
@@ -7543,7 +7572,8 @@ network_packet_received(const char *interface_name,
                 network_ipv6_udp_service_icmp_error_observe(interface_name,
                                                             &icmp6_error);
         }
-        nd_result = net_packet_parse_ipv6_nd(analysis_packet, &nd);
+        if (parse_nd6)
+            nd_result = net_packet_parse_ipv6_nd(analysis_packet, &nd);
         if (nd_result == 1) {
             if (nd.icmpv6_type == 148 || nd.icmpv6_type == 149) {
                 const char *certificate_chain_state =
