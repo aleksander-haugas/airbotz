@@ -7506,10 +7506,28 @@ network_packet_received(const char *interface_name,
     else if (ether_type == 0x86dd) {
         struct net_capture_packet reassembled_packet;
         const struct net_capture_packet *analysis_packet = packet;
-        int reassembly_result = net_packet_reassemble_ipv6(interface_name,
-            packet, network_ipv6_reassembly_buffer,
-            sizeof(network_ipv6_reassembly_buffer),
-            &reassembled_packet);
+        int reassembly_result = 0;
+        /*
+         * Most IPv6 traffic has a direct transport Next Header. Such packets
+         * cannot contain a Fragment header later in the chain, so avoid
+         * running the reassembly parser over them. Keep the full path for
+         * extension chains and malformed/truncated base headers.
+         */
+        if (packet->captured_length < offset + 40U ||
+            (packet->data[offset] >> 4) != 6U ||
+            (size_t)((packet->data[offset + 4U] << 8) |
+                     packet->data[offset + 5U]) >
+                packet->captured_length - offset - 40U ||
+            packet->data[offset + 6U] == 0U ||
+            packet->data[offset + 6U] == 43U ||
+            packet->data[offset + 6U] == 44U ||
+            packet->data[offset + 6U] == 51U ||
+            packet->data[offset + 6U] == 60U) {
+            reassembly_result = net_packet_reassemble_ipv6(interface_name,
+                packet, network_ipv6_reassembly_buffer,
+                sizeof(network_ipv6_reassembly_buffer),
+                &reassembled_packet);
+        }
         if (reassembly_result == 2 || reassembly_result < 0)
             return;
         if (reassembly_result == 1)
