@@ -365,6 +365,17 @@ main(void)
     assert(load_text("ssh_block_temp_seconds=-1\n", sizeof("ssh_block_temp_seconds=-1\n") - 1, &cfg) == -1);
     assert(load_text("ssh_block_permanent_after=1\n", sizeof("ssh_block_permanent_after=1\n") - 1, &cfg) == -1);
 
+    /* Trusted-router MAC octets must contain exactly two hexadecimal digits. */
+    assert(load_text("ipv6_trusted_routers=fe80::1=01:02:03:04:05:06\n",
+                     sizeof("ipv6_trusted_routers=fe80::1=01:02:03:04:05:06\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.ipv6_trusted_router_count == 1 &&
+           cfg.ipv6_trusted_router_mac[0][0] == 0x01 &&
+           cfg.ipv6_trusted_router_mac[0][5] == 0x06);
+    assert(load_text("ipv6_trusted_routers=fe80::1=+1:02:03:04:05:06\n",
+                     sizeof("ipv6_trusted_routers=fe80::1=+1:02:03:04:05:06\n") - 1,
+                     &cfg) == -1);
+
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
     assert(load_text("poll_interval=0\n", sizeof("poll_interval=0\n") - 1,
