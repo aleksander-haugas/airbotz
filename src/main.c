@@ -1781,7 +1781,7 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show") == 0) {
         if (!inventory_ipv4_valid(argv[4])) {
-            fprintf(stderr, "Invalid canonical IPv4 address\\n");
+            fprintf(stderr, "Invalid canonical IPv4 address\n");
             return 2;
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW %s", argv[4]);
@@ -1790,7 +1790,7 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "risk") == 0) {
         if (!inventory_ipv4_valid(argv[4])) {
-            fprintf(stderr, "Invalid canonical IPv4 address\\n");
+            fprintf(stderr, "Invalid canonical IPv4 address\n");
             return 2;
         }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_RISK %s", argv[4]);
@@ -1853,7 +1853,7 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show") == 0) {
         if (!inventory_ipv6_valid(argv[4])) {
-            fprintf(stderr, "Invalid canonical IPv6 address\\n");
+            fprintf(stderr, "Invalid canonical IPv6 address\n");
             return 2;
         }
         n = snprintf(request, sizeof(request), "IPV6_DEVICES_SHOW %s", argv[4]);
@@ -1862,7 +1862,7 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "risk") == 0) {
         if (!inventory_ipv6_valid(argv[4])) {
-            fprintf(stderr, "Invalid canonical IPv6 address\\n");
+            fprintf(stderr, "Invalid canonical IPv6 address\n");
             return 2;
         }
         n = snprintf(request, sizeof(request), "IPV6_DEVICES_RISK %s", argv[4]);
