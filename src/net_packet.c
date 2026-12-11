@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <limits.h>
+#include <stddef.h>
 #include <sys/types.h>
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
@@ -60,15 +61,30 @@ struct ipv6_frag_context {
     uint32_t identification;
     unsigned char prefix[IPV6_FRAG_PREFIX_MAX];
     size_t prefix_length, previous_next_header_offset;
-    unsigned char data[IPV6_FRAG_MAX], seen[IPV6_FRAG_BITMAP_SIZE];
     size_t final_length;
     int have_final_length;
     unsigned fragment_count;
     struct timespec last_seen;
+    unsigned char seen[IPV6_FRAG_BITMAP_SIZE];
+    /*
+     * Payload bytes are read only where the bitmap marks them as received.
+     * Keep this large buffer last so resetting a context need not clear it.
+     */
+    unsigned char data[IPV6_FRAG_MAX];
 };
 
 static struct ipv6_frag_context ipv6_fragments[IPV6_FRAG_CONTEXTS];
 static struct net_ipv6_reassembly_stats ipv6_reassembly_stats;
+
+/*
+ * The data array is intentionally retained across context reuse. Every
+ * readable byte must first be marked in the freshly cleared bitmap.
+ */
+static void
+ipv6_frag_context_reset(struct ipv6_frag_context *entry)
+{
+    memset(entry, 0, offsetof(struct ipv6_frag_context, data));
+}
 
 /*
  * Fragment offsets are eight-byte aligned, but a final fragment may end at
@@ -156,7 +172,7 @@ net_packet_ipv6_reassembly_get_stats(
             now.tv_sec - entry->last_seen.tv_sec > IPV6_FRAG_TIMEOUT) {
             ipv6_reassembly_increment(
                 &ipv6_reassembly_stats.datagrams_expired);
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
         }
     }
     *stats = ipv6_reassembly_stats;
@@ -251,7 +267,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
             {
                 ipv6_reassembly_increment(
                     &ipv6_reassembly_stats.datagrams_expired);
-                memset(candidate, 0, sizeof(*candidate));
+                ipv6_frag_context_reset(candidate);
             }
         if (!candidate->used) {
             if (!free_entry) free_entry = candidate;
@@ -272,7 +288,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
                 &ipv6_reassembly_stats.datagrams_evicted);
         if (!entry)
             return -1;
-        memset(entry, 0, sizeof(*entry));
+        ipv6_frag_context_reset(entry);
         entry->used = 1;
         (void)snprintf(entry->interface_name, sizeof(entry->interface_name),
                        "%s", interface_name);
@@ -282,7 +298,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
         entry->next_header = fragment_next;
         entry->prefix_length = ipoff + off;
         if (entry->prefix_length > IPV6_FRAG_PREFIX_MAX) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             return -1;
         }
         memcpy(entry->prefix, packet->data, entry->prefix_length);
@@ -295,17 +311,17 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
             memcmp(entry->prefix, packet->data, ipoff + 4) != 0 ||
             memcmp(entry->prefix + ipoff + 6, packet->data + ipoff + 6,
                    entry->prefix_length - ipoff - 6) != 0) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             return -1;
         }
     }
     if (entry->fragment_count >= 256U ||
         (entry->have_final_length && end > entry->final_length)) {
-        memset(entry, 0, sizeof(*entry));
+        ipv6_frag_context_reset(entry);
         return -1;
     }
     if (ipv6_frag_range_has_data(entry->seen, frag_offset, frag_length)) {
-        memset(entry, 0, sizeof(*entry));
+        ipv6_frag_context_reset(entry);
         return -1;
     }
     memcpy(entry->data + frag_offset, fragment_data, frag_length);
@@ -314,12 +330,12 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     entry->last_seen = now;
     if ((field & 1U) == 0) {
         if (entry->have_final_length) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             return -1;
         }
         if (ipv6_frag_range_has_data(entry->seen, end,
             IPV6_FRAG_MAX - end)) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             return -1;
         }
         entry->final_length = end;
@@ -333,7 +349,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     output_length = entry->prefix_length + entry->final_length;
     if (output_length > output_capacity ||
         output_length - ipoff - 40U > 65535U) {
-        memset(entry, 0, sizeof(*entry));
+        ipv6_frag_context_reset(entry);
         return -1;
     }
     memcpy(output, entry->prefix, entry->prefix_length);
@@ -345,7 +361,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     output_packet->captured_length = output_length;
     output_packet->wire_length = output_length;
     output_packet->link_type = packet->link_type;
-    memset(entry, 0, sizeof(*entry));
+    ipv6_frag_context_reset(entry);
     return 1;
 }
 
@@ -1151,7 +1167,7 @@ ipv6_send_key_cache_store(const unsigned char *public_key,
         }
         age = now.tv_sec - entry->learned_at.tv_sec;
         if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             if (!free_slot)
                 free_slot = entry;
             continue;
@@ -1202,7 +1218,7 @@ ipv6_send_key_cache_lookup(const unsigned char key_hash[16],
             continue;
         age = now.tv_sec - entry->learned_at.tv_sec;
         if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
-            memset(entry, 0, sizeof(*entry));
+            ipv6_frag_context_reset(entry);
             continue;
         }
         if (memcmp(entry->key_hash, key_hash, 16) == 0) {
