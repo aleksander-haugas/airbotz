@@ -166,21 +166,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *details=new QGridLayout;
         details->setSpacing(10);
         details->addWidget(addInfoPanel("RED · TRÁFICO Y CAPTURA",&summaryNetworkDetail),0,0);
-        details->addWidget(addInfoPanel("SEGURIDAD · AUDITORÍA Y CVE",&summaryAuditDetail),0,1);
-        details->addWidget(addInfoPanel("PROTECCIÓN · SSH Y PF",&summaryProtectionDetail),0,2);
-        details->addWidget(addInfoPanel("INTEGRIDAD · BASELINE",&summaryIntegrityDetail),1,0);
-        details->addWidget(addInfoPanel("CAPTURA · ESTADO OPERATIVO",&summaryCaptureDetail),1,1);
-        auto *gatewayCard=panel();
-        auto *gatewayBox=new QVBoxLayout(gatewayCard);
-        gatewayBox->setContentsMargins(14,11,14,11);
-        gatewayBox->setSpacing(8);
-        gatewayBox->addWidget(label("GATEWAY · OBSERVACIÓN PASIVA",
-            "font-size:13px;font-weight:750;color:#172338;"));
-        gatewayBox->addWidget(summaryGatewayStatus = label("CONSULTANDO…",
-            "font-size:16px;font-weight:750;color:#334155;"));
-        gatewayBox->addWidget(label("Estado basado en observaciones ARP; no se realizan sondeos activos.",
-            "font-size:10px;color:#8491a5;"));
-        details->addWidget(gatewayCard,1,2);
+        details->addWidget(addInfoPanel("AUDITORÍA · CONTROLES",&summaryAuditDetail),0,1);
+        details->addWidget(addInfoPanel("VULNERABILIDADES · CVE / KEV / EPSS",&summaryVulnDetail),0,2);
+        details->addWidget(addInfoPanel("PROTECCIÓN · SSH Y PF",&summaryProtectionDetail),1,0);
+        details->addWidget(addInfoPanel("INTEGRIDAD · BASELINE",&summaryIntegrityDetail),1,1);
+        details->addWidget(addInfoPanel("CAPTURA · ESTADO OPERATIVO",&summaryCaptureDetail),1,2);
         v->addLayout(details,1);
 
         auto *bottom=new QHBoxLayout;
@@ -219,6 +209,7 @@ class AirBotzDashboard final : public QMainWindow {
         statusLine("Integridad",&summaryIntegrityStatus);
         statusLine("SSH",&summarySshStatus);
         statusLine("PF",&summaryPfStatus);
+        statusLine("Gateway",&summaryGatewayStatus);
         auto *footer=new QHBoxLayout;
         summaryUpdatedLabel=label("Última consulta: pendiente","font-size:9px;color:#94a3b8;");
         footer->addWidget(summaryUpdatedLabel,1);
@@ -369,8 +360,10 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong malformed=x.value("network_malformed_records","0").toULongLong();
             const qulonglong pfTemp=x.value("pf_temp_entries","0").toULongLong();
             const qulonglong pfPerm=x.value("pf_perm_entries","0").toULongLong();
-            const qulonglong pfDrift=(x.value("pf_temp_drift","0")=="1" ||
-                x.value("pf_perm_drift","0")=="1")?1:0;
+            const QString pfTempDrift=x.value("pf_temp_drift","unavailable");
+            const QString pfPermDrift=x.value("pf_perm_drift","unavailable");
+            const bool pfDrift=(pfTempDrift!="missing:0,unmanaged:0" && pfTempDrift!="unavailable") ||
+                (pfPermDrift!="missing:0,unmanaged:0" && pfPermDrift!="unavailable");
             const QString gatewayIp=x.value("arp_gateway_ip","");
             const QString capture=x.value("network_capture","unavailable").toUpper();
             const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
@@ -400,12 +393,12 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(x.value("network_configured_interfaces","—"))
                 .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
             summaryProtectionDetail->setText(
-                QString("SSH: %1 fallos de autenticación\\nDetecciones: %2\\nFuente: %3%4\\nPF: %5\\nReglas temporales: %6 · permanentes: %7%8")
+                QString("SSH: %1 fallos de autenticación\\nDetecciones: %2\\nFuente: %3%4\\nPF: %5\\nReglas temporales: %6 · permanentes: %7\\nDeriva temporal: %8\\nDeriva permanente: %9")
                 .arg(sshFailures).arg(summarySshDetections)
                 .arg(summarySshSourceState)
                 .arg(summarySshPartial?" · VISIBILIDAD PARCIAL":"")
                 .arg(summaryPfState).arg(pfTemp).arg(pfPerm)
-                .arg(pfDrift?"\\nATENCIÓN: deriva detectada en PF":""));
+                .arg(pfTempDrift).arg(pfPermDrift));
             summaryGatewayStatus->setText(gatewayIp.isEmpty()
                 ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
             summaryCaptureState=capture;
@@ -502,8 +495,7 @@ class AirBotzDashboard final : public QMainWindow {
             summaryVulnDetail->setText(
                 QString("CVEs afectadas: %1\\nPaquetes afectados: %2\\nCISA KEV: %3\\nEPSS elevada: %4 · moderada: %5")
                 .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
-            summaryAuditDetail->setText(summaryAuditDetail->text()+QString("\\n\\nVULNERABILIDADES\\n%1 CVEs · %2 paquetes\\nKEV: %3 · EPSS prioritaria: %4")
-                .arg(cves).arg(packages).arg(summaryKevCount).arg(epssPriority));
+
             updateDashboardAttention();
         });
 
