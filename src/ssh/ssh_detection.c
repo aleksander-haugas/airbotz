@@ -80,6 +80,8 @@ struct auth_observation {
     char address[SSH_EVENT_IP_MAX];
     char username[SSH_EVENT_USER_MAX];
     char pid[SSH_EVENT_PID_MAX];
+    uint32_t address_hash;
+    uint32_t username_hash;
 };
 
 static struct auth_observation observations[SSH_DETECTION_CAPACITY];
@@ -247,7 +249,7 @@ get_spray_metrics(const char *address, const char *target_username)
                 metrics.target_account_attempts += item->weight;
         }
 
-        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = item->username_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
 
@@ -363,7 +365,7 @@ get_invalid_user_metrics(const char *address,
                 metrics.target_account_attempts += item->weight;
         }
 
-        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = item->username_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
             if (bucket->observation_index == 0) {
@@ -445,7 +447,7 @@ get_distributed_metrics(const char *username)
         else
             metrics.total_attempts += item->weight;
 
-        slot = hash_string(item->address) &
+        slot = item->address_hash &
             (DISTRIBUTED_HASH_CAPACITY - 1U);
         for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
             struct distributed_bucket *bucket = get_distributed_scratch_bucket(slot, generation);
@@ -563,7 +565,7 @@ get_distributed_spray_metrics(void)
         else
             metrics.total_attempts += item->weight;
 
-        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = item->username_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct distributed_spray_bucket *bucket =
                 get_distributed_spray_bucket(distributed_spray_account_scratch,
@@ -598,7 +600,7 @@ get_distributed_spray_metrics(void)
             slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
         }
 
-        slot = hash_string(item->address) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = item->address_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct distributed_spray_bucket *bucket =
                 get_distributed_spray_bucket(distributed_spray_source_scratch,
@@ -912,6 +914,9 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         (void)snprintf(slot->pid, sizeof(slot->pid), "%s", event->pid);
     (void)snprintf(slot->address, sizeof(slot->address), "%s", normalized_address);
     (void)snprintf(slot->username, sizeof(slot->username), "%s", normalized_username);
+    slot->address_hash = hash_string(slot->address);
+    slot->username_hash = normalized_username[0] != '\0' ?
+        hash_string(slot->username) : 0;
     ++count;
     detection_stats.active_observations = count;
     detection_stats.partial_visibility =
