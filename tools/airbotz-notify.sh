@@ -104,9 +104,11 @@ Acción: solo observación; sin bloqueo."
     emit_notification "$title" "$body"
 }
 
+fifo_created=0
+
 cleanup_fifo()
 {
-    if [ -n "$fifo" ] && [ -p "$fifo" ]; then
+    if [ "$fifo_created" -eq 1 ] && [ -n "$fifo" ] && [ -p "$fifo" ]; then
         fifo_owner=$(stat -f '%u' "$fifo" 2>/dev/null || echo invalid)
         if [ "$fifo_owner" = "$uid" ]; then
             rm -f "$fifo"
@@ -158,6 +160,7 @@ case "$1" in
             }
         else
             mkfifo -m 600 "$fifo" || exit 1
+            fifo_created=1
         fi
         trap cleanup_fifo EXIT
         trap 'exit 0' HUP INT TERM
