@@ -77,7 +77,7 @@ struct ipv6_frag_context {
     uint32_t identification;
     unsigned char prefix[IPV6_FRAG_PREFIX_MAX];
     size_t prefix_length, previous_next_header_offset;
-    size_t final_length;
+    size_t final_length, received_length;
     int have_final_length;
     unsigned fragment_count;
     struct timespec last_seen;
@@ -133,22 +133,6 @@ ipv6_frag_range_has_data(const unsigned char *bitmap, size_t offset,
             return 1;
     }
     return 0;
-}
-
-static int
-ipv6_frag_range_complete(const unsigned char *bitmap, size_t length)
-{
-    size_t full_bytes = length / 8U, i;
-    unsigned tail_bits = (unsigned)(length % 8U);
-
-    for (i = 0; i < full_bytes; i++)
-        if (bitmap[i] != 0xffU)
-            return 0;
-    if (tail_bits != 0 &&
-        (bitmap[full_bytes] & ((1U << tail_bits) - 1U)) !=
-        ((1U << tail_bits) - 1U))
-        return 0;
-    return 1;
 }
 
 static void
@@ -337,6 +321,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
         return -1;
     }
     memcpy(entry->data + frag_offset, fragment_data, frag_length);
+    entry->received_length += frag_length;
     entry->fragment_count++;
     ipv6_frag_range_mark(entry->seen, frag_offset, frag_length);
     entry->last_seen = now;
@@ -355,7 +340,8 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     }
     if (!entry->have_final_length)
         return 2;
-    if (!ipv6_frag_range_complete(entry->seen, entry->final_length))
+    /* Non-overlapping ranges inside final_length make byte totals exact. */
+    if (entry->received_length != entry->final_length)
         return 2;
 
     output_length = entry->prefix_length + entry->final_length;
