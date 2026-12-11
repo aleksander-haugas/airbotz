@@ -91,12 +91,6 @@ logger_refresh_stream(void)
     replacement = logger_open_stream(out_path);
     if (!replacement)
         return;
-    if (fstat(fileno(replacement), &path_st) != 0 ||
-        !S_ISREG(path_st.st_mode) || path_st.st_uid != geteuid()) {
-        fclose(replacement);
-        return;
-    }
-
     {
         FILE *previous = out;
         out = replacement;
