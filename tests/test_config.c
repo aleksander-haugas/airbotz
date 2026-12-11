@@ -433,6 +433,14 @@ main(void)
     assert(load_text("poll_interval=18446744073709551617\n",
                      sizeof("poll_interval=18446744073709551617\n") - 1,
                      &cfg) == -1);
+    /* Capture buffer upper bound is enforced while parsing each digit. */
+    assert(load_text("network_capture_buffer_bytes=1048576\n",
+                     sizeof("network_capture_buffer_bytes=1048576\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.network_capture_buffer_bytes == 1048576);
+    assert(load_text("network_capture_buffer_bytes=1048577\n",
+                     sizeof("network_capture_buffer_bytes=1048577\n") - 1,
+                     &cfg) == -1);
     assert(load_text("network_device_active_seconds=2592000\n",
                      sizeof("network_device_active_seconds=2592000\n") - 1,
                      &cfg) == 0);
