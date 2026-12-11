@@ -258,8 +258,13 @@ logger_log_rate_limited(const char *level, unsigned interval_seconds,
     if (!slot)
         return;
     if (slot->used && strcmp(slot->key, message) == 0) {
-        time_t elapsed = now.tv_sec - slot->last_emitted.tv_sec;
-        if (elapsed < (time_t)interval_seconds) {
+        time_t elapsed_seconds = now.tv_sec - slot->last_emitted.tv_sec;
+        long elapsed_nanoseconds = now.tv_nsec - slot->last_emitted.tv_nsec;
+        if (elapsed_nanoseconds < 0) {
+            elapsed_seconds--;
+            elapsed_nanoseconds += 1000000000L;
+        }
+        if (elapsed_seconds < (time_t)interval_seconds) {
             slot->suppressed++;
             return;
         }
