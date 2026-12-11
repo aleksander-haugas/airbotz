@@ -111,6 +111,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
 {
     size_t eth = 14, ipoff, available, off = 40, prev_next = 6;
     size_t frag_offset, frag_length, end, i, output_length;
+    size_t extension_count = 0;
     uint16_t ether_type, payload_length, field;
     uint32_t identification;
     unsigned char next, fragment_next;
@@ -144,6 +145,8 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     next = ip6[6];
     while (next == 0 || next == 43 || next == 60 || next == 51) {
         size_t length;
+        if (++extension_count > 8U)
+            return -1;
         if (off + 2 > 40U + payload_length)
             return -1;
         length = next == 51 ? ((size_t)ip6[off + 1] + 2U) * 4U :
@@ -156,6 +159,9 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     }
     if (next != 44)
         return 0;
+    /* Count the Fragment header too, matching the transport parser's limit. */
+    if (extension_count >= 8U)
+        return -1;
     if (off + 8 > 40U + payload_length)
         return -1;
     fragment_next = ip6[off];
