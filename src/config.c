@@ -610,14 +610,14 @@ int config_load(const char *path, struct ab_config *c) {
                 return -1;
             }
         } else if (!strcmp(k, "ipv6_send_trusted_keys")) {
-            bit = UINT64_C(1) << 55;
+            bit = UINT64_C(1) << 61;
             if ((seen & bit) || parse_ipv6_send_trusted_keys(v, c) != 0) {
                 fclose(f);
                 return -1;
             }
             seen |= bit;
         } else if (!strcmp(k, "ipv6_send_trust_store")) {
-            bit = UINT64_C(1) << 56;
+            bit = UINT64_C(1) << 62;
             if ((seen & bit) || !*v || v[0] != '/' ||
                 strlen(v) >= sizeof(c->ipv6_send_trust_store)) {
                 fclose(f);
