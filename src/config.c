@@ -472,25 +472,15 @@ int config_load(const char *path, struct ab_config *c) {
             if (!valid_pf_table(v)) { fclose(f); return -1; }
             snprintf(c->pf_perm_table, sizeof(c->pf_perm_table), "%s", v);
         } else if (!strcmp(k, "poll_interval")) {
-            const char *digit;
-            unsigned long x = 0;
+            unsigned long x;
 
             bit = 1u << 6;
-            if (seen & bit) { fclose(f); return -1; }
-            seen |= bit;
-            if (!*v) { fclose(f); return -1; }
-            for (digit = v; *digit; digit++) {
-                if (*digit < '0' || *digit > '9') {
-                    fclose(f);
-                    return -1;
-                }
-                if (x > (60UL - (unsigned long)(*digit - '0')) / 10UL) {
-                    fclose(f);
-                    return -1;
-                }
-                x = x * 10 + (unsigned long)(*digit - '0');
+            if ((seen & bit) || parse_bounded_ulong(v, 60UL, &x) != 0 ||
+                x < 1) {
+                fclose(f);
+                return -1;
             }
-            if (x < 1) { fclose(f); return -1; }
+            seen |= bit;
             c->poll_interval = (unsigned)x;
         } else if (!strcmp(k, "enable_pf")) {
             bit = 1u << 7;
