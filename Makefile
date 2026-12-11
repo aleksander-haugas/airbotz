@@ -221,7 +221,7 @@ test-install: airbotz airbotz-integrity-sign
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: all gui install-gui clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test_address_manager test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc install uninstall
+.PHONY: all gui install-gui clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc install uninstall
 
 install: airbotz airbotz-integrity-sign
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
