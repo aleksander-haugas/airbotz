@@ -82,7 +82,7 @@ These features can reveal ARP spoofing/poisoning indicators and suspicious IPv6 
 
 #### 6. Host security audit
 
-- Read-only audit engine with 58 registered controls in the current codebase.
+- Read-only audit engine with 59 registered controls in the current codebase.
 - Platform and kernel security metadata, account and group checks, SSH configuration, startup/persistence checks, storage and filesystem metadata, permissions/ownership/flags/ACL observations, IPC metadata and integrity verification.
 - Structured findings with check ID, category, status, severity, evidence, recommendation, privilege context and duration.
 - Audit worker lifecycle, single-job guard, status polling and cancellation.
