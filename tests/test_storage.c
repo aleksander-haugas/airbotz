@@ -73,6 +73,25 @@ int main(void)
     assert(storage_load_permanent(loaded, 4, &count) == 0 && count == 2);
     assert(strcmp(loaded[0], ips[0]) == 0 && strcmp(loaded[1], ips[1]) == 0);
 
+    /* A failed reinitialization must leave the previously active directory
+     * usable rather than publishing a partially validated replacement. */
+    {
+        char failed_dir[] = "/tmp/airbotz-storage-reinit.XXXXXX";
+        char path[512];
+        assert(mkdtemp(failed_dir) != NULL);
+        assert(rmdir(failed_dir) == 0);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_INIT_CLOSE);
+        assert(storage_init(failed_dir) == -1);
+        storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
+        assert(storage_load_permanent(loaded, 4, &count) == 0 && count == 2);
+        assert(strcmp(loaded[0], ips[0]) == 0 &&
+               strcmp(loaded[1], ips[1]) == 0);
+        assert(snprintf(path, sizeof(path), "%s/permanent.list", failed_dir) <
+               (int)sizeof(path));
+        assert(unlink(path) == 0);
+        assert(rmdir(failed_dir) == 0);
+    }
+
     snprintf(temp[0].ip, sizeof(temp[0].ip), "198.51.100.7");
     temp[0].expires_at = 1795737600; /* 2026-11-27T00:00:00Z */
     snprintf(temp[1].ip, sizeof(temp[1].ip), "2001:db8::20");
@@ -324,7 +343,7 @@ int main(void)
         assert(storage_init(init_dir) == -1);
         storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
 
-        /* Failed initialization may already have pinned the directory fd. */
+        /* A failed first initialization must not publish a directory fd. */
         assert(storage_shutdown() == 0);
         assert(storage_load_permanent(loaded, 4, &count) == -1);
         assert(storage_init(init_dir) == 0);
