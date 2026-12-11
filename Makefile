@@ -198,7 +198,6 @@ test: airbotz airbotz-integrity-sign tests/test_network_context tests/test_pf_ru
 	./tests/test_integrity_scan
 	./tests/test_integrity_compare
 	./tests/test_integrity_profile
-	./tests/test_notify_publisher
 
 test-notify-publisher: tests/test_notify_publisher
 	./tests/test_notify_publisher
