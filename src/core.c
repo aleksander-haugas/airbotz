@@ -5989,24 +5989,18 @@ network_ipv6_udp_service_icmp_error_observe(const char *interface_name,
 }
 
 static void
-network_ipv6_udp_scan_alert_observe(const char *interface_name,
+network_ipv6_udp_scan_alert_observe(struct network_capture_slot *capture_slot,
     const struct net_ipv6_udp_observation *udp)
 {
     struct network_ipv6_udp_scan_result result;
-    struct network_capture_slot *capture_slot = NULL;
+    const char *interface_name;
     struct timespec now;
     char source_text[INET6_ADDRSTRLEN], destination_text[INET6_ADDRSTRLEN];
     char source_mac[18];
-    size_t slot_index;
 
-    if (!interface_name || !udp)
+    if (!capture_slot || !udp)
         return;
-    for (slot_index = 0; slot_index < network_slot_count; slot_index++) {
-        if (strcmp(network_slots[slot_index].name, interface_name) == 0) {
-            capture_slot = &network_slots[slot_index];
-            break;
-        }
-    }
+    interface_name = capture_slot->name;
 #define UDP6_SCAN_COUNT(field) do { \
     if (capture_slot && capture_slot->field < UINT64_MAX) \
         capture_slot->field++; \
@@ -6087,9 +6081,10 @@ network_ipv6_udp_scan_alert_observe(const char *interface_name,
 }
 
 static void
-network_ipv6_udp_service_observe(const char *interface_name,
+network_ipv6_udp_service_observe(struct network_capture_slot *capture_slot,
     const struct net_ipv6_udp_observation *ip)
 {
+    const char *interface_name;
     struct network_ipv6_udp_service_flow *flow = NULL;
     struct network_ipv6_udp_service_flow *same_direction = NULL;
     struct network_ipv6_udp_service_flow *free_flow = NULL;
@@ -6098,10 +6093,11 @@ network_ipv6_udp_service_observe(const char *interface_name,
     size_t i;
     char server_text[INET6_ADDRSTRLEN];
 
-    if (!interface_name || !ip)
+    if (!capture_slot || !ip)
         return;
+    interface_name = capture_slot->name;
 
-    network_ipv6_udp_scan_alert_observe(interface_name, ip);
+    network_ipv6_udp_scan_alert_observe(capture_slot, ip);
     if (!cfg.network_scan_detection_enabled ||
         ip->source[0] == 0xff || ip->destination[0] == 0xff ||
         network_ipv6_address_is_unspecified(ip->source) ||
@@ -7528,7 +7524,7 @@ network_packet_received(const char *interface_name,
         if (udp6_result == 1) {
             slot->ipv6_udp_parse_valid++;
             slot->udp_packets++;
-            network_ipv6_udp_service_observe(interface_name, &udp6);
+            network_ipv6_udp_service_observe(slot, &udp6);
         } else if (udp6_result == 0) {
             slot->ipv6_udp_parse_other++;
         } else {
