@@ -171,7 +171,7 @@ network_ipv6_udp_scan_observe(const char *interface_name,
         entry->port_count < IPV6_UDP_SCAN_PORT_MAX)
         entry->ports[entry->port_count++] = observation->destination_port;
 
-    if (entry->alerted || entry->port_count < unique_port_threshold)
+    if (entry->port_count < unique_port_threshold)
         return 0;
 
     memcpy(result->source, entry->source, 16);
