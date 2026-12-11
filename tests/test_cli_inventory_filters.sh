@@ -30,5 +30,9 @@ expect_invalid "ARP interface too long" arp devices list-filtered 0 123456789012
 expect_invalid "IPv6 invalid sort order" ipv6 devices list-filtered 0 em0 - sideways
 expect_invalid "ARP negative offset" arp devices list-filtered -1 em0
 expect_invalid "IPv6 excessive offset" ipv6 devices list-filtered 513 em0
+expect_invalid "ARP show invalid IPv4" arp devices show 192.0.2.999
+expect_invalid "ARP risk noncanonical IPv4" arp devices risk 192.0.2.1/24
+expect_invalid "IPv6 show invalid address" ipv6 devices show not-an-ipv6-address
+expect_invalid "IPv6 risk noncanonical address" ipv6 devices risk 2001:0DB8::1
 
 echo "PASS: ARP/IPv6 inventory filter rejects malformed MACs, interfaces, offsets and sort orders"
