@@ -772,6 +772,8 @@ process_success_after_failures(const struct ssh_event *event,
                                const char *address, uint64_t now_ns)
 {
     unsigned long long failures = 0;
+    uint32_t address_hash = hash_string(address);
+    uint32_t username_hash = hash_string(event->username);
     uint64_t cutoff_ns;
     unsigned int i;
     char safe_account[SSH_EVENT_USER_MAX];
@@ -794,6 +796,8 @@ process_success_after_failures(const struct ssh_event *event,
         if (observation->observed_ns < cutoff_ns ||
             observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
+            observation->address_hash != address_hash ||
+            observation->username_hash != username_hash ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
             strcmp(observation->pid, event->pid) != 0 ||
@@ -821,6 +825,8 @@ process_success_after_failures(const struct ssh_event *event,
         if (observation->observed_ns < cutoff_ns ||
             observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
+            observation->address_hash != address_hash ||
+            observation->username_hash != username_hash ||
             strcmp(observation->address, address) != 0 ||
             strcmp(observation->username, event->username) != 0 ||
             strcmp(observation->pid, event->pid) != 0 ||
