@@ -720,7 +720,7 @@ int config_load(const char *path, struct ab_config *c) {
                 }
                 x = x * 10UL + (unsigned long)(*digit - '0');
             }
-            if (x < 4096 || x > 1048576) { fclose(f); return -1; }
+            if (x < 4096) { fclose(f); return -1; }
             c->network_capture_buffer_bytes = (unsigned)x;
         } else if (!strcmp(k, "desktop_notifications_enabled")) {
             bit = UINT64_C(1) << 57;
