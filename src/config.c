@@ -483,10 +483,6 @@ int config_load(const char *path, struct ab_config *c) {
                     return -1;
                 }
                 x = x * 10 + (unsigned long)(*digit - '0');
-                if (x > 60) {
-                    fclose(f);
-                    return -1;
-                }
             }
             if (x < 1) { fclose(f); return -1; }
             c->poll_interval = (unsigned)x;
