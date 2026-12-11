@@ -269,6 +269,31 @@ main(void)
     assert(load_text("integrity_public_key=relative.pem\n",
                      sizeof("integrity_public_key=relative.pem\n") - 1,
                      &cfg) == -1);
+
+    /* SEND trust settings and integrity-signature settings are independent. */
+    assert(load_text("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\\n"
+                     "ipv6_send_trust_store=/usr/local/etc/airbotz/send-trust.pem\\n"
+                     "integrity_signature_required=true\\n"
+                     "integrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\\n",
+                     sizeof("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\\n"
+                            "ipv6_send_trust_store=/usr/local/etc/airbotz/send-trust.pem\\n"
+                            "integrity_signature_required=true\\n"
+                            "integrity_public_key=/usr/local/etc/airbotz/integrity-public.pem\\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.ipv6_send_trusted_key_count == 1 &&
+           cfg.ipv6_send_trust_store[0] != '\\0' &&
+           cfg.integrity_signature_required == 1 &&
+           cfg.integrity_public_key[0] != '\\0');
+    assert(load_text("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\\n"
+                     "ipv6_send_trusted_keys=em0@fe80::2=00112233445566778899aabbccddeeff\\n",
+                     sizeof("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\\n"
+                            "ipv6_send_trusted_keys=em0@fe80::2=00112233445566778899aabbccddeeff\\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("ipv6_send_trust_store=/tmp/a.pem\\n"
+                     "ipv6_send_trust_store=/tmp/b.pem\\n",
+                     sizeof("ipv6_send_trust_store=/tmp/a.pem\\n"
+                            "ipv6_send_trust_store=/tmp/b.pem\\n") - 1,
+                     &cfg) == -1);
     assert(load_text(" ", 1, &cfg) == 0);
     assert(cfg.ssh_detection_window_seconds==300 && cfg.ssh_bruteforce_window_seconds==300 &&
            cfg.ssh_spray_window_seconds==600 && cfg.ssh_distributed_bruteforce_window_seconds==900 &&
