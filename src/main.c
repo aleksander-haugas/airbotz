@@ -1738,11 +1738,15 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show-mac") == 0) {
         unsigned long offset = 0;
+        if (!inventory_mac_valid(argv[4])) {
+            fprintf(stderr, "Invalid MAC address\n");
+            return 2;
+        }
         if (argc == 6) {
             char *end = NULL;
             errno = 0;
             offset = strtoul(argv[5], &end, 10);
-            if (errno != 0 || !end || *end != '\0' || argv[5][0] == '-' ||
+            if (errno != 0 || !end || *end != '\0'' || argv[5][0] == '-' ||
                 offset > 512) {
                 fprintf(stderr, "Invalid MAC history offset (0-512)\n");
                 return 2;
