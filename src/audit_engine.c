@@ -378,7 +378,8 @@ check_kernel_security_sysctls(struct audit_check_result *result)
         "unprivileged_proc_debug", "unprivileged_read_msgbuf",
         "allow_ptrace"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Six fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
