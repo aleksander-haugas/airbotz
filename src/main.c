@@ -11,6 +11,8 @@
 #include "vulnerability_inventory.h"
 
 
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <sys/stat.h>
 #include <sys/resource.h>
 #include <fcntl.h>
