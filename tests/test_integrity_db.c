@@ -58,6 +58,11 @@ main(void)
     close(fd);
     assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output_profile,&output,&count)!=0);
     unlinkat(dfd,"baseline.db",0);
+
+    /* A FIFO at the manifest path must fail promptly rather than block open(). */
+    assert(mkfifoat(dfd,"baseline.db",0600)==0);
+    assert(integrity_db_read_at(dfd,"baseline.db",getuid(),&output_profile,&output,&count)!=0);
+    unlinkat(dfd,"baseline.db",0);
     close(dfd);
     rmdir(dir);
     puts("PASS: integrity manifest storage, atomic replacement and validation");
