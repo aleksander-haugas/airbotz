@@ -103,7 +103,13 @@ net_capture_process(int descriptor, const char *interface_name,
     size_t read_buffer_size, net_capture_packet_fn callback, void *context,
     struct net_capture_stats *stats)
 {
-    union {
+    /*
+     * Capture processing is serialized by core.c. Keep the bounded BPF read
+     * buffer in static storage instead of reserving up to 1 MiB on the stack
+     * on every poll. The callback is synchronous and must not re-enter this
+     * function.
+     */
+    static union {
         max_align_t alignment;
         unsigned char bytes[NET_CAPTURE_READ_MAX];
     } buffer;
