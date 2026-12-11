@@ -1,6 +1,6 @@
-
 # Build artifacts
 /airbotz
+/airbotz-dashboard
 /airbotz-integrity-sign
 /src/*.o
 *.core
@@ -9,6 +9,10 @@
 /tests/test_*
 !/tests/test_*.c
 !/tests/test_*.sh
+/tests/audit_ssh_log
+/tests/fuzz_ssh_parser
+/tests/bench_ssh_detection
+/tests/eval_ssh_detection
 
 # Runtime and diagnostic logs
 *.log
@@ -18,5 +22,6 @@
 /airbotz-integrity-public.pem
 *.sig
 
-# Nested build objects
+# Nested build objects and generated dependency files
 /src/**/*.o
+/src/**/*.d
