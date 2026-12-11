@@ -872,7 +872,8 @@ check_kernel_resource_limits(struct audit_check_result *result)
         "max_processes", "max_processes_per_uid",
         "max_open_files", "max_open_files_per_process"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Four fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
