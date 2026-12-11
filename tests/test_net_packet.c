@@ -85,6 +85,41 @@ test_ipv4_tcp_vlan(void)
 }
 
 static void
+test_stacked_vlan_and_truncated_tag(void)
+{
+    unsigned char bytes[22 + 20 + 20] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+
+    /* Provider VLAN followed by customer VLAN (QinQ). */
+    ethernet(bytes, 0x88a8);
+    put16(bytes + 14, 100);
+    put16(bytes + 16, 0x8100);
+    put16(bytes + 18, 200);
+    put16(bytes + 20, 0x0800);
+    bytes[22] = 0x45;
+    put16(bytes + 24, 40);
+    bytes[30] = 64;
+    bytes[31] = 6;
+    bytes[34] = 192; bytes[37] = 1;
+    bytes[38] = 198; bytes[41] = 2;
+    put16(bytes + 42, 49152);
+    put16(bytes + 44, 443);
+    bytes[54] = 0x50;
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.has_ports);
+    assert(observation.source_port == 49152);
+    assert(observation.destination_port == 443);
+
+    /* A VLAN EtherType without its complete four-byte tag is malformed. */
+    ethernet(bytes, 0x8100);
+    packet = packet_view(bytes, 16);
+    assert(net_packet_parse_ipv4(&packet, &observation) == -1);
+}
+
+static void
 test_ipv4_first_fragment(void)
 {
     unsigned char bytes[14 + 24] = { 0 };
@@ -597,6 +632,7 @@ int
 main(void)
 {
     test_ipv4_tcp_vlan();
+    test_stacked_vlan_and_truncated_tag();
     test_ipv4_first_fragment();
     test_ipv4_malformed_and_non_ip();
     test_ipv4_icmp_unreachable_quote();
