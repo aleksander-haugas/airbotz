@@ -72,7 +72,7 @@ read_state_file(int dirfd, const char *name, uid_t owner, size_t max_size,
     }
     *data = NULL;
     *length = 0;
-    fd = openat(dirfd, name, O_RDONLY | O_NOFOLLOW);
+    fd = openat(dirfd, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0)
         return -1;
     if (fstat(fd, &st) != 0)
@@ -140,7 +140,7 @@ load_public_key(const char *path, uid_t owner)
         return NULL;
     }
     /* Walk every parent component without following symlinks. */
-    fd = path_open_file(path, O_RDONLY, 0);
+    fd = path_open_file(path, O_RDONLY | O_NONBLOCK, 0);
     if (fd < 0)
         return NULL;
     if (fstat(fd, &st) != 0)
