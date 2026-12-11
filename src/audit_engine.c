@@ -481,7 +481,8 @@ check_kernel_elf_memory_controls(struct audit_check_result *result)
         "elf32_aslr", "elf32_pie", "elf32_stack", "elf32_nx", "elf32_wx",
         "elf64_aslr", "elf64_pie", "elf64_stack", "elf64_nx", "elf64_wx"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Ten fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
