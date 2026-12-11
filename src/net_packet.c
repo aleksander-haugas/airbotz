@@ -49,6 +49,7 @@ ipv6_icmp6_checksum_valid(const unsigned char *ip6,
 
 #define IPV6_FRAG_CONTEXTS 8
 #define IPV6_FRAG_MAX 65535U
+#define IPV6_FRAG_BITMAP_SIZE ((IPV6_FRAG_MAX + 7U) / 8U)
 #define IPV6_FRAG_PREFIX_MAX 256U
 #define IPV6_FRAG_TIMEOUT 30
 
@@ -59,7 +60,7 @@ struct ipv6_frag_context {
     uint32_t identification;
     unsigned char prefix[IPV6_FRAG_PREFIX_MAX];
     size_t prefix_length, previous_next_header_offset;
-    unsigned char data[IPV6_FRAG_MAX], seen[IPV6_FRAG_MAX];
+    unsigned char data[IPV6_FRAG_MAX], seen[IPV6_FRAG_BITMAP_SIZE];
     size_t final_length;
     int have_final_length;
     unsigned fragment_count;
@@ -68,6 +69,55 @@ struct ipv6_frag_context {
 
 static struct ipv6_frag_context ipv6_fragments[IPV6_FRAG_CONTEXTS];
 static struct net_ipv6_reassembly_stats ipv6_reassembly_stats;
+
+/*
+ * Fragment offsets are expressed in eight-byte units, so every range starts
+ * on a bitmap-byte boundary. The final fragment may end part-way through a
+ * byte; its unused high bits are deliberately ignored.
+ */
+static int
+ipv6_frag_range_has_data(const unsigned char *bitmap, size_t offset,
+    size_t length)
+{
+    size_t first = offset / 8U, full_bytes = length / 8U, i;
+    unsigned tail_bits = (unsigned)(length % 8U);
+
+    for (i = 0; i < full_bytes; i++)
+        if (bitmap[first + i] != 0)
+            return 1;
+    if (tail_bits != 0 &&
+        (bitmap[first + full_bytes] & ((1U << tail_bits) - 1U)) != 0)
+        return 1;
+    return 0;
+}
+
+static int
+ipv6_frag_range_complete(const unsigned char *bitmap, size_t length)
+{
+    size_t full_bytes = length / 8U;
+    unsigned tail_bits = (unsigned)(length % 8U);
+
+    if (full_bytes != 0 &&
+        memchr(bitmap, 0xff, full_bytes) == NULL)
+        return 0;
+    if (tail_bits != 0 &&
+        (bitmap[full_bytes] & ((1U << tail_bits) - 1U)) !=
+        ((1U << tail_bits) - 1U))
+        return 0;
+    return 1;
+}
+
+static void
+ipv6_frag_range_mark(unsigned char *bitmap, size_t offset, size_t length)
+{
+    size_t first = offset / 8U, full_bytes = length / 8U;
+    unsigned tail_bits = (unsigned)(length % 8U);
+
+    if (full_bytes != 0)
+        memset(bitmap + first, 0xff, full_bytes);
+    if (tail_bits != 0)
+        bitmap[first + full_bytes] |= (unsigned char)((1U << tail_bits) - 1U);
+}
 
 static void
 ipv6_reassembly_increment(uint64_t *counter)
@@ -242,21 +292,21 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
         memset(entry, 0, sizeof(*entry));
         return -1;
     }
-    /* libc's optimized search avoids a byte-at-a-time overlap loop. */
-    if (memchr(entry->seen + frag_offset, 1, frag_length) != NULL) {
+    if (ipv6_frag_range_has_data(entry->seen, frag_offset, frag_length)) {
         memset(entry, 0, sizeof(*entry));
         return -1;
     }
     memcpy(entry->data + frag_offset, fragment_data, frag_length);
     entry->fragment_count++;
-    memset(entry->seen + frag_offset, 1, frag_length);
+    ipv6_frag_range_mark(entry->seen, frag_offset, frag_length);
     entry->last_seen = now;
     if ((field & 1U) == 0) {
         if (entry->have_final_length) {
             memset(entry, 0, sizeof(*entry));
             return -1;
         }
-        if (memchr(entry->seen + end, 1, IPV6_FRAG_MAX - end) != NULL) {
+        if (ipv6_frag_range_has_data(entry->seen, end,
+            IPV6_FRAG_MAX - end)) {
             memset(entry, 0, sizeof(*entry));
             return -1;
         }
@@ -265,8 +315,7 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     }
     if (!entry->have_final_length)
         return 2;
-    /* A zero byte marks a gap; use the optimized libc scan here too. */
-    if (memchr(entry->seen, 0, entry->final_length) != NULL)
+    if (!ipv6_frag_range_complete(entry->seen, entry->final_length))
         return 2;
 
     output_length = entry->prefix_length + entry->final_length;
