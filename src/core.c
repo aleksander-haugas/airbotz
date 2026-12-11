@@ -7427,19 +7427,26 @@ static void
 network_packet_received(const char *interface_name,
     const struct net_capture_packet *packet, void *context)
 {
-    size_t i, offset = 14;
+    size_t offset = 14;
     uint16_t ether_type;
-    struct network_capture_slot *slot = NULL;
+    struct network_capture_slot *slot = context;
 
-    (void)context;
     if (!interface_name || !packet || !packet->data ||
         packet->captured_length < 14)
         return;
-    for (i = 0; i < network_slot_count; i++)
-        if (strcmp(network_slots[i].name, interface_name) == 0) {
-            slot = &network_slots[i];
-            break;
-        }
+    /*
+     * The capture loop already owns the matching slot. Use that direct
+     * context on the packet hot path; retain name lookup for internal tests
+     * and any caller that intentionally supplies no context.
+     */
+    if (!slot) {
+        size_t i;
+        for (i = 0; i < network_slot_count; i++)
+            if (strcmp(network_slots[i].name, interface_name) == 0) {
+                slot = &network_slots[i];
+                break;
+            }
+    }
     if (!slot)
         return;
     if (clock_gettime(CLOCK_MONOTONIC, &slot->last_packet_at) == 0)
@@ -7890,7 +7897,7 @@ network_capture_process(void)
             continue;
         }
         if (net_capture_process(slot->descriptor, slot->name,
-                slot->read_buffer_size, network_packet_received, NULL,
+                slot->read_buffer_size, network_packet_received, slot,
                 &slot->stats) != 0) {
             logger_log("WARN", "Network capture read failed interface=%s errno=%d retry_seconds=%u",
                 slot->name, errno, NETWORK_CAPTURE_RETRY_SECONDS);
