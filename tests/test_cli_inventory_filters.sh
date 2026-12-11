@@ -19,6 +19,8 @@ expect_invalid()
 }
 
 expect_invalid "ARP malformed MAC" arp devices list-filtered 0 em0 GG:11:22:33:44:55
+expect_invalid "ARP show-mac malformed MAC" arp devices show-mac GG:11:22:33:44:55
+expect_invalid "ARP show-mac multicast MAC" arp devices show-mac 01:11:22:33:44:55
 expect_invalid "IPv6 multicast MAC" ipv6 devices list-filtered 0 em0 01:11:22:33:44:55
 expect_invalid "ARP zero MAC" arp devices list-filtered 0 em0 00:00:00:00:00:00
 expect_invalid "IPv6 broadcast MAC" ipv6 devices list-filtered 0 em0 ff:ff:ff:ff:ff:ff
