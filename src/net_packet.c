@@ -77,7 +77,7 @@ struct ipv6_frag_context {
     uint32_t identification;
     unsigned char prefix[IPV6_FRAG_PREFIX_MAX];
     size_t prefix_length, previous_next_header_offset;
-    size_t final_length, received_length;
+    size_t final_length, received_length, highest_received_end;
     int have_final_length;
     unsigned fragment_count;
     struct timespec last_seen;
@@ -324,14 +324,19 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
     entry->received_length += frag_length;
     entry->fragment_count++;
     ipv6_frag_range_mark(entry->seen, frag_offset, frag_length);
+    if (end > entry->highest_received_end)
+        entry->highest_received_end = end;
     entry->last_seen = now;
     if ((field & 1U) == 0) {
         if (entry->have_final_length) {
             ipv6_frag_context_reset(entry);
             return -1;
         }
-        if (ipv6_frag_range_has_data(entry->seen, end,
-            IPV6_FRAG_MAX - end)) {
+        /*
+         * highest_received_end summarizes the furthest byte received, so
+         * detecting data beyond the final fragment is constant-time.
+         */
+        if (entry->highest_received_end > end) {
             ipv6_frag_context_reset(entry);
             return -1;
         }
