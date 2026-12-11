@@ -27,6 +27,7 @@
 #include <time.h>
 #include <limits.h>
 #include <stdint.h>
+#include <arpa/inet.h>
 
 #if defined(__FreeBSD__)
 static int
@@ -1572,6 +1573,28 @@ inventory_interface_valid(const char *value)
 }
 
 static int
+inventory_ipv4_valid(const char *value)
+{
+    struct in_addr address;
+    char canonical[INET_ADDRSTRLEN];
+
+    return value && inet_pton(AF_INET, value, &address) == 1 &&
+        inet_ntop(AF_INET, &address, canonical, sizeof(canonical)) &&
+        strcmp(value, canonical) == 0;
+}
+
+static int
+inventory_ipv6_valid(const char *value)
+{
+    struct in6_addr address;
+    char canonical[INET6_ADDRSTRLEN];
+
+    return value && inet_pton(AF_INET6, value, &address) == 1 &&
+        inet_ntop(AF_INET6, &address, canonical, sizeof(canonical)) &&
+        strcmp(value, canonical) == 0;
+}
+
+static int
 run_client(int argc, char **argv, const char *config_path)
 {
     char request[256], response[IPC_RESPONSE_SIZE];
@@ -1757,11 +1780,19 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show") == 0) {
+        if (!inventory_ipv4_valid(argv[4])) {
+            fprintf(stderr, "Invalid canonical IPv4 address\\n");
+            return 2;
+        }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_SHOW %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "risk") == 0) {
+        if (!inventory_ipv4_valid(argv[4])) {
+            fprintf(stderr, "Invalid canonical IPv4 address\\n");
+            return 2;
+        }
         n = snprintf(request, sizeof(request), "ARP_DEVICES_RISK %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 4 && strcmp(argv[1], "ipv6") == 0 &&
@@ -1821,11 +1852,19 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "show") == 0) {
+        if (!inventory_ipv6_valid(argv[4])) {
+            fprintf(stderr, "Invalid canonical IPv6 address\\n");
+            return 2;
+        }
         n = snprintf(request, sizeof(request), "IPV6_DEVICES_SHOW %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "risk") == 0) {
+        if (!inventory_ipv6_valid(argv[4])) {
+            fprintf(stderr, "Invalid canonical IPv6 address\\n");
+            return 2;
+        }
         n = snprintf(request, sizeof(request), "IPV6_DEVICES_RISK %s", argv[4]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 4 && strcmp(argv[1], "arp") == 0 &&
