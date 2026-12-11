@@ -401,6 +401,23 @@ main(void)
                      sizeof("ipv6_trusted_routers=fe80::1=+2:02:03:04:05:06\n") - 1,
                      &cfg) == -1);
 
+    /* ARP mappings share the same strict unicast MAC validation. */
+    assert(load_text("arp_trusted_mappings=192.0.2.1=02:02:03:04:05:06\n",
+                     sizeof("arp_trusted_mappings=192.0.2.1=02:02:03:04:05:06\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.arp_trusted_mapping_count == 1 &&
+           cfg.arp_trusted_mapping_mac[0][0] == 0x02 &&
+           cfg.arp_trusted_mapping_mac[0][5] == 0x06);
+    assert(load_text("arp_trusted_mappings=192.0.2.1=+2:02:03:04:05:06\n",
+                     sizeof("arp_trusted_mappings=192.0.2.1=+2:02:03:04:05:06\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("arp_trusted_mappings=192.0.2.1=01:02:03:04:05:06\n",
+                     sizeof("arp_trusted_mappings=192.0.2.1=01:02:03:04:05:06\n") - 1,
+                     &cfg) == -1);
+    assert(load_text("arp_trusted_mappings=192.0.2.1=00:00:00:00:00:00\n",
+                     sizeof("arp_trusted_mappings=192.0.2.1=00:00:00:00:00:00\n") - 1,
+                     &cfg) == -1);
+
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
     assert(load_text("poll_interval=0\n", sizeof("poll_interval=0\n") - 1,
