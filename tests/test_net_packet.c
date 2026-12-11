@@ -365,6 +365,59 @@ build_ipv6_fragment_with_extensions(unsigned char *bytes,
     return length;
 }
 
+static size_t
+build_ipv6_fragment_payload(unsigned char *bytes, unsigned identification,
+    unsigned offset, int more, unsigned char fill, size_t data_length)
+{
+    unsigned char *ip6, *fragment;
+    size_t i, length = 14 + 40 + 8 + data_length;
+
+    memset(bytes, 0, length);
+    ethernet(bytes, 0x86dd);
+    ip6 = bytes + 14;
+    ip6[0] = 0x60;
+    put16(ip6 + 4, (unsigned)(8 + data_length));
+    ip6[6] = 44;
+    ip6[7] = 64;
+    ip6[8] = 0x20; ip6[23] = 1;
+    ip6[24] = 0x20; ip6[39] = 2;
+    fragment = ip6 + 40;
+    fragment[0] = 17;
+    put16(fragment + 2, (offset & 0xfff8U) | (more ? 1U : 0U));
+    put32(fragment + 4, identification);
+    for (i = 0; i < data_length; i++)
+        fragment[8 + i] = (unsigned char)(fill + i);
+    return length;
+}
+
+static void
+test_ipv6_fragment_partial_final_byte(void)
+{
+    unsigned char first[14 + 40 + 8 + 8];
+    unsigned char last[14 + 40 + 8 + 8];
+    unsigned char output[128];
+    struct net_capture_packet packet, output_packet;
+    size_t length, i;
+
+    length = build_ipv6_fragment_payload(last, 0x10203060U, 8, 0,
+        0x30, 3);
+    packet = packet_view(last, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(first, 0x10203060U, 0, 1,
+        0x20, 8);
+    packet = packet_view(first, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+    assert(output_packet.captured_length == 14 + 40 + 11);
+    assert(output[14 + 4] == 0 && output[14 + 5] == 11);
+    for (i = 0; i < 8; i++)
+        assert(output[14 + 40 + i] == (unsigned char)(0x20 + i));
+    for (i = 0; i < 3; i++)
+        assert(output[14 + 40 + 8 + i] == (unsigned char)(0x30 + i));
+}
+
 static void
 test_ipv6_fragment_extension_chain_limit(void)
 {
@@ -437,6 +490,7 @@ main(void)
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
+    test_ipv6_fragment_partial_final_byte();
     test_ipv6_fragment_extension_chain_limit();
     test_ipv6_fragment_reassembly();
     puts("PASS: bounded Ethernet/VLAN, IPv4 ICMP/UDP/TCP, IPv6 TCP/UDP, ARP and malformed packet parsing");
