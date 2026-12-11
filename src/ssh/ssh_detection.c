@@ -223,6 +223,9 @@ static struct spray_metrics
 get_spray_metrics(const char *address, const char *target_username)
 {
     uint32_t generation = begin_spray_scratch();
+    uint32_t address_hash = hash_string(address);
+    uint32_t target_hash = target_username != NULL ?
+        hash_string(target_username) : 0;
     struct spray_metrics metrics = {0, 0, 0, 0};
     unsigned int i;
 
@@ -233,6 +236,7 @@ get_spray_metrics(const char *address, const char *target_username)
         unsigned int probes;
 
         if (item->observed_ns < metric_cutoff_ns ||
+            item->address_hash != address_hash ||
             strcmp(item->address, address) != 0 ||
             item->username[0] == '\0')
             continue;
@@ -242,6 +246,7 @@ get_spray_metrics(const char *address, const char *target_username)
             metrics.total_attempts += item->weight;
 
         if (target_username != NULL &&
+            item->username_hash == target_hash &&
             strcmp(item->username, target_username) == 0) {
             if (ULLONG_MAX - metrics.target_account_attempts < item->weight)
                 metrics.target_account_attempts = ULLONG_MAX;
@@ -342,6 +347,9 @@ get_invalid_user_metrics(const char *address,
                         const char *target_username)
 {
     uint32_t generation = begin_spray_scratch();
+    uint32_t address_hash = hash_string(address);
+    uint32_t target_hash = target_username != NULL ?
+        hash_string(target_username) : 0;
     struct spray_metrics metrics = {0, 0, 0, 0};
     unsigned int i;
 
@@ -351,7 +359,8 @@ get_invalid_user_metrics(const char *address,
         unsigned int slot, probes;
 
         if (item->observed_ns < metric_cutoff_ns ||
-            !item->invalid_user || strcmp(item->address, address) != 0 ||
+            !item->invalid_user || item->address_hash != address_hash ||
+            strcmp(item->address, address) != 0 ||
             item->username[0] == '\0')
             continue;
         if (ULLONG_MAX - metrics.total_attempts < item->weight)
@@ -359,6 +368,7 @@ get_invalid_user_metrics(const char *address,
         else
             metrics.total_attempts += item->weight;
         if (target_username != NULL &&
+            item->username_hash == target_hash &&
             strcmp(item->username, target_username) == 0) {
             if (ULLONG_MAX - metrics.target_account_attempts < item->weight)
                 metrics.target_account_attempts = ULLONG_MAX;
@@ -431,6 +441,7 @@ static struct distributed_metrics
 get_distributed_metrics(const char *username)
 {
     uint32_t generation = begin_distributed_scratch();
+    uint32_t username_hash = hash_string(username);
     struct distributed_metrics metrics = {0, 0, 0};
     unsigned int i;
 
@@ -442,6 +453,7 @@ get_distributed_metrics(const char *username)
 
         if (item->observed_ns < metric_cutoff_ns ||
             item->username[0] == '\0' ||
+            item->username_hash != username_hash ||
             strcmp(item->username, username) != 0)
             continue;
 
