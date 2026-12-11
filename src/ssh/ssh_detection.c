@@ -170,31 +170,32 @@ _Static_assert((SPRAY_HASH_CAPACITY & (SPRAY_HASH_CAPACITY - 1U)) == 0,
 _Static_assert(SPRAY_HASH_CAPACITY > SSH_DETECTION_CAPACITY,
     "spray hash must have an empty slot at maximum ring occupancy");
 
-struct spray_bucket {
+struct aggregation_bucket {
     uint16_t observation_index;
     uint8_t weight;
     uint32_t generation;
 };
 
-static struct spray_bucket spray_scratch[SPRAY_HASH_CAPACITY];
-static uint32_t spray_scratch_generation;
+/* Spray and distributed metrics are calculated sequentially. */
+static struct aggregation_bucket aggregation_scratch[SPRAY_HASH_CAPACITY];
+static uint32_t aggregation_scratch_generation;
 
 static uint32_t
-begin_spray_scratch(void)
+begin_aggregation_scratch(void)
 {
-    if (spray_scratch_generation == UINT32_MAX) {
-        memset(spray_scratch, 0, sizeof(spray_scratch));
-        spray_scratch_generation = 1;
+    if (aggregation_scratch_generation == UINT32_MAX) {
+        memset(aggregation_scratch, 0, sizeof(aggregation_scratch));
+        aggregation_scratch_generation = 1;
     } else {
-        ++spray_scratch_generation;
+        ++aggregation_scratch_generation;
     }
-    return spray_scratch_generation;
+    return aggregation_scratch_generation;
 }
 
-static struct spray_bucket *
-get_spray_scratch_bucket(unsigned int slot, uint32_t generation)
+static struct aggregation_bucket *
+get_aggregation_scratch_bucket(unsigned int slot, uint32_t generation)
 {
-    struct spray_bucket *bucket = &spray_scratch[slot];
+    struct aggregation_bucket *bucket = &aggregation_scratch[slot];
 
     if (bucket->generation != generation) {
         bucket->generation = generation;
@@ -226,7 +227,7 @@ hash_string(const char *value)
 static struct spray_metrics
 get_spray_metrics(const char *address, const char *target_username)
 {
-    uint32_t generation = begin_spray_scratch();
+    uint32_t generation = begin_aggregation_scratch();
     uint32_t address_hash = hash_string(address);
     uint32_t target_hash = target_username != NULL ?
         hash_string(target_username) : 0;
@@ -260,7 +261,7 @@ get_spray_metrics(const char *address, const char *target_username)
 
         slot = item->username_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-            struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
+            struct aggregation_bucket *bucket = get_aggregation_scratch_bucket(slot, generation);
 
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
@@ -297,47 +298,10 @@ get_spray_metrics(const char *address, const char *target_username)
     return metrics;
 }
 
-#define DISTRIBUTED_HASH_CAPACITY 8192U
+#define DISTRIBUTED_HASH_CAPACITY SPRAY_HASH_CAPACITY
 
-_Static_assert((DISTRIBUTED_HASH_CAPACITY &
-    (DISTRIBUTED_HASH_CAPACITY - 1U)) == 0,
-    "distributed hash capacity must be a power of two");
 _Static_assert(DISTRIBUTED_HASH_CAPACITY > SSH_DETECTION_CAPACITY,
     "distributed hash must have an empty slot at maximum ring occupancy");
-
-struct distributed_bucket {
-    uint16_t observation_index;
-    uint8_t weight;
-    uint32_t generation;
-};
-
-static struct distributed_bucket distributed_scratch[DISTRIBUTED_HASH_CAPACITY];
-static uint32_t distributed_scratch_generation;
-
-static uint32_t
-begin_distributed_scratch(void)
-{
-    if (distributed_scratch_generation == UINT32_MAX) {
-        memset(distributed_scratch, 0, sizeof(distributed_scratch));
-        distributed_scratch_generation = 1;
-    } else {
-        ++distributed_scratch_generation;
-    }
-    return distributed_scratch_generation;
-}
-
-static struct distributed_bucket *
-get_distributed_scratch_bucket(unsigned int slot, uint32_t generation)
-{
-    struct distributed_bucket *bucket = &distributed_scratch[slot];
-
-    if (bucket->generation != generation) {
-        bucket->generation = generation;
-        bucket->observation_index = 0;
-        bucket->weight = 0;
-    }
-    return bucket;
-}
 
 struct distributed_metrics {
     unsigned long long total_attempts;
@@ -352,7 +316,7 @@ static struct spray_metrics
 get_invalid_user_metrics(const char *address,
                         const char *target_username)
 {
-    uint32_t generation = begin_spray_scratch();
+    uint32_t generation = begin_aggregation_scratch();
     uint32_t address_hash = hash_string(address);
     uint32_t target_hash = target_username != NULL ?
         hash_string(target_username) : 0;
@@ -384,7 +348,7 @@ get_invalid_user_metrics(const char *address,
 
         slot = item->username_hash & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
-            struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
+            struct aggregation_bucket *bucket = get_aggregation_scratch_bucket(slot, generation);
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
                 bucket->weight = item->weight > SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX ?
@@ -448,7 +412,7 @@ crossed_invalid_account_enumeration_threshold(
 static struct distributed_metrics
 get_distributed_metrics(const char *username)
 {
-    uint32_t generation = begin_distributed_scratch();
+    uint32_t generation = begin_aggregation_scratch();
     uint32_t username_hash = hash_string(username);
     struct distributed_metrics metrics = {0, 0, 0};
     unsigned int i;
@@ -473,7 +437,7 @@ get_distributed_metrics(const char *username)
         slot = item->address_hash &
             (DISTRIBUTED_HASH_CAPACITY - 1U);
         for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
-            struct distributed_bucket *bucket = get_distributed_scratch_bucket(slot, generation);
+            struct aggregation_bucket *bucket = get_aggregation_scratch_bucket(slot, generation);
 
             if (bucket->observation_index == 0) {
                 bucket->observation_index = (uint16_t)(i + 1U);
