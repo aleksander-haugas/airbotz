@@ -418,6 +418,11 @@ main(void)
                      sizeof("arp_trusted_mappings=192.0.2.1=00:00:00:00:00:00\n") - 1,
                      &cfg) == -1);
 
+    /* Limited broadcast is rejected by the reserved-address range check. */
+    assert(load_text("arp_trusted_mappings=255.255.255.255=02:02:03:04:05:06\n",
+                     sizeof("arp_trusted_mappings=255.255.255.255=02:02:03:04:05:06\n") - 1,
+                     &cfg) == -1);
+
     assert(load_text("unknown_key=value\n", sizeof("unknown_key=value\n") - 1,
                      &cfg) == -1);
     assert(load_text("poll_interval=0\n", sizeof("poll_interval=0\n") - 1,
