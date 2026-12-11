@@ -478,6 +478,61 @@ test_ipv6_fragment_bitmap_gap_and_unaligned_end(void)
         assert(output[14 + 40 + 16 + i] == (unsigned char)(0x30 + i));
 }
 
+
+static void
+test_ipv6_fragment_context_reuse(void)
+{
+    unsigned char first[14 + 40 + 8 + 8];
+    unsigned char middle[14 + 40 + 8 + 8];
+    unsigned char last[14 + 40 + 8 + 8];
+    unsigned char output[128];
+    struct net_capture_packet packet, output_packet;
+    size_t length, i;
+
+    /* Complete one datagram so its context slot becomes reusable. */
+    length = build_ipv6_fragment_payload(first, 0x10203070U, 0, 1,
+        0x10, 8);
+    packet = packet_view(first, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(last, 0x10203070U, 8, 0,
+        0x18, 8);
+    packet = packet_view(last, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+
+    /*
+     * Reuse the freed slot with a datagram that has a gap at bytes 8..15.
+     * Stale payload bytes from the completed datagram must not count as
+     * received; only the freshly reset bitmap determines completeness.
+     */
+    length = build_ipv6_fragment_payload(last, 0x10203071U, 16, 0,
+        0x30, 3);
+    packet = packet_view(last, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(first, 0x10203071U, 0, 1,
+        0x20, 8);
+    packet = packet_view(first, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(middle, 0x10203071U, 8, 1,
+        0x28, 8);
+    packet = packet_view(middle, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+    assert(output_packet.captured_length == 14 + 40 + 19);
+    for (i = 0; i < 8; i++) {
+        assert(output[14 + 40 + i] == (unsigned char)(0x20 + i));
+        assert(output[14 + 40 + 8 + i] == (unsigned char)(0x28 + i));
+    }
+    for (i = 0; i < 3; i++)
+        assert(output[14 + 40 + 16 + i] == (unsigned char)(0x30 + i));
+}
+
 static void
 test_ipv6_fragment_extension_chain_limit(void)
 {
@@ -551,6 +606,7 @@ main(void)
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
     test_ipv6_fragment_partial_final_byte();
+    test_ipv6_fragment_context_reuse();
     test_ipv6_fragment_bitmap_gap_and_unaligned_end();
     test_ipv6_fragment_extension_chain_limit();
     test_ipv6_fragment_reassembly();
