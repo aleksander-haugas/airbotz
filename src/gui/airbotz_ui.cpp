@@ -362,8 +362,6 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong pfPerm=x.value("pf_perm_entries","0").toULongLong();
             const QString pfTempDrift=x.value("pf_temp_drift","unavailable");
             const QString pfPermDrift=x.value("pf_perm_drift","unavailable");
-            const bool pfDrift=(pfTempDrift!="missing:0,unmanaged:0" && pfTempDrift!="unavailable") ||
-                (pfPermDrift!="missing:0,unmanaged:0" && pfPermDrift!="unavailable");
             const QString gatewayIp=x.value("arp_gateway_ip","");
             const QString capture=x.value("network_capture","unavailable").toUpper();
             const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
