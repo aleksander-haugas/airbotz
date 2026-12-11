@@ -1746,7 +1746,7 @@ run_client(int argc, char **argv, const char *config_path)
             char *end = NULL;
             errno = 0;
             offset = strtoul(argv[5], &end, 10);
-            if (errno != 0 || !end || *end != '\0'' || argv[5][0] == '-' ||
+            if (errno != 0 || !end || *end != '\0' || argv[5][0] == '-' ||
                 offset > 512) {
                 fprintf(stderr, "Invalid MAC history offset (0-512)\n");
                 return 2;
