@@ -931,23 +931,21 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     if (normalized_username[0] == '\0')
         return;
 
-    if (normalized_username[0] != '\0') {
-        metric_cutoff_ns = cutoff_for_window(now_ns,
-            detection_config.brute_force_window_seconds);
-        brute_force_after = get_spray_metrics(normalized_address, normalized_username);
-        current = brute_force_after.target_account_attempts;
-        previous = current - weight;
-        if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
-            current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
-            increment_saturated(&detection_stats.brute_force_findings);
-            safe_username_label(normalized_username, safe_account,
-                                sizeof(safe_account));
-            logger_log("SSH_DETECTION",
-                "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
-                normalized_address, safe_account, current,
-                detection_config.brute_force_window_seconds, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
-                detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
-        }
+    metric_cutoff_ns = cutoff_for_window(now_ns,
+        detection_config.brute_force_window_seconds);
+    brute_force_after = get_spray_metrics(normalized_address, normalized_username);
+    current = brute_force_after.target_account_attempts;
+    previous = current - weight;
+    if (previous < SSH_DETECTION_BRUTE_FORCE_THRESHOLD &&
+        current >= SSH_DETECTION_BRUTE_FORCE_THRESHOLD) {
+        increment_saturated(&detection_stats.brute_force_findings);
+        safe_username_label(normalized_username, safe_account,
+                            sizeof(safe_account));
+        logger_log("SSH_DETECTION",
+            "rule=ssh.bruteforce.source_account address=%s account=%s failures=%llu window_seconds=%u threshold=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
+            normalized_address, safe_account, current,
+            detection_config.brute_force_window_seconds, SSH_DETECTION_BRUTE_FORCE_THRESHOLD,
+            detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
     if (event->invalid_user) {
@@ -972,11 +970,8 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 
     metric_cutoff_ns = cutoff_for_window(now_ns,
         detection_config.distributed_spray_window_seconds);
-    distributed_spray_after = normalized_username[0] != '\0' ?
-        get_distributed_spray_metrics() :
-        (struct distributed_spray_metrics){0, 0, 0, 0, 0};
-    if (normalized_username[0] != '\0' &&
-        !is_distributed_password_spray(&distributed_spray_before) &&
+    distributed_spray_after = get_distributed_spray_metrics();
+    if (!is_distributed_password_spray(&distributed_spray_before) &&
         is_distributed_password_spray(&distributed_spray_after)) {
         increment_saturated(&detection_stats.distributed_password_spray_findings);
         logger_log("SSH_DETECTION",
@@ -1001,27 +996,25 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
             detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 
-    if (normalized_username[0] != '\0') {
-        metric_cutoff_ns = cutoff_for_window(now_ns,
-            detection_config.distributed_brute_force_window_seconds);
-        distributed_after = get_distributed_metrics(normalized_username);
-        if (!is_distributed_brute_force(&distributed_before) &&
-            is_distributed_brute_force(&distributed_after)) {
-            increment_saturated(
-                &detection_stats.distributed_brute_force_findings);
-            safe_username_label(normalized_username, safe_account,
-                                sizeof(safe_account));
-            logger_log("SSH_DETECTION",
-                "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
-                safe_account, distributed_after.total_attempts,
-                distributed_after.distinct_sources,
-                distributed_after.maximum_source_attempts,
-                detection_config.distributed_brute_force_window_seconds,
-                SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
-                SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
-                SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
-                detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
-        }
+    metric_cutoff_ns = cutoff_for_window(now_ns,
+        detection_config.distributed_brute_force_window_seconds);
+    distributed_after = get_distributed_metrics(normalized_username);
+    if (!is_distributed_brute_force(&distributed_before) &&
+        is_distributed_brute_force(&distributed_after)) {
+        increment_saturated(
+            &detection_stats.distributed_brute_force_findings);
+        safe_username_label(normalized_username, safe_account,
+                            sizeof(safe_account));
+        logger_log("SSH_DETECTION",
+            "rule=ssh.bruteforce.distributed account=%s failures=%llu distinct_sources=%u max_per_source=%u window_seconds=%u attempt_threshold=%u source_threshold=%u per_source_max=%u classification=behavioral_indicator visibility=%s evidence=failed_authentication_records",
+            safe_account, distributed_after.total_attempts,
+            distributed_after.distinct_sources,
+            distributed_after.maximum_source_attempts,
+            detection_config.distributed_brute_force_window_seconds,
+            SSH_DETECTION_DISTRIBUTED_ATTEMPT_THRESHOLD,
+            SSH_DETECTION_DISTRIBUTED_SOURCE_THRESHOLD,
+            SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX,
+            detection_stats.partial_visibility ? "capacity_degraded" : "no_known_capacity_loss");
     }
 }
 
