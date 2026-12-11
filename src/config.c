@@ -224,6 +224,7 @@ static int
 parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
 {
     char copy[2048], *cursor, *comma;
+    size_t i;
     if (!value || strlen(value) >= sizeof(copy))
         return -1;
     if (!*value)
