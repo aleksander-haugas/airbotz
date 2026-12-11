@@ -59,6 +59,7 @@ static volatile sig_atomic_t stopping;
 static int notification_test_last_publish_result = -99;
 #endif
 static int logger_ready;
+static int storage_ready;
 static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
@@ -11245,6 +11246,7 @@ core_init(const char *path)
 
     stopping = 0;
     logger_ready = 0;
+    storage_ready = 0;
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
@@ -11336,6 +11338,7 @@ core_init(const char *path)
         core_shutdown();
         return -1;
     }
+    storage_ready = 1;
     if (network_device_inventory_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent network device inventory");
         core_shutdown();
@@ -11512,10 +11515,12 @@ void
 core_shutdown(void)
 {
     audit_worker_shutdown();
-    network_device_inventory_flush(1);
-    ipv6_device_inventory_flush(1);
-    network_findings_flush(1);
-    network_ipv6_findings_flush(1);
+    if (storage_ready) {
+        network_device_inventory_flush(1);
+        ipv6_device_inventory_flush(1);
+        network_findings_flush(1);
+        network_ipv6_findings_flush(1);
+    }
     network_capture_shutdown();
     arp_gateway_shutdown();
     if (readonly_ipc_ready) {
@@ -11536,6 +11541,7 @@ core_shutdown(void)
     }
     if (storage_shutdown() != 0 && logger_ready)
         logger_log("ERROR", "Could not close persistence directory descriptor");
+    storage_ready = 0;
     if (logger_ready) {
         logger_log("INFO", "AirBotz stopped");
         logger_close();
