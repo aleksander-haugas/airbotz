@@ -155,6 +155,13 @@ network_ipv6_udp_scan_observe(const char *interface_name,
     }
 
     entry->last_seen = *now;
+    /*
+     * Once the threshold alert has fired, only activity time is relevant:
+     * packet totals and unique ports are no longer used for this campaign.
+     * Keep refreshing last_seen, but skip the per-packet port-table scan.
+     */
+    if (entry->alerted)
+        return 0;
     if (entry->packets < UINT_MAX)
         entry->packets++;
     for (j = 0; j < entry->port_count; j++)
