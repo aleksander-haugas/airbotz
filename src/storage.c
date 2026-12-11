@@ -256,19 +256,19 @@ static int open_storage_directory(const char *path)
     return current;
 }
 
-static int secure_file(const char *name, int create)
+static int secure_file_at(int directory_fd, const char *name, int create)
 {
     int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC;
     struct stat st;
     int fd;
 
-    if (db_dir_fd < 0) {
+    if (directory_fd < 0) {
         errno = EBADF;
         return -1;
     }
     if (create)
         flags |= O_CREAT;
-    fd = openat(db_dir_fd, name, flags, 0600);
+    fd = openat(directory_fd, name, flags, 0600);
     if (fd < 0)
         return -1;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -278,6 +278,11 @@ static int secure_file(const char *name, int create)
         return -1;
     }
     return fd;
+}
+
+static int secure_file(const char *name, int create)
+{
+    return secure_file_at(db_dir_fd, name, create);
 }
 
 int storage_shutdown(void)
@@ -302,24 +307,32 @@ int storage_init(const char *directory)
     if (new_dir_fd < 0)
         return -1;
 
+    /* Validate both required files before publishing the new directory fd. */
+    fd = secure_file_at(new_dir_fd, permanent_name, 1);
+    if (fd < 0)
+        goto fail;
+    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
+        goto fail;
+
+    fd = secure_file_at(new_dir_fd, temporary_name, 1);
+    if (fd < 0)
+        goto fail;
+    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
+        goto fail;
+
     old_dir_fd = db_dir_fd;
     db_dir_fd = new_dir_fd;
     if (old_dir_fd >= 0)
         close(old_dir_fd);
-
-    fd = secure_file(permanent_name, 1);
-    if (fd < 0)
-        return -1;
-    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
-        return -1;
-
-    fd = secure_file(temporary_name, 1);
-    if (fd < 0)
-        return -1;
-    if (storage_close_fd(fd, STORAGE_TEST_FAIL_INIT_CLOSE) != 0)
-        return -1;
-
     return 0;
+
+fail:
+    {
+        int saved = errno;
+        close(new_dir_fd);
+        errno = saved;
+    }
+    return -1;
 }
 
 /* Read one complete newline-terminated record without accepting
