@@ -16,7 +16,6 @@ read_be16(const unsigned char *p)
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
 
-
 /* Decode Ethernet plus bounded 802.1Q/802.1ad tags consistently. */
 static int
 ethernet_vlan_decode(const struct net_capture_packet *packet,
@@ -218,12 +217,8 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
         !output_packet || packet->link_type != 1U || packet->captured_length < 14)
         return -1;
     ether_type = read_be16(packet->data + 12);
-    while (ether_type == 0x8100 || ether_type == 0x88a8 || ether_type == 0x9100) {
-        if (packet->captured_length < eth + 4)
-            return -1;
-        ether_type = read_be16(packet->data + eth + 2);
-        eth += 4;
-    }
+    if (ethernet_vlan_decode(packet, &eth, &ether_type) != 0)
+        return -1;
     if (ether_type != 0x86dd)
         return 0;
     ipoff = eth;
@@ -416,12 +411,8 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
         packet->captured_length < 14)
         return -1;
     ether_type = read_be16(packet->data + 12);
-    while (ether_type == 0x8100 || ether_type == 0x88a8 || ether_type == 0x9100) {
-        if (packet->captured_length < offset + 4)
-            return -1;
-        ether_type = read_be16(packet->data + offset + 2);
-        offset += 4;
-    }
+    if (ethernet_vlan_decode(packet, &offset, &ether_type) != 0)
+        return -1;
     if (ether_type != 0x0800)
         return 0;
     available = packet->captured_length - offset;
