@@ -138,6 +138,10 @@ network_scan_notification_publish(const char *rule, const char *severity,
 }
 
 static struct network_capture_slot network_slots[NET_CAPTURE_INTERFACE_MAX];
+/* Reused by the single-threaded capture callback; TLS avoids a 65 KB stack
+ * allocation on every IPv6 packet and remains isolated if callbacks move to
+ * separate worker threads in the future. */
+static _Thread_local unsigned char network_ipv6_reassembly_buffer[65601];
 static size_t network_slot_count;
 static size_t network_configured_count;
 
@@ -7497,11 +7501,11 @@ network_packet_received(const char *interface_name,
         }
     }
     else if (ether_type == 0x86dd) {
-        unsigned char reassembled_data[65601];
         struct net_capture_packet reassembled_packet;
         const struct net_capture_packet *analysis_packet = packet;
         int reassembly_result = net_packet_reassemble_ipv6(interface_name,
-            packet, reassembled_data, sizeof(reassembled_data),
+            packet, network_ipv6_reassembly_buffer,
+            sizeof(network_ipv6_reassembly_buffer),
             &reassembled_packet);
         if (reassembly_result == 2 || reassembly_result < 0)
             return;
