@@ -206,12 +206,12 @@ struct spray_metrics {
 };
 
 static unsigned int
-username_hash(const char *username)
+hash_string(const char *value)
 {
     unsigned int hash = 2166136261U;
 
-    while (*username) {
-        hash ^= (unsigned char)*username++;
+    while (*value) {
+        hash ^= (unsigned char)*value++;
         hash *= 16777619U;
     }
     return hash;
@@ -247,7 +247,7 @@ get_spray_metrics(const char *address, const char *target_username)
                 metrics.target_account_attempts += item->weight;
         }
 
-        slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
 
@@ -331,17 +331,7 @@ struct distributed_metrics {
     unsigned int maximum_source_attempts;
 };
 
-static unsigned int
-address_hash(const char *address)
-{
-    unsigned int hash = 2166136261U;
 
-    while (*address) {
-        hash ^= (unsigned char)*address++;
-        hash *= 16777619U;
-    }
-    return hash;
-}
 
 
 static struct spray_metrics
@@ -373,7 +363,7 @@ get_invalid_user_metrics(const char *address,
                 metrics.target_account_attempts += item->weight;
         }
 
-        slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct spray_bucket *bucket = get_spray_scratch_bucket(slot, generation);
             if (bucket->observation_index == 0) {
@@ -455,7 +445,7 @@ get_distributed_metrics(const char *username)
         else
             metrics.total_attempts += item->weight;
 
-        slot = address_hash(item->address) &
+        slot = hash_string(item->address) &
             (DISTRIBUTED_HASH_CAPACITY - 1U);
         for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
             struct distributed_bucket *bucket = get_distributed_scratch_bucket(slot, generation);
@@ -573,7 +563,7 @@ get_distributed_spray_metrics(void)
         else
             metrics.total_attempts += item->weight;
 
-        slot = username_hash(item->username) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = hash_string(item->username) & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct distributed_spray_bucket *bucket =
                 get_distributed_spray_bucket(distributed_spray_account_scratch,
@@ -608,7 +598,7 @@ get_distributed_spray_metrics(void)
             slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
         }
 
-        slot = address_hash(item->address) & (SPRAY_HASH_CAPACITY - 1U);
+        slot = hash_string(item->address) & (SPRAY_HASH_CAPACITY - 1U);
         for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct distributed_spray_bucket *bucket =
                 get_distributed_spray_bucket(distributed_spray_source_scratch,
