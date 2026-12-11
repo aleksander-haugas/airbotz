@@ -98,7 +98,11 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *summaryCvesValue{}, *summaryCvesHint{};
     QLabel *summaryDaemonStatus{}, *summaryCaptureStatus{}, *summaryAuditStatus{};
     QLabel *summaryVulnStatus{}, *summaryIntegrityStatus{}, *summarySshStatus{};
+    QLabel *summaryPfStatus{}, *summaryGatewayStatus{};
     QLabel *summaryAttentionText{}, *summaryUpdatedLabel{};
+    QPushButton *summaryReloadButton{};
+    QString summaryCaptureState, summarySshSourceState, summaryPfState, summaryGatewayState;
+    bool summarySshPartial=false;
     qulonglong summaryAuditReviewCount=0, summaryKevCount=0;
     qulonglong summaryEpssPriorityCount=0;
     qulonglong summaryIntegrityChanges=0, summaryNetworkFindings=0;
@@ -169,10 +173,21 @@ class AirBotzDashboard final : public QMainWindow {
         addStatus("Vulnerabilidades",&summaryVulnStatus);
         addStatus("Integridad",&summaryIntegrityStatus);
         addStatus("SSH",&summarySshStatus);
-        summaryUpdatedLabel=label("Última lectura: pendiente",
+        addStatus("PF",&summaryPfStatus);
+        addStatus("Gateway",&summaryGatewayStatus);
+        auto *summaryFooter=new QHBoxLayout;
+        summaryUpdatedLabel=label("Última consulta: pendiente",
             "font-size:9px;color:#94a3b8;");
+        summaryFooter->addWidget(summaryUpdatedLabel,1);
+        summaryReloadButton=new QPushButton("Actualizar");
+        summaryReloadButton->setObjectName("quick");
+        summaryReloadButton->setCursor(Qt::PointingHandCursor);
+        QObject::connect(summaryReloadButton,&QPushButton::clicked,this,[this] {
+            refreshDashboardSummary();
+        });
+        summaryFooter->addWidget(summaryReloadButton);
         hv->addSpacing(2);
-        hv->addWidget(summaryUpdatedLabel);
+        hv->addLayout(summaryFooter);
         middle->addWidget(health,2);
 
         auto *attention = panel();
@@ -239,10 +254,19 @@ class AirBotzDashboard final : public QMainWindow {
         if(summarySshDetections>0)
             items.append(QString("SSH: %1 detecciones de comportamiento registradas.")
                 .arg(summarySshDetections));
+        if(summaryCaptureState=="DEGRADED")
+            items.append("Captura pasiva: funcionamiento degradado; no todas las interfaces están capturando.");
+        else if(summaryCaptureState=="UNAVAILABLE")
+            items.append("Captura pasiva: no hay interfaces de captura disponibles.");
+        if(summarySshSourceState=="UNAVAILABLE")
+            items.append("SSH: la fuente de registros no está disponible.");
+        else if(summarySshPartial)
+            items.append("SSH: visibilidad parcial; algunas detecciones pueden estar incompletas.");
         if(items.isEmpty()) {
             const bool complete=summaryDaemonAvailable && summaryAuditAvailable &&
                 summaryVulnAvailable && summaryIntegrityBaselineAvailable &&
-                summaryIntegrityVerified;
+                summaryIntegrityVerified && summaryCaptureState=="ACTIVE" &&
+                summarySshSourceState=="AVAILABLE";
             summaryAttentionText->setText(complete
                 ? "No hay elementos pendientes en los últimos informes consultados."
                 : "No se han recibido hallazgos en los datos disponibles. "
@@ -266,6 +290,11 @@ class AirBotzDashboard final : public QMainWindow {
         summaryIntegrityChanges=0;
         summaryNetworkFindings=0;
         summarySshDetections=0;
+        summaryCaptureState.clear();
+        summarySshSourceState.clear();
+        summaryPfState.clear();
+        summaryGatewayState.clear();
+        summarySshPartial=false;
         summaryDevicesValue->setText("—");
         summaryDevicesHint->setText("Leyendo inventario observado…");
         summaryPacketsValue->setText("—");
@@ -280,6 +309,8 @@ class AirBotzDashboard final : public QMainWindow {
         summaryVulnStatus->setText("CONSULTANDO…");
         summaryIntegrityStatus->setText("CONSULTANDO…");
         summarySshStatus->setText("CONSULTANDO…");
+        summaryPfStatus->setText("CONSULTANDO…");
+        summaryGatewayStatus->setText("CONSULTANDO…");
         summaryAttentionText->setText("Consolidando los informes locales…");
 
         requestIpc("STATUS",[this,generation](const QByteArray &line) {
@@ -290,6 +321,10 @@ class AirBotzDashboard final : public QMainWindow {
                 summaryDevicesHint->setText("Daemon no disponible");
                 summaryPacketsHint->setText("Daemon no disponible");
                 summarySshStatus->setText("SIN DATOS");
+                summaryPfStatus->setText("NO DISPONIBLE");
+                summaryGatewayStatus->setText("NO DISPONIBLE");
+                summaryCaptureState="UNAVAILABLE";
+                summarySshSourceState="UNAVAILABLE";
                 updateDashboardAttention();
                 return;
             }
@@ -303,18 +338,30 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong sshSpray=x.value("ssh_password_spray_findings","0").toULongLong();
             const qulonglong sshInvalid=x.value("ssh_invalid_account_enumeration_findings","0").toULongLong();
             const qulonglong sshSuccess=x.value("ssh_success_after_failure_findings","0").toULongLong();
+            summarySshSourceState=x.value("ssh_source","unavailable").toUpper();
+            summarySshPartial=x.value("ssh_detection_partial","0")=="1";
+            summaryPfState=x.value("pf","not-configured").toUpper();
+            summaryGatewayState=x.value("arp_gateway_state","unavailable").toUpper();
             summaryNetworkFindings=network4+network6;
             summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
             summaryPacketsValue->setText(QString::number(packets));
             summaryPacketsHint->setText(QString("Hallazgos de red retenidos: %1")
                 .arg(summaryNetworkFindings));
             const QString capture=x.value("network_capture","unavailable").toUpper();
+            summaryCaptureState=capture;
             summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
                 capture=="DEGRADED"?"DEGRADADA":
                 capture=="DISABLED"?"DESACTIVADA":"NO DISPONIBLE");
             summaryDaemonStatus->setText("CONECTADO");
-            summarySshStatus->setText(QString("%1 fallos · %2 detecciones")
-                .arg(sshFailures).arg(summarySshDetections));
+            summarySshStatus->setText(summarySshSourceState=="AVAILABLE"?
+                QString("%1 fallos · %2 detecciones%3")
+                    .arg(sshFailures).arg(summarySshDetections)
+                    .arg(summarySshPartial?QStringLiteral(" · PARCIAL"):QString()):
+                "FUENTE NO DISPONIBLE");
+            summaryPfStatus->setText(summaryPfState=="ENABLED"?"ACTIVO":
+                summaryPfState=="DISABLED"?"DESACTIVADO":
+                summaryPfState=="NOT-CONFIGURED"?"NO CONFIGURADO":"NO DISPONIBLE");
+            summaryGatewayStatus->setText(summaryGatewayState.isEmpty()?"NO DISPONIBLE":summaryGatewayState);
             updateDashboardAttention();
         });
 
