@@ -209,7 +209,7 @@ test-notify-frontend:
 	sh tests/test_notify_frontend.sh
 
 # Validate ARP/IPv6 CLI inventory filter argument handling.
-test-cli-inventory-filters:
+test-cli-inventory-filters: airbotz
 	sh tests/test_cli_inventory_filters.sh
 
 # Validate independent terminal and KDE session launchers.
