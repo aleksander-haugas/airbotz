@@ -106,12 +106,12 @@ ipv6_frag_range_has_data(const unsigned char *bitmap, size_t offset,
 static int
 ipv6_frag_range_complete(const unsigned char *bitmap, size_t length)
 {
-    size_t full_bytes = length / 8U;
+    size_t full_bytes = length / 8U, i;
     unsigned tail_bits = (unsigned)(length % 8U);
 
-    if (full_bytes != 0 &&
-        memchr(bitmap, 0xff, full_bytes) == NULL)
-        return 0;
+    for (i = 0; i < full_bytes; i++)
+        if (bitmap[i] != 0xffU)
+            return 0;
     if (tail_bits != 0 &&
         (bitmap[full_bytes] & ((1U << tail_bits) - 1U)) !=
         ((1U << tail_bits) - 1U))
