@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QLocalSocket>
 #include <QTimer>
 #include <QHash>
@@ -380,18 +381,18 @@ class AirBotzDashboard final : public QMainWindow {
             summaryPacketsValue->setText(QString::number(packets));
             summaryPacketsHint->setText(QString("Hallazgos retenidos: %1").arg(summaryNetworkFindings));
             summaryNetworkDetail->setText(
-                QString("Tráfico: %1 bytes observados\\nIPv4: %2 · IPv6: %3\\nTCP: %4 · UDP: %5\\nPaquetes recibidos por kernel: %6 · descartados: %7\\nErrores de lectura: %8 · registros malformados: %9")
+                QString("Tráfico observado: %1\nIPv4: %2 · IPv6: %3\nTCP: %4 · UDP: %5\nPaquetes recibidos por kernel: %6 · descartados: %7\nErrores de lectura: %8 · registros malformados: %9")
                 .arg(QLocale().formattedDataSize(static_cast<qint64>(bytes)))
                 .arg(ipv4).arg(ipv6).arg(tcp).arg(udp).arg(kernelReceived)
                 .arg(kernelDropped).arg(readErrors).arg(malformed));
             summaryCaptureDetail->setText(
-                QString("Estado: %1\\nInterfaces capturando: %2 / %3\\nPérdida del kernel: %4 paquetes\\nErrores de estadísticas: %5")
+                QString("Estado: %1\nInterfaces capturando: %2 / %3\nPérdida del kernel: %4 paquetes\nErrores de estadísticas: %5")
                 .arg(capture=="ACTIVE"?"ACTIVA":capture)
                 .arg(x.value("network_interfaces","—"))
                 .arg(x.value("network_configured_interfaces","—"))
                 .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
             summaryProtectionDetail->setText(
-                QString("SSH: %1 fallos de autenticación\\nDetecciones: %2\\nFuente: %3%4\\nPF: %5\\nReglas temporales: %6 · permanentes: %7\\nDeriva temporal: %8\\nDeriva permanente: %9")
+                QString("SSH: %1 fallos de autenticación\nDetecciones: %2\nFuente: %3%4\nPF: %5\nReglas temporales: %6 · permanentes: %7\nDeriva temporal: %8\nDeriva permanente: %9")
                 .arg(sshFailures).arg(summarySshDetections)
                 .arg(summarySshSourceState)
                 .arg(summarySshPartial?" · VISIBILIDAD PARCIAL":"")
@@ -452,7 +453,7 @@ class AirBotzDashboard final : public QMainWindow {
             summaryAuditValue->setText(QString::number(summaryAuditReviewCount));
             summaryAuditHint->setText(QString("%1 controles · %2 informativos").arg(total).arg(info));
             summaryAuditDetail->setText(
-                QString("Controles evaluados: %1\\nPASS: %2\\nWARN: %3 · FAIL: %4 · ERROR: %5\\nINFO: %6")
+                QString("Controles evaluados: %1\nPASS: %2\nWARN: %3 · FAIL: %4 · ERROR: %5\nINFO: %6")
                 .arg(total).arg(x.value("audit_pass","0")).arg(warn).arg(fail).arg(error).arg(info));
             summaryAuditStatus->setText(state=="complete"?
                 QString("COMPLETA · %1 controles").arg(total):
@@ -491,7 +492,7 @@ class AirBotzDashboard final : public QMainWindow {
             summaryVulnStatus->setText(QString("DISPONIBLE · KEV %1 · EPSS %2")
                 .arg(summaryKevCount).arg(epssPriority));
             summaryVulnDetail->setText(
-                QString("CVEs afectadas: %1\\nPaquetes afectados: %2\\nCISA KEV: %3\\nEPSS elevada: %4 · moderada: %5")
+                QString("CVEs afectadas: %1\nPaquetes afectados: %2\nCISA KEV: %3\nEPSS elevada: %4 · moderada: %5")
                 .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
 
             updateDashboardAttention();
@@ -513,7 +514,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const qulonglong integrityEntries=x.value("integrity_entries","0").toULongLong();
             summaryIntegrityDetail->setText(
-                QString("Objetos protegidos: %1\\nArchivos: %2 · directorios: %3\\nEnlaces simbólicos: %4 · otros: %5\\nPolítica: %6 · raíces: %7\\nVerificación: consultando…")
+                QString("Objetos protegidos: %1\nArchivos: %2 · directorios: %3\nEnlaces simbólicos: %4 · otros: %5\nPolítica: %6 · raíces: %7\nVerificación: consultando…")
                 .arg(integrityEntries).arg(x.value("integrity_files","—"))
                 .arg(x.value("integrity_directories","—")).arg(x.value("integrity_symlinks","—"))
                 .arg(x.value("integrity_other","—")).arg(x.value("integrity_policy","—"))
@@ -1408,7 +1409,7 @@ class AirBotzDashboard final : public QMainWindow {
                     return header.value(key,"0");
                 };
                 const QDateTime checked=QDateTime::fromSecsSinceEpoch(
-                    header.value("timestamp").toLongLong(),Qt::UTC);
+                    header.value("timestamp").toLongLong(),QTimeZone::UTC);
                 integrityVerifySummary->setText(QStringLiteral(
                     "%1 · %2 entradas · %3 sin cambios · %4 añadidas · %5 eliminadas · %6 modificadas · %7 bytes examinados")
                     .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):"Fecha no disponible",
