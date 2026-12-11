@@ -249,7 +249,7 @@ integrity_db_read_at(int dirfd,const char *name,uid_t owner,
         return -1;
     memset(profile,0,sizeof(*profile));
     *entries=NULL; *count=0;
-    fd=openat(dirfd,name,O_RDONLY|O_NOFOLLOW);
+    fd=openat(dirfd,name,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
     if(fd<0) return -1;
     if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=owner||
        st.st_nlink!=1||(st.st_mode & 0077)!=0||
