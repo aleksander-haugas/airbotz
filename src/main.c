@@ -794,9 +794,12 @@ run_epss_refresh(void)
         pid_t waited = waitpid(child, &status, WNOHANG);
         if (waited == child) { child = -1; break; }
         if (waited < 0 && errno != EINTR) goto out;
-        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) goto out;        if (now.tv_sec - start.tv_sec >= 180) {
-            (void)kill(child, SIGKILL);            (void)waitpid(child, &status, 0);
-            child = -1;            fprintf(stderr, "EPSS decompression exceeded 180 seconds\n");
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) goto out;
+        if (now.tv_sec - start.tv_sec >= 180) {
+            (void)kill(child, SIGKILL);
+            (void)waitpid(child, &status, 0);
+            child = -1;
+            fprintf(stderr, "EPSS decompression exceeded 180 seconds\n");
             goto out;
         }
         (void)nanosleep(&pause, NULL);
@@ -1191,11 +1194,14 @@ write_audit_report_file(int dirfd, const char *name, const char *data,
     int fd = -1, rc = -1;
 
     if (snprintf(temporary, sizeof(temporary), ".%s.tmp.%ld", name,
-            (long)getpid()) >= (int)sizeof(temporary))        return -1;
-    fd = openat(dirfd, temporary,
-        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);    if (fd < 0)
+            (long)getpid()) >= (int)sizeof(temporary))
         return -1;
-    while (offset < length) {        ssize_t written = write(fd, data + offset, length - offset);
+    fd = openat(dirfd, temporary,
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return -1;
+    while (offset < length) {
+        ssize_t written = write(fd, data + offset, length - offset);
         if (written > 0)
             offset += (size_t)written;
         else if (written < 0 && errno == EINTR)
@@ -1591,7 +1597,9 @@ run_client(int argc, char **argv, const char *config_path)
         n = snprintf(request, sizeof(request), "AUDIT CATEGORY %s", argv[3]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 4 && strcmp(argv[1], "audit") == 0 &&
-               strcmp(argv[2], "--check") == 0) {        n = snprintf(request, sizeof(request), "AUDIT CHECK %s", argv[3]);        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+               strcmp(argv[2], "--check") == 0) {
+        n = snprintf(request, sizeof(request), "AUDIT CHECK %s", argv[3]);
+        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
                strcmp(argv[2], "cancel") == 0) {
         snprintf(request, sizeof(request), "AUDIT CANCEL");    } else if (argc == 3 && strcmp(argv[1], "ip") == 0 &&
