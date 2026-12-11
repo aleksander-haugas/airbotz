@@ -127,7 +127,7 @@ expire_observations(uint64_t now_ns)
 
         if (oldest->observed_ns >= cutoff)
             break;
-        /* The slot is outside the active ring and is fully overwritten on reuse. */
+        memset(oldest, 0, sizeof(*oldest));
         head = (head + 1U) & (SSH_DETECTION_CAPACITY - 1U);
         --count;
     }
@@ -916,7 +916,7 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
     add_saturated(&detection_stats.auth_failures_represented, weight);
 
     if (count == SSH_DETECTION_CAPACITY) {
-        /* The evicted slot is fully overwritten before it becomes active again. */
+        memset(&observations[head], 0, sizeof(observations[head]));
         head = (head + 1U) & (SSH_DETECTION_CAPACITY - 1U);
         --count;
         increment_saturated(&detection_stats.capacity_evictions);
