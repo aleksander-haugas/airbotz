@@ -74,6 +74,30 @@ static char *trim(char *s) {
     return s;
 }
 
+/* Parse a nonempty unsigned decimal value without exceeding maximum. */
+static int
+parse_bounded_ulong(const char *value, unsigned long maximum,
+                    unsigned long *result)
+{
+    const char *digit;
+    unsigned long parsed = 0;
+
+    if (!value || !*value || !result)
+        return -1;
+    for (digit = value; *digit; digit++) {
+        unsigned long next;
+
+        if (*digit < '0' || *digit > '9')
+            return -1;
+        next = (unsigned long)(*digit - '0');
+        if (parsed > (maximum - next) / 10UL)
+            return -1;
+        parsed = parsed * 10UL + next;
+    }
+    *result = parsed;
+    return 0;
+}
+
 #define IPV6_SEND_TRUSTED_KEY_MAX 32U
 
 static int
@@ -745,35 +769,20 @@ int config_load(const char *path, struct ab_config *c) {
             snprintf(c->notification_fifo_path,
                      sizeof(c->notification_fifo_path), "%s", v);
         } else if (!strcmp(k, "notification_uid")) {
-            const char *digit;
-            unsigned long x = 0;
+            unsigned long x;
             bit = UINT64_C(1) << 59;
-            if ((seen & bit) || !*v) { fclose(f); return -1; }
+            if ((seen & bit) || parse_bounded_ulong(v, UINT_MAX, &x) != 0 ||
+                x == 0) { fclose(f); return -1; }
             seen |= bit;
-            for (digit = v; *digit; digit++) {
-                if (*digit < '0' || *digit > '9' ||
-                    x > (UINT_MAX - (unsigned long)(*digit - '0')) / 10UL) {
-                    fclose(f);
-                    return -1;
-                }
-                x = x * 10UL + (unsigned long)(*digit - '0');
-            }
-            if (x == 0) { fclose(f); return -1; }
             c->notification_uid = (unsigned)x;
         } else if (!strcmp(k, "readonly_socket_uid")) {
-            const char *digit;
-            unsigned long x = 0;
+            unsigned long x;
             bit = UINT64_C(1) << 60;
-            if ((seen & bit) || !*v) { fclose(f); return -1; }
-            seen |= bit;
-            for (digit = v; *digit; digit++) {
-                if (*digit < '0' || *digit > '9' ||
-                    x > (UINT_MAX - (unsigned long)(*digit - '0')) / 10UL) {
-                    fclose(f);
-                    return -1;
-                }
-                x = x * 10UL + (unsigned long)(*digit - '0');
+            if ((seen & bit) || parse_bounded_ulong(v, UINT_MAX, &x) != 0) {
+                fclose(f);
+                return -1;
             }
+            seen |= bit;
             c->readonly_socket_uid = (unsigned)x;
         } else if (!strcmp(k, "integrity_signature_required")) {
             bit = UINT64_C(1) << 55;
