@@ -1167,7 +1167,7 @@ ipv6_send_key_cache_store(const unsigned char *public_key,
         }
         age = now.tv_sec - entry->learned_at.tv_sec;
         if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
-            ipv6_frag_context_reset(entry);
+            memset(entry, 0, sizeof(*entry));
             if (!free_slot)
                 free_slot = entry;
             continue;
@@ -1218,7 +1218,7 @@ ipv6_send_key_cache_lookup(const unsigned char key_hash[16],
             continue;
         age = now.tv_sec - entry->learned_at.tv_sec;
         if (age > IPV6_SEND_KEY_CACHE_LIFETIME_SECONDS) {
-            ipv6_frag_context_reset(entry);
+            memset(entry, 0, sizeof(*entry));
             continue;
         }
         if (memcmp(entry->key_hash, key_hash, 16) == 0) {
