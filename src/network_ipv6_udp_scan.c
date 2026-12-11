@@ -110,12 +110,19 @@ network_ipv6_udp_scan_observe(const char *interface_name,
             if (telemetry.campaigns_expired < UINT64_MAX)
                 telemetry.campaigns_expired++;
         }
-        if (candidate->used &&
+        if (!entry && candidate->used &&
             strcmp(candidate->interface_name, interface_name) == 0 &&
             memcmp(candidate->source, observation->source, 16) == 0 &&
-            memcmp(candidate->destination, observation->destination, 16) == 0)
+            memcmp(candidate->destination, observation->destination, 16) == 0) {
             entry = candidate;
-        if (!candidate->used) {
+            /*
+             * Continue the pass to expire stale campaigns, but a match means
+             * neither a free slot nor an eviction candidate is needed.
+             */
+            free_entry = NULL;
+            oldest_entry = NULL;
+        }
+        if (!entry && !candidate->used) {
             if (!free_entry) {
                 free_entry = candidate;
                 /*
@@ -124,7 +131,7 @@ network_ipv6_udp_scan_observe(const char *interface_name,
                  */
                 oldest_entry = NULL;
             }
-        } else if (!free_entry && (!oldest_entry ||
+        } else if (!entry && !free_entry && (!oldest_entry ||
             earlier(&candidate->last_seen, &oldest_entry->last_seen))) {
             oldest_entry = candidate;
         }
