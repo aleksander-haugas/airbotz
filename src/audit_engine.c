@@ -778,7 +778,8 @@ check_kernel_core_dump_policy(struct audit_check_result *result)
         "coredump_enabled", "sugid_coredump_enabled",
         "user_core_compression", "user_core_compression_level"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Four fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
