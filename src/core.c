@@ -7529,7 +7529,11 @@ network_packet_received(const char *interface_name,
          * protocol, avoid invoking parsers for unrelated protocols. Extension
          * headers and fragments retain the full multi-parser path.
          */
-        if (analysis_packet->captured_length >= offset + 40U) {
+        if (analysis_packet->captured_length >= offset + 40U &&
+            (analysis_packet->data[offset] >> 4) == 6U &&
+            (size_t)((analysis_packet->data[offset + 4U] << 8) |
+                     analysis_packet->data[offset + 5U]) <=
+                analysis_packet->captured_length - offset - 40U) {
             uint8_t base_next_header = analysis_packet->data[offset + 6U];
             if (base_next_header == 17U) {
                 parse_tcp6 = parse_icmp6 = parse_nd6 = 0;
