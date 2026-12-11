@@ -146,6 +146,20 @@ test_capacity_eviction_telemetry(void)
     assert(stats.campaigns_started == 513);
     assert(stats.capacity_evictions == 1);
     assert(stats.active_campaigns == 512);
+
+    /*
+     * With equal timestamps, the first slot is the deterministic oldest.
+     * Its key must have been evicted by the 513th campaign, so observing it
+     * again starts a new campaign instead of reusing stale state.
+     */
+    o = observation(53, 1, 0, 0);
+    assert(network_ipv6_udp_scan_observe("em0", &o, &now, 30, 3,
+                                         &result) == 0);
+    network_ipv6_udp_scan_get_stats(&stats, &now, 30);
+    assert(stats.observations == 514);
+    assert(stats.campaigns_started == 514);
+    assert(stats.capacity_evictions == 2);
+    assert(stats.active_campaigns == 512);
 }
 
 static void
