@@ -152,7 +152,7 @@ tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vul
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_inventory.c src/vulnerability_inventory.c
 
 tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c include/vulnerability_inventory.h
-	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c
+	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c
 
 tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
 	$(CC) $(CFLAGS) -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm
