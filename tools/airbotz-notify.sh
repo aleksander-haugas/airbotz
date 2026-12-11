@@ -148,7 +148,7 @@ case "$1" in
         }
         fifo="$XDG_RUNTIME_DIR/airbotz-notify.fifo"
         if [ -e "$fifo" ] || [ -L "$fifo" ]; then
-            [ -p "$fifo" ] || {
+            [ -p "$fifo" ] && [ ! -L "$fifo" ] || {
                 echo "AirBotz: el canal existente no es un FIFO" >&2
                 exit 1
             }
