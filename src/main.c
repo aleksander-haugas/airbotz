@@ -397,8 +397,7 @@ run_vulnerability_correlate(const char *config_path)
     fprintf(report_stream, "vulnerability_correlation=local generated_at=%lld inventory_packages=%zu vuxml_advisories=%zu affected=%zu out_of_range=%zu unknown=%zu matches=%zu unique_cves=%zu unique_packages=%zu unique_package_cves=%zu kev_catalog=%s kev_match_records=%zu epss_catalog=%s epss_match_records=%zu priority_known_exploited=%zu priority_elevated=%zu priority_moderate=%zu priority_lower=%zu priority_not_scored=%zu priority_unknown=%zu output_truncated=%d input_incomplete=%d parse_issue_records=%zu parse_missing_vid=%zu parse_package=%zu parse_range=%zu parse_cve=%zu parse_capacity=%zu parse_issue_samples=%s\n",
         (long long)time(NULL), inventory_count, advisory_count, stream_context.summary.affected_package_advisories,
         stream_context.summary.out_of_range_package_advisories,
-        stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,        unique_cves, unique_packages, unique_package_cves,
-        kev_catalog_available ? "available" : "unavailable", kev_match_records,
+        stream_context.summary.unknown_package_advisories, stream_context.summary.matches_stored,        unique_cves, unique_packages, unique_package_cves,        kev_catalog_available ? "available" : "unavailable", kev_match_records,
         epss_catalog_available ? "available" : "unavailable", epss_match_records,
         priority_known_exploited, priority_elevated, priority_moderate,
         priority_lower, priority_not_scored, priority_unknown,
@@ -797,8 +796,7 @@ run_epss_refresh(void)
         if (waited == child) { child = -1; break; }
         if (waited < 0 && errno != EINTR) goto out;
         if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) goto out;        if (now.tv_sec - start.tv_sec >= 180) {
-            (void)kill(child, SIGKILL);
-            (void)waitpid(child, &status, 0);
+            (void)kill(child, SIGKILL);            (void)waitpid(child, &status, 0);
             child = -1;
             fprintf(stderr, "EPSS decompression exceeded 180 seconds\n");
             goto out;
@@ -1197,8 +1195,7 @@ write_audit_report_file(int dirfd, const char *name, const char *data,
     if (snprintf(temporary, sizeof(temporary), ".%s.tmp.%ld", name,
             (long)getpid()) >= (int)sizeof(temporary))        return -1;
     fd = openat(dirfd, temporary,
-        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0)
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);    if (fd < 0)
         return -1;
     while (offset < length) {
         ssize_t written = write(fd, data + offset, length - offset);
@@ -1597,8 +1594,7 @@ run_client(int argc, char **argv, const char *config_path)
         n = snprintf(request, sizeof(request), "AUDIT CATEGORY %s", argv[3]);
         if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 4 && strcmp(argv[1], "audit") == 0 &&
-               strcmp(argv[2], "--check") == 0) {        n = snprintf(request, sizeof(request), "AUDIT CHECK %s", argv[3]);
-        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
+               strcmp(argv[2], "--check") == 0) {        n = snprintf(request, sizeof(request), "AUDIT CHECK %s", argv[3]);        if (n < 0 || (size_t)n >= sizeof(request)) return 2;
     } else if (argc == 3 && strcmp(argv[1], "audit") == 0 &&
                strcmp(argv[2], "cancel") == 0) {
         snprintf(request, sizeof(request), "AUDIT CANCEL");
@@ -1661,6 +1657,10 @@ run_client(int argc, char **argv, const char *config_path)
                 mac = argc >= 7 ? argv[6] : "-";
                 order = argc >= 8 ? argv[7] : "recent";
             } else {
+                if (argv[4][0] == '-') {
+                    fprintf(stderr, "Invalid inventory filter offset (0-512)\n");
+                    return 2;
+                }
                 offset = 0;
                 interface_name = argv[4];
                 mac = argc >= 6 ? argv[5] : "-";
@@ -1737,6 +1737,10 @@ run_client(int argc, char **argv, const char *config_path)
                 mac = argc >= 7 ? argv[6] : "-";
                 order = argc >= 8 ? argv[7] : "recent";
             } else {
+                if (argv[4][0] == '-') {
+                    fprintf(stderr, "Invalid IPv6 inventory filter offset (0-512)\n");
+                    return 2;
+                }
                 offset = 0;
                 interface_name = argv[4];
                 mac = argc >= 6 ? argv[5] : "-";
