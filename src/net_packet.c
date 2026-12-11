@@ -236,11 +236,10 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
         memset(entry, 0, sizeof(*entry));
         return -1;
     }
-    for (i = frag_offset; i < end; i++) {
-        if (entry->seen[i]) {
-            memset(entry, 0, sizeof(*entry));
-            return -1;
-        }
+    /* libc's optimized search avoids a byte-at-a-time overlap loop. */
+    if (memchr(entry->seen + frag_offset, 1, frag_length) != NULL) {
+        memset(entry, 0, sizeof(*entry));
+        return -1;
     }
     memcpy(entry->data + frag_offset, fragment_data, frag_length);
     entry->fragment_count++;
@@ -251,20 +250,18 @@ net_packet_reassemble_ipv6_impl(const char *interface_name,
             memset(entry, 0, sizeof(*entry));
             return -1;
         }
-        for (i = end; i < IPV6_FRAG_MAX; i++) {
-            if (entry->seen[i]) {
-                memset(entry, 0, sizeof(*entry));
-                return -1;
-            }
+        if (memchr(entry->seen + end, 1, IPV6_FRAG_MAX - end) != NULL) {
+            memset(entry, 0, sizeof(*entry));
+            return -1;
         }
         entry->final_length = end;
         entry->have_final_length = 1;
     }
     if (!entry->have_final_length)
         return 2;
-    for (i = 0; i < entry->final_length; i++)
-        if (!entry->seen[i])
-            return 2;
+    /* A zero byte marks a gap; use the optimized libc scan here too. */
+    if (memchr(entry->seen, 0, entry->final_length) != NULL)
+        return 2;
 
     output_length = entry->prefix_length + entry->final_length;
     if (output_length > output_capacity ||
