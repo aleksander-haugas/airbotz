@@ -418,6 +418,66 @@ test_ipv6_fragment_partial_final_byte(void)
         assert(output[14 + 40 + 8 + i] == (unsigned char)(0x30 + i));
 }
 
+
+static void
+test_ipv6_fragment_bitmap_gap_and_unaligned_end(void)
+{
+    unsigned char first[14 + 40 + 8 + 8];
+    unsigned char middle[14 + 40 + 8 + 8];
+    unsigned char last[14 + 40 + 8 + 8];
+    unsigned char beyond[14 + 40 + 8 + 8];
+    unsigned char output[128];
+    struct net_capture_packet packet, output_packet;
+    size_t length, i;
+
+    /*
+     * A fragment already queued beyond a later, unaligned final end must
+     * invalidate the datagram. This exercises the bitmap range's partial
+     * starting-byte mask.
+     */
+    length = build_ipv6_fragment_payload(beyond, 0x10203061U, 16, 1,
+        0x40, 8);
+    packet = packet_view(beyond, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(last, 0x10203061U, 8, 0,
+        0x30, 3);
+    packet = packet_view(last, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == -1);
+
+    /*
+     * A final fragment plus the first fragment still leaves a gap. The
+     * datagram must remain queued until the missing middle range arrives.
+     */
+    length = build_ipv6_fragment_payload(last, 0x10203062U, 16, 0,
+        0x30, 3);
+    packet = packet_view(last, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(first, 0x10203062U, 0, 1,
+        0x10, 8);
+    packet = packet_view(first, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 2);
+
+    length = build_ipv6_fragment_payload(middle, 0x10203062U, 8, 1,
+        0x20, 8);
+    packet = packet_view(middle, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+    assert(output_packet.captured_length == 14 + 40 + 19);
+    assert(output[14 + 4] == 0 && output[14 + 5] == 19);
+    for (i = 0; i < 8; i++) {
+        assert(output[14 + 40 + i] == (unsigned char)(0x10 + i));
+        assert(output[14 + 40 + 8 + i] == (unsigned char)(0x20 + i));
+    }
+    for (i = 0; i < 3; i++)
+        assert(output[14 + 40 + 16 + i] == (unsigned char)(0x30 + i));
+}
+
 static void
 test_ipv6_fragment_extension_chain_limit(void)
 {
@@ -491,6 +551,7 @@ main(void)
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
     test_ipv6_fragment_partial_final_byte();
+    test_ipv6_fragment_bitmap_gap_and_unaligned_end();
     test_ipv6_fragment_extension_chain_limit();
     test_ipv6_fragment_reassembly();
     puts("PASS: bounded Ethernet/VLAN, IPv4 ICMP/UDP/TCP, IPv6 TCP/UDP, ARP and malformed packet parsing");
