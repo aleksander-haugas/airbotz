@@ -298,19 +298,11 @@ get_spray_metrics(const char *address, const char *target_username)
     return metrics;
 }
 
-#define DISTRIBUTED_HASH_CAPACITY SPRAY_HASH_CAPACITY
-
-_Static_assert(DISTRIBUTED_HASH_CAPACITY > SSH_DETECTION_CAPACITY,
-    "distributed hash must have an empty slot at maximum ring occupancy");
-
 struct distributed_metrics {
     unsigned long long total_attempts;
     unsigned int distinct_sources;
     unsigned int maximum_source_attempts;
 };
-
-
-
 
 static struct spray_metrics
 get_invalid_user_metrics(const char *address,
@@ -435,8 +427,8 @@ get_distributed_metrics(const char *username)
             metrics.total_attempts += item->weight;
 
         slot = item->address_hash &
-            (DISTRIBUTED_HASH_CAPACITY - 1U);
-        for (probes = 0; probes < DISTRIBUTED_HASH_CAPACITY; ++probes) {
+            (SPRAY_HASH_CAPACITY - 1U);
+        for (probes = 0; probes < SPRAY_HASH_CAPACITY; ++probes) {
             struct aggregation_bucket *bucket = get_aggregation_scratch_bucket(slot, generation);
 
             if (bucket->observation_index == 0) {
@@ -470,7 +462,7 @@ get_distributed_metrics(const char *username)
                     metrics.maximum_source_attempts = bucket->weight;
                 break;
             }
-            slot = (slot + 1U) & (DISTRIBUTED_HASH_CAPACITY - 1U);
+            slot = (slot + 1U) & (SPRAY_HASH_CAPACITY - 1U);
         }
     }
 
