@@ -71,23 +71,35 @@ static struct ipv6_frag_context ipv6_fragments[IPV6_FRAG_CONTEXTS];
 static struct net_ipv6_reassembly_stats ipv6_reassembly_stats;
 
 /*
- * Fragment offsets are expressed in eight-byte units, so every range starts
- * on a bitmap-byte boundary. The final fragment may end part-way through a
- * byte; its unused high bits are deliberately ignored.
+ * Fragment offsets are eight-byte aligned, but a final fragment may end at
+ * any byte. Range checks therefore handle both aligned starts and partial
+ * bitmap bytes at either boundary.
  */
 static int
 ipv6_frag_range_has_data(const unsigned char *bitmap, size_t offset,
     size_t length)
 {
-    size_t first = offset / 8U, full_bytes = length / 8U, i;
-    unsigned tail_bits = (unsigned)(length % 8U);
+    size_t first, last, i, end;
+    unsigned first_bit, end_bit;
 
-    for (i = 0; i < full_bytes; i++)
-        if (bitmap[first + i] != 0)
+    if (length == 0)
+        return 0;
+    end = offset + length;
+    first = offset / 8U;
+    last = (end - 1U) / 8U;
+    first_bit = (unsigned)(offset % 8U);
+    end_bit = (unsigned)(end % 8U);
+
+    for (i = first; i <= last; i++) {
+        unsigned mask = 0xffU;
+
+        if (i == first)
+            mask &= 0xffU << first_bit;
+        if (i == last && end_bit != 0)
+            mask &= (1U << end_bit) - 1U;
+        if ((bitmap[i] & mask) != 0)
             return 1;
-    if (tail_bits != 0 &&
-        (bitmap[first + full_bytes] & ((1U << tail_bits) - 1U)) != 0)
-        return 1;
+    }
     return 0;
 }
 
