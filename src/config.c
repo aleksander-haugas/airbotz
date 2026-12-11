@@ -503,8 +503,7 @@ int config_load(const char *path, struct ab_config *c) {
                    !strcmp(k, "ssh_block_temp_level3_seconds") ||
                    !strcmp(k, "ssh_block_promotion_window_seconds") ||
                    !strcmp(k, "ssh_block_permanent_after")) {
-            const char *digit;
-            unsigned long x = 0;
+            unsigned long x;
             unsigned long maximum = !strcmp(k, "ssh_block_threshold") ? 1000UL :
                 (!strcmp(k, "ssh_block_window_seconds") ? 86400UL :
                 (!strcmp(k, "ssh_block_permanent_after") ? 16UL : 31536000UL));
@@ -515,20 +514,12 @@ int config_load(const char *path, struct ab_config *c) {
                 (!strcmp(k, "ssh_block_temp_level3_seconds") ? (1u << 14) :
                 (!strcmp(k, "ssh_block_promotion_window_seconds") ? (1u << 15) :
                 (1u << 16))))));
-            if (seen & bit || !*v) { fclose(f); return -1; }
-            seen |= bit;
-            for (digit = v; *digit; digit++) {
-                if (*digit < '0' || *digit > '9') { fclose(f); return -1; }
-                if (x > (maximum - (unsigned long)(*digit - '0')) / 10UL) {
-                    fclose(f);
-                    return -1;
-                }
-                x = x * 10 + (unsigned long)(*digit - '0');
-            }
-            if (x == 0 || (!strcmp(k, "ssh_block_permanent_after") && x < 2)) {
+            if ((seen & bit) || parse_bounded_ulong(v, maximum, &x) != 0 ||
+                x == 0 || (!strcmp(k, "ssh_block_permanent_after") && x < 2)) {
                 fclose(f);
                 return -1;
             }
+            seen |= bit;
             if (!strcmp(k, "ssh_block_threshold"))
                 c->ssh_block_threshold = (unsigned)x;
             else if (!strcmp(k, "ssh_block_window_seconds"))
@@ -571,20 +562,21 @@ int config_load(const char *path, struct ab_config *c) {
                 &c->ssh_bruteforce_window_seconds,&c->ssh_spray_window_seconds,
                 &c->ssh_distributed_bruteforce_window_seconds,&c->ssh_distributed_spray_window_seconds,
                 &c->ssh_invalid_account_window_seconds,&c->ssh_success_after_failures_window_seconds};
-            size_t index; const char *digit; unsigned long x=0, maximum;
+            size_t index; unsigned long x, maximum;
             uint64_t bit;
             for(index=0; index<sizeof(names)/sizeof(names[0]); ++index) if(!strcmp(k,names[index])) break;
             if(index==sizeof(names)/sizeof(names[0])) { fclose(f); return -1; }
             bit=UINT64_C(1) << (17U+(unsigned)index);
             maximum=(index==0 || index>=17) ? 86400UL : 1000UL;
-            if((seen&bit)||!*v) { fclose(f); return -1; }
-            seen|=bit;
-            for(digit=v; *digit; ++digit) {
-                if(*digit<'0'||*digit>'9'||x>(maximum-(unsigned long)(*digit-'0'))/10UL) { fclose(f); return -1; }
-                x=x*10UL+(unsigned long)(*digit-'0');
+            if ((seen & bit) ||
+                parse_bounded_ulong(v, maximum, &x) != 0 || x == 0 ||
+                ((index == 3 || index == 6 || index == 9 ||
+                  index == 10 || index == 14) && x < 2)) {
+                fclose(f);
+                return -1;
             }
-            if(x==0 || ((index==3||index==6||index==9||index==10||index==14)&&x<2)) { fclose(f); return -1; }
-            *values[index]=(unsigned)x;
+            seen |= bit;
+            *values[index] = (unsigned)x;
         } else if (!strcmp(k, "ssh_block_exempt_addresses")) {
             bit = 1u << 9;
             if (seen & bit) { fclose(f); return -1; }
@@ -637,8 +629,7 @@ int config_load(const char *path, struct ab_config *c) {
                    !strcmp(k, "network_scan_unique_sources_threshold") ||
                    !strcmp(k, "network_slow_scan_window_seconds") ||
                    !strcmp(k, "network_slow_scan_unique_ports_threshold")) {
-            const char *digit;
-            unsigned long x = 0, maximum;
+            unsigned long x, maximum;
             if (!strcmp(k, "network_scan_window_seconds")) {
                 bit = UINT64_C(1) << 45; maximum = 3600;
             } else if (!strcmp(k, "network_scan_unique_ports_threshold")) {
@@ -652,16 +643,12 @@ int config_load(const char *path, struct ab_config *c) {
             } else {
                 bit = UINT64_C(1) << 52; maximum = 64;
             }
-            if ((seen & bit) || !*v) { fclose(f); return -1; }
-            seen |= bit;
-            for (digit = v; *digit; digit++) {
-                if (*digit < '0' || *digit > '9' ||
-                    x > (maximum - (unsigned long)(*digit - '0')) / 10UL) {
-                    fclose(f); return -1;
-                }
-                x = x * 10UL + (unsigned long)(*digit - '0');
+            if ((seen & bit) || parse_bounded_ulong(v, maximum, &x) != 0 ||
+                x < 2) {
+                fclose(f);
+                return -1;
             }
-            if (x < 2) { fclose(f); return -1; }
+            seen |= bit;
             if (bit == (UINT64_C(1) << 45)) c->network_scan_window_seconds = (unsigned)x;
             else if (bit == (UINT64_C(1) << 46)) c->network_scan_unique_ports_threshold = (unsigned)x;
             else if (bit == (UINT64_C(1) << 47)) c->network_scan_unique_hosts_threshold = (unsigned)x;
