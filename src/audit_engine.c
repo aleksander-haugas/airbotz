@@ -968,7 +968,8 @@ check_kernel_network_controls(struct audit_check_result *result)
         "ipv4_forwarding", "ipv6_forwarding",
         "ipv4_send_redirects", "ipv6_send_redirects"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Four fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
