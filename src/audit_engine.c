@@ -2077,7 +2077,8 @@ check_kernel_icmp_controls(struct audit_check_result *result)
         "log_redirect", "mask_reply", "icmp_reply_limit",
         "icmp_reply_limit_jitter"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Six fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
