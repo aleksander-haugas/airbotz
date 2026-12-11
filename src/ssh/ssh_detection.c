@@ -269,11 +269,10 @@ get_spray_metrics(const char *address, const char *target_username)
                 break;
             }
             const struct auth_observation *existing =
-                bucket->observation_index != 0 ?
                 &observations[(head + bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY] : NULL;
+                    SSH_DETECTION_CAPACITY];
 
-            if (existing != NULL && existing->username_hash == item->username_hash &&
+            if (existing->username_hash == item->username_hash &&
                 strcmp(existing->username, item->username) == 0) {
                 if (bucket->weight <= SSH_DETECTION_SPRAY_PER_ACCOUNT_MAX) {
                     if (item->weight >
@@ -392,11 +391,10 @@ get_invalid_user_metrics(const char *address,
                 break;
             }
             const struct auth_observation *existing =
-                bucket->observation_index != 0 ?
                 &observations[(head + bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY] : NULL;
+                    SSH_DETECTION_CAPACITY];
 
-            if (existing != NULL && existing->username_hash == item->username_hash &&
+            if (existing->username_hash == item->username_hash &&
                 strcmp(existing->username, item->username) == 0) {
                 if (bucket->weight <= SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX) {
                     if (item->weight > SSH_DETECTION_INVALID_ENUM_PER_ACCOUNT_MAX - bucket->weight)
@@ -485,11 +483,10 @@ get_distributed_metrics(const char *username)
                 break;
             }
             const struct auth_observation *existing =
-                bucket->observation_index != 0 ?
                 &observations[(head + bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY] : NULL;
+                    SSH_DETECTION_CAPACITY];
 
-            if (existing != NULL && existing->address_hash == item->address_hash &&
+            if (existing->address_hash == item->address_hash &&
                 strcmp(existing->address, item->address) == 0) {
                 if (bucket->weight <=
                     SSH_DETECTION_DISTRIBUTED_PER_SOURCE_MAX) {
@@ -607,11 +604,10 @@ get_distributed_spray_metrics(void)
                 break;
             }
             const struct auth_observation *existing =
-                bucket->observation_index != 0 ?
                 &observations[(head + bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY] : NULL;
+                    SSH_DETECTION_CAPACITY];
 
-            if (existing != NULL && existing->username_hash == item->username_hash &&
+            if (existing->username_hash == item->username_hash &&
                 strcmp(existing->username, item->username) == 0) {
                 if (bucket->weight <=
                     SSH_DETECTION_DISTRIBUTED_SPRAY_PER_ACCOUNT_MAX) {
@@ -647,11 +643,10 @@ get_distributed_spray_metrics(void)
                 break;
             }
             const struct auth_observation *existing =
-                bucket->observation_index != 0 ?
                 &observations[(head + bucket->observation_index - 1U) %
-                    SSH_DETECTION_CAPACITY] : NULL;
+                    SSH_DETECTION_CAPACITY];
 
-            if (existing != NULL && existing->address_hash == item->address_hash &&
+            if (existing->address_hash == item->address_hash &&
                 strcmp(existing->address, item->address) == 0) {
                 if (bucket->weight <=
                     SSH_DETECTION_DISTRIBUTED_SPRAY_PER_SOURCE_MAX) {
