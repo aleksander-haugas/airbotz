@@ -100,6 +100,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *summaryVulnStatus{}, *summaryIntegrityStatus{}, *summarySshStatus{};
     QLabel *summaryPfStatus{}, *summaryGatewayStatus{};
     QLabel *summaryAttentionText{}, *summaryUpdatedLabel{};
+    QLabel *summaryNetworkDetail{}, *summaryAuditDetail{}, *summaryVulnDetail{};
+    QLabel *summaryProtectionDetail{}, *summaryIntegrityDetail{}, *summaryCaptureDetail{};
     QPushButton *summaryReloadButton{};
     QString summaryCaptureState, summarySshSourceState, summaryPfState, summaryGatewayState;
     bool summarySshPartial=false;
@@ -115,7 +117,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *page = new QWidget;
         auto *v = new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0);
-        v->setSpacing(12);
+        v->setSpacing(10);
 
         auto *stats = new QGridLayout;
         stats->setSpacing(10);
@@ -123,20 +125,19 @@ class AirBotzDashboard final : public QMainWindow {
                              const QString &accent) {
             auto *card = panel();
             auto *box = new QVBoxLayout(card);
-            box->setContentsMargins(15,11,15,10);
-            box->setSpacing(4);
+            box->setContentsMargins(14,10,14,9);
+            box->setSpacing(3);
             auto *head = new QHBoxLayout;
-            head->addWidget(label(name,
-                "color:#68758a;font-size:10px;font-weight:750;"));
+            head->addWidget(label(name,"color:#68758a;font-size:10px;font-weight:750;"));
             head->addStretch();
             head->addWidget(label("●",QString("color:%1;font-size:10px;").arg(accent)));
             box->addLayout(head);
-            *value = label("—","color:#172338;font-size:25px;font-weight:750;");
+            *value = label("—","color:#172338;font-size:24px;font-weight:750;");
             *hint = label("Esperando datos reales…","color:#8491a5;font-size:10px;");
             (*hint)->setWordWrap(true);
             box->addWidget(*value);
             box->addWidget(*hint);
-            card->setMinimumHeight(88);
+            card->setMinimumHeight(82);
             return card;
         };
         stats->addWidget(addMetric("DISPOSITIVOS OBSERVADOS",
@@ -149,73 +150,93 @@ class AirBotzDashboard final : public QMainWindow {
             &summaryCvesValue,&summaryCvesHint,"#dc2626"),0,3);
         v->addLayout(stats);
 
-        auto *middle = new QHBoxLayout;
-        middle->setSpacing(10);
-        auto *health = panel();
-        auto *hv = new QVBoxLayout(health);
-        hv->setContentsMargins(15,12,15,12);
-        hv->setSpacing(9);
-        hv->addWidget(label("Estado de los módulos",
-            "font-size:14px;font-weight:750;color:#172338;"));
-        auto addStatus = [&](const QString &name, QLabel **target) {
-            auto *row = new QHBoxLayout;
-            row->setSpacing(8);
-            row->addWidget(label(name,"font-size:11px;color:#536176;"));
+        auto addInfoPanel = [&](const QString &heading, QLabel **target) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(14,11,14,11);
+            box->setSpacing(8);
+            box->addWidget(label(heading,"font-size:13px;font-weight:750;color:#172338;"));
+            *target=label("Consultando datos locales…","font-size:11px;color:#536176;");
+            (*target)->setWordWrap(true);
+            (*target)->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+            box->addWidget(*target,1);
+            return card;
+        };
+        auto *details=new QGridLayout;
+        details->setSpacing(10);
+        details->addWidget(addInfoPanel("RED · TRÁFICO Y CAPTURA",&summaryNetworkDetail),0,0);
+        details->addWidget(addInfoPanel("SEGURIDAD · AUDITORÍA Y CVE",&summaryAuditDetail),0,1);
+        details->addWidget(addInfoPanel("PROTECCIÓN · SSH Y PF",&summaryProtectionDetail),0,2);
+        details->addWidget(addInfoPanel("INTEGRIDAD · BASELINE",&summaryIntegrityDetail),1,0);
+        details->addWidget(addInfoPanel("CAPTURA · ESTADO OPERATIVO",&summaryCaptureDetail),1,1);
+        auto *gatewayCard=panel();
+        auto *gatewayBox=new QVBoxLayout(gatewayCard);
+        gatewayBox->setContentsMargins(14,11,14,11);
+        gatewayBox->setSpacing(8);
+        gatewayBox->addWidget(label("GATEWAY · OBSERVACIÓN PASIVA",
+            "font-size:13px;font-weight:750;color:#172338;"));
+        gatewayBox->addWidget(summaryGatewayStatus = label("CONSULTANDO…",
+            "font-size:16px;font-weight:750;color:#334155;"));
+        gatewayBox->addWidget(label("Estado basado en observaciones ARP; no se realizan sondeos activos.",
+            "font-size:10px;color:#8491a5;"));
+        details->addWidget(gatewayCard,1,2);
+        v->addLayout(details,1);
+
+        auto *bottom=new QHBoxLayout;
+        bottom->setSpacing(10);
+        auto *attention=panel();
+        auto *av=new QVBoxLayout(attention);
+        av->setContentsMargins(14,10,14,10);
+        av->setSpacing(6);
+        av->addWidget(label("ALERTAS Y ELEMENTOS PARA REVISAR",
+            "font-size:12px;font-weight:800;color:#172338;"));
+        summaryAttentionText=label("Consolidando los informes locales…",
+            "font-size:11px;color:#536176;");
+        summaryAttentionText->setWordWrap(true);
+        summaryAttentionText->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+        av->addWidget(summaryAttentionText,1);
+        bottom->addWidget(attention,1);
+
+        auto *health=panel();
+        auto *hv=new QVBoxLayout(health);
+        hv->setContentsMargins(13,10,13,10);
+        hv->setSpacing(5);
+        hv->addWidget(label("ESTADO DE AIRBOTZ",
+            "font-size:12px;font-weight:800;color:#172338;"));
+        auto statusLine=[&](const QString &name,QLabel **target) {
+            auto *row=new QHBoxLayout;
+            row->addWidget(label(name,"font-size:10px;color:#64748b;"));
             row->addStretch();
-            *target = label("CONSULTANDO…",
-                "font-size:10px;font-weight:750;color:#64748b;");
+            *target=label("CONSULTANDO…","font-size:10px;font-weight:750;color:#475569;");
             row->addWidget(*target);
             hv->addLayout(row);
         };
-        addStatus("Daemon / IPC",&summaryDaemonStatus);
-        addStatus("Captura pasiva",&summaryCaptureStatus);
-        addStatus("Auditoría",&summaryAuditStatus);
-        addStatus("Vulnerabilidades",&summaryVulnStatus);
-        addStatus("Integridad",&summaryIntegrityStatus);
-        addStatus("SSH",&summarySshStatus);
-        addStatus("PF",&summaryPfStatus);
-        addStatus("Gateway",&summaryGatewayStatus);
-        auto *summaryFooter=new QHBoxLayout;
-        summaryUpdatedLabel=label("Última consulta: pendiente",
-            "font-size:9px;color:#94a3b8;");
-        summaryFooter->addWidget(summaryUpdatedLabel,1);
+        statusLine("Daemon / IPC",&summaryDaemonStatus);
+        statusLine("Captura pasiva",&summaryCaptureStatus);
+        statusLine("Auditoría",&summaryAuditStatus);
+        statusLine("Vulnerabilidades",&summaryVulnStatus);
+        statusLine("Integridad",&summaryIntegrityStatus);
+        statusLine("SSH",&summarySshStatus);
+        statusLine("PF",&summaryPfStatus);
+        auto *footer=new QHBoxLayout;
+        summaryUpdatedLabel=label("Última consulta: pendiente","font-size:9px;color:#94a3b8;");
+        footer->addWidget(summaryUpdatedLabel,1);
         summaryReloadButton=new QPushButton("Actualizar");
         summaryReloadButton->setObjectName("quick");
         summaryReloadButton->setCursor(Qt::PointingHandCursor);
         QObject::connect(summaryReloadButton,&QPushButton::clicked,this,[this] {
             refreshDashboardSummary();
         });
-        summaryFooter->addWidget(summaryReloadButton);
-        hv->addSpacing(2);
-        hv->addLayout(summaryFooter);
-        middle->addWidget(health,2);
-
-        auto *attention = panel();
-        auto *av = new QVBoxLayout(attention);
-        av->setContentsMargins(15,12,15,12);
-        av->setSpacing(8);
-        av->addWidget(label("Puntos que requieren revisión",
-            "font-size:14px;font-weight:750;color:#172338;"));
-        summaryAttentionText=label("Consolidando los informes locales…",
-            "font-size:11px;color:#536176;");
-        summaryAttentionText->setWordWrap(true);
-        summaryAttentionText->setAlignment(Qt::AlignTop|Qt::AlignLeft);
-        av->addWidget(summaryAttentionText,1);
-        auto *notice=label(
-            "Los hallazgos son indicadores para revisar; por sí solos no confirman un compromiso.",
-            "background:#f8fafc;color:#64748b;border:1px solid #edf1f5;"
-            "border-radius:6px;padding:8px;font-size:9px;");
-        notice->setWordWrap(true);
-        av->addWidget(notice);
-        middle->addWidget(attention,3);
-        v->addLayout(middle,1);
+        footer->addWidget(summaryReloadButton);
+        hv->addLayout(footer);
+        bottom->addWidget(health,1);
+        v->addLayout(bottom);
 
         auto *quick=panel();
         auto *qv=new QHBoxLayout(quick);
-        qv->setContentsMargins(12,9,12,9);
+        qv->setContentsMargins(12,7,12,7);
         qv->setSpacing(8);
-        qv->addWidget(label("IR A MÓDULO",
-            "font-size:9px;font-weight:800;color:#68758a;"));
+        qv->addWidget(label("ACCESO RÁPIDO","font-size:9px;font-weight:800;color:#68758a;"));
         qv->addStretch();
         const QString quickNames[]={"Red","Auditoría","Vulnerabilidades","Integridad"};
         const int quickIndexes[]={1,2,3,4};
@@ -226,8 +247,7 @@ class AirBotzDashboard final : public QMainWindow {
             qv->addWidget(button);
             const int targetIndex=quickIndexes[i];
             QObject::connect(button,&QPushButton::clicked,this,[this,targetIndex] {
-                if(targetIndex>=0 && targetIndex<nav.size())
-                    nav[targetIndex]->click();
+                if(targetIndex>=0 && targetIndex<nav.size()) nav[targetIndex]->click();
             });
         }
         v->addWidget(quick);
@@ -312,6 +332,12 @@ class AirBotzDashboard final : public QMainWindow {
         summaryPfStatus->setText("CONSULTANDO…");
         summaryGatewayStatus->setText("CONSULTANDO…");
         summaryAttentionText->setText("Consolidando los informes locales…");
+        summaryNetworkDetail->setText("Leyendo contadores de captura…");
+        summaryAuditDetail->setText("Leyendo resultados de auditoría y correlación…");
+        summaryVulnDetail->setText("Leyendo vulnerabilidades…");
+        summaryProtectionDetail->setText("Leyendo SSH y PF…");
+        summaryIntegrityDetail->setText("Leyendo baseline…");
+        summaryCaptureDetail->setText("Leyendo interfaces y pérdidas…");
 
         requestIpc("STATUS",[this,generation](const QByteArray &line) {
             if(generation!=summaryGeneration) return;
@@ -331,6 +357,20 @@ class AirBotzDashboard final : public QMainWindow {
             const auto x=ipcFields(line);
             summaryDaemonAvailable=true;
             const qulonglong packets=x.value("network_packets","0").toULongLong();
+            const qulonglong bytes=x.value("network_bytes","0").toULongLong();
+            const qulonglong ipv4=x.value("network_ipv4_packets","0").toULongLong();
+            const qulonglong ipv6=x.value("network_ipv6_packets","0").toULongLong();
+            const qulonglong tcp=x.value("network_tcp_packets","0").toULongLong();
+            const qulonglong udp=x.value("network_udp_packets","0").toULongLong();
+            const qulonglong kernelReceived=x.value("network_kernel_received","0").toULongLong();
+            const qulonglong kernelDropped=x.value("network_kernel_dropped","0").toULongLong();
+            const qulonglong readErrors=x.value("network_read_errors","0").toULongLong();
+            const qulonglong malformed=x.value("network_malformed_records","0").toULongLong();
+            const qulonglong pfTemp=x.value("pf_temp_entries","0").toULongLong();
+            const qulonglong pfPerm=x.value("pf_perm_entries","0").toULongLong();
+            const qulonglong pfDrift=(x.value("pf_temp_drift","0")=="1" ||
+                x.value("pf_perm_drift","0")=="1")?1:0;
+            const QString gatewayIp=x.value("arp_gateway_ip","");
             const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
             const qulonglong network6=x.value("ipv6_network_findings_retained","0").toULongLong();
             const qulonglong sshFailures=x.value("ssh_auth_failures","0").toULongLong();
@@ -345,8 +385,27 @@ class AirBotzDashboard final : public QMainWindow {
             summaryNetworkFindings=network4+network6;
             summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
             summaryPacketsValue->setText(QString::number(packets));
-            summaryPacketsHint->setText(QString("Hallazgos de red retenidos: %1")
-                .arg(summaryNetworkFindings));
+            summaryPacketsHint->setText(QString("Hallazgos retenidos: %1").arg(summaryNetworkFindings));
+            summaryNetworkDetail->setText(
+                QString("Tráfico: %1 bytes observados\\nIPv4: %2 · IPv6: %3\\nTCP: %4 · UDP: %5\\nPaquetes recibidos por kernel: %6 · descartados: %7\\nErrores de lectura: %8 · registros malformados: %9")
+                .arg(QLocale().formattedDataSize(static_cast<qint64>(bytes)))
+                .arg(ipv4).arg(ipv6).arg(tcp).arg(udp).arg(kernelReceived)
+                .arg(kernelDropped).arg(readErrors).arg(malformed));
+            summaryCaptureDetail->setText(
+                QString("Estado: %1\\nInterfaces capturando: %2 / %3\\nPérdida del kernel: %4 paquetes\\nErrores de estadísticas: %5")
+                .arg(capture=="ACTIVE"?"ACTIVA":capture)
+                .arg(x.value("network_interfaces","—"))
+                .arg(x.value("network_configured_interfaces","—"))
+                .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
+            summaryProtectionDetail->setText(
+                QString("SSH: %1 fallos de autenticación\\nDetecciones: %2\\nFuente: %3%4\\nPF: %5\\nReglas temporales: %6 · permanentes: %7%8")
+                .arg(sshFailures).arg(summarySshDetections)
+                .arg(summarySshSourceState)
+                .arg(summarySshPartial?" · VISIBILIDAD PARCIAL":"")
+                .arg(summaryPfState).arg(pfTemp).arg(pfPerm)
+                .arg(pfDrift?"\\nATENCIÓN: deriva detectada en PF":""));
+            summaryGatewayStatus->setText(gatewayIp.isEmpty()
+                ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
             const QString capture=x.value("network_capture","unavailable").toUpper();
             summaryCaptureState=capture;
             summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
@@ -400,8 +459,10 @@ class AirBotzDashboard final : public QMainWindow {
             summaryAuditReviewCount=warn+fail+error;
             summaryAuditAvailable=state=="complete" && total>0;
             summaryAuditValue->setText(QString::number(summaryAuditReviewCount));
-            summaryAuditHint->setText(QString("%1 controles · %2 informativos")
-                .arg(total).arg(info));
+            summaryAuditHint->setText(QString("%1 controles · %2 informativos").arg(total).arg(info));
+            summaryAuditDetail->setText(
+                QString("Controles evaluados: %1\\nPASS: %2\\nWARN: %3 · FAIL: %4 · ERROR: %5\\nINFO: %6")
+                .arg(total).arg(x.value("audit_pass","0")).arg(warn).arg(fail).arg(error).arg(info));
             summaryAuditStatus->setText(state=="complete"?
                 QString("COMPLETA · %1 controles").arg(total):
                 state=="running"?"EN EJECUCIÓN":"SIN INFORME");
@@ -438,6 +499,9 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(packages).arg(summaryKevCount).arg(epssPriority));
             summaryVulnStatus->setText(QString("DISPONIBLE · KEV %1 · EPSS %2")
                 .arg(summaryKevCount).arg(epssPriority));
+            summaryVulnDetail->setText(
+                QString("CVEs afectadas: %1\\nPaquetes afectados: %2\\nCISA KEV: %3\\nEPSS elevada: %4 · moderada: %5")
+                .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
             updateDashboardAttention();
         });
 
@@ -456,6 +520,12 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             const qulonglong integrityEntries=x.value("integrity_entries","0").toULongLong();
+            summaryIntegrityDetail->setText(
+                QString("Objetos protegidos: %1\\nArchivos: %2 · directorios: %3\\nEnlaces simbólicos: %4 · otros: %5\\nPolítica: %6 · raíces: %7\\nVerificación: consultando…")
+                .arg(integrityEntries).arg(x.value("integrity_files","—"))
+                .arg(x.value("integrity_directories","—")).arg(x.value("integrity_symlinks","—"))
+                .arg(x.value("integrity_other","—")).arg(x.value("integrity_policy","—"))
+                .arg(x.value("integrity_roots","—")));
             summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · LEYENDO…")
                 .arg(integrityEntries));
             requestIpcStream("INTEGRITY_RESULT",[this,generation,integrityEntries](const QByteArray &report) {
@@ -481,6 +551,10 @@ class AirBotzDashboard final : public QMainWindow {
                 }
                 summaryIntegrityVerified=true;
                 summaryIntegrityChanges=added+removed+modified;
+                summaryIntegrityDetail->setText(summaryIntegrityDetail->text().replace(
+                    "Verificación: consultando…",summaryIntegrityChanges==0
+                    ?QString("Verificación: correcta · sin cambios")
+                    :QString("Verificación: %1 cambios detectados").arg(summaryIntegrityChanges)));
                 summaryIntegrityStatus->setText(summaryIntegrityChanges==0
                     ?QString("VERIFICADA · %1 objetos · SIN CAMBIOS").arg(integrityEntries)
                     :QString("CAMBIOS · %1 · %2 objetos")
