@@ -20,7 +20,7 @@ read_file(const char *path, unsigned char **data, size_t *length,
     struct stat st;
     unsigned char *buffer;
     size_t used = 0;
-    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return -1;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_size < 0 || (uint64_t)st.st_size > INPUT_MAX ||
@@ -44,7 +44,7 @@ static EVP_PKEY *
 read_key(const char *path, int private_key)
 {
     struct stat st;
-    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     FILE *stream;
     EVP_PKEY *key;
     if (fd < 0) return NULL;
