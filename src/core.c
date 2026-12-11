@@ -8610,7 +8610,8 @@ audit_worker_shutdown(void)
 int
 core_test_audit_worker_start(void)
 {
-    return audit_worker_start(NULL, NULL);
+    /* Keep the lifecycle test deterministic under root and unprivileged runs. */
+    return audit_worker_start(NULL, "SYS-PLATFORM-001");
 }
 
 void
