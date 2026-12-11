@@ -584,7 +584,8 @@ check_kernel_runtime_mitigations(struct audit_check_result *result)
         "mds_disable", "spec_store_bypass_disable", "ibrs_disable",
         "rngds_enable", "elf32_honor_sbrk", "elf64_honor_sbrk"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Nine fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
