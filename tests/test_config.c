@@ -371,6 +371,15 @@ main(void)
                      &cfg) == -1);
     assert(load_text("poll_interval=61\n", sizeof("poll_interval=61\n") - 1,
                      &cfg) == -1);
+    /* Reject a maximum-length decimal value without overflowing. */
+    {
+        char oversized_number[2048];
+        size_t prefix = sizeof("poll_interval=") - 1;
+        memcpy(oversized_number, "poll_interval=", prefix);
+        memset(oversized_number + prefix, '9', sizeof(oversized_number) - prefix - 1);
+        oversized_number[sizeof(oversized_number) - 1] = '\n';
+        assert(load_text(oversized_number, sizeof(oversized_number), &cfg) == -1);
+    }
     assert(load_text("storage_dir=relative\n",
                      sizeof("storage_dir=relative\n") - 1, &cfg) == -1);
 
