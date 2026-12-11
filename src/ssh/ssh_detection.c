@@ -752,6 +752,7 @@ process_success_after_failures(const struct ssh_event *event,
                                const char *address, uint64_t now_ns)
 {
     unsigned long long failures = 0;
+    uint64_t cutoff_ns;
     unsigned int i;
     char safe_account[SSH_EVENT_USER_MAX];
 
@@ -763,12 +764,14 @@ process_success_after_failures(const struct ssh_event *event,
         memchr(event->pid, '\0', sizeof(event->pid)) == NULL)
         return;
 
+    cutoff_ns = cutoff_for_window(now_ns,
+        detection_config.success_after_failures_window_seconds);
+
     for (i = 0; i < count; ++i) {
         unsigned int index = (head + i) % SSH_DETECTION_CAPACITY;
         struct auth_observation *observation = &observations[index];
 
-        if (observation->observed_ns < cutoff_for_window(now_ns,
-                detection_config.success_after_failures_window_seconds) ||
+        if (observation->observed_ns < cutoff_ns ||
             observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
@@ -795,8 +798,7 @@ process_success_after_failures(const struct ssh_event *event,
         unsigned int index = (head + i) % SSH_DETECTION_CAPACITY;
         struct auth_observation *observation = &observations[index];
 
-        if (observation->observed_ns < cutoff_for_window(now_ns,
-                detection_config.success_after_failures_window_seconds) ||
+        if (observation->observed_ns < cutoff_ns ||
             observation->success_reported || !observation->has_port ||
             observation->port != event->port ||
             strcmp(observation->address, address) != 0 ||
