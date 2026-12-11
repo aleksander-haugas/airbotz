@@ -167,7 +167,7 @@ make
 make test
 ```
 
-The suite includes isolated daemon/service, SSH, PF, storage, IPC, configuration, logger, lifecycle, audit, integrity database/baseline/scanner/comparison/profile and Ed25519 signing tests. Some integration tests require root and report SKIP when run unprivileged; run the root-required tests separately or use the supported privileged test workflow.
+The suite includes isolated daemon/service, SSH, PF, storage, IPC, configuration, logger, lifecycle, audit, integrity database/baseline/scanner/comparison/profile and Ed25519 signing tests. `make test` runs the unprivileged suite; the read-only IPC credential test and isolated STATUS integration test report SKIP unless run as root. To include them, run `sudo make test` in a controlled test environment. The separate `sudo make test-integrity-audit-signature` target exercises the root-only SYS-INTEGRITY-001 signature cases. The live PF test is deliberately not part of `make test`: build it with `make test-pf-live`, then run `sudo ./tests/test_pf_live` only when it is safe to make a temporary add/delete of TEST-NET-1 address `192.0.2.10` in the `airbotz_temp` and `airbotz_perm` PF tables. It leaves an already-present test address untouched. Do not run that live test against tables where even a brief test entry would be disruptive.
 
 Optional development targets:
 
