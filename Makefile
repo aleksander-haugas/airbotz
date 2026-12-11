@@ -10,6 +10,9 @@ LDFLAGS?=
 SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
 
+# Shared daemon sources for lifecycle and STATUS integration tests.
+CORE_TEST_SRC=$(CORE_TEST_SRC)
+
 all: airbotz airbotz-integrity-sign
 
 # Optional Qt 6 dashboard; excluded from the default build and test suite.
@@ -124,8 +127,8 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -DAIRBOTZ_NOTIFICATION_TESTING -o $@ tests/test_core_lifecycle.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
+tests/test_core_lifecycle: tests/test_core_lifecycle.c $(CORE_TEST_SRC)
+	$(CC) $(CFLAGS) -DAIRBOTZ_AUDIT_WORKER_TESTING -DAIRBOTZ_NOTIFICATION_TESTING -o $@ tests/test_core_lifecycle.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm
 
 tests/test_integrity_db: tests/test_integrity_db.c src/integrity_db.c include/integrity_db.h
 	$(CC) $(CFLAGS) -o $@ tests/test_integrity_db.c src/integrity_db.c -lcrypto
@@ -151,8 +154,8 @@ tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vul
 tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c
 
-tests/test_status: tests/test_status.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
-	$(CC) $(CFLAGS) -o $@ tests/test_status.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c -lcrypto -lutil -lkvm
+tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
+	$(CC) $(CFLAGS) -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm
 
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
