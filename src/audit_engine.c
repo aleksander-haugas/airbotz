@@ -1064,7 +1064,8 @@ check_kernel_tcp_udp_controls(struct audit_check_result *result)
         "tcp_syncookies", "tcp_syncookies_only",
         "tcp_blackhole", "udp_blackhole"
     };
-    char evidence[sizeof(result->evidence)];
+    /* Four fixed labels fit comfortably; avoid a 64 KiB stack allocation. */
+    char evidence[1024];
     size_t i, used = 0, available = 0, unavailable = 0;
 
     if (!result)
