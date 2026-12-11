@@ -85,6 +85,31 @@ hex_value(unsigned char ch)
     return -1;
 }
 
+/* Parse the exact canonical form of a nonzero unicast Ethernet address. */
+static int
+parse_unicast_mac(const char *value, unsigned char mac[6])
+{
+    size_t i;
+
+    if (!value || strlen(value) != 17)
+        return -1;
+    for (i = 0; i < 6; i++) {
+        int high, low;
+
+        if (i && value[i * 3 - 1] != ':')
+            return -1;
+        high = hex_value((unsigned char)value[i * 3]);
+        low = hex_value((unsigned char)value[i * 3 + 1]);
+        if (high < 0 || low < 0)
+            return -1;
+        mac[i] = (unsigned char)((high << 4) | low);
+    }
+    if ((mac[0] & 1U) ||
+        !(mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]))
+        return -1;
+    return 0;
+}
+
 /* Entries are interface@IPv6-address=32-hex-digit-RSA-Key-Hash. */
 static int
 parse_ipv6_send_trusted_keys(const char *value, struct ab_config *cfg)
@@ -165,8 +190,6 @@ parse_ipv6_trusted_routers(const char *value, struct ab_config *cfg)
     while (cursor && *cursor) {
         char *entry, *equals;
         unsigned char address[16], mac[6];
-        unsigned int octets[6];
-        char extra;
         size_t i;
         comma = strchr(cursor, ',');
         if (comma) *comma = '\0';
@@ -179,31 +202,8 @@ parse_ipv6_trusted_routers(const char *value, struct ab_config *cfg)
         equals = trim(equals);
         if (inet_pton(AF_INET6, entry, address) != 1 ||
             address[0] != 0xfe || (address[1] & 0xc0U) != 0x80U ||
-            strlen(equals) != 17 || equals[2] != ':' || equals[5] != ':' ||
-            equals[8] != ':' || equals[11] != ':' || equals[14] != ':' ||
-            !isxdigit((unsigned char)equals[0]) ||
-            !isxdigit((unsigned char)equals[1]) ||
-            !isxdigit((unsigned char)equals[3]) ||
-            !isxdigit((unsigned char)equals[4]) ||
-            !isxdigit((unsigned char)equals[6]) ||
-            !isxdigit((unsigned char)equals[7]) ||
-            !isxdigit((unsigned char)equals[9]) ||
-            !isxdigit((unsigned char)equals[10]) ||
-            !isxdigit((unsigned char)equals[12]) ||
-            !isxdigit((unsigned char)equals[13]) ||
-            !isxdigit((unsigned char)equals[15]) ||
-            !isxdigit((unsigned char)equals[16]) ||
-            sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-                &octets[0], &octets[1], &octets[2],
-                &octets[3], &octets[4], &octets[5], &extra) != 6 ||
+            parse_unicast_mac(equals, mac) != 0 ||
             cfg->ipv6_trusted_router_count >= IPV6_TRUSTED_ROUTER_MAX)
-            return -1;
-        for (i = 0; i < 6; i++) {
-            if (octets[i] > 255) return -1;
-            mac[i] = (unsigned char)octets[i];
-        }
-        if ((mac[0] & 1U) || !(mac[0] | mac[1] | mac[2] |
-            mac[3] | mac[4] | mac[5]))
             return -1;
         for (i = 0; i < cfg->ipv6_trusted_router_count; i++)
             if (memcmp(cfg->ipv6_trusted_router_address[i], address, 16) == 0)
@@ -232,10 +232,8 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
     cursor = copy;
     while (cursor && *cursor) {
         char *entry, *equals;
-        char trailing;
         unsigned char ip[4], mac[6];
-        unsigned int octets[6];
-        size_t i, mac_length;
+        size_t mac_length;
         comma = strchr(cursor, ',');
         if (comma)
             *comma = '\0';
@@ -250,34 +248,8 @@ parse_arp_trusted_mappings(const char *value, struct ab_config *cfg)
         if (inet_pton(AF_INET, entry, ip) != 1 ||
             ip[0] == 0 || ip[0] >= 224 ||
             (ip[0] == 255 && ip[1] == 255 && ip[2] == 255 && ip[3] == 255) ||
-            mac_length != 17 ||
-            equals[2] != ':' || equals[5] != ':' ||
-            equals[8] != ':' || equals[11] != ':' || equals[14] != ':' ||
-            !isxdigit((unsigned char)equals[0]) ||
-            !isxdigit((unsigned char)equals[1]) ||
-            !isxdigit((unsigned char)equals[3]) ||
-            !isxdigit((unsigned char)equals[4]) ||
-            !isxdigit((unsigned char)equals[6]) ||
-            !isxdigit((unsigned char)equals[7]) ||
-            !isxdigit((unsigned char)equals[9]) ||
-            !isxdigit((unsigned char)equals[10]) ||
-            !isxdigit((unsigned char)equals[12]) ||
-            !isxdigit((unsigned char)equals[13]) ||
-            !isxdigit((unsigned char)equals[15]) ||
-            !isxdigit((unsigned char)equals[16]) ||
-            sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-                &octets[0], &octets[1], &octets[2],
-                &octets[3], &octets[4], &octets[5], &trailing) != 6 ||
+            mac_length != 17 || parse_unicast_mac(equals, mac) != 0 ||
             cfg->arp_trusted_mapping_count >= ARP_TRUSTED_MAPPING_MAX)
-            return -1;
-        for (i = 0; i < 6; i++) {
-            if (octets[i] > 255)
-                return -1;
-            mac[i] = (unsigned char)octets[i];
-        }
-        if ((mac[0] & 1U) != 0 ||
-            (mac[0] == 0 && mac[1] == 0 && mac[2] == 0 &&
-             mac[3] == 0 && mac[4] == 0 && mac[5] == 0))
             return -1;
         for (i = 0; i < cfg->arp_trusted_mapping_count; i++)
             if (memcmp(cfg->arp_trusted_mapping_ipv4[i], ip, 4) == 0)
