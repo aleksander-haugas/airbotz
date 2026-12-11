@@ -667,7 +667,7 @@ int config_load(const char *path, struct ab_config *c) {
                 }
                 x = x * 10UL + (unsigned long)(*digit - '0');
             }
-            if (x < 3600 || x > 31536000) { fclose(f); return -1; }
+            if (x < 3600) { fclose(f); return -1; }
             c->network_risk_decay_half_life_seconds = (unsigned)x;
         } else if (!strcmp(k, "network_device_active_seconds")) {
             const char *digit;
