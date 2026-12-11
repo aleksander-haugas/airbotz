@@ -167,6 +167,26 @@ main(void)
     assert(unlink(linkpath) == 0);
     assert(unlink(target) == 0);
 
+    /* Repeated identical messages are suppressed within their interval. */
+    fd = mkstemp(regular);
+    assert(fd >= 0);
+    assert(close(fd) == 0);
+    assert(logger_init(regular) == 0);
+    logger_log_rate_limited("TEST", 60, "rate limit regression");
+    logger_log_rate_limited("TEST", 60, "rate limit regression");
+    logger_close();
+    fd = open(regular, O_RDONLY);
+    assert(fd >= 0);
+    n = read(fd, buffer, sizeof(buffer) - 1);
+    assert(n > 0);
+    buffer[n] = '\0';
+    assert(strstr(buffer, "rate limit regression") != NULL);
+    assert(strstr(strstr(buffer, "rate limit regression") + 1,
+                  "rate limit regression") == NULL);
+    assert(strstr(buffer, "suppressed=1") == NULL);
+    assert(close(fd) == 0);
+    assert(unlink(regular) == 0);
+
     /* A stderr fallback is not an acceptable durable audit destination. */
     assert(logger_init(NULL) == 0);
     assert(logger_log_sync("TEST", "must not use stderr") == -1);
