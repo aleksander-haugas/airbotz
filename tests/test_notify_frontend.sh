@@ -28,10 +28,11 @@ chmod 700 "$runtime"
 XDG_RUNTIME_DIR=$runtime sh "$script" --listen >"$runtime/listener.log" 2>&1 &
 listener_pid=$!
 tries=0
-while [ ! -p "$runtime/airbotz-notify.fifo" ] && [ "$tries" -lt 5 ]; do
+while ! grep -q 'escuchando notificaciones' "$runtime/listener.log" 2>/dev/null && [ "$tries" -lt 5 ]; do
     sleep 1
     tries=$((tries + 1))
 done
+grep -q 'escuchando notificaciones' "$runtime/listener.log"
 [ -p "$runtime/airbotz-notify.fifo" ]
 [ "$(stat -f '%Lp' "$runtime/airbotz-notify.fifo")" = 600 ]
 kill -TERM "$listener_pid"
@@ -43,11 +44,11 @@ mkfifo -m 600 "$runtime/airbotz-notify.fifo"
 XDG_RUNTIME_DIR=$runtime sh "$script" --listen >"$runtime/listener.log" 2>&1 &
 listener_pid=$!
 tries=0
-while ! kill -0 "$listener_pid" 2>/dev/null && [ "$tries" -lt 5 ]; do
+while ! grep -q 'escuchando notificaciones' "$runtime/listener.log" 2>/dev/null && [ "$tries" -lt 5 ]; do
     sleep 1
     tries=$((tries + 1))
 done
-sleep 1
+grep -q 'escuchando notificaciones' "$runtime/listener.log"
 kill -TERM "$listener_pid"
 wait "$listener_pid" || :
 [ -p "$runtime/airbotz-notify.fifo" ]
