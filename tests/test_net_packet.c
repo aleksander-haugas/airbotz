@@ -336,6 +336,56 @@ build_ipv6_fragment(unsigned char *bytes, unsigned identification,
         fragment[8 + i] = (unsigned char)(fill + i);
 }
 
+static size_t
+build_ipv6_fragment_with_extensions(unsigned char *bytes,
+    unsigned identification, size_t extension_count)
+{
+    unsigned char *ip6, *fragment;
+    size_t i, length = 14 + 40 + extension_count * 8 + 8 + 8;
+
+    memset(bytes, 0, 14 + 40 + 8 * 8 + 8 + 8);
+    ethernet(bytes, 0x86dd);
+    ip6 = bytes + 14;
+    ip6[0] = 0x60;
+    put16(ip6 + 4, (unsigned)(extension_count * 8 + 16));
+    ip6[6] = extension_count ? 60 : 44;
+    ip6[7] = 64;
+    ip6[8] = 0x20; ip6[23] = 1;
+    ip6[24] = 0x20; ip6[39] = 2;
+
+    for (i = 0; i < extension_count; i++) {
+        unsigned char *extension = ip6 + 40 + i * 8;
+        extension[0] = i + 1 == extension_count ? 44 : 60;
+        extension[1] = 0;
+    }
+    fragment = ip6 + 40 + extension_count * 8;
+    fragment[0] = 17;
+    put32(fragment + 4, identification);
+    memset(fragment + 8, 0x5a, 8);
+    return length;
+}
+
+static void
+test_ipv6_fragment_extension_chain_limit(void)
+{
+    unsigned char bytes[14 + 40 + 8 * 8 + 8 + 8];
+    unsigned char output[256];
+    struct net_capture_packet packet, output_packet;
+    size_t length;
+
+    /* Seven pre-fragment headers plus Fragment = the supported limit of 8. */
+    length = build_ipv6_fragment_with_extensions(bytes, 0x10203050U, 7);
+    packet = packet_view(bytes, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == 1);
+
+    /* Eight pre-fragment headers plus Fragment would exceed that limit. */
+    length = build_ipv6_fragment_with_extensions(bytes, 0x10203051U, 8);
+    packet = packet_view(bytes, length);
+    assert(net_packet_reassemble_ipv6("test0", &packet, output,
+        sizeof(output), &output_packet) == -1);
+}
+
 static void
 test_ipv6_fragment_reassembly(void)
 {
@@ -387,6 +437,7 @@ main(void)
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_extension_chain_limit();
+    test_ipv6_fragment_extension_chain_limit();
     test_ipv6_fragment_reassembly();
     puts("PASS: bounded Ethernet/VLAN, IPv4 ICMP/UDP/TCP, IPv6 TCP/UDP, ARP and malformed packet parsing");
     return 0;
