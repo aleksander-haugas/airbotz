@@ -151,7 +151,7 @@ tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/vulner
 tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vulnerability_inventory.c include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_inventory.c src/vulnerability_inventory.c
 
-tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c include/vulnerability_inventory.h
+tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c
 
 tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
