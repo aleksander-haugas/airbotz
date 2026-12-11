@@ -939,7 +939,11 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
 
     tail = (head + count) % SSH_DETECTION_CAPACITY;
     slot = &observations[tail];
-    memset(slot, 0, sizeof(*slot));
+    /*
+     * A free ring slot is zeroed when it expires, is evicted, or during reset.
+     * Initialize the fields that can otherwise retain prior values without
+     * clearing the complete observation on every insertion.
+     */
     slot->observed_ns = now_ns;
     slot->weight = weight;
     slot->invalid_user = event->invalid_user != 0;
@@ -947,6 +951,8 @@ ssh_detection_process_at(const struct ssh_event *event, uint64_t now_ns)
         event->port <= 65535U;
     slot->port = event->port;
     slot->process_kind = event->process_kind;
+    slot->success_reported = 0;
+    slot->pid[0] = '\0';
     if (event->has_pid && event->pid[0] != '\0' &&
         memchr(event->pid, '\0', sizeof(event->pid)) != NULL)
         (void)snprintf(slot->pid, sizeof(slot->pid), "%s", event->pid);
