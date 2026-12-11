@@ -24,6 +24,7 @@
 #include <QScrollArea>
 #include <QFont>
 #include <QColor>
+#include <QLocale>
 #include <QStringList>
 #include <memory>
 #include <algorithm>
@@ -371,6 +372,7 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong pfDrift=(x.value("pf_temp_drift","0")=="1" ||
                 x.value("pf_perm_drift","0")=="1")?1:0;
             const QString gatewayIp=x.value("arp_gateway_ip","");
+            const QString capture=x.value("network_capture","unavailable").toUpper();
             const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
             const qulonglong network6=x.value("ipv6_network_findings_retained","0").toULongLong();
             const qulonglong sshFailures=x.value("ssh_auth_failures","0").toULongLong();
@@ -406,7 +408,6 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(pfDrift?"\\nATENCIÓN: deriva detectada en PF":""));
             summaryGatewayStatus->setText(gatewayIp.isEmpty()
                 ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
-            const QString capture=x.value("network_capture","unavailable").toUpper();
             summaryCaptureState=capture;
             summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
                 capture=="DEGRADED"?"DEGRADADA":
@@ -420,7 +421,6 @@ class AirBotzDashboard final : public QMainWindow {
             summaryPfStatus->setText(summaryPfState=="ENABLED"?"ACTIVO":
                 summaryPfState=="DISABLED"?"DESACTIVADO":
                 summaryPfState=="NOT-CONFIGURED"?"NO CONFIGURADO":"NO DISPONIBLE");
-            summaryGatewayStatus->setText(summaryGatewayState.isEmpty()?"NO DISPONIBLE":summaryGatewayState);
             updateDashboardAttention();
         });
 
@@ -502,6 +502,8 @@ class AirBotzDashboard final : public QMainWindow {
             summaryVulnDetail->setText(
                 QString("CVEs afectadas: %1\\nPaquetes afectados: %2\\nCISA KEV: %3\\nEPSS elevada: %4 · moderada: %5")
                 .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
+            summaryAuditDetail->setText(summaryAuditDetail->text()+QString("\\n\\nVULNERABILIDADES\\n%1 CVEs · %2 paquetes\\nKEV: %3 · EPSS prioritaria: %4")
+                .arg(cves).arg(packages).arg(summaryKevCount).arg(epssPriority));
             updateDashboardAttention();
         });
 
