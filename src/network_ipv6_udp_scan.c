@@ -116,10 +116,16 @@ network_ipv6_udp_scan_observe(const char *interface_name,
             memcmp(candidate->destination, observation->destination, 16) == 0)
             entry = candidate;
         if (!candidate->used) {
-            if (!free_entry)
+            if (!free_entry) {
                 free_entry = candidate;
-        } else if (!oldest_entry ||
-            earlier(&candidate->last_seen, &oldest_entry->last_seen)) {
+                /*
+                 * A free slot takes precedence over eviction, so finding one
+                 * makes oldest-entry tracking unnecessary for this pass.
+                 */
+                oldest_entry = NULL;
+            }
+        } else if (!free_entry && (!oldest_entry ||
+            earlier(&candidate->last_seen, &oldest_entry->last_seen))) {
             oldest_entry = candidate;
         }
     }
