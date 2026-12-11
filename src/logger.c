@@ -101,25 +101,30 @@ logger_refresh_stream(void)
 int
 logger_init(const char *path)
 {
-    FILE *stream;
+    FILE *stream = stderr;
+    FILE *previous;
+    char *new_path = NULL;
 
-    if (!path) {
-        out = stderr;
-        return 0;
+    if (path) {
+        stream = logger_open_stream(path);
+        if (!stream)
+            return -1;
+        new_path = strdup(path);
+        if (!new_path) {
+            int saved = errno;
+            fclose(stream);
+            errno = saved;
+            return -1;
+        }
     }
 
-    stream = logger_open_stream(path);
-    if (!stream) {
-        out = NULL;
-        return -1;
-    }
-    out_path = strdup(path);
-    if (!out_path) {
-        fclose(stream);
-        out = NULL;
-        return -1;
-    }
+    /* Keep the active logger until its replacement is fully ready. */
+    previous = out;
     out = stream;
+    free(out_path);
+    out_path = new_path;
+    if (previous && previous != stderr)
+        fclose(previous);
     return 0;
 }
 
