@@ -181,6 +181,18 @@ parse_ipv6_trusted_routers(const char *value, struct ab_config *cfg)
             address[0] != 0xfe || (address[1] & 0xc0U) != 0x80U ||
             strlen(equals) != 17 || equals[2] != ':' || equals[5] != ':' ||
             equals[8] != ':' || equals[11] != ':' || equals[14] != ':' ||
+            !isxdigit((unsigned char)equals[0]) ||
+            !isxdigit((unsigned char)equals[1]) ||
+            !isxdigit((unsigned char)equals[3]) ||
+            !isxdigit((unsigned char)equals[4]) ||
+            !isxdigit((unsigned char)equals[6]) ||
+            !isxdigit((unsigned char)equals[7]) ||
+            !isxdigit((unsigned char)equals[9]) ||
+            !isxdigit((unsigned char)equals[10]) ||
+            !isxdigit((unsigned char)equals[12]) ||
+            !isxdigit((unsigned char)equals[13]) ||
+            !isxdigit((unsigned char)equals[15]) ||
+            !isxdigit((unsigned char)equals[16]) ||
             sscanf(equals, "%2x:%2x:%2x:%2x:%2x:%2x%c",
                 &octets[0], &octets[1], &octets[2],
                 &octets[3], &octets[4], &octets[5], &extra) != 6 ||
