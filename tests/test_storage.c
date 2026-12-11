@@ -343,7 +343,7 @@ int main(void)
         assert(storage_init(init_dir) == -1);
         storage_test_fail_stage(STORAGE_TEST_FAIL_NONE);
 
-        /* A failed first initialization must not publish a directory fd. */
+        /* A failed initialization must not publish a new directory fd. */
         assert(storage_shutdown() == 0);
         assert(storage_load_permanent(loaded, 4, &count) == -1);
         assert(storage_init(init_dir) == 0);
