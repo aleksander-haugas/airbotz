@@ -9,15 +9,6 @@ CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
 SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
 OBJ=$(SRC:.c=.o)
-DEP=
-.for obj in ${OBJ}
-DEP+=${obj:R}.d
-.endfor
-
-# Automatically track header dependencies for incremental daemon builds.
-.for dep in ${DEP}
-.sinclude "${dep}"
-.endfor
 
 # Shared daemon sources for lifecycle and STATUS integration tests.
 CORE_TEST_SRC=src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c
@@ -271,3 +262,14 @@ install-gui: gui
 	install -m 0555 airbotz-dashboard $(DESTDIR)$(LIBEXECDIR)/airbotz-dashboard
 	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-gui.sh > $(DESTDIR)$(BINDIR)/airbotz-gui
 	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-gui
+
+# Load generated dependencies after defining the default target and recipes.
+DEP=
+.for obj in ${OBJ}
+DEP+=${obj:R}.d
+.endfor
+
+# Automatically track header dependencies for incremental daemon builds.
+.for dep in ${DEP}
+.sinclude "${dep}"
+.endfor
