@@ -93,6 +93,9 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *integrityDirectoriesValue{}, *integritySymlinksValue{}, *integrityOtherValue{};
     QTableWidget *integrityChangesTable{};
     QLabel *integrityVerifySummary{};
+    QLabel *firewallStateValue{}, *firewallTempValue{}, *firewallPermValue{};
+    QLabel *firewallTempDriftValue{}, *firewallPermDriftValue{}, *firewallStatusHint{};
+    QTimer *firewallRefreshTimer{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
     QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
@@ -1697,6 +1700,77 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
 
+    QWidget *firewallPage() {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+
+        auto *status=panel(); auto *sv=new QVBoxLayout(status);
+        sv->setContentsMargins(15,13,15,13); sv->setSpacing(5);
+        sv->addWidget(label("ESTADO REAL DE PF","font-size:10px;font-weight:800;color:#64748b;"));
+        firewallStateValue=label("CONSULTANDO…","font-size:24px;font-weight:800;color:#172338;");
+        sv->addWidget(firewallStateValue);
+        firewallStatusHint=label("Consultando al daemon mediante IPC de solo lectura.","font-size:11px;color:#64748b;");
+        firewallStatusHint->setWordWrap(true); sv->addWidget(firewallStatusHint);
+        v->addWidget(status);
+
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        const auto addMetric=[&stats](const QString &heading,QLabel **value) {
+            auto *card=panel(); auto *layout=new QVBoxLayout(card);
+            layout->setContentsMargins(13,11,13,11); layout->setSpacing(5);
+            layout->addWidget(label(heading,"font-size:9px;font-weight:750;color:#64748b;"));
+            *value=label("—","font-size:22px;font-weight:800;color:#172338;");
+            layout->addWidget(*value); stats->addWidget(card,0,stats->count());
+        };
+        addMetric("DIRECCIONES TEMPORALES",&firewallTempValue);
+        addMetric("DIRECCIONES PERMANENTES",&firewallPermValue);
+        v->addLayout(stats);
+
+        auto *drift=panel(); auto *dv=new QVBoxLayout(drift);
+        dv->setContentsMargins(15,12,15,12); dv->setSpacing(7);
+        dv->addWidget(label("CONSISTENCIA DE TABLAS","font-size:10px;font-weight:800;color:#64748b;"));
+        firewallTempDriftValue=label("Temporales: consultando…","font-size:11px;color:#334155;");
+        firewallPermDriftValue=label("Permanentes: consultando…","font-size:11px;color:#334155;");
+        dv->addWidget(firewallTempDriftValue); dv->addWidget(firewallPermDriftValue);
+        v->addWidget(drift);
+
+        auto *note=panel(); auto *nv=new QVBoxLayout(note);
+        nv->setContentsMargins(15,12,15,12);
+        nv->addWidget(label("LECTURA SEGURA","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *description=label("Estos valores proceden del estado que publica el daemon y de las tablas PF gestionadas por AirBotz. Esta pantalla no carga reglas completas ni modifica PF.","font-size:11px;color:#64748b;");
+        description->setWordWrap(true); nv->addWidget(description);
+        v->addWidget(note); v->addStretch();
+        return page;
+    }
+
+    void refreshFirewallPage() {
+        firewallStateValue->setText("CONSULTANDO…");
+        firewallTempValue->setText("—"); firewallPermValue->setText("—");
+        firewallTempDriftValue->setText("Temporales: consultando…");
+        firewallPermDriftValue->setText("Permanentes: consultando…");
+        firewallStatusHint->setText("Consultando al daemon mediante IPC de solo lectura.");
+        requestIpc("STATUS",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                firewallStateValue->setText("NO DISPONIBLE");
+                firewallStatusHint->setText(QString::fromUtf8(line).trimmed());
+                firewallTempDriftValue->setText("Temporales: sin datos");
+                firewallPermDriftValue->setText("Permanentes: sin datos");
+                return;
+            }
+            const auto x=ipcFields(line);
+            const QString pf=x.value("pf","not-configured");
+            firewallStateValue->setText(pf=="enabled"?"ACTIVO":pf=="disabled"?"DESACTIVADO":
+                pf=="unavailable"?"NO DISPONIBLE":"NO CONFIGURADO");
+            firewallStatusHint->setText(pf=="enabled"?"El kernel informa que PF está habilitado.":
+                pf=="disabled"?"El kernel informa que PF está deshabilitado.":
+                "El estado de PF no está disponible o no está configurado en AirBotz.");
+            firewallTempValue->setText(x.value("pf_temp_entries","—"));
+            firewallPermValue->setText(x.value("pf_perm_entries","—"));
+            firewallTempDriftValue->setText("Temporales · "+x.value("pf_temp_drift","no disponible"));
+            firewallPermDriftValue->setText("Permanentes · "+x.value("pf_perm_drift","no disponible"));
+        });
+    }
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -1801,11 +1875,7 @@ public:
         pages->addWidget(auditPage());
         pages->addWidget(vulnerabilityPage());
         pages->addWidget(integrityPage());
-        pages->addWidget(demoIntegrationPage("Firewall","Supervisión ilustrativa de reglas PF y tablas de direcciones.",
-            {"ESTADO PF|ACTIVO (DEMO)","REGLAS|12","TABLAS|3","EVENTOS|8"},
-            {"REGLA","ACCIÓN","ORIGEN","DESTINO","ESTADO"},
-            {{"pass in","PERMITIR","192.0.2.10","any","DEMO"},{"block in","BLOQUEAR","198.51.100.24","any","DEMO"},{"pass out","PERMITIR","any","203.0.113.8","DEMO"},{"block in","BLOQUEAR","203.0.113.77","any","DEMO"}},
-            "Direcciones reservadas para documentación (TEST-NET). Las reglas y contadores son ficticios. Esta pantalla no consulta ni modifica PF."));
+        pages->addWidget(firewallPage());
         pages->addWidget(demoIntegrationPage("Servicios","Inventario ilustrativo de servicios del sistema.",
             {"SERVICIOS|6","EN EJECUCIÓN|4","DETENIDOS|2","INICIO AUTO.|5"},
             {"SERVICIO","ESTADO","INICIO","DESCRIPCIÓN"},
@@ -1825,6 +1895,7 @@ public:
             pageTitle->setText(titles[i]);
             if(i==0) refreshDashboardSummary();
             if(i==4) refreshIntegrityPage();
+            if(i==5) refreshFirewallPage();
         });
         setStyleSheet(R"(
             QMainWindow { background:#f4f6fa; }
@@ -1852,6 +1923,13 @@ public:
         refreshAuditPage();
         refreshVulnerabilityPage();
         refreshDashboardSummary();
+        refreshFirewallPage();
+        firewallRefreshTimer=new QTimer(this);
+        firewallRefreshTimer->setInterval(15000);
+        QObject::connect(firewallRefreshTimer,&QTimer::timeout,this,[this] {
+            if(pages->currentIndex()==5) refreshFirewallPage();
+        });
+        firewallRefreshTimer->start();
         networkRefreshTimer=new QTimer(this);
         networkRefreshTimer->setInterval(5000);
         QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
