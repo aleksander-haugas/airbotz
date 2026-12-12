@@ -108,6 +108,7 @@ static const char *network_devices_name = "network_devices.list";
 static const char *ipv6_devices_name = "ipv6_devices.list";
 
 static int storage_parse_u64_decimal(const char *text, uint64_t *value);
+static int storage_parse_positive_time(const char *text, time_t *value);
 
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
@@ -496,21 +497,15 @@ storage_load_blocking_state(struct storage_blocking_state *entries,
     f = fdopen(fd, "r");
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
-        char level_text[21];
+        char level_text[21], stamp_text[21];
         uint64_t level_value;
         unsigned level;
-        long long stamp;
         time_t when;
-        if (sscanf(line, "%45s %20s %lld %c", ip, level_text, &stamp, &extra) != 3 ||
+        if (sscanf(line, "%45s %20s %20s %c", ip, level_text, stamp_text, &extra) != 3 ||
             !storage_parse_u64_decimal(level_text, &level_value) ||
             level_value == 0 || level_value > 16 ||
-            !pf_valid_address(ip) || stamp <= 0 || used >= capacity) {
-            errno = EINVAL;
-            storage_cleanup_stream(f);
-            return -1;
-        }
-        when = (time_t)stamp;
-        if ((long long)when != stamp) {
+            !storage_parse_positive_time(stamp_text, &when) ||
+            !pf_valid_address(ip) || used >= capacity) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -915,9 +910,9 @@ int
 storage_load_network_findings(struct storage_network_finding *entries,
                               size_t capacity, size_t *count)
 {
-    char line[192], iface[16], ip[16], mac[18], rule[40], severity[12],
+    char line[192], stamp_text[21], iface[16], ip[16], mac[18], rule[40], severity[12],
          confidence[12], extra;
-    long long stamp;
+    time_t stamp;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -929,13 +924,14 @@ storage_load_network_findings(struct storage_network_finding *entries,
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_network_finding *e;
-        if (sscanf(line, "%lld %15s %15s %17s %39s %11s %11s %c",
-                   &stamp, iface, ip, mac, rule, severity, confidence,
-                   &extra) != 7 || used >= capacity) {
+        if (sscanf(line, "%20s %15s %15s %17s %39s %11s %11s %c",
+                   stamp_text, iface, ip, mac, rule, severity, confidence,
+                   &extra) != 7 || used >= capacity ||
+            !storage_parse_positive_time(stamp_text, &stamp)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
         e = &entries[used]; memset(e, 0, sizeof(*e));
-        e->timestamp = (time_t)stamp;
+        e->timestamp = stamp;
         snprintf(e->interface_name, sizeof(e->interface_name), "%s", iface);
         snprintf(e->ipv4, sizeof(e->ipv4), "%s", ip);
         snprintf(e->mac, sizeof(e->mac), "%s", mac);
@@ -1034,9 +1030,9 @@ int
 storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
                                    size_t capacity, size_t *count)
 {
-    char line[256], iface[16], ip[INET6_ADDRSTRLEN], mac[18], rule[48],
+    char line[256], stamp_text[21], iface[16], ip[INET6_ADDRSTRLEN], mac[18], rule[48],
          severity[12], confidence[12], extra;
-    long long stamp;
+    time_t stamp;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1048,13 +1044,14 @@ storage_load_ipv6_network_findings(struct storage_ipv6_network_finding *entries,
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ipv6_network_finding *e;
-        if (sscanf(line, "%lld %15s %45s %17s %47s %11s %11s %c",
-                   &stamp, iface, ip, mac, rule, severity, confidence,
-                   &extra) != 7 || used >= capacity) {
+        if (sscanf(line, "%20s %15s %45s %17s %47s %11s %11s %c",
+                   stamp_text, iface, ip, mac, rule, severity, confidence,
+                   &extra) != 7 || used >= capacity ||
+            !storage_parse_positive_time(stamp_text, &stamp)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
         e = &entries[used]; memset(e, 0, sizeof(*e));
-        e->timestamp = (time_t)stamp;
+        e->timestamp = stamp;
         snprintf(e->interface_name, sizeof(e->interface_name), "%s", iface);
         snprintf(e->ipv6, sizeof(e->ipv6), "%s", ip);
         snprintf(e->mac, sizeof(e->mac), "%s", mac);
@@ -1157,6 +1154,22 @@ storage_parse_u64_decimal(const char *text, uint64_t *value)
 }
 
 static int
+storage_parse_positive_time(const char *text, time_t *value)
+{
+    uint64_t parsed;
+    time_t converted;
+
+    if (!value || !storage_parse_u64_decimal(text, &parsed) ||
+        parsed == 0 || parsed > (uint64_t)LLONG_MAX)
+        return 0;
+    converted = (time_t)parsed;
+    if (converted <= 0 || (uint64_t)converted != parsed)
+        return 0;
+    *value = converted;
+    return 1;
+}
+
+static int
 valid_network_device(const struct storage_network_device *entry)
 {
     unsigned char address[4], mac[6];
@@ -1203,7 +1216,8 @@ storage_load_network_devices(struct storage_network_device *entries,
     char line[256], interface_name[16], ipv4[16], mac[18], extra;
     char ssid_hex[65], network_ipv4[16], network_source[16];
     char observations_text[21], network_prefix_text[21], reappearances_text[11];
-    long long first_seen, last_seen;
+    char first_seen_text[21], last_seen_text[21];
+    time_t first_seen, last_seen;
     uint64_t observations, network_prefix_value = 0;
     uint64_t reappearances_value = 0;
     unsigned network_prefix;
@@ -1236,11 +1250,13 @@ storage_load_network_devices(struct storage_network_device *entries,
         network_prefix = 0;
         network_prefix_text[0] = '\0';
         fields = sscanf(line,
-            "%15s %15s %17s %lld %lld %20s %64s %15s %20s %15s %10s %c",
-            interface_name, ipv4, mac, &first_seen, &last_seen,
+            "%15s %15s %17s %20s %20s %20s %64s %15s %20s %15s %10s %c",
+            interface_name, ipv4, mac, first_seen_text, last_seen_text,
             observations_text, ssid_hex, network_ipv4, network_prefix_text,
             network_source, reappearances_text, &extra);
         if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity ||
+            !storage_parse_positive_time(first_seen_text, &first_seen) ||
+            !storage_parse_positive_time(last_seen_text, &last_seen) ||
             !storage_parse_u64_decimal(observations_text, &observations) ||
             (fields >= 10 &&
              (!storage_parse_u64_decimal(network_prefix_text, &network_prefix_value) ||
@@ -1272,12 +1288,10 @@ storage_load_network_devices(struct storage_network_device *entries,
             snprintf(entry->network_source, sizeof(entry->network_source), "unknown");
             entry->network_prefix = 0;
         }
-        entry->first_seen = (time_t)first_seen;
-        entry->last_seen = (time_t)last_seen;
+        entry->first_seen = first_seen;
+        entry->last_seen = last_seen;
         entry->observations = observations;
-        if ((long long)entry->first_seen != first_seen ||
-            (long long)entry->last_seen != last_seen ||
-            !valid_network_device(entry)) {
+        if (!valid_network_device(entry)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1350,8 +1364,8 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
                           size_t capacity, size_t *count)
 {
     char line[192], interface_name[16], ipv6[INET6_ADDRSTRLEN], mac[18], extra;
-    char observations_text[21];
-    long long first_seen, last_seen;
+    char first_seen_text[21], last_seen_text[21], observations_text[21];
+    time_t first_seen, last_seen;
     uint64_t observations;
     FILE *f;
     size_t used = 0;
@@ -1364,9 +1378,11 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ipv6_device *entry;
-        if (sscanf(line, "%15s %45s %17s %lld %lld %20s %c",
-                   interface_name, ipv6, mac, &first_seen, &last_seen,
+        if (sscanf(line, "%15s %45s %17s %20s %20s %20s %c",
+                   interface_name, ipv6, mac, first_seen_text, last_seen_text,
                    observations_text, &extra) != 6 || used >= capacity ||
+            !storage_parse_positive_time(first_seen_text, &first_seen) ||
+            !storage_parse_positive_time(last_seen_text, &last_seen) ||
             !storage_parse_u64_decimal(observations_text, &observations)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
@@ -1375,12 +1391,10 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
         snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
         snprintf(entry->ipv6, sizeof(entry->ipv6), "%s", ipv6);
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
-        entry->first_seen = (time_t)first_seen;
-        entry->last_seen = (time_t)last_seen;
+        entry->first_seen = first_seen;
+        entry->last_seen = last_seen;
         entry->observations = observations;
-        if ((long long)entry->first_seen != first_seen ||
-            (long long)entry->last_seen != last_seen ||
-            !valid_ipv6_device(entry)) {
+        if (!valid_ipv6_device(entry)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
         used++;
