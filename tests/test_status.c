@@ -370,6 +370,17 @@ main(void)
             rc = 1;
     }
 
+    /* PF_RULES_PAGE rejects malformed offsets before any pfctl snapshot is attempted. */
+    if (rc == 0) failure_stage = "read-only PF rules page request validation";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path, "PF_RULES_PAGE -1\\n",
+            "ERROR invalid PF rules page request\\n") != 0 ||
+         readonly_child_request(readonly_path, "PF_RULES_PAGE 1junk\\n",
+            "ERROR invalid PF rules page request\\n") != 0 ||
+         readonly_child_request(readonly_path, "PF_RULES_PAGE 999999999999999999999999\\n",
+            "ERROR invalid PF rules page request\\n") != 0))
+        rc = 1;
+
     /* VULN_PAGE exposes only bounded, validated local snapshots over read-only IPC. */
     if (rc == 0) failure_stage = "read-only vulnerability report and inventory pages";
     if (rc == 0) {
