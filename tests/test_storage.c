@@ -326,6 +326,48 @@ int main(void)
         assert(closedir(dp) == 0);
     }
 
+
+    /* Device inventory and labels require exact ASCII hexadecimal MAC octets. */
+    {
+        struct storage_network_device network;
+        struct storage_ipv6_device ipv6;
+        struct storage_device_label label;
+
+        memset(&network, 0, sizeof(network));
+        snprintf(network.interface_name, sizeof(network.interface_name), "em0");
+        snprintf(network.ipv4, sizeof(network.ipv4), "192.0.2.20");
+        snprintf(network.mac, sizeof(network.mac), " 2:00:00:00:00:01");
+        snprintf(network.network_ssid_hex, sizeof(network.network_ssid_hex), "-");
+        snprintf(network.network_ipv4, sizeof(network.network_ipv4), "-");
+        snprintf(network.network_source, sizeof(network.network_source), "unknown");
+        network.first_seen = 1;
+        network.last_seen = 2;
+        network.observations = 1;
+        assert(storage_save_network_devices(&network, 1) == -1);
+        snprintf(network.mac, sizeof(network.mac), "+2:00:00:00:00:01");
+        assert(storage_save_network_devices(&network, 1) == -1);
+
+        memset(&ipv6, 0, sizeof(ipv6));
+        snprintf(ipv6.interface_name, sizeof(ipv6.interface_name), "em0");
+        snprintf(ipv6.ipv6, sizeof(ipv6.ipv6), "2001:db8::20");
+        snprintf(ipv6.mac, sizeof(ipv6.mac), " 2:00:00:00:00:01");
+        ipv6.first_seen = 1;
+        ipv6.last_seen = 2;
+        ipv6.observations = 1;
+        assert(storage_save_ipv6_devices(&ipv6, 1) == -1);
+        snprintf(ipv6.mac, sizeof(ipv6.mac), "+2:00:00:00:00:01");
+        assert(storage_save_ipv6_devices(&ipv6, 1) == -1);
+
+        memset(&label, 0, sizeof(label));
+        snprintf(label.interface_name, sizeof(label.interface_name), "em0");
+        snprintf(label.ipv4, sizeof(label.ipv4), "192.0.2.20");
+        snprintf(label.mac, sizeof(label.mac), " 2:00:00:00:00:01");
+        snprintf(label.label, sizeof(label.label), "router");
+        assert(storage_save_device_labels(&label, 1) == -1);
+        snprintf(label.mac, sizeof(label.mac), "+2:00:00:00:00:01");
+        assert(storage_save_device_labels(&label, 1) == -1);
+    }
+
     /* ARP inventory persists the network identity and still reads legacy rows. */
     {
         struct storage_network_device devices[1], loaded_devices[1];
