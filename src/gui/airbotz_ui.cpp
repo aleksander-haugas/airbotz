@@ -799,61 +799,60 @@ class AirBotzDashboard final : public QMainWindow {
     void refreshNetworkConnections() {
         if(networkConnectionsQueryActive || !networkConnectionsTable) return;
         networkConnectionsQueryActive=true;
-        auto *process=new QProcess(this);
-        QObject::connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-            [this,process](int exitCode,QProcess::ExitStatus exitStatus) {
-                networkConnectionsQueryActive=false;
-                const QByteArray output=process->readAllStandardOutput();
-                const QByteArray errors=process->readAllStandardError();
-                networkConnectionsTable->clearContents();
-                networkConnectionsTable->setRowCount(25);
-                if(exitStatus!=QProcess::NormalExit || exitCode!=0) {
-                    networkConnectionsStatus->setText(QStringLiteral("No se pudieron consultar los sockets: %1")
-                        .arg(QString::fromLocal8Bit(errors).trimmed().isEmpty()?QStringLiteral("sockstat terminó con error"):
-                             QString::fromLocal8Bit(errors).trimmed()));
-                    process->deleteLater();
-                    return;
-                }
-                const QStringList lines=QString::fromLocal8Bit(output).split(QLatin1Char('\n'),Qt::SkipEmptyParts);
-                int row=0, total=0;
-                for(const QString &line:lines) {
-                    const QString trimmed=line.trimmed();
-                    if(trimmed.isEmpty() || trimmed.startsWith("USER")) continue;
-                    const QStringList fields=trimmed.split(QRegularExpression("\\s+"),Qt::SkipEmptyParts);
-                    if(fields.size()<7) continue;
-                    bool pidOk=false;
-                    (void)fields.at(2).toLongLong(&pidOk);
-                    if(!pidOk) continue;
-                    ++total;
-                    if(row>=25) continue;
-                    const QString protocol=fields.at(4);
-                    const QString local=fields.at(5);
-                    const QString remote=fields.at(6);
-                    QString state=QStringLiteral("—");
-                    if(protocol.startsWith("tcp",Qt::CaseInsensitive))
-                        state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
-                            QStringLiteral("CONECTADA");
-                    else if(protocol.startsWith("udp",Qt::CaseInsensitive))
-                        state=remote=="*:*"?QStringLiteral("SIN CONEXIÓN REMOTA"):
-                            QStringLiteral("ASOCIADA");
-                    const QStringList cells={fields.at(0),fields.at(1),fields.at(2),protocol,local,remote,state};
-                    for(int col=0;col<cells.size();++col) {
-                        auto *item=new QTableWidgetItem(cells.at(col));
-                        if(col>=2 && col<=5) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                        networkConnectionsTable->setItem(row,col,item);
-                    }
-                    ++row;
-                }
-                networkConnectionsStatus->setText(QStringLiteral("%1 sockets detectados · mostrando %2 · actualización automática cada 5 segundos. El estado se deduce de los extremos publicados por sockstat.")
-                    .arg(total).arg(row));
-                process->deleteLater();
-            });
-        QObject::connect(process,&QProcess::errorOccurred,this,[this,process](QProcess::ProcessError) {
+        requestIpc("CONNECTIONS_PAGE",[this](const QByteArray &line) {
             networkConnectionsQueryActive=false;
-            if(networkConnectionsStatus) networkConnectionsStatus->setText("No se pudo ejecutar /usr/bin/sockstat.");
-            process->deleteLater();
-        });
-        process->start("/usr/bin/sockstat",QStringList{"-46"});
+            networkConnectionsTable->clearContents();
+            networkConnectionsTable->setRowCount(25);
+            if(!line.startsWith("OK schema=1")) {
+                networkConnectionsStatus->setText(
+                    "El daemon no pudo consultar los sockets con privilegios de root: "+
+                    QString::fromUtf8(line));
+                return;
+            }
+            const auto fields=ipcFields(line);
+            bool totalOk=false;
+            const qulonglong total=fields.value("connections_total").toULongLong(&totalOk);
+            const QByteArray decoded=QByteArray::fromBase64(
+                fields.value("connections_b64").toLatin1());
+            if(!totalOk || total>65536 || decoded.size()>49152) {
+                networkConnectionsStatus->setText("Respuesta de conexiones no válida; datos descartados.");
+                return;
+            }
+            const QList<QByteArray> records=decoded.split('\\n');
+            int row=0;
+            for(const QByteArray &record:records) {
+                if(record.isEmpty() || row>=25) continue;
+                const QList<QByteArray> cells=record.split('@');
+                if(cells.size()!=6) continue;
+                const QString protocol=QString::fromLocal8Bit(cells.at(3));
+                const QString remote=QString::fromLocal8Bit(cells.at(5));
+                QString state=QStringLiteral("—");
+                if(protocol.startsWith("tcp",Qt::CaseInsensitive))
+                    state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
+                        QStringLiteral("CONECTADA");
+                else if(protocol.startsWith("udp",Qt::CaseInsensitive))
+                    state=remote=="*:*"?QStringLiteral("SIN CONEXIÓN REMOTA"):
+                        QStringLiteral("ASOCIADA");
+                const QStringList values={
+                    QString::fromLocal8Bit(cells.at(0)),
+                    QString::fromLocal8Bit(cells.at(1)),
+                    QString::fromLocal8Bit(cells.at(2)),
+                    protocol,
+                    QString::fromLocal8Bit(cells.at(4)),
+                    remote,state
+                };
+                for(int col=0;col<values.size();++col) {
+                    auto *item=new QTableWidgetItem(values.at(col));
+                    if(col>=2 && col<=5)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    networkConnectionsTable->setItem(row,col,item);
+                }
+                ++row;
+            }
+            networkConnectionsStatus->setText(
+                QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
+                    .arg(total).arg(row));
+        },65536);
     }
 
     void refreshNetworkData() {
