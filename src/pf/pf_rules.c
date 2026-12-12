@@ -129,8 +129,8 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
   tail++;while(*tail==' '||*tail=='\t')tail++;
   if(*tail!='\0')return -1;
   for(m=0;m<12;m++)if(memcmp(p+4,months[m],3)==0)break;
-  if(m==12||!isdigit((unsigned char)p[8])||
-     (p[9]!=' '&&!isdigit((unsigned char)p[9])))return -1;
+  if(m==12||(!isdigit((unsigned char)p[8])&&p[8]!=' ')||
+     !isdigit((unsigned char)p[9])||(p[8]==' '&&p[9]==' '))return -1;
   if(!((memcmp(p,"Sun",3)==0)||(memcmp(p,"Mon",3)==0)||
        (memcmp(p,"Tue",3)==0)||(memcmp(p,"Wed",3)==0)||
        (memcmp(p,"Thu",3)==0)||(memcmp(p,"Fri",3)==0)||
