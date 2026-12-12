@@ -177,6 +177,18 @@ int main(void)
         write_bytes(path, "em0 224.0.0.1 02:00:00:00:00:01 0\n",
                     sizeof("em0 224.0.0.1 02:00:00:00:00:01 0\n") - 1);
         assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 192.0.2.1 02:00:00:00:00:01 -1\n",
+                    sizeof("em0 192.0.2.1 02:00:00:00:00:01 -1\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 192.0.2.1 02:00:00:00:00:01 +1\n",
+                    sizeof("em0 192.0.2.1 02:00:00:00:00:01 +1\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 192.0.2.1 02:00:00:00:00:01 2\n",
+                    sizeof("em0 192.0.2.1 02:00:00:00:00:01 2\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 192.0.2.1 02:00:00:00:00:01 18446744073709551616\n",
+                    sizeof("em0 192.0.2.1 02:00:00:00:00:01 18446744073709551616\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
         assert(unlink(path) == 0);
     }
 
