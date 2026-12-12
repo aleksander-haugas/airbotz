@@ -10608,7 +10608,7 @@ handle_readonly_status(const char *request, char *response,
     }
     if (strncmp(request, "PF_RULES_PAGE ", 14) == 0) {
         char *end = NULL;
-        char payload[12U * (PF_RULE_TEXT_MAX + 128U)];
+        char payload[25U * (PF_RULE_TEXT_MAX + 128U)];
         unsigned long offset;
         struct pf_rules_report report;
         size_t emitted, count, payload_used = 0, used_local = 0, i;
@@ -10634,7 +10634,7 @@ handle_readonly_status(const char *request, char *response,
             return -1;
         }
         emitted = count - (size_t)offset;
-        if (emitted > 12U) emitted = 12U;
+        if (emitted > 25U) emitted = 25U;
         for (i = 0; i < emitted; i++) {
             const struct pf_rule_record *rule = &report.rules[(size_t)offset + i];
             const char *action = rule->action == PF_RULE_ACTION_PASS ? "pass" : "block";
@@ -10703,9 +10703,9 @@ handle_readonly_status(const char *request, char *response,
             if (n < 0 || (size_t)n >= response_size) return -1;
             used_local = (size_t)n;
         }
-        if ((size_t)offset + 8U < matches) {
+        if ((size_t)offset + 25U < matches) {
             int n = snprintf(response + used_local, response_size - used_local,
-                "%zu device_rows=", (size_t)offset + 8U);
+                "%zu device_rows=", (size_t)offset + 25U);
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
             used_local += (size_t)n;
         } else {
@@ -10714,7 +10714,7 @@ handle_readonly_status(const char *request, char *response,
             if (n < 0 || (size_t)n >= response_size - used_local) return -1;
             used_local += (size_t)n;
         }
-        for (i = 0; i < network_device_inventory_count && emitted < 8U; i++) {
+        for (i = 0; i < network_device_inventory_count && emitted < 25U; i++) {
             const struct storage_network_device *d = &network_device_inventory[i];
             int n;
             if (strcmp(d->mac, canonical_mac) != 0)
