@@ -166,10 +166,10 @@ test_ipv4_udp_declared_length(void)
     assert(net_packet_parse_ipv4(&packet, &observation) == -1);
 
     /* Capture truncation does not invalidate a complete UDP header. */
-    put16(bytes + 16, 40);
+    put16(bytes + 16, 60); /* IPv4 declares 40 payload bytes; UDP uses 32. */
     put16(bytes + 38, 32);
     packet = packet_view(bytes, 14 + 20 + 8);
-    packet.wire_length = 14 + 40;
+    packet.wire_length = 14 + 60;
     assert(net_packet_parse_ipv4(&packet, &observation) == 1);
     assert(observation.has_ports);
 
