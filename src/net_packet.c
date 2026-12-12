@@ -508,7 +508,8 @@ net_packet_parse_ipv4(const struct net_capture_packet *packet,
             return 1;
         udp_length = read_be16(transport + 4);
         if (udp_length < 8 ||
-            (!observation->fragmented && udp_length > total - ihl))
+            (observation->fragmented ?
+                udp_length < total - ihl : udp_length > total - ihl))
             return -1;
         observation->source_port = read_be16(transport);
         observation->destination_port = read_be16(transport + 2);
