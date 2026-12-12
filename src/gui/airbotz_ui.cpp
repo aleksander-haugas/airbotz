@@ -1697,30 +1697,69 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
 
-    QWidget *integrationPage(const QString &heading,const QString &scope,const QString &detail) {
+    QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
+        const QStringList &metrics,const QStringList &columns,
+        const QList<QStringList> &rows,const QString &detail) {
         auto *page=new QWidget;
         auto *v=new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0); v->setSpacing(10);
-        auto *status=panel(); auto *sv=new QVBoxLayout(status);
-        sv->setContentsMargins(16,14,16,14); sv->setSpacing(8);
-        sv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
-        auto *state=label("INTEGRACIÓN IPC PENDIENTE",
+
+        auto *banner=panel(); auto *bv=new QHBoxLayout(banner);
+        bv->setContentsMargins(14,10,14,10);
+        auto *demo=label("DEMO · DATOS FICTICIOS",
             "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
-        state->setAlignment(Qt::AlignLeft);
-        sv->addWidget(state);
-        auto *what=label(scope,"font-size:12px;font-weight:650;color:#334155;");
-        what->setWordWrap(true); sv->addWidget(what);
-        v->addWidget(status);
-        auto *info=panel(); auto *iv=new QVBoxLayout(info);
-        iv->setContentsMargins(16,14,16,14); iv->setSpacing(7);
-        iv->addWidget(label("Estado de la integración","font-size:13px;font-weight:750;color:#172338;"));
-        auto *body=label(detail,"font-size:11px;color:#64748b;");
-        body->setWordWrap(true); iv->addWidget(body);
-        auto *note=label("Esta página es informativa y de solo lectura. No ejecuta comandos del sistema ni modifica la configuración.",
-            "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
-        note->setWordWrap(true); iv->addWidget(note);
-        v->addWidget(info);
-        v->addStretch();
+        bv->addWidget(demo);
+        auto *bannerText=label("Ejemplo visual: no representa el estado real de este equipo.",
+            "font-size:10px;color:#64748b;");
+        bv->addWidget(bannerText,1);
+        v->addWidget(banner);
+
+        auto *intro=panel(); auto *iv=new QVBoxLayout(intro);
+        iv->setContentsMargins(15,12,15,12); iv->setSpacing(4);
+        iv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
+        auto *desc=label(subtitle,"font-size:11px;color:#64748b;");
+        desc->setWordWrap(true); iv->addWidget(desc);
+        v->addWidget(intro);
+
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        for(int i=0;i<metrics.size();++i) {
+            const QStringList parts=metrics.at(i).split("|");
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
+            cv->addWidget(label(parts.value(0),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(label(parts.value(1),"font-size:21px;font-weight:800;color:#172338;"));
+            stats->addWidget(card,0,i);
+        }
+        v->addLayout(stats);
+
+        auto *tablePanel=panel(); auto *tv=new QVBoxLayout(tablePanel);
+        tv->setContentsMargins(12,11,12,12); tv->setSpacing(8);
+        tv->addWidget(label("INVENTARIO DE EJEMPLO","font-size:11px;font-weight:800;color:#172338;"));
+        auto *table=new QTableWidget(static_cast<int>(rows.size()),columns.size());
+        table->setHorizontalHeaderLabels(columns);
+        table->verticalHeader()->setVisible(false);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->setMinimumHeight(220);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        for(int row=0;row<rows.size();++row) {
+            for(int col=0;col<columns.size();++col) {
+                auto *item=new QTableWidgetItem(rows.at(row).value(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                table->setItem(row,col,item);
+            }
+        }
+        tv->addWidget(table);
+        v->addWidget(tablePanel,1);
+
+        auto *note=panel(); auto *nv=new QVBoxLayout(note);
+        nv->setContentsMargins(14,10,14,10); nv->setSpacing(4);
+        nv->addWidget(label("NOTAS","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *noteText=label(detail,"font-size:10px;color:#64748b;");
+        noteText->setWordWrap(true); nv->addWidget(noteText);
+        v->addWidget(note);
         return page;
     }
 
@@ -1762,9 +1801,21 @@ public:
         pages->addWidget(auditPage());
         pages->addWidget(vulnerabilityPage());
         pages->addWidget(integrityPage());
-        pages->addWidget(integrationPage("Firewall","Supervisión del cortafuegos PF, reglas y tablas gestionadas.","La GUI todavía no recibe un resumen de firewall mediante el IPC de solo lectura. Se añadirá cuando el daemon publique esos datos de forma segura."));
-        pages->addWidget(integrationPage("Servicios","Inventario y estado de los servicios del sistema.","El IPC actual no publica todavía el inventario ni el estado de los servicios. Esta sección no consulta ni controla servicios directamente."));
-        pages->addWidget(integrationPage("Antivirus","Estado del motor de análisis y resultados de detección.","El IPC actual no publica todavía el estado del motor antivirus ni sus detecciones. La página no inicia análisis ni modifica archivos."));
+        pages->addWidget(demoIntegrationPage("Firewall","Supervisión ilustrativa de reglas PF y tablas de direcciones.",
+            {"ESTADO PF|ACTIVO (DEMO)","REGLAS|12","TABLAS|3","EVENTOS|8"},
+            {"REGLA","ACCIÓN","ORIGEN","DESTINO","ESTADO"},
+            {{"pass in","PERMITIR","192.0.2.10","any","DEMO"},{"block in","BLOQUEAR","198.51.100.24","any","DEMO"},{"pass out","PERMITIR","any","203.0.113.8","DEMO"},{"block in","BLOQUEAR","203.0.113.77","any","DEMO"}},
+            "Direcciones reservadas para documentación (TEST-NET). Las reglas y contadores son ficticios. Esta pantalla no consulta ni modifica PF."));
+        pages->addWidget(demoIntegrationPage("Servicios","Inventario ilustrativo de servicios del sistema.",
+            {"SERVICIOS|6","EN EJECUCIÓN|4","DETENIDOS|2","INICIO AUTO.|5"},
+            {"SERVICIO","ESTADO","INICIO","DESCRIPCIÓN"},
+            {{"sshd","EN EJECUCIÓN","AUTOMÁTICO","Acceso remoto seguro"},{"pf","EN EJECUCIÓN","AUTOMÁTICO","Cortafuegos de paquetes"},{"syslogd","EN EJECUCIÓN","AUTOMÁTICO","Registro del sistema"},{"ntpd","DETENIDO","MANUAL","Sincronización horaria"},{"cron","EN EJECUCIÓN","AUTOMÁTICO","Tareas programadas"},{"example-agent","DETENIDO","MANUAL","Servicio ilustrativo"}},
+            "Todos los servicios y estados mostrados son ejemplos. La GUI no consulta, inicia, detiene ni reconfigura servicios."));
+        pages->addWidget(demoIntegrationPage("Antivirus","Panel ilustrativo del motor de análisis y sus resultados.",
+            {"MOTOR|DEMO AV 1.0","PROTECCIÓN|SIMULADA","ÚLTIMO ANÁLISIS|12:40","DETECCIONES|2"},
+            {"OBJETO","RESULTADO","SEVERIDAD","FECHA"},
+            {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","12:39"},{"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","12:40"},{"system-file.txt","SIN AMENAZAS (DEMO)","—","12:40"}},
+            "Motor, análisis, detecciones y cuarentena son datos ficticios. No existe un análisis antivirus real ni se ha accedido a archivos del sistema."));
         rv->addWidget(pages,1);
         outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
         for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
