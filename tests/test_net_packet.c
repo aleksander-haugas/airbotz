@@ -290,6 +290,57 @@ test_ipv6_udp_and_bad_checksum(void)
 }
 
 static void
+test_ipv6_udp_tcp_snaplen_truncation(void)
+{
+    unsigned char udp_bytes[14 + 40 + 32] = { 0 };
+    unsigned char tcp_bytes[14 + 40 + 40] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv6_udp_observation udp_observation;
+    struct net_ipv6_tcp_observation tcp_observation;
+
+    ethernet(udp_bytes, 0x86dd);
+    udp_bytes[14] = 0x60;
+    put16(udp_bytes + 18, 32); /* Original IPv6 payload exceeds captured bytes. */
+    udp_bytes[20] = 17;
+    udp_bytes[21] = 64;
+    put16(udp_bytes + 54, 53000);
+    put16(udp_bytes + 56, 53);
+    put16(udp_bytes + 58, 32);
+    put16(udp_bytes + 60, 0x1234);
+    packet = packet_view(udp_bytes, 14 + 40 + 8);
+    packet.wire_length = 14 + 40 + 32;
+    assert(net_packet_parse_ipv6_udp(&packet, &udp_observation) == 1);
+    assert(udp_observation.source_port == 53000);
+    assert(udp_observation.destination_port == 53);
+
+    /* A capture ending inside the UDP header is still unusable. */
+    packet.captured_length = 14 + 40 + 6;
+    assert(net_packet_parse_ipv6_udp(&packet, &udp_observation) == -1);
+
+    ethernet(tcp_bytes, 0x86dd);
+    tcp_bytes[14] = 0x60;
+    put16(tcp_bytes + 18, 40);
+    tcp_bytes[20] = 6;
+    tcp_bytes[21] = 64;
+    put16(tcp_bytes + 54, 49152);
+    put16(tcp_bytes + 56, 443);
+    put32(tcp_bytes + 58, 0x11223344);
+    tcp_bytes[66] = 0x50;
+    tcp_bytes[67] = 0x02;
+    packet = packet_view(tcp_bytes, 14 + 40 + 20);
+    packet.wire_length = 14 + 40 + 40;
+    assert(net_packet_parse_ipv6_tcp(&packet, &tcp_observation) == 1);
+    assert(tcp_observation.source_port == 49152);
+    assert(tcp_observation.destination_port == 443);
+    assert(tcp_observation.sequence == 0x11223344U);
+
+    /* A truncated TCP base header cannot produce an observation. */
+    packet.captured_length = 14 + 40 + 19;
+    assert(net_packet_parse_ipv6_tcp(&packet, &tcp_observation) == -1);
+}
+
+
+static void
 test_ipv6_extension_chain_limit(void)
 {
     unsigned char bytes[14 + 40 + 9 * 8 + 20] = { 0 };
@@ -698,6 +749,7 @@ main(void)
     test_arp_malformed_and_non_arp();
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
+    test_ipv6_udp_tcp_snaplen_truncation();
     test_ipv6_extension_chain_limit();
     test_ipv6_fragment_partial_final_byte();
     test_ipv6_fragment_context_reuse();
