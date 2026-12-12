@@ -397,8 +397,7 @@ int main(void)
         assert(unlink(path) == 0);
 
         assert(snprintf(path, sizeof(path), "%s/ssh_blocking.list", dir) <
-               (int)sizeof(path));
-        write_bytes(path, "192.0.2.90 2 1700000000\n",
+               (int)sizeof(path));        write_bytes(path, "192.0.2.90 2 1700000000\n",
                     sizeof("192.0.2.90 2 1700000000\n") - 1);
         loaded_count = 0;
         assert(storage_load_blocking_state(blocking, 1, &loaded_count) == 0);
@@ -411,6 +410,45 @@ int main(void)
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
             assert(storage_load_blocking_state(blocking, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+    }
+
+    /* Persisted finding MACs require exact ASCII hexadecimal octets. */
+    {
+        struct storage_network_finding finding[1];
+        struct storage_ipv6_network_finding finding6[1];
+        char path[512];
+        size_t loaded_count = 77;
+        const char *bad_macs[] = {
+            " 2:00:00:00:00:01",
+            "+2:00:00:00:00:01"
+        };
+        size_t i;
+
+        assert(snprintf(path, sizeof(path), "%s/network_findings.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_macs) / sizeof(bad_macs[0]); i++) {
+            char record[256];
+            assert(snprintf(record, sizeof(record),
+                "1700000000 em0 192.0.2.20 %s rule low low\\n",
+                bad_macs[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            assert(storage_load_network_findings(finding, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/ipv6_network_findings.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_macs) / sizeof(bad_macs[0]); i++) {
+            char record[256];
+            assert(snprintf(record, sizeof(record),
+                "1700000000 em0 2001:db8::20 %s rule low low\\n",
+                bad_macs[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            assert(storage_load_ipv6_network_findings(finding6, 1, &loaded_count) == -1);
             assert(loaded_count == 77);
         }
         assert(unlink(path) == 0);
