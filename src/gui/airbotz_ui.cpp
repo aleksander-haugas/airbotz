@@ -818,7 +818,7 @@ class AirBotzDashboard final : public QMainWindow {
                 networkConnectionsStatus->setText("Respuesta de conexiones no válida; datos descartados.");
                 return;
             }
-            const QList<QByteArray> records=decoded.split('\\n');
+            const QList<QByteArray> records=decoded.split('\n');
             int row=0;
             for(const QByteArray &record:records) {
                 if(record.isEmpty() || row>=25) continue;
