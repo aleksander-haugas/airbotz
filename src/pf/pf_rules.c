@@ -214,7 +214,7 @@ static int parse_counters(const char *line,struct pf_rule_record *r) {
  return 0;
 }
 int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_report *report) {
- size_t pos=0; struct pf_rule_record *current=NULL;
+ size_t pos=0; struct pf_rule_record *current=NULL; int ignored_current=0;
  if(!report||(length&&!output)||length>PF_RULES_MAX_BYTES)return -1;
  memset(report,0,sizeof(*report)); if(!length)return 0;
  while(pos<length) {
@@ -228,8 +228,8 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   hr=header(line,&num,&body); if(hr<0)return -1;
   if(hr>0) {
    struct pf_rule_record parsed; int rc; memset(&parsed,0,sizeof(parsed)); parsed.number=num;
-   rc=parse_body(body,&parsed,report);current=NULL;if(rc<0)return -1;
-   if(rc>0){report->ignored_non_filter_rules++;continue;}
+   rc=parse_body(body,&parsed,report);current=NULL;ignored_current=0;if(rc<0)return -1;
+   if(rc>0){report->ignored_non_filter_rules++;ignored_current=1;continue;}
    if(report->rule_count>=PF_RULES_MAX)return -1;
    current=&report->rules[report->rule_count++];*current=parsed;
    if(current->action==PF_RULE_ACTION_PASS) {
@@ -262,6 +262,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
    char *counter_line=line; int has_packets;
    while(*counter_line==' '||*counter_line=='\t')counter_line++;
    if(!metadata_line_valid(counter_line)) return -1;
+   if(ignored_current) continue;
    if(strstr(counter_line,"Last Active Time:")) {
     if(current&&parse_last_active(counter_line,current)<0)return -1;
     continue;
