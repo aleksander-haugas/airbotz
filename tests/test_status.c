@@ -246,8 +246,8 @@ main(void)
     if (snprintf(pfctl_fixture, sizeof(pfctl_fixture), "%s/pfctl-fixture", base) >=
             (int)sizeof(pfctl_fixture) ||
         write_text_file(pfctl_fixture,
-            "#!/bin/sh\\n"
-            "printf '%s\\n' "
+            "#!/bin/sh\n"
+            "printf '%s\n' "
             "'@7 pass in quick on lo0 inet from any to any' "
             "' [ Evaluations: 100 Packets: 42 Bytes: 4096 States: 0 ]'\n") != 0 ||
         chmod(pfctl_fixture, 0700) != 0 ||
@@ -384,8 +384,8 @@ main(void)
     /* PF_RULES_PAGE returns a real parsed rule snapshot from an isolated pfctl fixture. */
     if (rc == 0) failure_stage = "read-only PF rules page positive snapshot";
     if (rc == 0 &&
-        readonly_child_request(readonly_path, "PF_RULES_PAGE 0\\n",
-            "OK schema=1 rules_total=1 rules_offset=0 rules_count=1 rules_next=end rules_b64=N3xwYXNzfGlufGluZXR8NDJ8NDA5NnxwYXNzIGluIHF1aWNrIG9uIGxvMCBpbmV0IGZyb20gYW55IHRvIGFueQo=\\n") != 0)
+        readonly_child_request(readonly_path, "PF_RULES_PAGE 0\n",
+            "OK schema=1 rules_total=1 rules_offset=0 rules_count=1 rules_next=end rules_b64=N3xwYXNzfGlufGluZXR8NDJ8NDA5NnxwYXNzIGluIHF1aWNrIG9uIGxvMCBpbmV0IGZyb20gYW55IHRvIGFueQo=\n") != 0)
         rc = 1;
 
     /* PF_RULES_PAGE rejects malformed offsets before any pfctl snapshot is attempted. */
@@ -531,13 +531,14 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, LAN grouping/pagination, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, LAN grouping/pagination, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {
         (void)kill(child, SIGTERM);
         (void)waitpid(child, NULL, 0);
     }
+    if (pfctl_fixture[0]) (void)unlink(pfctl_fixture);
     cleanup_test_files(base, config, ssh_log, log_file, storage, socket_path);
     if (readonly_paths_reserved) {
         (void)unlink(readonly_path);
