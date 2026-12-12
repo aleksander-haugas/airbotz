@@ -1491,8 +1491,8 @@ valid_arp_trusted_mapping(const struct storage_arp_trusted_mapping *entry)
     char canonical[16], extra;
     size_t i;
     if (!entry ||
-        !memchr(entry->ipv4, '\\0', sizeof(entry->ipv4)) ||
-        !memchr(entry->mac, '\\0', sizeof(entry->mac)) ||
+        !memchr(entry->ipv4, '\0', sizeof(entry->ipv4)) ||
+        !memchr(entry->mac, '\0', sizeof(entry->mac)) ||
         inet_pton(AF_INET, entry->ipv4, address) != 1 ||
         !inet_ntop(AF_INET, address, canonical, sizeof(canonical)) ||
         strcmp(entry->ipv4, canonical) != 0 ||
@@ -1597,8 +1597,8 @@ valid_ipv6_trusted_router(const struct storage_ipv6_trusted_router *entry)
     char extra;
     size_t i;
     if (!entry ||
-        !memchr(entry->address, '\\0', sizeof(entry->address)) ||
-        !memchr(entry->mac, '\\0', sizeof(entry->mac)) ||
+        !memchr(entry->address, '\0', sizeof(entry->address)) ||
+        !memchr(entry->mac, '\0', sizeof(entry->mac)) ||
         inet_pton(AF_INET6, entry->address, &address) != 1 ||
         !IN6_IS_ADDR_LINKLOCAL(&address) ||
         strlen(entry->mac) != 17 || entry->mac[2] != ':' ||
