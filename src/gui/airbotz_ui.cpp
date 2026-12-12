@@ -17,6 +17,7 @@
 #include <QTimeZone>
 #include <QLocalSocket>
 #include <QTimer>
+#include <QProcess>
 #include <QHash>
 #include <QRegularExpression>
 #include <QFontDatabase>
@@ -59,7 +60,9 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
     QLabel *daemonBadge{}, *daemonStateLabel{};
-    QTableWidget *networkLanTable{}, *networkHistoryTable{};
+    QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{};
+    QLabel *networkConnectionsStatus{};
+    bool networkConnectionsQueryActive=false;
     QDialog *networkHistoryDialog{};
     QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
     QPushButton *networkPrevious{}, *networkNext{}, *networkHistoryButton{};
@@ -707,6 +710,32 @@ class AirBotzDashboard final : public QMainWindow {
             if(networkHistoryOffset+25<networkHistoryTotal) { networkHistoryOffset+=25; refreshNetworkHistory(); }
         });
 
+        auto *connections=panel(); auto *cb=new QVBoxLayout(connections);
+        cb->setContentsMargins(12,9,12,9); cb->setSpacing(6);
+        auto *connectionHead=new QHBoxLayout;
+        connectionHead->addWidget(label("Conexiones activas","font-size:14px;font-weight:750;color:#172338;"));
+        connectionHead->addStretch();
+        connectionHead->addWidget(label("SOCKETS LOCALES · SOLO LECTURA","font-size:9px;font-weight:800;color:#64748b;"));
+        cb->addLayout(connectionHead);
+        networkConnectionsStatus=label("Consultando sockets del sistema…","font-size:10px;color:#64748b;");
+        cb->addWidget(networkConnectionsStatus);
+        networkConnectionsTable=new QTableWidget(25,7);
+        networkConnectionsTable->setHorizontalHeaderLabels({"USUARIO","PROCESO","PID","PROTOCOLO","IP:PUERTO LOCAL","IP:PUERTO REMOTO","ESTADO"});
+        networkConnectionsTable->verticalHeader()->hide();
+        networkConnectionsTable->setShowGrid(false);
+        networkConnectionsTable->setAlternatingRowColors(true);
+        networkConnectionsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkConnectionsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkConnectionsTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        networkConnectionsTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkConnectionsTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        networkConnectionsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        networkConnectionsTable->horizontalHeader()->setStretchLastSection(true);
+        networkConnectionsTable->verticalHeader()->setDefaultSectionSize(27);
+        networkConnectionsTable->setFixedHeight(25*27+58);
+        cb->addWidget(networkConnectionsTable);
+        v->addWidget(connections);
+
         auto *health=new QHBoxLayout; health->setSpacing(8);
         addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
         addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
@@ -767,6 +796,66 @@ class AirBotzDashboard final : public QMainWindow {
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
 
+    void refreshNetworkConnections() {
+        if(networkConnectionsQueryActive || !networkConnectionsTable) return;
+        networkConnectionsQueryActive=true;
+        auto *process=new QProcess(this);
+        QObject::connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
+            [this,process](int exitCode,QProcess::ExitStatus exitStatus) {
+                networkConnectionsQueryActive=false;
+                const QByteArray output=process->readAllStandardOutput();
+                const QByteArray errors=process->readAllStandardError();
+                networkConnectionsTable->clearContents();
+                networkConnectionsTable->setRowCount(25);
+                if(exitStatus!=QProcess::NormalExit || exitCode!=0) {
+                    networkConnectionsStatus->setText(QStringLiteral("No se pudieron consultar los sockets: %1")
+                        .arg(QString::fromLocal8Bit(errors).trimmed().isEmpty()?QStringLiteral("sockstat terminó con error"):
+                             QString::fromLocal8Bit(errors).trimmed()));
+                    process->deleteLater();
+                    return;
+                }
+                const QStringList lines=QString::fromLocal8Bit(output).split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                int row=0, total=0;
+                for(const QString &line:lines) {
+                    const QString trimmed=line.trimmed();
+                    if(trimmed.isEmpty() || trimmed.startsWith("USER")) continue;
+                    const QStringList fields=trimmed.split(QRegularExpression("\\\\s+"),Qt::SkipEmptyParts);
+                    if(fields.size()<7) continue;
+                    bool pidOk=false;
+                    (void)fields.at(2).toLongLong(&pidOk);
+                    if(!pidOk) continue;
+                    ++total;
+                    if(row>=25) continue;
+                    const QString protocol=fields.at(4);
+                    const QString local=fields.at(5);
+                    const QString remote=fields.at(6);
+                    QString state=QStringLiteral("—");
+                    if(protocol.startsWith("tcp",Qt::CaseInsensitive))
+                        state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
+                            QStringLiteral("CONECTADA");
+                    else if(protocol.startsWith("udp",Qt::CaseInsensitive))
+                        state=remote=="*:*"?QStringLiteral("SIN CONEXIÓN REMOTA"):
+                            QStringLiteral("ASOCIADA");
+                    const QStringList cells={fields.at(0),fields.at(1),fields.at(2),protocol,local,remote,state};
+                    for(int col=0;col<cells.size();++col) {
+                        auto *item=new QTableWidgetItem(cells.at(col));
+                        if(col>=2 && col<=5) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                        networkConnectionsTable->setItem(row,col,item);
+                    }
+                    ++row;
+                }
+                networkConnectionsStatus->setText(QStringLiteral("%1 sockets detectados · mostrando %2 · actualización automática cada 5 segundos. El estado se deduce de los extremos publicados por sockstat.")
+                    .arg(total).arg(row));
+                process->deleteLater();
+            });
+        QObject::connect(process,&QProcess::errorOccurred,this,[this,process](QProcess::ProcessError) {
+            networkConnectionsQueryActive=false;
+            if(networkConnectionsStatus) networkConnectionsStatus->setText("No se pudo ejecutar /usr/bin/sockstat.");
+            process->deleteLater();
+        });
+        process->start("/usr/bin/sockstat",QStringList{"-46"});
+    }
+
     void refreshNetworkData() {
         requestIpc("STATUS",[this](const QByteArray &line) {
             if(!line.startsWith("OK schema=1")) {
@@ -797,6 +886,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkReadErrorsValue->setText(x.value("network_read_errors","—"));
         });
         refreshNetworkLan();
+        refreshNetworkConnections();
     }
 
     void refreshNetworkLan() {
