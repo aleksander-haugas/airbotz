@@ -89,6 +89,20 @@ int main(void)
         assert(storage_save_ipv6_trusted_routers(&ipv6, 1) == -1);
     }
 
+    /* Equivalent IPv6 spellings must not create duplicate trusted routers. */
+    {
+        struct storage_ipv6_trusted_router duplicate[2];
+        memset(duplicate, 0, sizeof(duplicate));
+        snprintf(duplicate[0].address, sizeof(duplicate[0].address), "fe80::1");
+        snprintf(duplicate[1].address, sizeof(duplicate[1].address),
+                 "fe80:0:0:0:0:0:0:1");
+        snprintf(duplicate[0].mac, sizeof(duplicate[0].mac),
+                 "02:00:00:00:00:01");
+        snprintf(duplicate[1].mac, sizeof(duplicate[1].mac),
+                 "02:00:00:00:00:02");
+        assert(storage_save_ipv6_trusted_routers(duplicate, 2) == -1);
+    }
+
     /* Gateway baselines must contain unicast IPv4 and MAC identities. */
     {
         struct storage_arp_gateway gateway, loaded_gateway;
