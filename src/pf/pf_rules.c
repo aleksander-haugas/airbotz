@@ -127,7 +127,7 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
   while(*tail==' '||*tail=='\t')tail++;
   if(*tail!=']')return -1;
   tail++;while(*tail==' '||*tail=='\t')tail++;
-  return *tail=='\\0'?0:-1;
+  return *tail=='\0'?0:-1;
  }
  if(strlen(p)>=24 && p[3]==' ' && p[7]==' ' && p[10]==' ' &&
     p[13]==':' && p[16]==':' && p[19]==' ') {
