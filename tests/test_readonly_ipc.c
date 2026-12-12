@@ -50,8 +50,7 @@ client_child(const char *path, int gate_fd, const char *request,
     if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
             (int)sizeof(address.sun_path) ||
         connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-        write(fd, request, strlen(request)) != (ssize_t)strlen(request) ||
-        shutdown(fd, SHUT_WR) != 0)
+        write(fd, request, strlen(request)) != (ssize_t)strlen(request))
         _exit(12);
     if (write(gate_fd, "R", 1) != 1)
         _exit(13);
