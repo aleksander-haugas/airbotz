@@ -1,4 +1,5 @@
 #include "pf.h"
+#include "pf_rules.h"
 #include "logger.h"
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -497,6 +498,22 @@ int pf_temp_snapshot(char entries[][PF_IP_LEN], size_t capacity,
 int pf_perm_snapshot(char entries[][PF_IP_LEN], size_t capacity,
                      size_t *count) {
     return table_snapshot(perm_table, entries, capacity, count);
+}
+
+int pf_rules_snapshot(struct pf_rules_report *report) {
+    char *const args[] = {(char *)pfctl_path, "-vvsr", NULL};
+    char *output = NULL;
+    size_t length = 0;
+    int rc;
+
+    if (!report)
+        return -1;
+    memset(report, 0, sizeof(*report));
+    if (run_pfctl_capture(args, &output, &length) != 0)
+        return -1;
+    rc = pf_rules_parse_verbose(output, length, report);
+    free(output);
+    return rc;
 }
 
 void pf_shutdown(void) {
