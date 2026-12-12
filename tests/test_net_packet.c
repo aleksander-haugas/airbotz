@@ -341,6 +341,36 @@ test_ipv6_udp_tcp_snaplen_truncation(void)
 
 
 static void
+test_ipv6_fragment_reserved_bits(void)
+{
+    unsigned char bytes[14 + 40 + 8 + 8] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv6_udp_observation observation;
+
+    ethernet(bytes, 0x86dd);
+    bytes[14] = 0x60;
+    put16(bytes + 18, 16);
+    bytes[20] = 44; /* Atomic Fragment header, followed by UDP. */
+    bytes[21] = 64;
+    bytes[54] = 17;
+    put16(bytes + 62, 53000);
+    put16(bytes + 64, 53);
+    put16(bytes + 66, 8);
+    put16(bytes + 68, 0x1234);
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv6_udp(&packet, &observation) == 1);
+
+    bytes[55] = 1; /* Reserved octet must be zero. */
+    assert(net_packet_parse_ipv6_udp(&packet, &observation) == -1);
+    bytes[55] = 0;
+
+    put16(bytes + 56, 0x0002); /* Reserved bits in offset/flags field. */
+    assert(net_packet_parse_ipv6_udp(&packet, &observation) == -1);
+}
+
+
+static void
 test_ipv6_extension_chain_limit(void)
 {
     unsigned char bytes[14 + 40 + 9 * 8 + 20] = { 0 };
@@ -750,6 +780,7 @@ main(void)
     test_ipv6_tcp_with_hop_by_hop();
     test_ipv6_udp_and_bad_checksum();
     test_ipv6_udp_tcp_snaplen_truncation();
+    test_ipv6_fragment_reserved_bits();
     test_ipv6_extension_chain_limit();
     test_ipv6_fragment_partial_final_byte();
     test_ipv6_fragment_context_reuse();
