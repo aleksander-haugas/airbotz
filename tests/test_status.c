@@ -167,7 +167,6 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
     char lock_path[256], storage_file[512];
 
     if (config[0]) (void)unlink(config);
-    if (pfctl_fixture[0]) (void)unlink(pfctl_fixture);
     if (ssh_log[0]) (void)unlink(ssh_log);
     if (log_file[0]) (void)unlink(log_file);
     if (storage[0]) {
@@ -248,9 +247,9 @@ main(void)
             (int)sizeof(pfctl_fixture) ||
         write_text_file(pfctl_fixture,
             "#!/bin/sh\\n"
-            "printf '%s\\\\n' "
+            "printf '%s\\n' "
             "'@7 pass in quick on lo0 inet from any to any' "
-            "' [ Evaluations: 100 Packets: 42 Bytes: 4096 States: 0 ]'\\n") != 0 ||
+            "' [ Evaluations: 100 Packets: 42 Bytes: 4096 States: 0 ]'\n") != 0 ||
         chmod(pfctl_fixture, 0700) != 0 ||
         mkdir(storage, 0700) != 0 ||
         write_text_file(ssh_log, "") != 0)
