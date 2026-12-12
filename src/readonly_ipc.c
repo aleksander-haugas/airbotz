@@ -275,9 +275,9 @@ readonly_ipc_process(void)
                 return 0;
             }
             chunk_length = (size_t)n;
-            newline = memchr(input, '\\n', chunk_length);
-            if (memchr(input, '\\0', chunk_length) != NULL ||
-                memchr(input, '\\r', chunk_length) != NULL ||
+            newline = memchr(input, '\n', chunk_length);
+            if (memchr(input, '\0', chunk_length) != NULL ||
+                memchr(input, '\r', chunk_length) != NULL ||
                 (newline && newline != input + chunk_length - 1U)) {
                 close(client);
                 return 0;
