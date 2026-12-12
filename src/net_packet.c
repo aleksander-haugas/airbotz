@@ -629,8 +629,8 @@ int
 net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     struct net_ipv6_udp_observation *observation)
 {
-    size_t offset = 14, available, payload_length, transport_offset;
-    size_t transport_length;
+    size_t offset = 14, available, payload_length, available_payload;
+    size_t transport_offset, transport_length, captured_transport_length;
     uint16_t ether_type, udp_length;
     uint8_t next_header;
     const unsigned char *ip6, *udp;
@@ -652,16 +652,19 @@ net_packet_parse_ipv6_udp(const struct net_capture_packet *packet,
     if ((ip6[0] >> 4) != 6)
         return -1;
     payload_length = read_be16(ip6 + 4);
-    if (payload_length > available - 40)
-        return -1;
-    walk_result = ipv6_transport_offset(ip6, payload_length, payload_length, &next_header,
-                                        &transport_offset);
+    available_payload = available - 40;
+    if (available_payload > payload_length)
+        available_payload = payload_length;
+    walk_result = ipv6_transport_offset(ip6, payload_length,
+        available_payload, &next_header, &transport_offset);
     if (walk_result <= 0)
         return walk_result;
     if (next_header != 17)
         return 0;
     transport_length = 40 + payload_length - transport_offset;
-    if (transport_length < 8)
+    captured_transport_length =
+        40 + available_payload - transport_offset;
+    if (transport_length < 8 || captured_transport_length < 8)
         return -1;
     udp = ip6 + transport_offset;
     udp_length = read_be16(udp + 4);
@@ -684,8 +687,9 @@ int
 net_packet_parse_ipv6_tcp(const struct net_capture_packet *packet,
     struct net_ipv6_tcp_observation *observation)
 {
-    size_t offset = 14, available, payload_length, transport_offset;
-    size_t transport_length, tcp_header_length;
+    size_t offset = 14, available, payload_length, available_payload;
+    size_t transport_offset, transport_length, captured_transport_length;
+    size_t tcp_header_length;
     uint16_t ether_type;
     uint8_t next_header;
     const unsigned char *ip6, *tcp;
@@ -707,20 +711,24 @@ net_packet_parse_ipv6_tcp(const struct net_capture_packet *packet,
     if ((ip6[0] >> 4) != 6)
         return -1;
     payload_length = read_be16(ip6 + 4);
-    if (payload_length > available - 40)
-        return -1;
-    walk_result = ipv6_transport_offset(ip6, payload_length, payload_length,
-                                        &next_header, &transport_offset);
+    available_payload = available - 40;
+    if (available_payload > payload_length)
+        available_payload = payload_length;
+    walk_result = ipv6_transport_offset(ip6, payload_length,
+        available_payload, &next_header, &transport_offset);
     if (walk_result <= 0)
         return walk_result;
     if (next_header != 6)
         return 0;
     transport_length = 40 + payload_length - transport_offset;
-    if (transport_length < 20)
+    captured_transport_length =
+        40 + available_payload - transport_offset;
+    if (transport_length < 20 || captured_transport_length < 20)
         return -1;
     tcp = ip6 + transport_offset;
     tcp_header_length = (size_t)(tcp[12] >> 4) * 4U;
-    if (tcp_header_length < 20 || tcp_header_length > transport_length)
+    if (tcp_header_length < 20 || tcp_header_length > transport_length ||
+        tcp_header_length > captured_transport_length)
         return -1;
 
     memset(observation, 0, sizeof(*observation));
