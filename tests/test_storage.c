@@ -433,7 +433,7 @@ int main(void)
         assert(snprintf(path, sizeof(path), "%s/ssh_blocking.list", dir) <
                (int)sizeof(path));
         for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
-            assert(snprintf(record, sizeof(record), "192.0.2.90 2 %s\\n",
+            assert(snprintf(record, sizeof(record), "192.0.2.90 2 %s\n",
                             bad_timestamps[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
@@ -446,7 +446,7 @@ int main(void)
                (int)sizeof(path));
         for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
             assert(snprintf(record, sizeof(record),
-                "%s em0 192.0.2.20 02:00:00:00:00:01 rule low low\\n",
+                "%s em0 192.0.2.20 02:00:00:00:00:01 rule low low\n",
                 bad_timestamps[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
@@ -459,7 +459,7 @@ int main(void)
                (int)sizeof(path));
         for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
             assert(snprintf(record, sizeof(record),
-                "%s em0 2001:db8::20 02:00:00:00:00:01 rule low low\\n",
+                "%s em0 2001:db8::20 02:00:00:00:00:01 rule low low\n",
                 bad_timestamps[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
@@ -472,7 +472,7 @@ int main(void)
                (int)sizeof(path));
         for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
             assert(snprintf(record, sizeof(record),
-                "em0 192.0.2.20 02:00:00:00:00:01 %s 2 3\\n",
+                "em0 192.0.2.20 02:00:00:00:00:01 %s 2 3\n",
                 bad_timestamps[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
@@ -485,7 +485,7 @@ int main(void)
                (int)sizeof(path));
         for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
             assert(snprintf(record, sizeof(record),
-                "em0 2001:db8::20 02:00:00:00:00:01 %s 2 3\\n",
+                "em0 2001:db8::20 02:00:00:00:00:01 %s 2 3\n",
                 bad_timestamps[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             loaded_count = 77;
