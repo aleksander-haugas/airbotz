@@ -1,5 +1,6 @@
 #include "core.h"
 #include "ipc.h"
+#include "pf.h"
 
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -166,6 +167,7 @@ cleanup_test_files(const char *base, const char *config, const char *ssh_log,
     char lock_path[256], storage_file[512];
 
     if (config[0]) (void)unlink(config);
+    if (pfctl_fixture[0]) (void)unlink(pfctl_fixture);
     if (ssh_log[0]) (void)unlink(ssh_log);
     if (log_file[0]) (void)unlink(log_file);
     if (storage[0]) {
@@ -200,6 +202,7 @@ main(void)
     char base[] = "/tmp/airbotz-status.XXXXXX";
     char config[256] = {0}, ssh_log[256] = {0}, log_file[256] = {0};
     char storage[256] = {0}, socket_path[104] = {0};
+    char pfctl_fixture[256] = {0};
     char readonly_path[104] = {0}, readonly_lock_path[112] = {0};
     char config_text[1200], response[IPC_RESPONSE_SIZE];
     char inventory_path[512], inventory_fixture[1024], expected_lan[1024];
@@ -241,7 +244,15 @@ main(void)
         goto cleanup;
     readonly_paths_reserved = 1;
 
-    if (mkdir(storage, 0700) != 0 ||
+    if (snprintf(pfctl_fixture, sizeof(pfctl_fixture), "%s/pfctl-fixture", base) >=
+            (int)sizeof(pfctl_fixture) ||
+        write_text_file(pfctl_fixture,
+            "#!/bin/sh\\n"
+            "printf '%s\\\\n' "
+            "'@7 pass in quick on lo0 inet from any to any' "
+            "' [ Evaluations: 100 Packets: 42 Bytes: 4096 States: 0 ]'\\n") != 0 ||
+        chmod(pfctl_fixture, 0700) != 0 ||
+        mkdir(storage, 0700) != 0 ||
         write_text_file(ssh_log, "") != 0)
         goto cleanup;
     test_now = time(NULL);
@@ -295,6 +306,7 @@ main(void)
     if (child < 0)
         goto cleanup;
     if (child == 0) {
+        pf_test_set_command_path(pfctl_fixture);
         if (core_init(config) != 0)
             _exit(2);
         /* Duplicate init must fail without disturbing the live daemon. */
@@ -369,6 +381,13 @@ main(void)
         if (!ready)
             rc = 1;
     }
+
+    /* PF_RULES_PAGE returns a real parsed rule snapshot from an isolated pfctl fixture. */
+    if (rc == 0) failure_stage = "read-only PF rules page positive snapshot";
+    if (rc == 0 &&
+        readonly_child_request(readonly_path, "PF_RULES_PAGE 0\\n",
+            "OK schema=1 rules_total=1 rules_offset=0 rules_count=1 rules_next=end rules_b64=N3xwYXNzfGlufGluZXR8NDJ8NDA5NnxwYXNzIGluIHF1aWNrIG9uIGxvMCBpbmV0IGZyb20gYW55IHRvIGFueQo=\\n") != 0)
+        rc = 1;
 
     /* PF_RULES_PAGE rejects malformed offsets before any pfctl snapshot is attempted. */
     if (rc == 0) failure_stage = "read-only PF rules page request validation";
