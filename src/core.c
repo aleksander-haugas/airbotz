@@ -10606,6 +10606,71 @@ handle_readonly_status(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR command not allowed\n");
         return -1;
     }
+    if (strncmp(request, "PF_RULES_PAGE ", 14) == 0) {
+        char *end = NULL;
+        unsigned long offset;
+        struct pf_rules_report report;
+        size_t emitted, count, used_local = 0, i;
+        int n;
+
+        errno = 0;
+        offset = strtoul(request + 14, &end, 10);
+        if (errno != 0 || !end || end == request + 14 || *end != '\\0' ||
+            request[14] == '-' || offset > PF_RULES_MAX) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid PF rules page request\\n");
+            return -1;
+        }
+        if (pf_rules_snapshot(&report) != 0) {
+            (void)snprintf(response, response_size,
+                "ERROR active PF rules unavailable\\n");
+            return -1;
+        }
+        count = report.rule_count;
+        if ((size_t)offset > count) {
+            (void)snprintf(response, response_size,
+                "ERROR PF rules offset exceeds record count %zu\\n", count);
+            return -1;
+        }
+        emitted = count - (size_t)offset;
+        if (emitted > 12U) emitted = 12U;
+        n = snprintf(response, response_size,
+            "OK schema=1 rules_total=%zu rules_offset=%lu rules_count=%zu rules_next=",
+            count, offset, emitted);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used_local = (size_t)n;
+        if ((size_t)offset + emitted < count) {
+            n = snprintf(response + used_local, response_size - used_local,
+                "%zu rules=", (size_t)offset + emitted);
+        } else {
+            n = snprintf(response + used_local, response_size - used_local,
+                "end rules=");
+        }
+        if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+        used_local += (size_t)n;
+        for (i = 0; i < emitted; i++) {
+            const struct pf_rule_record *rule = &report.rules[(size_t)offset + i];
+            const char *action = rule->action == PF_RULE_ACTION_PASS ? "pass" : "block";
+            const char *direction = rule->direction == PF_RULE_DIRECTION_IN ? "in" :
+                rule->direction == PF_RULE_DIRECTION_OUT ? "out" : "any";
+            const char *family = rule->family == PF_RULE_FAMILY_INET ? "inet" :
+                rule->family == PF_RULE_FAMILY_INET6 ? "inet6" : "any";
+            n = snprintf(response + used_local, response_size - used_local,
+                "%s%u,%s,%s,%s,%llu,%llu,",
+                i ? ";" : "", rule->number, action, direction, family,
+                (unsigned long long)rule->packets,
+                (unsigned long long)rule->bytes);
+            if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+            used_local += (size_t)n;
+            if (audit_page_append_b64(response, response_size, &used_local,
+                    "rule", rule->text, strnlen(rule->text, sizeof(rule->text))) != 0)
+                return -1;
+        }
+        if (used_local + 2U > response_size) return -1;
+        response[used_local++] = '\\n';
+        response[used_local] = '\\0';
+        return 0;
+    }
     if (strncmp(request, "LAN_DEVICE ", 11) == 0) {
         char mac_text[32], offset_text[32], canonical_ip[16];
         char canonical_mac[18], *end = NULL, extra;
