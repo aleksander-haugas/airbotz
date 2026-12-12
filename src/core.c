@@ -27,6 +27,7 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
+#include <poll.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
@@ -10575,10 +10576,94 @@ out:
  * bounded status, LAN, audit and vulnerability pages, but never administrative
  * mutations or commands that trigger scans, package operations or downloads.
  */
+/* Privileged, bounded socket inventory for the read-only dashboard. */
+static int
+readonly_connections_page(char *response, size_t response_size)
+{
+    int pipefd[2], n, status = 0;
+    pid_t pid;
+    char output[65536], payload[49152];
+    size_t output_used = 0, payload_used = 0, rows = 0, total = 0;
+    struct pollfd pfd;
+
+    if (!response || response_size < 128 || pipe(pipefd) != 0) return -1;
+    pid = fork();
+    if (pid < 0) { close(pipefd[0]); close(pipefd[1]); return -1; }
+    if (pid == 0) {
+        int nullfd;
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0) _exit(127);
+        close(pipefd[1]);
+        nullfd = open("/dev/null", O_WRONLY);
+        if (nullfd >= 0) { (void)dup2(nullfd, STDERR_FILENO); close(nullfd); }
+        execl("/usr/bin/sockstat", "sockstat", "-46", (char *)NULL);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    pfd.fd = pipefd[0]; pfd.events = POLLIN | POLLHUP; pfd.revents = 0;
+    n = poll(&pfd, 1, 2000);
+    if (n <= 0) {
+        close(pipefd[0]); (void)kill(pid, SIGKILL); (void)waitpid(pid, &status, 0);
+        (void)snprintf(response, response_size, "ERROR sockstat timeout or unavailable\n");
+        return -1;
+    }
+    while (output_used < sizeof(output)) {
+        ssize_t got = read(pipefd[0], output + output_used, sizeof(output) - output_used);
+        if (got > 0) output_used += (size_t)got;
+        else if (got < 0 && errno == EINTR) continue;
+        else break;
+    }
+    close(pipefd[0]);
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0 || output_used == 0 || output_used == sizeof(output)) {
+        (void)snprintf(response, response_size, "ERROR sockstat failed or output exceeded limit\n");
+        return -1;
+    }
+    output[output_used] = '\0';
+    {
+        char *cursor = output;
+        while (cursor && *cursor) {
+            char *next = strchr(cursor, '\n');
+            char *tokens[7], *save = NULL, *tok;
+            size_t count = 0;
+            if (next) *next = '\0';
+            tok = strtok_r(cursor, " \t", &save);
+            while (tok && count < 7) { tokens[count++] = tok; tok = strtok_r(NULL, " \t", &save); }
+            if (count == 7 && strcmp(tokens[0], "USER") != 0) {
+                char *end = NULL;
+                (void)strtol(tokens[2], &end, 10);
+                if (end && *end == '\0') {
+                    total++;
+                    if (rows < 25U) {
+                        int written = snprintf(payload + payload_used, sizeof(payload) - payload_used,
+                            "%s%s@%s@%s@%s@%s@%s", rows ? "\n" : "",
+                            tokens[0], tokens[1], tokens[2], tokens[4], tokens[5], tokens[6]);
+                        if (written < 0 || (size_t)written >= sizeof(payload) - payload_used) return -1;
+                        payload_used += (size_t)written; rows++;
+                    }
+                }
+            }
+            cursor = next ? next + 1 : NULL;
+        }
+    }
+    n = snprintf(response, response_size, "OK schema=1 connections_total=%zu connections_count=%zu",
+        total, rows);
+    if (n < 0 || (size_t)n >= response_size) return -1;
+    {
+        size_t used = (size_t)n;
+        if (audit_page_append_b64(response, response_size, &used,
+                "connections_b64", payload, payload_used) != 0 || used + 2U > response_size) return -1;
+        response[used++] = '\n'; response[used] = '\0';
+    }
+    return 0;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strcmp(request, "CONNECTIONS_PAGE") == 0)
+        return readonly_connections_page(response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
