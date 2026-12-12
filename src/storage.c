@@ -1126,6 +1126,27 @@ storage_mac_is_unicast(const unsigned char mac[6])
 }
 
 static int
+storage_parse_u64_decimal(const char *text, uint64_t *value)
+{
+    uint64_t parsed = 0;
+    const unsigned char *p = (const unsigned char *)text;
+
+    if (!p || !*p || !value)
+        return 0;
+    for (; *p; p++) {
+        unsigned digit;
+        if (*p < '0' || *p > '9')
+            return 0;
+        digit = (unsigned)(*p - '0');
+        if (parsed > (UINT64_MAX - digit) / 10)
+            return 0;
+        parsed = parsed * 10 + digit;
+    }
+    *value = parsed;
+    return 1;
+}
+
+static int
 valid_network_device(const struct storage_network_device *entry)
 {
     unsigned char address[4], mac[6];
@@ -1171,8 +1192,9 @@ storage_load_network_devices(struct storage_network_device *entries,
 {
     char line[256], interface_name[16], ipv4[16], mac[18], extra;
     char ssid_hex[65], network_ipv4[16], network_source[16];
+    char observations_text[21];
     long long first_seen, last_seen;
-    unsigned long long observations;
+    uint64_t observations;
     unsigned network_prefix, reappearances;
     FILE *f;
     size_t used = 0;
@@ -1203,11 +1225,12 @@ storage_load_network_devices(struct storage_network_device *entries,
         network_prefix = 0;
         reappearances = 0;
         fields = sscanf(line,
-            "%15s %15s %17s %lld %lld %llu %64s %15s %u %15s %u %c",
+            "%15s %15s %17s %lld %lld %20s %64s %15s %u %15s %u %c",
             interface_name, ipv4, mac, &first_seen, &last_seen,
-            &observations, ssid_hex, network_ipv4, &network_prefix,
+            observations_text, ssid_hex, network_ipv4, &network_prefix,
             network_source, &reappearances, &extra);
-        if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity) {
+        if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity ||
+            !storage_parse_u64_decimal(observations_text, &observations)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1232,10 +1255,9 @@ storage_load_network_devices(struct storage_network_device *entries,
         }
         entry->first_seen = (time_t)first_seen;
         entry->last_seen = (time_t)last_seen;
-        entry->observations = (uint64_t)observations;
+        entry->observations = observations;
         if ((long long)entry->first_seen != first_seen ||
             (long long)entry->last_seen != last_seen ||
-            (unsigned long long)entry->observations != observations ||
             !valid_network_device(entry)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
@@ -1309,8 +1331,9 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
                           size_t capacity, size_t *count)
 {
     char line[192], interface_name[16], ipv6[INET6_ADDRSTRLEN], mac[18], extra;
+    char observations_text[21];
     long long first_seen, last_seen;
-    unsigned long long observations;
+    uint64_t observations;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1322,9 +1345,10 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ipv6_device *entry;
-        if (sscanf(line, "%15s %45s %17s %lld %lld %llu %c",
+        if (sscanf(line, "%15s %45s %17s %lld %lld %20s %c",
                    interface_name, ipv6, mac, &first_seen, &last_seen,
-                   &observations, &extra) != 6 || used >= capacity) {
+                   observations_text, &extra) != 6 || used >= capacity ||
+            !storage_parse_u64_decimal(observations_text, &observations)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
         entry = &entries[used];
@@ -1334,10 +1358,9 @@ storage_load_ipv6_devices(struct storage_ipv6_device *entries,
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
         entry->first_seen = (time_t)first_seen;
         entry->last_seen = (time_t)last_seen;
-        entry->observations = (uint64_t)observations;
+        entry->observations = observations;
         if ((long long)entry->first_seen != first_seen ||
             (long long)entry->last_seen != last_seen ||
-            (unsigned long long)entry->observations != observations ||
             !valid_ipv6_device(entry)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
