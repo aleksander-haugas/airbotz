@@ -5,6 +5,7 @@
 int main(void) {
  static const char sample[]=
  "No ALTQ support in kernel\n"
+ "ALTQ related functions disabled\n"
  "@0 scrub in on wlan0 all fragment reassemble\n"
  "\t[ Evaluations: 100 Packets: 80 Bytes: 9000 States: 0 ]\n"
  " [ Last Active Time: 2026-12-06 16:27:35 ]\n"
@@ -39,7 +40,7 @@ int main(void) {
  "kde_peers\n";
  struct pf_rules_report r;struct pf_table_inventory inv;
  assert(pf_rules_parse_verbose(sample,sizeof(sample)-1,&r)==0);
- assert(r.rule_count==8&&r.ignored_non_filter_rules==1&&r.ignored_preamble_lines==1);
+ assert(r.rule_count==8&&r.ignored_non_filter_rules==1&&r.ignored_preamble_lines==2);
  assert(r.pass_rules==4&&r.block_rules==4);
  assert(r.broad_outbound_pass_rules==1&&r.inbound_any_source_service_rules==1);
  assert(r.inbound_any_source_ssh_pass_rules==1);
@@ -108,6 +109,9 @@ int main(void) {
  assert(pf_rules_parse_verbose(duplicate_states,sizeof(duplicate_states)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_state_creations,sizeof(duplicate_state_creations)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_same_line,sizeof(duplicate_same_line)-1,&r)==-1);
+ static const char freebsd_last_active[]=
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: Sat Dec 12 19:02:30 2026 ]\n";
  static const char malformed_last_active[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-02-30 16:27:35 ]\n";
@@ -133,6 +137,8 @@ int main(void) {
  static const char trailing_timestamp_garbage[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-12-06 16:27:35 junk ]\n";
+ assert(pf_rules_parse_verbose(freebsd_last_active,sizeof(freebsd_last_active)-1,&r)==0);
+ assert(r.rules[0].last_active_present&&strcmp(r.rules[0].last_active,"2026-12-12 19:02:30")==0);
  assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_last_active,sizeof(duplicate_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
