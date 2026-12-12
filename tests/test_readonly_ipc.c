@@ -140,6 +140,12 @@ main(void)
         readonly_ipc_shutdown();
         return 1;
     }
+    /* Trailing bytes after the newline must be rejected before dispatch. */
+    if (run_child_request(path, "STATUS\nEXTRA\n", NULL) != 0 ||
+        handler_calls != 2) {
+        readonly_ipc_shutdown();
+        return 1;
+    }
     if (run_child_request(path, "ADMIN!\n", "ERROR request unavailable\n") != 0 ||
         handler_calls != 3) {
         readonly_ipc_shutdown();
