@@ -113,8 +113,8 @@ int main(void) {
  "@1 pass out all from any to any\n"
  " [ Last Active Time: Sat Dec 12 19:02:30 2026 ]\n";
  static const char freebsd_single_digit_day[]=
- "@1 pass out all from any to any\\n"
- " [ Last Active Time: Sat Dec  6 19:02:30 2026 ]\\n";
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: Sat Dec  6 19:02:30 2026 ]\n";
  static const char malformed_last_active[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-02-30 16:27:35 ]\n";
@@ -142,7 +142,9 @@ int main(void) {
  " [ Last Active Time: 2026-12-06 16:27:35 junk ]\n";
  assert(pf_rules_parse_verbose(freebsd_last_active,sizeof(freebsd_last_active)-1,&r)==0);
  assert(r.rules[0].last_active_present&&strcmp(r.rules[0].last_active,"2026-12-12 19:02:30")==0);
- assert(pf_rules_parse_verbose(freebsd_single_digit_day,sizeof(freebsd_single_digit_day)-1,&r)==0);\n assert(strcmp(r.rules[0].last_active,"2026-12-06 19:02:30")==0);\n assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
+ assert(pf_rules_parse_verbose(freebsd_single_digit_day,sizeof(freebsd_single_digit_day)-1,&r)==0);
+ assert(strcmp(r.rules[0].last_active,"2026-12-06 19:02:30")==0);
+ assert(pf_rules_parse_verbose(malformed_last_active,sizeof(malformed_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(duplicate_last_active,sizeof(duplicate_last_active)-1,&r)==-1);
  assert(pf_rules_parse_verbose(malformed_time_shape,sizeof(malformed_time_shape)-1,&r)==-1);
  assert(pf_rules_parse_verbose(valid_leap_day,sizeof(valid_leap_day)-1,&r)==0);
