@@ -122,6 +122,13 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  if(r->last_active_present||strstr(p+1,"Last Active Time:"))return -1;
  p+=strlen("Last Active Time:");
  while(*p==' '||*p=='\t')p++;
+ if(strncmp(p,"N/A",3)==0) {
+  const char *tail=p+3;
+  while(*tail==' '||*tail=='\t')tail++;
+  if(*tail!=']')return -1;
+  tail++;while(*tail==' '||*tail=='\t')tail++;
+  return *tail=='\\0'?0:-1;
+ }
  if(strlen(p)>=24 && p[3]==' ' && p[7]==' ' && p[10]==' ' &&
     p[13]==':' && p[16]==':' && p[19]==' ') {
   const char *tail=p+24; int m;
