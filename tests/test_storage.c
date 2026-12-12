@@ -416,6 +416,85 @@ int main(void)
         assert(unlink(path) == 0);
     }
 
+    /* Persisted timestamps reject signs and values outside time_t/long long. */
+    {
+        struct storage_blocking_state blocking[1];
+        struct storage_network_finding finding[1];
+        struct storage_ipv6_network_finding finding6[1];
+        struct storage_network_device network[1];
+        struct storage_ipv6_device ipv6[1];
+        const char *bad_timestamps[] = {
+            "-1", "+1", "9223372036854775808",
+            "18446744073709551616"
+        };
+        char path[512], record[256];
+        size_t loaded_count, i;
+
+        assert(snprintf(path, sizeof(path), "%s/ssh_blocking.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
+            assert(snprintf(record, sizeof(record), "192.0.2.90 2 %s\\n",
+                            bad_timestamps[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_blocking_state(blocking, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/network_findings.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
+            assert(snprintf(record, sizeof(record),
+                "%s em0 192.0.2.20 02:00:00:00:00:01 rule low low\\n",
+                bad_timestamps[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_network_findings(finding, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/ipv6_network_findings.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
+            assert(snprintf(record, sizeof(record),
+                "%s em0 2001:db8::20 02:00:00:00:00:01 rule low low\\n",
+                bad_timestamps[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_ipv6_network_findings(finding6, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/network_devices.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
+            assert(snprintf(record, sizeof(record),
+                "em0 192.0.2.20 02:00:00:00:00:01 %s 2 3\\n",
+                bad_timestamps[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_network_devices(network, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/ipv6_devices.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_timestamps) / sizeof(bad_timestamps[0]); i++) {
+            assert(snprintf(record, sizeof(record),
+                "em0 2001:db8::20 02:00:00:00:00:01 %s 2 3\\n",
+                bad_timestamps[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_ipv6_devices(ipv6, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+    }
+
     /* Device inventory and labels require exact ASCII hexadecimal MAC octets. */
     {
         struct storage_network_device network;
