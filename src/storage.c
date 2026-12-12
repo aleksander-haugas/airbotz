@@ -803,7 +803,8 @@ int
 storage_load_arp_gateway(struct storage_arp_gateway *entry)
 {
     FILE *f;
-    char line[128], extra;
+    char line[128], confirmed_text[21], extra;
+    uint64_t confirmed_value;
     int fd, confirmed;
 
     if (!entry)
@@ -818,9 +819,11 @@ storage_load_arp_gateway(struct storage_arp_gateway *entry)
         return -1;
     }
     if (read_record(f, line, sizeof(line)) != 1 ||
-        sscanf(line, "%15s %15s %17s %d %c",
+        sscanf(line, "%15s %15s %17s %20s %c",
                entry->interface_name, entry->ipv4, entry->mac,
-               &confirmed, &extra) != 4) {
+               confirmed_text, &extra) != 4 ||
+        !storage_parse_u64_decimal(confirmed_text, &confirmed_value) ||
+        confirmed_value > 1) {
         storage_cleanup_stream(f);
         errno = EINVAL;
         return -1;
@@ -835,6 +838,7 @@ storage_load_arp_gateway(struct storage_arp_gateway *entry)
     }
     if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0)
         return -1;
+    confirmed = (int)confirmed_value;
     entry->confirmed = confirmed;
     if (!valid_arp_gateway_entry(entry)) {
         errno = EINVAL;
