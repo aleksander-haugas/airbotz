@@ -852,7 +852,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkConnectionsStatus->setText(
                 QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
                     .arg(total).arg(row));
-        },65536);
+        },131072);
     }
 
     void refreshNetworkData() {
