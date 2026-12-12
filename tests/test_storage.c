@@ -94,6 +94,27 @@ int main(void)
         struct storage_arp_gateway gateway, loaded_gateway;
         char path[512];
 
+        memset(&gateway, 'A', sizeof(gateway));
+        assert(storage_save_arp_gateway(&gateway) == -1);
+
+        memset(&gateway, 0, sizeof(gateway));
+        memset(gateway.interface_name, 'A', sizeof(gateway.interface_name));
+        snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
+        snprintf(gateway.mac, sizeof(gateway.mac), "02:00:00:00:00:01");
+        assert(storage_save_arp_gateway(&gateway) == -1);
+
+        memset(&gateway, 0, sizeof(gateway));
+        snprintf(gateway.interface_name, sizeof(gateway.interface_name), "em0");
+        memset(gateway.ipv4, 'A', sizeof(gateway.ipv4));
+        snprintf(gateway.mac, sizeof(gateway.mac), "02:00:00:00:00:01");
+        assert(storage_save_arp_gateway(&gateway) == -1);
+
+        memset(&gateway, 0, sizeof(gateway));
+        snprintf(gateway.interface_name, sizeof(gateway.interface_name), "em0");
+        snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
+        memset(gateway.mac, 'A', sizeof(gateway.mac));
+        assert(storage_save_arp_gateway(&gateway) == -1);
+
         memset(&gateway, 0, sizeof(gateway));
         snprintf(gateway.interface_name, sizeof(gateway.interface_name), "em0");
         snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
