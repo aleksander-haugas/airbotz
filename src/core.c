@@ -10615,7 +10615,7 @@ handle_readonly_status(const char *request, char *response,
 
         errno = 0;
         offset = strtoul(request + 14, &end, 10);
-        if (errno != 0 || !end || end == request + 14 || *end != '\\0' ||
+        if (errno != 0 || !end || end == request + 14 || *end != '\0' ||
             request[14] == '-' || offset > PF_RULES_MAX) {
             (void)snprintf(response, response_size,
                 "ERROR invalid PF rules page request\\n");
@@ -10667,8 +10667,8 @@ handle_readonly_status(const char *request, char *response,
                 return -1;
         }
         if (used_local + 2U > response_size) return -1;
-        response[used_local++] = '\\n';
-        response[used_local] = '\\0';
+        response[used_local++] = '\n';
+        response[used_local] = '\0';
         return 0;
     }
     if (strncmp(request, "LAN_DEVICE ", 11) == 0) {
