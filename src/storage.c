@@ -107,6 +107,8 @@ static const char *arp_gateway_name = "arp_gateway.baseline";
 static const char *network_devices_name = "network_devices.list";
 static const char *ipv6_devices_name = "ipv6_devices.list";
 
+static int storage_parse_u64_decimal(const char *text, uint64_t *value);
+
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
  * relative to an already-open directory descriptor, and O_NOFOLLOW prevents
