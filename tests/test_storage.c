@@ -91,14 +91,14 @@ int main(void)
         snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
 
         snprintf(path, sizeof(path), "%s/arp_gateway.baseline", dir);
-        write_bytes(path, "em0 192.0.2.1 01:00:00:00:00:01 1\\n",
-                    sizeof("em0 192.0.2.1 01:00:00:00:00:01 1\\n") - 1);
+        write_bytes(path, "em0 192.0.2.1 01:00:00:00:00:01 1\n",
+                    sizeof("em0 192.0.2.1 01:00:00:00:00:01 1\n") - 1);
         assert(storage_load_arp_gateway(&loaded_gateway) == -1);
-        write_bytes(path, "em0 192.0.2.1 00:00:00:00:00:00 0\\n",
-                    sizeof("em0 192.0.2.1 00:00:00:00:00:00 0\\n") - 1);
+        write_bytes(path, "em0 192.0.2.1 00:00:00:00:00:00 0\n",
+                    sizeof("em0 192.0.2.1 00:00:00:00:00:00 0\n") - 1);
         assert(storage_load_arp_gateway(&loaded_gateway) == -1);
-        write_bytes(path, "em0 224.0.0.1 02:00:00:00:00:01 0\\n",
-                    sizeof("em0 224.0.0.1 02:00:00:00:00:01 0\\n") - 1);
+        write_bytes(path, "em0 224.0.0.1 02:00:00:00:00:01 0\n",
+                    sizeof("em0 224.0.0.1 02:00:00:00:00:01 0\n") - 1);
         assert(storage_load_arp_gateway(&loaded_gateway) == -1);
         assert(unlink(path) == 0);
     }
