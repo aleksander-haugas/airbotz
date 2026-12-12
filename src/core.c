@@ -11627,6 +11627,14 @@ core_run(void)
             if (!stopping) {
                 network_capture_process();
                 audit_worker_poll();
+                /*
+                 * Service dashboard IPC during the capture wait as well as
+                 * at the start of each maintenance cycle. This keeps bursts
+                 * of read-only GUI requests from overflowing the listen queue.
+                 */
+                if (readonly_ipc_ready && readonly_ipc_process() != 0)
+                    logger_log("ERROR",
+                        "Dashboard read-only socket processing failed");
             }
         }
     }
