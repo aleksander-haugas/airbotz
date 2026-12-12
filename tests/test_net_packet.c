@@ -147,6 +147,34 @@ test_ipv4_first_fragment(void)
 }
 
 static void
+test_ipv4_udp_declared_length(void)
+{
+    unsigned char bytes[14 + 20 + 8] = { 0 };
+    struct net_capture_packet packet;
+    struct net_ipv4_observation observation;
+
+    ethernet(bytes, 0x0800);
+    bytes[14] = 0x45;
+    put16(bytes + 16, 28);
+    bytes[22] = 64;
+    bytes[23] = 17;
+    put16(bytes + 34, 53000);
+    put16(bytes + 36, 53);
+    put16(bytes + 38, 16); /* Claims more data than this unfragmented IP packet. */
+
+    packet = packet_view(bytes, sizeof(bytes));
+    assert(net_packet_parse_ipv4(&packet, &observation) == -1);
+
+    /* A first fragment may legitimately advertise the full UDP datagram size. */
+    put16(bytes + 20, 0x2000);
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.fragmented && observation.more_fragments);
+    assert(observation.has_ports);
+    assert(observation.source_port == 53000);
+    assert(observation.destination_port == 53);
+}
+
+static void
 test_ipv4_malformed_and_non_ip(void)
 {
     unsigned char bytes[64] = { 0 };
@@ -634,6 +662,7 @@ main(void)
     test_ipv4_tcp_vlan();
     test_stacked_vlan_and_truncated_tag();
     test_ipv4_first_fragment();
+    test_ipv4_udp_declared_length();
     test_ipv4_malformed_and_non_ip();
     test_ipv4_icmp_unreachable_quote();
     test_arp_request_and_probe();
