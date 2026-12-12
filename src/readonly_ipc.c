@@ -249,45 +249,46 @@ readonly_ipc_process(void)
         deadline.tv_sec++;
         deadline.tv_nsec -= 1000000000L;
     }
-    while (used < sizeof(request) - 1U) {
-        char byte;
-        if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
-            close(client);
-            return 0;
-        }
-        n = recv(client, &byte, 1, 0);
-        if (n < 0 && (errno == EINTR || errno == EAGAIN ||
-                      errno == EWOULDBLOCK))
-            continue;
-        if (n <= 0) {
-            close(client);
-            return 0;
-        }
-        if (byte == '\0' || byte == '\r') {
-            close(client);
-            return 0;
-        }
-        if (byte == '\n')
-            break;
-        request[used++] = byte;
-    }
-    if (used == 0 || used >= sizeof(request) - 1U) {
-        close(client);
-        return 0;
-    }
-    request[used] = '\0';
     {
-        char extra;
-        n = recv(client, &extra, 1, MSG_PEEK | MSG_DONTWAIT);
-        if (n > 0) {
+        int newline_seen = 0;
+
+        for (;;) {
+            char byte;
+
+            if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
+                close(client);
+                return 0;
+            }
+            n = recv(client, &byte, 1, 0);
+            if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+                          errno == EWOULDBLOCK))
+                continue;
+            if (n < 0) {
+                close(client);
+                return 0;
+            }
+            if (n == 0)
+                break;
+            if (newline_seen || byte == '\0' || byte == '\r') {
+                close(client);
+                return 0;
+            }
+            if (byte == '\n') {
+                newline_seen = 1;
+                continue;
+            }
+            if (used >= sizeof(request) - 1U) {
+                close(client);
+                return 0;
+            }
+            request[used++] = byte;
+        }
+
+        if (!newline_seen || used == 0) {
             close(client);
             return 0;
         }
-        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK &&
-            errno != EINTR) {
-            close(client);
-            return 0;
-        }
+        request[used] = '\0';
     }
     memset(response, 0, sizeof(response));
     if (ro_handler(request, response, sizeof(response), ro_context) != 0 &&
