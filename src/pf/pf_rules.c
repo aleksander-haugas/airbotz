@@ -119,7 +119,7 @@ static int parse_last_active(const char *line,struct pf_rule_record *r) {
  char normalized[20]; unsigned year,month,day,hour,minute,second,days;
  static const char *months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
  if(!p)return 0;
- if(strstr(p+1,"Last Active Time:"))return -1;
+ if(r->last_active_present||strstr(p+1,"Last Active Time:"))return -1;
  p+=strlen("Last Active Time:");
  while(*p==' '||*p=='\t')p++;
  if(strlen(p)>=24 && p[3]==' ' && p[7]==' ' && p[10]==' ' &&
