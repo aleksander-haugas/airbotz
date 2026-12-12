@@ -1632,11 +1632,7 @@ run_client(int argc, char **argv, const char *config_path)
      */
     if (config_load(config_path, &cfg) != 0) {
         int readonly_query =
-            (argc == 2 && (strcmp(argv[1], "status") == 0 ||
-                            strcmp(argv[1], "audit") == 0)) ||
-            (argc == 4 && strcmp(argv[1], "audit") == 0 &&
-             (strcmp(argv[2], "--category") == 0 ||
-              strcmp(argv[2], "--check") == 0)) ||
+            (argc == 2 && strcmp(argv[1], "status") == 0) ||
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
              strcmp(argv[2], "list") == 0) ||
             ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
