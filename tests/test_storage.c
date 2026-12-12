@@ -103,6 +103,26 @@ int main(void)
         assert(storage_save_ipv6_trusted_routers(duplicate, 2) == -1);
     }
 
+    /* Trusted MAC fields accept only two ASCII hex digits per octet. */
+    {
+        struct storage_arp_trusted_mapping arp;
+        struct storage_ipv6_trusted_router ipv6;
+
+        memset(&arp, 0, sizeof(arp));
+        snprintf(arp.ipv4, sizeof(arp.ipv4), "192.0.2.10");
+        snprintf(arp.mac, sizeof(arp.mac), " 2:00:00:00:00:01");
+        assert(storage_save_arp_trusted(&arp, 1) == -1);
+        snprintf(arp.mac, sizeof(arp.mac), "+2:00:00:00:00:01");
+        assert(storage_save_arp_trusted(&arp, 1) == -1);
+
+        memset(&ipv6, 0, sizeof(ipv6));
+        snprintf(ipv6.address, sizeof(ipv6.address), "fe80::10");
+        snprintf(ipv6.mac, sizeof(ipv6.mac), " 2:00:00:00:00:01");
+        assert(storage_save_ipv6_trusted_routers(&ipv6, 1) == -1);
+        snprintf(ipv6.mac, sizeof(ipv6.mac), "+2:00:00:00:00:01");
+        assert(storage_save_ipv6_trusted_routers(&ipv6, 1) == -1);
+    }
+
     /* Gateway baselines must contain unicast IPv4 and MAC identities. */
     {
         struct storage_arp_gateway gateway, loaded_gateway;
