@@ -1637,8 +1637,6 @@ run_client(int argc, char **argv, const char *config_path)
             (argc == 4 && strcmp(argv[1], "audit") == 0 &&
              (strcmp(argv[2], "--category") == 0 ||
               strcmp(argv[2], "--check") == 0)) ||
-            (argc == 3 && strcmp(argv[1], "audit") == 0 &&
-             strcmp(argv[2], "cancel") == 0) ||
             (argc == 3 && strcmp(argv[1], "ip") == 0 &&
              strcmp(argv[2], "list") == 0) ||
             ((argc == 4 || argc == 5) && strcmp(argv[1], "arp") == 0 &&
