@@ -8,6 +8,7 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QStackedWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QAbstractItemView>
 #include <QHeaderView>
@@ -607,6 +608,13 @@ class AirBotzDashboard final : public QMainWindow {
         auto *page=new QWidget;
         auto *v=new QVBoxLayout(page);
         v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *networkTabs=new QTabWidget(page);
+        auto *arpTab=new QWidget(networkTabs);
+        auto *arpLayout=new QVBoxLayout(arpTab);
+        arpLayout->setContentsMargins(0,8,0,0); arpLayout->setSpacing(8);
+        auto *connectionsTab=new QWidget(networkTabs);
+        auto *connectionsLayout=new QVBoxLayout(connectionsTab);
+        connectionsLayout->setContentsMargins(0,8,0,0); connectionsLayout->setSpacing(8);
         auto addMetric=[&](QHBoxLayout *row,const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
             box->setContentsMargins(12,8,12,8); box->setSpacing(3);
@@ -621,12 +629,12 @@ class AirBotzDashboard final : public QMainWindow {
         addMetric(r1,"RED ASOCIADA",&networkContextValue,"SSID y BSSID del punto de acceso local.");
         addMetric(r1,"GATEWAY PREDETERMINADO",&networkGatewayValue,"Estado y dirección de la puerta de enlace.");
         addMetric(r1,"PAQUETES OBSERVADOS",&networkPacketsValue,"Contador acumulado de captura pasiva.");
-        v->addLayout(r1);
+        arpLayout->addLayout(r1);
         auto *r2=new QHBoxLayout; r2->setSpacing(8);
         addMetric(r2,"DISPOSITIVOS ONLINE",&networkOnlineValue,"Observados durante los últimos cinco minutos.");
         addMetric(r2,"DISPOSITIVOS OFFLINE",&networkOfflineValue,"Sin observaciones recientes.");
         addMetric(r2,"REGISTROS IP PERSISTENTES",&networkIpRecordsValue,"Histórico de IP asociadas a las MAC.");
-        v->addLayout(r2);
+        arpLayout->addLayout(r2);
         auto *lan=panel(); auto *lb=new QVBoxLayout(lan);
         lb->setContentsMargins(12,9,12,9); lb->setSpacing(6);
         auto *head=new QHBoxLayout;
@@ -655,7 +663,7 @@ class AirBotzDashboard final : public QMainWindow {
         networkHistoryButton=new QPushButton("Historial por MAC");
         networkHistoryButton->setEnabled(false);
         pages->insertWidget(1,networkHistoryButton);
-        lb->addLayout(pages); v->addWidget(lan);
+        lb->addLayout(pages); arpLayout->addWidget(lan,1);
 
         networkHistoryDialog=new QDialog(this);
         networkHistoryDialog->setWindowTitle("Historial del dispositivo");
@@ -734,15 +742,18 @@ class AirBotzDashboard final : public QMainWindow {
         networkConnectionsTable->verticalHeader()->setDefaultSectionSize(27);
         networkConnectionsTable->setFixedHeight(25*27+58);
         cb->addWidget(networkConnectionsTable);
-        v->addWidget(connections);
+        connectionsLayout->addWidget(connections,1);
 
         auto *health=new QHBoxLayout; health->setSpacing(8);
         addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
         addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
         addMetric(health,"ERRORES DE CAPTURA",&networkReadErrorsValue,"Errores al leer las interfaces.");
-        v->addLayout(health);
+        arpLayout->addLayout(health);
         auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. AirBotz no realiza sondeos activos.","font-size:10px;color:#64748b;");
-        note->setWordWrap(true); v->addWidget(note);
+        note->setWordWrap(true); arpLayout->addWidget(note);
+        networkTabs->addTab(arpTab,"ARP");
+        networkTabs->addTab(connectionsTab,"Conexiones");
+        v->addWidget(networkTabs,1);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
             if(networkLanOffset>=25) { networkLanOffset-=25; refreshNetworkLan(); }
         });
