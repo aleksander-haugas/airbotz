@@ -95,6 +95,10 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *integrityVerifySummary{};
     QLabel *firewallStateValue{}, *firewallTempValue{}, *firewallPermValue{};
     QLabel *firewallTempDriftValue{}, *firewallPermDriftValue{}, *firewallStatusHint{};
+    QLabel *firewallRulesStatus{}, *firewallRulesPageLabel{};
+    QTableWidget *firewallRulesTable{};
+    QPushButton *firewallRulesPrevious{}, *firewallRulesNext{};
+    size_t firewallRulesOffset=0, firewallRulesTotal=0;
     QTimer *firewallRefreshTimer{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
@@ -1734,13 +1738,102 @@ class AirBotzDashboard final : public QMainWindow {
         dv->addWidget(firewallTempDriftValue); dv->addWidget(firewallPermDriftValue);
         v->addWidget(drift);
 
+        auto *rules=panel(); auto *rv=new QVBoxLayout(rules);
+        rv->setContentsMargins(15,12,15,12); rv->setSpacing(8);
+        rv->addWidget(label("REGLAS ACTIVAS EN EL KERNEL","font-size:10px;font-weight:800;color:#64748b;"));
+        firewallRulesStatus=label("Consultando reglas PF reales…","font-size:11px;color:#64748b;");
+        firewallRulesStatus->setWordWrap(true); rv->addWidget(firewallRulesStatus);
+        firewallRulesTable=new QTableWidget(0,7);
+        firewallRulesTable->setHorizontalHeaderLabels({"N.º","ACCIÓN","DIRECCIÓN","FAMILIA","PAQUETES","BYTES","REGLA"});
+        firewallRulesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        firewallRulesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        firewallRulesTable->setAlternatingRowColors(true);
+        firewallRulesTable->verticalHeader()->setVisible(false);
+        firewallRulesTable->horizontalHeader()->setStretchLastSection(true);
+        firewallRulesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        firewallRulesTable->setMinimumHeight(220);
+        rv->addWidget(firewallRulesTable);
+        auto *rulePager=new QHBoxLayout;
+        firewallRulesPrevious=new QPushButton("Anterior");
+        firewallRulesNext=new QPushButton("Siguiente");
+        firewallRulesPageLabel=label("Página —","font-size:10px;color:#64748b;");
+        rulePager->addWidget(firewallRulesPrevious); rulePager->addWidget(firewallRulesPageLabel);
+        rulePager->addWidget(firewallRulesNext); rulePager->addStretch();
+        rv->addLayout(rulePager);
+        QObject::connect(firewallRulesPrevious,&QPushButton::clicked,this,[this] {
+            if(firewallRulesOffset>=12) { firewallRulesOffset-=12; refreshFirewallRules(); }
+        });
+        QObject::connect(firewallRulesNext,&QPushButton::clicked,this,[this] {
+            if(firewallRulesOffset+12<firewallRulesTotal) { firewallRulesOffset+=12; refreshFirewallRules(); }
+        });
+        v->addWidget(rules);
+
         auto *note=panel(); auto *nv=new QVBoxLayout(note);
         nv->setContentsMargins(15,12,15,12);
         nv->addWidget(label("LECTURA SEGURA","font-size:10px;font-weight:800;color:#64748b;"));
-        auto *description=label("Estos valores proceden del estado que publica el daemon y de las tablas PF gestionadas por AirBotz. Esta pantalla no carga reglas completas ni modifica PF.","font-size:11px;color:#64748b;");
+        auto *description=label("Las reglas y contadores se leen del conjunto activo de PF mediante el daemon. Esta pantalla no carga, modifica ni elimina reglas.","font-size:11px;color:#64748b;");
         description->setWordWrap(true); nv->addWidget(description);
         v->addWidget(note); v->addStretch();
         return page;
+    }
+
+    void refreshFirewallRules() {
+        firewallRulesStatus->setText("Leyendo reglas activas del kernel…");
+        requestIpc(QByteArray("PF_RULES_PAGE ")+QByteArray::number(firewallRulesOffset),
+            [this](const QByteArray &line) {
+                if(!line.startsWith("OK schema=1")) {
+                    firewallRulesStatus->setText(QString::fromUtf8(line).trimmed());
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPageLabel->setText("Página —");
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                const auto x=ipcFields(line);
+                bool totalOk=false,offsetOk=false,countOk=false;
+                const qulonglong total=x.value("rules_total").toULongLong(&totalOk);
+                const qulonglong offset=x.value("rules_offset").toULongLong(&offsetOk);
+                const qulonglong count=x.value("rules_count").toULongLong(&countOk);
+                if(!totalOk||!offsetOk||!countOk||count>12) {
+                    firewallRulesStatus->setText("Respuesta de reglas PF inválida.");
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                const QByteArray payload=QByteArray::fromBase64(x.value("rules_b64").toLatin1());
+                const QList<QByteArray> records=payload.split('\n');
+                firewallRulesTable->setRowCount(0);
+                size_t added=0;
+                for(const QByteArray &record:records) {
+                    if(record.isEmpty()) continue;
+                    const QList<QByteArray> fields=record.split('|');
+                    if(fields.size()!=7||added>=count) continue;
+                    const int row=firewallRulesTable->rowCount();
+                    firewallRulesTable->insertRow(row);
+                    for(int col=0;col<7;col++) {
+                        auto *item=new QTableWidgetItem(QString::fromUtf8(fields.at(col)));
+                        if(col==0||col==4||col==5) item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                        firewallRulesTable->setItem(row,col,item);
+                    }
+                    ++added;
+                }
+                if(added!=count) {
+                    firewallRulesStatus->setText("No se pudieron interpretar todas las reglas recibidas.");
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                firewallRulesOffset=static_cast<size_t>(offset);
+                firewallRulesTotal=static_cast<size_t>(total);
+                firewallRulesStatus->setText(total==0?"PF no tiene reglas de filtrado cargadas.":
+                    QString("%1 reglas activas cargadas en PF. Contadores del kernel; lectura de solo consulta.").arg(total));
+                firewallRulesPageLabel->setText(total==0?"Página 0 de 0":
+                    QString("Página %1 de %2").arg(offset/12+1).arg((total+11)/12));
+                firewallRulesPrevious->setEnabled(offset>0);
+                firewallRulesNext->setEnabled(x.value("rules_next")=="more");
+            },16384);
     }
 
     void refreshFirewallPage() {
@@ -1755,6 +1848,9 @@ class AirBotzDashboard final : public QMainWindow {
                 firewallStatusHint->setText(QString::fromUtf8(line).trimmed());
                 firewallTempDriftValue->setText("Temporales: sin datos");
                 firewallPermDriftValue->setText("Permanentes: sin datos");
+                firewallRulesStatus->setText("No se pueden consultar reglas sin conexión con el daemon.");
+                firewallRulesTable->setRowCount(0);
+                firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
                 return;
             }
             const auto x=ipcFields(line);
@@ -1768,6 +1864,14 @@ class AirBotzDashboard final : public QMainWindow {
             firewallPermValue->setText(x.value("pf_perm_entries","—"));
             firewallTempDriftValue->setText("Temporales · "+x.value("pf_temp_drift","no disponible"));
             firewallPermDriftValue->setText("Permanentes · "+x.value("pf_perm_drift","no disponible"));
+            if(pf=="enabled") refreshFirewallRules();
+            else {
+                firewallRulesStatus->setText(pf=="disabled"?"PF está desactivado; no se consultan reglas activas.":
+                    "El estado de PF no permite consultar reglas.");
+                firewallRulesTable->setRowCount(0);
+                firewallRulesPageLabel->setText("Página —");
+                firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
+            }
         });
     }
 
