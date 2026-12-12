@@ -251,40 +251,49 @@ readonly_ipc_process(void)
     }
     {
         int newline_seen = 0;
+        char input[RO_REQUEST_MAX];
 
-        for (;;) {
-            char byte;
+        /*
+         * The dashboard sends one newline-terminated frame and then waits
+         * for the reply on the same connection. Do not wait for EOF: Qt's
+         * QLocalSocket keeps its write side open while awaiting readyRead.
+         */
+        while (!newline_seen) {
+            char *newline;
+            size_t chunk_length, payload_length;
 
             if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
                 close(client);
                 return 0;
             }
-            n = recv(client, &byte, 1, 0);
+            n = recv(client, input, sizeof(input), 0);
             if (n < 0 && (errno == EINTR || errno == EAGAIN ||
                           errno == EWOULDBLOCK))
                 continue;
-            if (n < 0) {
+            if (n <= 0) {
                 close(client);
                 return 0;
             }
-            if (n == 0)
-                break;
-            if (newline_seen || byte == '\0' || byte == '\r') {
+            chunk_length = (size_t)n;
+            newline = memchr(input, '\\n', chunk_length);
+            if (memchr(input, '\\0', chunk_length) != NULL ||
+                memchr(input, '\\r', chunk_length) != NULL ||
+                (newline && newline != input + chunk_length - 1U)) {
                 close(client);
                 return 0;
             }
-            if (byte == '\n') {
-                newline_seen = 1;
-                continue;
-            }
-            if (used >= sizeof(request) - 1U) {
+            payload_length = newline ?
+                (size_t)(newline - input) : chunk_length;
+            if (payload_length > sizeof(request) - 1U - used) {
                 close(client);
                 return 0;
             }
-            request[used++] = byte;
+            memcpy(request + used, input, payload_length);
+            used += payload_length;
+            newline_seen = newline != NULL;
         }
 
-        if (!newline_seen || used == 0) {
+        if (used == 0) {
             close(client);
             return 0;
         }
