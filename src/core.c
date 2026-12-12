@@ -10580,7 +10580,8 @@ handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
     static const char *const allowed[] = {
-        "pf=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
+        "pf=", "pf_temp_entries=", "pf_perm_entries=",
+        "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
         "ssh_bruteforce_findings=", "ssh_password_spray_findings=",
         "ssh_invalid_account_enumeration_findings=",
         "ssh_success_after_failure_findings=", "ssh_detection_partial=",
