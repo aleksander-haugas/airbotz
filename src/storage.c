@@ -494,12 +494,15 @@ storage_load_blocking_state(struct storage_blocking_state *entries,
     f = fdopen(fd, "r");
     if (!f) { storage_cleanup_fd(fd); return -1; }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        char level_text[21];
+        uint64_t level_value;
         unsigned level;
         long long stamp;
         time_t when;
-        if (sscanf(line, "%45s %u %lld %c", ip, &level, &stamp, &extra) != 3 ||
-            !pf_valid_address(ip) || level == 0 || level > 16 ||
-            stamp <= 0 || used >= capacity) {
+        if (sscanf(line, "%45s %20s %lld %c", ip, level_text, &stamp, &extra) != 3 ||
+            !storage_parse_u64_decimal(level_text, &level_value) ||
+            level_value == 0 || level_value > 16 ||
+            !pf_valid_address(ip) || stamp <= 0 || used >= capacity) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1192,9 +1195,10 @@ storage_load_network_devices(struct storage_network_device *entries,
 {
     char line[256], interface_name[16], ipv4[16], mac[18], extra;
     char ssid_hex[65], network_ipv4[16], network_source[16];
-    char observations_text[21], reappearances_text[11];
+    char observations_text[21], network_prefix_text[21], reappearances_text[11];
     long long first_seen, last_seen;
-    uint64_t observations, reappearances_value = 0;
+    uint64_t observations, network_prefix_value = 0;
+    uint64_t reappearances_value = 0;
     unsigned network_prefix;
     FILE *f;
     size_t used = 0;
@@ -1223,13 +1227,17 @@ storage_load_network_devices(struct storage_network_device *entries,
         network_ipv4[0] = '\0';
         network_source[0] = '\0';
         network_prefix = 0;
+        network_prefix_text[0] = '\0';
         fields = sscanf(line,
-            "%15s %15s %17s %lld %lld %20s %64s %15s %u %15s %10s %c",
+            "%15s %15s %17s %lld %lld %20s %64s %15s %20s %15s %10s %c",
             interface_name, ipv4, mac, &first_seen, &last_seen,
             observations_text, ssid_hex, network_ipv4, &network_prefix,
-            network_source, reappearances_text, &extra);
+            network_prefix_text, network_source, reappearances_text, &extra);
         if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity ||
             !storage_parse_u64_decimal(observations_text, &observations) ||
+            (fields >= 10 &&
+             (!storage_parse_u64_decimal(network_prefix_text, &network_prefix_value) ||
+              network_prefix_value > 32)) ||
             (fields == 11 &&
              (!storage_parse_u64_decimal(reappearances_text,
                                          &reappearances_value) ||
@@ -1244,6 +1252,7 @@ storage_load_network_devices(struct storage_network_device *entries,
         snprintf(entry->ipv4, sizeof(entry->ipv4), "%s", ipv4);
         snprintf(entry->mac, sizeof(entry->mac), "%s", mac);
         if (fields >= 10) {
+            network_prefix = (unsigned)network_prefix_value;
             snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "%s", ssid_hex);
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s", network_ipv4);
             snprintf(entry->network_source, sizeof(entry->network_source), "%s", network_source);
