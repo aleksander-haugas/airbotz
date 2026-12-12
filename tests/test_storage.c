@@ -327,6 +327,30 @@ int main(void)
     }
 
 
+    /* Unsigned observation counters must not accept scanf's signed forms. */
+    {
+        struct storage_network_device network[1];
+        struct storage_ipv6_device ipv6[1];
+        char path[512];
+        size_t loaded_count = 99;
+
+        snprintf(path, sizeof(path), "%s/network_devices.list", dir);
+        write_bytes(path,
+            "em0 192.0.2.20 02:00:00:00:00:01 1 2 -1\\n",
+            sizeof("em0 192.0.2.20 02:00:00:00:00:01 1 2 -1\\n") - 1);
+        assert(storage_load_network_devices(network, 1, &loaded_count) == -1);
+        assert(loaded_count == 99);
+        assert(unlink(path) == 0);
+
+        snprintf(path, sizeof(path), "%s/ipv6_devices.list", dir);
+        write_bytes(path,
+            "em0 2001:db8::20 02:00:00:00:00:01 1 2 -1\\n",
+            sizeof("em0 2001:db8::20 02:00:00:00:00:01 1 2 -1\\n") - 1);
+        assert(storage_load_ipv6_devices(ipv6, 1, &loaded_count) == -1);
+        assert(loaded_count == 99);
+        assert(unlink(path) == 0);
+    }
+
     /* Device inventory and labels require exact ASCII hexadecimal MAC octets. */
     {
         struct storage_network_device network;
