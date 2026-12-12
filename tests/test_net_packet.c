@@ -165,7 +165,17 @@ test_ipv4_udp_declared_length(void)
     packet = packet_view(bytes, sizeof(bytes));
     assert(net_packet_parse_ipv4(&packet, &observation) == -1);
 
+    /* Capture truncation does not invalidate a complete UDP header. */
+    put16(bytes + 16, 40);
+    put16(bytes + 38, 32);
+    packet = packet_view(bytes, 14 + 20 + 8);
+    packet.wire_length = 14 + 40;
+    assert(net_packet_parse_ipv4(&packet, &observation) == 1);
+    assert(observation.has_ports);
+
     /* A first fragment may legitimately advertise the full UDP datagram size. */
+    put16(bytes + 16, 28);
+    packet = packet_view(bytes, sizeof(bytes));
     put16(bytes + 20, 0x2000);
     assert(net_packet_parse_ipv4(&packet, &observation) == 1);
     assert(observation.fragmented && observation.more_fragments);
