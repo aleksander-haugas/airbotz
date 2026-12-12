@@ -633,7 +633,7 @@ class AirBotzDashboard final : public QMainWindow {
         networkLanSummary=label("Esperando datos del daemon…","font-size:11px;font-weight:650;color:#536176;");
         networkLanHint=label("Consulta de solo lectura al inventario persistente.","font-size:9px;color:#8491a5;");
         networkLanHint->setWordWrap(true); lb->addWidget(networkLanSummary); lb->addWidget(networkLanHint);
-        networkLanTable=new QTableWidget(10,7);
+        networkLanTable=new QTableWidget(25,7);
         networkLanTable->setHorizontalHeaderLabels({"MAC","ESTADO","CLASIFICACIÓN","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
         networkLanTable->verticalHeader()->hide(); networkLanTable->setShowGrid(false);
         networkLanTable->setAlternatingRowColors(true); networkLanTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -642,7 +642,7 @@ class AirBotzDashboard final : public QMainWindow {
         networkLanTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         networkLanTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         networkLanTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        networkLanTable->verticalHeader()->setDefaultSectionSize(27); networkLanTable->setFixedHeight(10*27+58);
+        networkLanTable->verticalHeader()->setDefaultSectionSize(27); networkLanTable->setFixedHeight(25*27+58);
         lb->addWidget(networkLanTable);
         auto *pages=new QHBoxLayout;
         networkPageLabel=label("Página —","font-size:10px;color:#8491a5;");
@@ -657,14 +657,14 @@ class AirBotzDashboard final : public QMainWindow {
         networkHistoryDialog=new QDialog(this);
         networkHistoryDialog->setWindowTitle("Historial del dispositivo");
         networkHistoryDialog->setModal(true);
-        networkHistoryDialog->resize(1080,430);
+        networkHistoryDialog->resize(1080,850);
         auto *historyLayout=new QVBoxLayout(networkHistoryDialog);
         historyLayout->setContentsMargins(14,14,14,14);
         historyLayout->setSpacing(8);
         networkHistoryStatus=label("Selecciona una MAC para consultar su historial.",
             "font-size:12px;font-weight:650;color:#334155;");
         historyLayout->addWidget(networkHistoryStatus);
-        networkHistoryTable=new QTableWidget(8,10,networkHistoryDialog);
+        networkHistoryTable=new QTableWidget(25,10,networkHistoryDialog);
         networkHistoryTable->setHorizontalHeaderLabels({"INTERFAZ","IPv4","PRIMERA DETECCIÓN",
             "ÚLTIMA DETECCIÓN","OBSERVACIONES","SSID","RED","PREFIJO","ORIGEN","REAPARICIONES"});
         networkHistoryTable->verticalHeader()->hide();
@@ -675,7 +675,7 @@ class AirBotzDashboard final : public QMainWindow {
         networkHistoryTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         networkHistoryTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         networkHistoryTable->verticalHeader()->setDefaultSectionSize(30);
-        networkHistoryTable->setFixedHeight(8*30+58);
+        networkHistoryTable->setFixedHeight(25*27+58);
         historyLayout->addWidget(networkHistoryTable);
         auto *historyControls=new QHBoxLayout;
         historyPrevious=new QPushButton("Anterior");
@@ -701,10 +701,10 @@ class AirBotzDashboard final : public QMainWindow {
             openNetworkHistory();
         });
         QObject::connect(historyPrevious,&QPushButton::clicked,this,[this] {
-            if(networkHistoryOffset>=8) { networkHistoryOffset-=8; refreshNetworkHistory(); }
+            if(networkHistoryOffset>=25) { networkHistoryOffset-=25; refreshNetworkHistory(); }
         });
         QObject::connect(historyNext,&QPushButton::clicked,this,[this] {
-            if(networkHistoryOffset+8<networkHistoryTotal) { networkHistoryOffset+=8; refreshNetworkHistory(); }
+            if(networkHistoryOffset+25<networkHistoryTotal) { networkHistoryOffset+=25; refreshNetworkHistory(); }
         });
 
         auto *health=new QHBoxLayout; health->setSpacing(8);
@@ -715,10 +715,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. AirBotz no realiza sondeos activos.","font-size:10px;color:#64748b;");
         note->setWordWrap(true); v->addWidget(note);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
-            if(networkLanOffset>=10) { networkLanOffset-=10; refreshNetworkLan(); }
+            if(networkLanOffset>=25) { networkLanOffset-=25; refreshNetworkLan(); }
         });
         QObject::connect(networkNext,&QPushButton::clicked,this,[this] {
-            if(networkLanOffset+10<networkLanTotal) { networkLanOffset+=10; refreshNetworkLan(); }
+            if(networkLanOffset+25<networkLanTotal) { networkLanOffset+=25; refreshNetworkLan(); }
         });
         return page;
     }
@@ -808,7 +808,7 @@ class AirBotzDashboard final : public QMainWindow {
         if(!line.startsWith("OK schema=4")) {
             networkLanSummary->setText("Inventario no disponible");
             networkLanHint->setText(QString::fromUtf8(line));
-            networkLanTable->clearContents(); networkLanTable->setRowCount(10);
+            networkLanTable->clearContents(); networkLanTable->setRowCount(25);
             networkPageLabel->setText("Página —"); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
             return;
         }
@@ -828,11 +828,11 @@ class AirBotzDashboard final : public QMainWindow {
         networkIpRecordsValue->setText(QString::number(ips));
         networkLanSummary->setText(QStringLiteral("%1 MAC · %2 registros IP históricos").arg(QString::number(total),QString::number(ips)));
         networkLanHint->setText("Inventario persistente agrupado por MAC · datos del daemon.");
-        networkLanTable->clearContents(); networkLanTable->setRowCount(10);
+        networkLanTable->clearContents(); networkLanTable->setRowCount(25);
         const QStringList records=x.value("lan_records").split(QLatin1Char(';'),Qt::SkipEmptyParts);
         int row=0;
         for(const QString &record:records) {
-            if(row>=10) break;
+            if(row>=25) break;
             const QStringList c=record.split(QLatin1Char('@'));
             if(c.size()!=11) continue;
             bool firstOk=false,lastOk=false,obsOk=false,ipCountOk=false,reappearOk=false;
@@ -851,11 +851,11 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 MAC · 10 por página")
+        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 MAC · 25 por página")
             .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         networkPrevious->setEnabled(networkLanOffset>0);
-        networkNext->setEnabled(networkLanOffset+10<networkLanTotal);
+        networkNext->setEnabled(networkLanOffset+25<networkLanTotal);
     }
 
     void openNetworkHistory() {
@@ -872,7 +872,7 @@ class AirBotzDashboard final : public QMainWindow {
         networkHistoryTotal=0;
         networkHistoryStatus->setText(QStringLiteral("Consultando historial de %1…").arg(mac));
         networkHistoryTable->clearContents();
-        networkHistoryTable->setRowCount(8);
+        networkHistoryTable->setRowCount(25);
         networkHistoryPageLabel->setText("Cargando historial…");
         historyPrevious->setEnabled(false);
         historyNext->setEnabled(false);
@@ -910,11 +910,11 @@ class AirBotzDashboard final : public QMainWindow {
         networkHistoryStatus->setText(QStringLiteral("Historial observado para %1 · %2 registros")
             .arg(selectedNetworkMac,QString::number(total)));
         networkHistoryTable->clearContents();
-        networkHistoryTable->setRowCount(8);
+        networkHistoryTable->setRowCount(25);
         const QStringList records=x.value("device_rows").split(QLatin1Char(';'),Qt::SkipEmptyParts);
         int row=0;
         for(const QString &record:records) {
-            if(row>=8) break;
+            if(row>=25) break;
             const QStringList c=record.split(QLatin1Char('@'));
             if(c.size()!=10) continue;
             bool firstOk=false,lastOk=false,observationsOk=false,prefixOk=false,reappearOk=false;
@@ -943,7 +943,7 @@ class AirBotzDashboard final : public QMainWindow {
             .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         historyPrevious->setEnabled(networkHistoryOffset>0);
-        historyNext->setEnabled(networkHistoryOffset+8<networkHistoryTotal);
+        historyNext->setEnabled(networkHistoryOffset+25<networkHistoryTotal);
     }
 
     QWidget *auditPage() {
@@ -1754,10 +1754,10 @@ class AirBotzDashboard final : public QMainWindow {
         rulePager->addWidget(firewallRulesNext); rulePager->addStretch();
         rv->addLayout(rulePager);
         QObject::connect(firewallRulesPrevious,&QPushButton::clicked,this,[this] {
-            if(firewallRulesOffset>=12) { firewallRulesOffset-=12; refreshFirewallRules(); }
+            if(firewallRulesOffset>=25) { firewallRulesOffset-=25; refreshFirewallRules(); }
         });
         QObject::connect(firewallRulesNext,&QPushButton::clicked,this,[this] {
-            if(firewallRulesOffset+12<firewallRulesTotal) { firewallRulesOffset+=12; refreshFirewallRules(); }
+            if(firewallRulesOffset+25<firewallRulesTotal) { firewallRulesOffset+=25; refreshFirewallRules(); }
         });
         v->addWidget(rules);
 
@@ -1787,7 +1787,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const qulonglong total=x.value("rules_total").toULongLong(&totalOk);
                 const qulonglong offset=x.value("rules_offset").toULongLong(&offsetOk);
                 const qulonglong count=x.value("rules_count").toULongLong(&countOk);
-                if(!totalOk||!offsetOk||!countOk||count>12) {
+                if(!totalOk||!offsetOk||!countOk||count>25) {
                     firewallRulesStatus->setText("Respuesta de reglas PF inválida.");
                     firewallRulesTable->setRowCount(0);
                     firewallRulesPrevious->setEnabled(false);
@@ -1823,10 +1823,10 @@ class AirBotzDashboard final : public QMainWindow {
                 firewallRulesStatus->setText(total==0?"PF no tiene reglas de filtrado cargadas.":
                     QString("%1 reglas activas cargadas en PF. Contadores del kernel; lectura de solo consulta.").arg(total));
                 firewallRulesPageLabel->setText(total==0?"Página 0 de 0":
-                    QString("Página %1 de %2").arg(offset/12+1).arg((total+11)/12));
+                    QString("Página %1 de %2").arg(offset/25+1).arg((total+24)/25));
                 firewallRulesPrevious->setEnabled(offset>0);
                 firewallRulesNext->setEnabled(x.value("rules_next")=="more");
-            },16384);
+            },32768);
     }
 
     void refreshFirewallPage() {
