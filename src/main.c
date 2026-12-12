@@ -1745,7 +1745,6 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list-filtered") == 0) {
-        char *end = NULL;
         unsigned long offset = 0;
         const char *interface_name = argc >= 5 ? argv[4] : "-";
         const char *mac = argc >= 6 ? argv[5] : "-";
@@ -1832,7 +1831,6 @@ run_client(int argc, char **argv, const char *config_path)
                strcmp(argv[1], "ipv6") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list-filtered") == 0) {
-        char *end = NULL;
         unsigned long offset = 0;
         const char *interface_name = "-";
         const char *mac = "-";
