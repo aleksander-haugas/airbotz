@@ -600,6 +600,8 @@ ipv6_transport_offset(const unsigned char *ip6, size_t payload_length,
                 return -1;
             following = ip6[offset];
             fragment = read_be16(ip6 + offset + 2);
+            if (ip6[offset + 1] != 0 || (fragment & 0x0006U) != 0)
+                return -1; /* Reserved Fragment-header bits must be zero. */
             /* Do not correlate fragmented traffic without full reassembly. */
             if ((fragment & 0xfff9U) != 0)
                 return 0;
