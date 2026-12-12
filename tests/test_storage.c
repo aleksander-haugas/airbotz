@@ -397,7 +397,8 @@ int main(void)
         assert(unlink(path) == 0);
 
         assert(snprintf(path, sizeof(path), "%s/ssh_blocking.list", dir) <
-               (int)sizeof(path));        write_bytes(path, "192.0.2.90 2 1700000000\n",
+               (int)sizeof(path));
+        write_bytes(path, "192.0.2.90 2 1700000000\n",
                     sizeof("192.0.2.90 2 1700000000\n") - 1);
         loaded_count = 0;
         assert(storage_load_blocking_state(blocking, 1, &loaded_count) == 0);
