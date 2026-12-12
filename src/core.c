@@ -10608,9 +10608,10 @@ handle_readonly_status(const char *request, char *response,
     }
     if (strncmp(request, "PF_RULES_PAGE ", 14) == 0) {
         char *end = NULL;
+        char payload[12U * (PF_RULE_TEXT_MAX + 128U)];
         unsigned long offset;
         struct pf_rules_report report;
-        size_t emitted, count, used_local = 0, i;
+        size_t emitted, count, payload_used = 0, used_local = 0, i;
         int n;
 
         errno = 0;
@@ -10618,36 +10619,22 @@ handle_readonly_status(const char *request, char *response,
         if (errno != 0 || !end || end == request + 14 || *end != '\0' ||
             request[14] == '-' || offset > PF_RULES_MAX) {
             (void)snprintf(response, response_size,
-                "ERROR invalid PF rules page request\\n");
+                "ERROR invalid PF rules page request\n");
             return -1;
         }
         if (pf_rules_snapshot(&report) != 0) {
             (void)snprintf(response, response_size,
-                "ERROR active PF rules unavailable\\n");
+                "ERROR active PF rules unavailable\n");
             return -1;
         }
         count = report.rule_count;
         if ((size_t)offset > count) {
             (void)snprintf(response, response_size,
-                "ERROR PF rules offset exceeds record count %zu\\n", count);
+                "ERROR PF rules offset exceeds record count %zu\n", count);
             return -1;
         }
         emitted = count - (size_t)offset;
         if (emitted > 12U) emitted = 12U;
-        n = snprintf(response, response_size,
-            "OK schema=1 rules_total=%zu rules_offset=%lu rules_count=%zu rules_next=",
-            count, offset, emitted);
-        if (n < 0 || (size_t)n >= response_size) return -1;
-        used_local = (size_t)n;
-        if ((size_t)offset + emitted < count) {
-            n = snprintf(response + used_local, response_size - used_local,
-                "%zu rules=", (size_t)offset + emitted);
-        } else {
-            n = snprintf(response + used_local, response_size - used_local,
-                "end rules=");
-        }
-        if (n < 0 || (size_t)n >= response_size - used_local) return -1;
-        used_local += (size_t)n;
         for (i = 0; i < emitted; i++) {
             const struct pf_rule_record *rule = &report.rules[(size_t)offset + i];
             const char *action = rule->action == PF_RULE_ACTION_PASS ? "pass" : "block";
@@ -10655,17 +10642,26 @@ handle_readonly_status(const char *request, char *response,
                 rule->direction == PF_RULE_DIRECTION_OUT ? "out" : "any";
             const char *family = rule->family == PF_RULE_FAMILY_INET ? "inet" :
                 rule->family == PF_RULE_FAMILY_INET6 ? "inet6" : "any";
-            n = snprintf(response + used_local, response_size - used_local,
-                "%s%u,%s,%s,%s,%llu,%llu,",
-                i ? ";" : "", rule->number, action, direction, family,
+            n = snprintf(payload + payload_used, sizeof(payload) - payload_used,
+                "%u|%s|%s|%s|%llu|%llu|%s\n",
+                rule->number, action, direction, family,
                 (unsigned long long)rule->packets,
-                (unsigned long long)rule->bytes);
-            if (n < 0 || (size_t)n >= response_size - used_local) return -1;
-            used_local += (size_t)n;
-            if (audit_page_append_b64(response, response_size, &used_local,
-                    "rule", rule->text, strnlen(rule->text, sizeof(rule->text))) != 0)
-                return -1;
+                (unsigned long long)rule->bytes, rule->text);
+            if (n < 0 || (size_t)n >= sizeof(payload) - payload_used) return -1;
+            payload_used += (size_t)n;
         }
+        n = snprintf(response, response_size,
+            "OK schema=1 rules_total=%zu rules_offset=%lu rules_count=%zu rules_next=",
+            count, offset, emitted);
+        if (n < 0 || (size_t)n >= response_size) return -1;
+        used_local = (size_t)n;
+        n = snprintf(response + used_local, response_size - used_local,
+            "%s", (size_t)offset + emitted < count ? "more" : "end");
+        if (n < 0 || (size_t)n >= response_size - used_local) return -1;
+        used_local += (size_t)n;
+        if (audit_page_append_b64(response, response_size, &used_local,
+                "rules_b64", payload, payload_used) != 0)
+            return -1;
         if (used_local + 2U > response_size) return -1;
         response[used_local++] = '\n';
         response[used_local] = '\0';
