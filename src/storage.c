@@ -1668,10 +1668,19 @@ write_ipv6_trusted_routers(FILE *f, const void *data)
     const struct ipv6_trusted_router_data *snapshot = data;
     size_t i, j;
     for (i = 0; i < snapshot->count; i++) {
-        if (!valid_ipv6_trusted_router(&snapshot->entries[i])) return -1;
-        for (j = 0; j < i; j++)
-            if (strcmp(snapshot->entries[i].address, snapshot->entries[j].address) == 0)
+        struct in6_addr current_address;
+        if (!valid_ipv6_trusted_router(&snapshot->entries[i]) ||
+            inet_pton(AF_INET6, snapshot->entries[i].address,
+                      &current_address) != 1)
+            return -1;
+        for (j = 0; j < i; j++) {
+            struct in6_addr previous_address;
+            if (inet_pton(AF_INET6, snapshot->entries[j].address,
+                          &previous_address) != 1 ||
+                memcmp(&current_address, &previous_address,
+                       sizeof(current_address)) == 0)
                 return -1;
+        }
         if (fprintf(f, "%s %s\n", snapshot->entries[i].address,
                     snapshot->entries[i].mac) < 0) return -1;
     }
