@@ -109,6 +109,7 @@ static const char *ipv6_devices_name = "ipv6_devices.list";
 
 static int storage_parse_u64_decimal(const char *text, uint64_t *value);
 static int storage_parse_positive_time(const char *text, time_t *value);
+static int storage_parse_mac(const char *text, unsigned char mac[6]);
 
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
@@ -397,8 +398,7 @@ static int parse_expiry(const char *s, time_t *value)
         doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
         doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         days = era * 146097 + doe - 719468;
-        seconds = days * 86400 + tmv.tm_hour * 3600 + tmv.tm_min * 60 + tmv.tm_sec;
-        *value = (time_t)seconds;
+        seconds = days * 86400 + tmv.tm_hour * 3600 + tmv.tm_min * 60 + tmv.tm_sec;        *value = (time_t)seconds;
         if ((int64_t)*value != seconds || !gmtime_r(value, &check) ||
             check.tm_year != tmv.tm_year || check.tm_mon != tmv.tm_mon ||
             check.tm_mday != tmv.tm_mday || check.tm_hour != tmv.tm_hour ||
@@ -797,8 +797,7 @@ valid_arp_gateway_entry(const struct storage_arp_gateway *entry)
 int
 storage_load_arp_gateway(struct storage_arp_gateway *entry)
 {
-    FILE *f;
-    char line[128], confirmed_text[21], extra;
+    FILE *f;    char line[128], confirmed_text[21], extra;
     uint64_t confirmed_value;
     int fd, confirmed;
 
@@ -865,8 +864,7 @@ static int
 valid_network_finding(const struct storage_network_finding *entry)
 {
     unsigned char address[4];
-    unsigned mac[6];
-    char extra;
+    unsigned char mac[6];
     size_t i, n;
     if (!entry || entry->timestamp <= 0 || !entry->interface_name[0] ||
         !entry->ipv4[0] || !entry->mac[0] || !entry->rule[0] ||
@@ -878,18 +876,9 @@ valid_network_finding(const struct storage_network_finding *entry)
         unsigned char ch = (unsigned char)entry->interface_name[i];
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.')) return 0;
     }
-    if (strcmp(entry->mac, "-") != 0) {
-        if (strlen(entry->mac) != 17 ||
-            entry->mac[2] != ':' || entry->mac[5] != ':' ||
-            entry->mac[8] != ':' || entry->mac[11] != ':' ||
-            entry->mac[14] != ':' ||
-            sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-                   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
-                   &extra) != 6)
-            return 0;
-        for (i = 0; i < 6; i++)
-            if (mac[i] > 255) return 0;
-    }
+    if (strcmp(entry->mac, "-") != 0 &&
+        !storage_parse_mac(entry->mac, mac))
+        return 0;
     if (strcmp(entry->severity, "low") != 0 &&
         strcmp(entry->severity, "medium") != 0 &&
         strcmp(entry->severity, "high") != 0 &&
@@ -985,8 +974,7 @@ static int
 valid_ipv6_network_finding(const struct storage_ipv6_network_finding *entry)
 {
     struct in6_addr address;
-    unsigned mac[6];
-    char extra;
+    unsigned char mac[6];
     size_t i, n;
     if (!entry || entry->timestamp <= 0 || !entry->interface_name[0] ||
         !entry->ipv6[0] || !entry->mac[0] || !entry->rule[0] ||
@@ -998,18 +986,10 @@ valid_ipv6_network_finding(const struct storage_ipv6_network_finding *entry)
         unsigned char ch = (unsigned char)entry->interface_name[i];
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.')) return 0;
     }
-    if (strcmp(entry->mac, "-") != 0) {
-        if (strlen(entry->mac) != 17 ||
-            entry->mac[2] != ':' || entry->mac[5] != ':' ||
-            entry->mac[8] != ':' || entry->mac[11] != ':' ||
-            entry->mac[14] != ':' ||
-            sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-                   &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
-                   &extra) != 6)
-            return 0;
-        for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
-    if ((mac[0] & 1U) != 0 || !(mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5])) return 0;
-    }
+    if (strcmp(entry->mac, "-") != 0 &&
+        (!storage_parse_mac(entry->mac, mac) ||
+         !storage_mac_is_unicast(mac)))
+        return 0;
     if (strcmp(entry->severity, "low") != 0 &&
         strcmp(entry->severity, "medium") != 0 &&
         strcmp(entry->severity, "high") != 0 &&
@@ -1197,8 +1177,7 @@ valid_network_device(const struct storage_network_device *entry)
         for (i = 0; i < ssid_length; i++)
             if (!isxdigit((unsigned char)entry->network_ssid_hex[i]))
                 return 0;
-    }
-    n = strlen(entry->interface_name);
+    }    n = strlen(entry->interface_name);
     if (n >= sizeof(entry->interface_name))
         return 0;
     for (i = 0; i < n; i++) {
@@ -1597,8 +1576,7 @@ storage_load_arp_trusted(struct storage_arp_trusted_mapping *entries,
         if (!valid_arp_trusted_mapping(&candidate)) {
             errno = EINVAL; storage_cleanup_stream(f); return -1;
         }
-        for (i = 0; i < used; i++) {
-            if (strcmp(entries[i].ipv4, candidate.ipv4) == 0) {
+        for (i = 0; i < used; i++) {            if (strcmp(entries[i].ipv4, candidate.ipv4) == 0) {
                 errno = EINVAL; storage_cleanup_stream(f); return -1;
             }
         }
