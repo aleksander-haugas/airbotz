@@ -513,6 +513,7 @@ storage_load_blocking_state(struct storage_blocking_state *entries,
             storage_cleanup_stream(f);
             return -1;
         }
+        level = (unsigned)level_value;
         snprintf(entries[used].ip, sizeof(entries[used].ip), "%s", ip);
         entries[used].escalation_level = level;
         entries[used].last_seen = when;
@@ -1231,8 +1232,8 @@ storage_load_network_devices(struct storage_network_device *entries,
         fields = sscanf(line,
             "%15s %15s %17s %lld %lld %20s %64s %15s %20s %15s %10s %c",
             interface_name, ipv4, mac, &first_seen, &last_seen,
-            observations_text, ssid_hex, network_ipv4, &network_prefix,
-            network_prefix_text, network_source, reappearances_text, &extra);
+            observations_text, ssid_hex, network_ipv4, network_prefix_text,
+            network_source, reappearances_text, &extra);
         if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity ||
             !storage_parse_u64_decimal(observations_text, &observations) ||
             (fields >= 10 &&
