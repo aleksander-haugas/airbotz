@@ -67,6 +67,42 @@ int main(void)
     assert(storage_init(dir) == 0);
     assert(stat(dir, &st) == 0 && (st.st_mode & 0777) == 0700);
 
+    /* Gateway baselines must contain unicast IPv4 and MAC identities. */
+    {
+        struct storage_arp_gateway gateway, loaded_gateway;
+        char path[512];
+
+        memset(&gateway, 0, sizeof(gateway));
+        snprintf(gateway.interface_name, sizeof(gateway.interface_name), "em0");
+        snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
+        snprintf(gateway.mac, sizeof(gateway.mac), "02:00:00:00:00:01");
+        assert(storage_save_arp_gateway(&gateway) == 0);
+        assert(storage_load_arp_gateway(&loaded_gateway) == 0);
+        assert(strcmp(loaded_gateway.ipv4, gateway.ipv4) == 0);
+        assert(strcmp(loaded_gateway.mac, gateway.mac) == 0);
+
+        snprintf(gateway.mac, sizeof(gateway.mac), "01:00:00:00:00:01");
+        assert(storage_save_arp_gateway(&gateway) == -1);
+        snprintf(gateway.mac, sizeof(gateway.mac), "00:00:00:00:00:00");
+        assert(storage_save_arp_gateway(&gateway) == -1);
+        snprintf(gateway.mac, sizeof(gateway.mac), "02:00:00:00:00:01");
+        snprintf(gateway.ipv4, sizeof(gateway.ipv4), "224.0.0.1");
+        assert(storage_save_arp_gateway(&gateway) == -1);
+        snprintf(gateway.ipv4, sizeof(gateway.ipv4), "192.0.2.1");
+
+        snprintf(path, sizeof(path), "%s/arp_gateway.baseline", dir);
+        write_bytes(path, "em0 192.0.2.1 01:00:00:00:00:01 1\\n",
+                    sizeof("em0 192.0.2.1 01:00:00:00:00:01 1\\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 192.0.2.1 00:00:00:00:00:00 0\\n",
+                    sizeof("em0 192.0.2.1 00:00:00:00:00:00 0\\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        write_bytes(path, "em0 224.0.0.1 02:00:00:00:00:01 0\\n",
+                    sizeof("em0 224.0.0.1 02:00:00:00:00:01 0\\n") - 1);
+        assert(storage_load_arp_gateway(&loaded_gateway) == -1);
+        assert(unlink(path) == 0);
+    }
+
     snprintf(ips[0], sizeof(ips[0]), "192.0.2.10");
     snprintf(ips[1], sizeof(ips[1]), "2001:db8::10");
     assert(storage_save_permanent((const char (*)[STORAGE_IP_LEN])ips, 2) == 0);
