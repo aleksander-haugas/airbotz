@@ -115,6 +115,9 @@ int main(void) {
  static const char freebsd_single_digit_day[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: Sat Dec  6 19:02:30 2026 ]\n";
+ static const char no_last_active[]=
+ "@1 pass out all from any to any\n"
+ " [ Last Active Time: N/A ]\n";
  static const char malformed_last_active[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-02-30 16:27:35 ]\n";
@@ -140,6 +143,8 @@ int main(void) {
  static const char trailing_timestamp_garbage[]=
  "@1 pass out all from any to any\n"
  " [ Last Active Time: 2026-12-06 16:27:35 junk ]\n";
+ assert(pf_rules_parse_verbose(no_last_active,sizeof(no_last_active)-1,&r)==0);
+ assert(r.rules[0].last_active_present==0);
  assert(pf_rules_parse_verbose(freebsd_last_active,sizeof(freebsd_last_active)-1,&r)==0);
  assert(r.rules[0].last_active_present&&strcmp(r.rules[0].last_active,"2026-12-12 19:02:30")==0);
  assert(pf_rules_parse_verbose(freebsd_single_digit_day,sizeof(freebsd_single_digit_day)-1,&r)==0);
