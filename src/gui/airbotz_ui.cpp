@@ -814,12 +814,12 @@ class AirBotzDashboard final : public QMainWindow {
                     process->deleteLater();
                     return;
                 }
-                const QStringList lines=QString::fromLocal8Bit(output).split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                const QStringList lines=QString::fromLocal8Bit(output).split(QLatin1Char('\n'),Qt::SkipEmptyParts);
                 int row=0, total=0;
                 for(const QString &line:lines) {
                     const QString trimmed=line.trimmed();
                     if(trimmed.isEmpty() || trimmed.startsWith("USER")) continue;
-                    const QStringList fields=trimmed.split(QRegularExpression("\\\\s+"),Qt::SkipEmptyParts);
+                    const QStringList fields=trimmed.split(QRegularExpression("\\s+"),Qt::SkipEmptyParts);
                     if(fields.size()<7) continue;
                     bool pidOk=false;
                     (void)fields.at(2).toLongLong(&pidOk);
