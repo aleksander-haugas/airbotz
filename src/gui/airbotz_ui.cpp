@@ -1697,6 +1697,34 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
 
+    QWidget *integrationPage(const QString &heading,const QString &scope,const QString &detail) {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+        auto *status=panel(); auto *sv=new QVBoxLayout(status);
+        sv->setContentsMargins(16,14,16,14); sv->setSpacing(8);
+        sv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
+        auto *state=label("INTEGRACIÓN IPC PENDIENTE",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        state->setAlignment(Qt::AlignLeft);
+        sv->addWidget(state);
+        auto *what=label(scope,"font-size:12px;font-weight:650;color:#334155;");
+        what->setWordWrap(true); sv->addWidget(what);
+        v->addWidget(status);
+        auto *info=panel(); auto *iv=new QVBoxLayout(info);
+        iv->setContentsMargins(16,14,16,14); iv->setSpacing(7);
+        iv->addWidget(label("Estado de la integración","font-size:13px;font-weight:750;color:#172338;"));
+        auto *body=label(detail,"font-size:11px;color:#64748b;");
+        body->setWordWrap(true); iv->addWidget(body);
+        auto *note=label("Esta página es informativa y de solo lectura. No ejecuta comandos del sistema ni modifica la configuración.",
+            "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
+        note->setWordWrap(true); iv->addWidget(note);
+        v->addWidget(info);
+        v->addStretch();
+        return page;
+    }
+
+
 public:
     AirBotzDashboard() {
         setWindowTitle("AirBotz");
@@ -1711,8 +1739,8 @@ public:
         bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
         brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
         sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
-        const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad"};
-        for(int i=0;i<5;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
+        const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad","⛨   Firewall","⚙   Servicios","✚   Antivirus"};
+        for(int i=0;i<8;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
         sv->addStretch();
         sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
         sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
@@ -1734,12 +1762,15 @@ public:
         pages->addWidget(auditPage());
         pages->addWidget(vulnerabilityPage());
         pages->addWidget(integrityPage());
+        pages->addWidget(integrationPage("Firewall","Supervisión del cortafuegos PF, reglas y tablas gestionadas.","La GUI todavía no recibe un resumen de firewall mediante el IPC de solo lectura. Se añadirá cuando el daemon publique esos datos de forma segura."));
+        pages->addWidget(integrationPage("Servicios","Inventario y estado de los servicios del sistema.","El IPC actual no publica todavía el inventario ni el estado de los servicios. Esta sección no consulta ni controla servicios directamente."));
+        pages->addWidget(integrationPage("Antivirus","Estado del motor de análisis y resultados de detección.","El IPC actual no publica todavía el estado del motor antivirus ni sus detecciones. La página no inicia análisis ni modifica archivos."));
         rv->addWidget(pages,1);
         outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
         for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
             for(int j=0;j<nav.size();j++) nav[j]->setChecked(j==i);
             pages->setCurrentIndex(i);
-            const QString titles[]={"Resumen general","Red","Auditoría","Vulnerabilidades","Integridad"};
+            const QString titles[]={"Resumen general","Red","Auditoría","Vulnerabilidades","Integridad","Firewall","Servicios","Antivirus"};
             pageTitle->setText(titles[i]);
             if(i==0) refreshDashboardSummary();
             if(i==4) refreshIntegrityPage();
