@@ -72,14 +72,14 @@ tests/test_pf_rules: tests/test_pf_rules.c src/pf/pf_rules.c include/pf_rules.h
 tests/test_pf: tests/test_pf.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
-tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) -o $@ tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -o $@ tests/test_pf_live.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 tests/test_ssh_rotation: tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_SSH_TESTING -o $@ tests/test_ssh_rotation.c src/ssh/ssh.c src/ssh/ssh_parser.c src/logger.c src/path_security.c
 
-tests/test_ssh_blocking: tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_ssh_blocking: tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ssh_blocking.c src/ssh/ssh_blocking.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 tests/test_ssh_detection: tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh_detection.c src/ssh/ssh_detection.c src/logger.c src/path_security.c
@@ -105,11 +105,11 @@ tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src
 eval-ssh-detection: tests/eval_ssh_detection
 	./tests/eval_ssh_detection
 
-tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_storage.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_storage.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
-tests/test_address_manager: tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_address_manager: tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 
 tests/test_readonly_ipc: tests/test_readonly_ipc.c src/readonly_ipc.c include/readonly_ipc.h
