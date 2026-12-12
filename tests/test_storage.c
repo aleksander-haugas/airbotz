@@ -359,6 +359,51 @@ int main(void)
         assert(unlink(path) == 0);
     }
 
+    /* Persisted unsigned fields reject signs and decimal overflow. */
+    {
+        struct storage_network_device network[1];
+        struct storage_blocking_state blocking[1];
+        char path[512];
+        size_t loaded_count = 77;
+        const char *bad_prefixes[] = { "-1", "+1", "33",
+                                       "18446744073709551616" };
+        const char *bad_levels[] = { "-1", "+1", "0", "17",
+                                     "18446744073709551616" };
+        size_t i;
+
+        assert(snprintf(path, sizeof(path), "%s/network_devices.list", dir) <
+               (int)sizeof(path));
+        for (i = 0; i < sizeof(bad_prefixes) / sizeof(bad_prefixes[0]); i++) {
+            char record[256];
+            assert(snprintf(record, sizeof(record),
+                "em0 192.0.2.20 02:00:00:00:00:01 1 2 3 - - %s unknown\n",
+                bad_prefixes[i]) < (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            assert(storage_load_network_devices(network, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+
+        assert(snprintf(path, sizeof(path), "%s/ssh_blocking.list", dir) <
+               (int)sizeof(path));
+        write_bytes(path, "192.0.2.90 2 1700000000\n",
+                    sizeof("192.0.2.90 2 1700000000\n") - 1);
+        loaded_count = 0;
+        assert(storage_load_blocking_state(blocking, 1, &loaded_count) == 0);
+        assert(loaded_count == 1 && blocking[0].escalation_level == 2);
+        for (i = 0; i < sizeof(bad_levels) / sizeof(bad_levels[0]); i++) {
+            char record[128];
+            assert(snprintf(record, sizeof(record),
+                "192.0.2.90 %s 1700000000\n", bad_levels[i]) <
+                (int)sizeof(record));
+            write_bytes(path, record, strlen(record));
+            loaded_count = 77;
+            assert(storage_load_blocking_state(blocking, 1, &loaded_count) == -1);
+            assert(loaded_count == 77);
+        }
+        assert(unlink(path) == 0);
+    }
+
     /* Device inventory and labels require exact ASCII hexadecimal MAC octets. */
     {
         struct storage_network_device network;
