@@ -1,4 +1,5 @@
 #include "pf.h"
+#include "pf_rules.h"
 #include "logger.h"
 #include <assert.h>
 #include <string.h>
@@ -82,6 +83,19 @@ static void test_pfctl_failures(void) {
     assert(pf_temp_snapshot(entries, 2, &count) == -1);
     assert(log_contains(log_path, "failed while reading command output"));
     pf_test_set_read_error(0);
+
+    write_script(script,
+        "printf '@7 block drop in quick inet from any to any\\n"
+        " [ Packets: 12 Bytes: 4096 States: 0 ]\\n'\n");
+    {
+        struct pf_rules_report report;
+        assert(pf_rules_snapshot(&report) == 0);
+        assert(report.rule_count == 1);
+        assert(report.rules[0].number == 7);
+        assert(report.rules[0].action == PF_RULE_ACTION_BLOCK);
+        assert(report.rules[0].packets == 12);
+        assert(report.rules[0].bytes == 4096);
+    }
 
     write_script(script, "printf '192.0.2.77\\n'\n");
     assert(pf_temp_snapshot(entries, 2, &count) == 0);
