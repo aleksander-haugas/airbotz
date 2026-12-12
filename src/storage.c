@@ -110,6 +110,7 @@ static const char *ipv6_devices_name = "ipv6_devices.list";
 static int storage_parse_u64_decimal(const char *text, uint64_t *value);
 static int storage_parse_positive_time(const char *text, time_t *value);
 static int storage_parse_mac(const char *text, unsigned char mac[6]);
+static int storage_mac_is_unicast(const unsigned char mac[6]);
 
 /*
  * Resolve an absolute storage path one component at a time. Every lookup is
