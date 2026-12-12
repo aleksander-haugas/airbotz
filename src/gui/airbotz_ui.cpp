@@ -95,7 +95,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *integrityChangesTable{};
     QLabel *integrityVerifySummary{};
     QLabel *firewallStateValue{}, *firewallTempValue{}, *firewallPermValue{};
-    QLabel *firewallTempDriftValue{}, *firewallPermDriftValue{}, *firewallStatusHint{};
+    QLabel *firewallStatusHint{};
     QLabel *firewallRulesStatus{}, *firewallRulesPageLabel{};
     QTableWidget *firewallRulesTable{};
     QPushButton *firewallRulesPrevious{}, *firewallRulesNext{};
@@ -1731,14 +1731,6 @@ class AirBotzDashboard final : public QMainWindow {
         addMetric("DIRECCIONES PERMANENTES",&firewallPermValue);
         v->addLayout(stats);
 
-        auto *drift=panel(); auto *dv=new QVBoxLayout(drift);
-        dv->setContentsMargins(15,12,15,12); dv->setSpacing(7);
-        dv->addWidget(label("CONSISTENCIA DE TABLAS","font-size:10px;font-weight:800;color:#64748b;"));
-        firewallTempDriftValue=label("Temporales: consultando…","font-size:11px;color:#334155;");
-        firewallPermDriftValue=label("Permanentes: consultando…","font-size:11px;color:#334155;");
-        dv->addWidget(firewallTempDriftValue); dv->addWidget(firewallPermDriftValue);
-        v->addWidget(drift);
-
         auto *rules=panel(); auto *rv=new QVBoxLayout(rules);
         rv->setContentsMargins(15,12,15,12); rv->setSpacing(8);
         rv->addWidget(label("REGLAS ACTIVAS EN EL KERNEL","font-size:10px;font-weight:800;color:#64748b;"));
@@ -1840,15 +1832,11 @@ class AirBotzDashboard final : public QMainWindow {
     void refreshFirewallPage() {
         firewallStateValue->setText("CONSULTANDO…");
         firewallTempValue->setText("—"); firewallPermValue->setText("—");
-        firewallTempDriftValue->setText("Temporales: consultando…");
-        firewallPermDriftValue->setText("Permanentes: consultando…");
         firewallStatusHint->setText("Consultando al daemon mediante IPC de solo lectura.");
         requestIpc("STATUS",[this](const QByteArray &line) {
             if(!line.startsWith("OK schema=1")) {
                 firewallStateValue->setText("NO DISPONIBLE");
                 firewallStatusHint->setText(QString::fromUtf8(line).trimmed());
-                firewallTempDriftValue->setText("Temporales: sin datos");
-                firewallPermDriftValue->setText("Permanentes: sin datos");
                 firewallRulesStatus->setText("No se pueden consultar reglas sin conexión con el daemon.");
                 firewallRulesTable->setRowCount(0);
                 firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
@@ -1863,8 +1851,6 @@ class AirBotzDashboard final : public QMainWindow {
                 "El estado de PF no está disponible o no está configurado en AirBotz.");
             firewallTempValue->setText(x.value("pf_temp_entries","—"));
             firewallPermValue->setText(x.value("pf_perm_entries","—"));
-            firewallTempDriftValue->setText("Temporales · "+x.value("pf_temp_drift","no disponible"));
-            firewallPermDriftValue->setText("Permanentes · "+x.value("pf_perm_drift","no disponible"));
             if(pf=="enabled") refreshFirewallRules();
             else {
                 firewallRulesStatus->setText(pf=="disabled"?"PF está desactivado; no se consultan reglas activas.":
