@@ -67,6 +67,28 @@ int main(void)
     assert(storage_init(dir) == 0);
     assert(stat(dir, &st) == 0 && (st.st_mode & 0777) == 0700);
 
+    /* Public trust-store writers must reject unterminated fixed-size fields. */
+    {
+        struct storage_arp_trusted_mapping arp;
+        struct storage_ipv6_trusted_router ipv6;
+
+        memset(&arp, 'A', sizeof(arp));
+        assert(storage_save_arp_trusted(&arp, 1) == -1);
+
+        memset(&ipv6, 'A', sizeof(ipv6));
+        assert(storage_save_ipv6_trusted_routers(&ipv6, 1) == -1);
+
+        memset(&arp, 0, sizeof(arp));
+        snprintf(arp.ipv4, sizeof(arp.ipv4), "192.0.2.1");
+        memset(arp.mac, 'A', sizeof(arp.mac));
+        assert(storage_save_arp_trusted(&arp, 1) == -1);
+
+        memset(&ipv6, 0, sizeof(ipv6));
+        snprintf(ipv6.address, sizeof(ipv6.address), "fe80::1");
+        memset(ipv6.mac, 'A', sizeof(ipv6.mac));
+        assert(storage_save_ipv6_trusted_routers(&ipv6, 1) == -1);
+    }
+
     /* Gateway baselines must contain unicast IPv4 and MAC identities. */
     {
         struct storage_arp_gateway gateway, loaded_gateway;
