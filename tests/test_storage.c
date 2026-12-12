@@ -342,6 +342,14 @@ int main(void)
         assert(loaded_count == 99);
         assert(unlink(path) == 0);
 
+        snprintf(path, sizeof(path), "%s/network_devices.list", dir);
+        write_bytes(path,
+            "em0 192.0.2.20 02:00:00:00:00:01 1 2 3 - - 0 unknown -1\n",
+            sizeof("em0 192.0.2.20 02:00:00:00:00:01 1 2 3 - - 0 unknown -1\n") - 1);
+        assert(storage_load_network_devices(network, 1, &loaded_count) == -1);
+        assert(loaded_count == 99);
+        assert(unlink(path) == 0);
+
         snprintf(path, sizeof(path), "%s/ipv6_devices.list", dir);
         write_bytes(path,
             "em0 2001:db8::20 02:00:00:00:00:01 1 2 -1\n",
