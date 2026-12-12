@@ -797,7 +797,8 @@ valid_arp_gateway_entry(const struct storage_arp_gateway *entry)
 int
 storage_load_arp_gateway(struct storage_arp_gateway *entry)
 {
-    FILE *f;    char line[128], confirmed_text[21], extra;
+    FILE *f;
+    char line[128], confirmed_text[21], extra;
     uint64_t confirmed_value;
     int fd, confirmed;
 
