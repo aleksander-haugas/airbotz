@@ -1192,7 +1192,7 @@ storage_load_network_devices(struct storage_network_device *entries,
 {
     char line[256], interface_name[16], ipv4[16], mac[18], extra;
     char ssid_hex[65], network_ipv4[16], network_source[16];
-    char observations_text[21];
+    char observations_text[21], reappearances_text[11];
     long long first_seen, last_seen;
     uint64_t observations;
     unsigned network_prefix, reappearances;
@@ -1225,12 +1225,15 @@ storage_load_network_devices(struct storage_network_device *entries,
         network_prefix = 0;
         reappearances = 0;
         fields = sscanf(line,
-            "%15s %15s %17s %lld %lld %20s %64s %15s %u %15s %u %c",
+            "%15s %15s %17s %lld %lld %20s %64s %15s %u %15s %10s %c",
             interface_name, ipv4, mac, &first_seen, &last_seen,
             observations_text, ssid_hex, network_ipv4, &network_prefix,
-            network_source, &reappearances, &extra);
+            network_source, reappearances_text, &extra);
         if ((fields != 6 && fields != 10 && fields != 11) || used >= capacity ||
-            !storage_parse_u64_decimal(observations_text, &observations)) {
+            !storage_parse_u64_decimal(observations_text, &observations) ||
+            (fields == 11 &&
+             (!storage_parse_u64_decimal(reappearances_text, &observations) ||
+              observations > UINT32_MAX))) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1245,8 +1248,10 @@ storage_load_network_devices(struct storage_network_device *entries,
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "%s", network_ipv4);
             snprintf(entry->network_source, sizeof(entry->network_source), "%s", network_source);
             entry->network_prefix = network_prefix;
-            if (fields == 11)
-                entry->reappearances = (uint32_t)reappearances;
+            if (fields == 11) {
+                (void)storage_parse_u64_decimal(reappearances_text, &observations);
+                entry->reappearances = (uint32_t)observations;
+            }
         } else {
             snprintf(entry->network_ssid_hex, sizeof(entry->network_ssid_hex), "-");
             snprintf(entry->network_ipv4, sizeof(entry->network_ipv4), "-");
