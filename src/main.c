@@ -1574,6 +1574,28 @@ inventory_interface_valid(const char *value)
     return 1;
 }
 
+/* Return 1 for a decimal offset, 0 for a nonnumeric interface token,
+ * and -1 when a decimal token overflows unsigned long. */
+static int
+inventory_offset_parse(const char *value, unsigned long *offset)
+{
+    const unsigned char *p = (const unsigned char *)value;
+    char *end = NULL;
+    unsigned long parsed;
+
+    if (!value || !*value || !offset)
+        return 0;
+    for (; *p; p++)
+        if (*p < '0' || *p > '9')
+            return 0;
+    errno = 0;
+    parsed = strtoul(value, &end, 10);
+    if (errno == ERANGE || !end || *end != '\0')
+        return -1;
+    *offset = parsed;
+    return 1;
+}
+
 static int
 inventory_ipv4_valid(const char *value)
 {
@@ -1712,12 +1734,8 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 5 && strcmp(argv[1], "arp") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list") == 0) {
-        char *end = NULL;
-        unsigned long offset;
-        errno = 0;
-        offset = strtoul(argv[4], &end, 10);
-        if (errno != 0 || !end || *end != '\0' || argv[4][0] == '-' ||
-            offset > 512) {
+        unsigned long offset = 0;
+        if (inventory_offset_parse(argv[4], &offset) != 1 || offset > 512) {
             fprintf(stderr, "Invalid inventory offset (0-512)\n");
             return 2;
         }
@@ -1733,9 +1751,12 @@ run_client(int argc, char **argv, const char *config_path)
         const char *mac = argc >= 6 ? argv[5] : "-";
         const char *order = argc >= 7 ? argv[6] : "recent";
         if (argc >= 5) {
-            errno = 0;
-            offset = strtoul(argv[4], &end, 10);
-            if (errno == 0 && end && *end == '\0' && argv[4][0] != '-') {
+            int offset_kind = inventory_offset_parse(argv[4], &offset);
+            if (offset_kind < 0 || (offset_kind == 1 && offset > 512)) {
+                fprintf(stderr, "Invalid inventory filter offset (0-512)\n");
+                return 2;
+            }
+            if (offset_kind == 1) {
                 interface_name = argc >= 6 ? argv[5] : "-";
                 mac = argc >= 7 ? argv[6] : "-";
                 order = argc >= 8 ? argv[7] : "recent";
@@ -1768,11 +1789,7 @@ run_client(int argc, char **argv, const char *config_path)
             return 2;
         }
         if (argc == 6) {
-            char *end = NULL;
-            errno = 0;
-            offset = strtoul(argv[5], &end, 10);
-            if (errno != 0 || !end || *end != '\0' || argv[5][0] == '-' ||
-                offset > 512) {
+            if (inventory_offset_parse(argv[5], &offset) != 1 || offset > 512) {
                 fprintf(stderr, "Invalid MAC history offset (0-512)\n");
                 return 2;
             }
@@ -1804,12 +1821,8 @@ run_client(int argc, char **argv, const char *config_path)
     } else if (argc == 5 && strcmp(argv[1], "ipv6") == 0 &&
                strcmp(argv[2], "devices") == 0 &&
                strcmp(argv[3], "list") == 0) {
-        char *end = NULL;
-        unsigned long offset;
-        errno = 0;
-        offset = strtoul(argv[4], &end, 10);
-        if (errno != 0 || !end || *end != '\0' || argv[4][0] == '-' ||
-            offset > 512) {
+        unsigned long offset = 0;
+        if (inventory_offset_parse(argv[4], &offset) != 1 || offset > 512) {
             fprintf(stderr, "Invalid IPv6 inventory offset (0-512)\n");
             return 2;
         }
@@ -1825,9 +1838,12 @@ run_client(int argc, char **argv, const char *config_path)
         const char *mac = "-";
         const char *order = "recent";
         if (argc >= 5) {
-            errno = 0;
-            offset = strtoul(argv[4], &end, 10);
-            if (errno == 0 && end && *end == '\0' && argv[4][0] != '-') {
+            int offset_kind = inventory_offset_parse(argv[4], &offset);
+            if (offset_kind < 0 || (offset_kind == 1 && offset > 512)) {
+                fprintf(stderr, "Invalid IPv6 inventory filter offset (0-512)\n");
+                return 2;
+            }
+            if (offset_kind == 1) {
                 interface_name = argc >= 6 ? argv[5] : "-";
                 mac = argc >= 7 ? argv[6] : "-";
                 order = argc >= 8 ? argv[7] : "recent";
