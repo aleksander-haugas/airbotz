@@ -155,7 +155,7 @@ tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerabili
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c
 
 tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
-	$(CC) $(CFLAGS) -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm
+	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm
 
 # Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
