@@ -115,38 +115,63 @@ static int metadata_line_valid(const char *line) {
 }
 static int parse_last_active(const char *line,struct pf_rule_record *r) {
  const char *p=strstr(line,"Last Active Time:"); size_t i;
- unsigned year,month,day,hour,minute,second,days;
+ char normalized[20]; unsigned year,month,day,hour,minute,second,days;
+ static const char *months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
  if(!p)return 0;
  if(strstr(p+1,"Last Active Time:"))return -1;
  p+=strlen("Last Active Time:");
  while(*p==' '||*p=='\t')p++;
- if(strlen(p)<19)return -1;
- for(i=0;i<19;i++) {
-  if(i==4||i==7) { if(p[i]!='-')return -1; }
-  else if(i==10) { if(p[i]!=' ')return -1; }
-  else if(i==13||i==16) { if(p[i]!=':')return -1; }
-  else if(!isdigit((unsigned char)p[i]))return -1;
- }
- {
-  const char *tail=p+19;
+ if(strlen(p)>=24 && p[3]==' ' && p[7]==' ' && p[10]==' ' &&
+    p[13]==':' && p[16]==':' && p[19]==' ') {
+  const char *tail=p+24; int m;
   while(*tail==' '||*tail=='\t')tail++;
   if(*tail!=']')return -1;
-  tail++;
-  while(*tail==' '||*tail=='\t')tail++;
+  tail++;while(*tail==' '||*tail=='\t')tail++;
   if(*tail!='\0')return -1;
+  for(m=0;m<12;m++)if(memcmp(p+4,months[m],3)==0)break;
+  if(m==12||!isdigit((unsigned char)p[8])||
+     (p[9]!=' '&&!isdigit((unsigned char)p[9])))return -1;
+  if(!((memcmp(p,"Sun",3)==0)||(memcmp(p,"Mon",3)==0)||
+       (memcmp(p,"Tue",3)==0)||(memcmp(p,"Wed",3)==0)||
+       (memcmp(p,"Thu",3)==0)||(memcmp(p,"Fri",3)==0)||
+       (memcmp(p,"Sat",3)==0)))return -1;
+  month=(unsigned)m+1;
+  day=(unsigned)(p[8]==' '?0:p[8]-'0')*10u+(unsigned)(p[9]-'0');
+  hour=(unsigned)(p[11]-'0')*10u+(unsigned)(p[12]-'0');
+  minute=(unsigned)(p[14]-'0')*10u+(unsigned)(p[15]-'0');
+  second=(unsigned)(p[17]-'0')*10u+(unsigned)(p[18]-'0');
+  for(i=11;i<=18;i++)if(i!=13&&i!=16&&!isdigit((unsigned char)p[i]))return -1;
+  for(i=20;i<24;i++)if(!isdigit((unsigned char)p[i]))return -1;
+  year=(unsigned)(p[20]-'0')*1000u+(unsigned)(p[21]-'0')*100u+(unsigned)(p[22]-'0')*10u+(unsigned)(p[23]-'0');
+  if(snprintf(normalized,sizeof(normalized),"%04u-%02u-%02u %02u:%02u:%02u",year,month,day,hour,minute,second)!=19)return -1;
+ } else {
+  if(strlen(p)<19)return -1;
+  for(i=0;i<19;i++) {
+   if(i==4||i==7) { if(p[i]!='-')return -1; }
+   else if(i==10) { if(p[i]!=' ')return -1; }
+   else if(i==13||i==16) { if(p[i]!=':')return -1; }
+   else if(!isdigit((unsigned char)p[i]))return -1;
+  }
+  {
+   const char *tail=p+19;
+   while(*tail==' '||*tail=='\t')tail++;
+   if(*tail!=']')return -1;
+   tail++;while(*tail==' '||*tail=='\t')tail++;
+   if(*tail!='\0')return -1;
+  }
+  memcpy(normalized,p,19);normalized[19]='\0';
+  year=(unsigned)(p[0]-'0')*1000u+(unsigned)(p[1]-'0')*100u+(unsigned)(p[2]-'0')*10u+(unsigned)(p[3]-'0');
+  month=(unsigned)(p[5]-'0')*10u+(unsigned)(p[6]-'0');
+  day=(unsigned)(p[8]-'0')*10u+(unsigned)(p[9]-'0');
+  hour=(unsigned)(p[11]-'0')*10u+(unsigned)(p[12]-'0');
+  minute=(unsigned)(p[14]-'0')*10u+(unsigned)(p[15]-'0');
+  second=(unsigned)(p[17]-'0')*10u+(unsigned)(p[18]-'0');
  }
- if(r->last_active_present)return -1;
- year=(unsigned)(p[0]-'0')*1000u+(unsigned)(p[1]-'0')*100u+(unsigned)(p[2]-'0')*10u+(unsigned)(p[3]-'0');
- month=(unsigned)(p[5]-'0')*10u+(unsigned)(p[6]-'0');
- day=(unsigned)(p[8]-'0')*10u+(unsigned)(p[9]-'0');
- hour=(unsigned)(p[11]-'0')*10u+(unsigned)(p[12]-'0');
- minute=(unsigned)(p[14]-'0')*10u+(unsigned)(p[15]-'0');
- second=(unsigned)(p[17]-'0')*10u+(unsigned)(p[18]-'0');
  if(month<1||month>12||hour>23||minute>59||second>59)return -1;
  days=month==2?28u:((month==4||month==6||month==9||month==11)?30u:31u);
  if(month==2&&(year%4u==0u&&(year%100u!=0u||year%400u==0u)))days=29u;
  if(day<1||day>days)return -1;
- memcpy(r->last_active,p,19);r->last_active[19]='\0';r->last_active_present=1;
+ memcpy(r->last_active,normalized,sizeof(normalized));r->last_active_present=1;
  return 1;
 }
 static size_t label_occurrences(const char *line,const char *label) {
@@ -191,7 +216,7 @@ int pf_rules_parse_verbose(const char *output,size_t length,struct pf_rules_repo
   n=pos-start; pos++; if(n&&output[start+n-1]=='\r')n--;
   if(!n)continue; if(n>=sizeof(line))return -1;
   memcpy(line,output+start,n);line[n]='\0';
-  if(strcmp(line,"No ALTQ support in kernel")==0) { report->ignored_preamble_lines++; continue; }
+  if(strcmp(line,"No ALTQ support in kernel")==0 || strcmp(line,"ALTQ related functions disabled")==0) { report->ignored_preamble_lines++; continue; }
   hr=header(line,&num,&body); if(hr<0)return -1;
   if(hr>0) {
    struct pf_rule_record parsed; int rc; memset(&parsed,0,sizeof(parsed)); parsed.number=num;
