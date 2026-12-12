@@ -1744,8 +1744,9 @@ class AirBotzDashboard final : public QMainWindow {
         firewallRulesTable->verticalHeader()->setVisible(false);
         firewallRulesTable->horizontalHeader()->setStretchLastSection(true);
         firewallRulesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-        firewallRulesTable->setMinimumHeight(220);
-        rv->addWidget(firewallRulesTable);
+        firewallRulesTable->setMinimumHeight(420);
+        firewallRulesTable->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        rv->addWidget(firewallRulesTable,1);
         auto *rulePager=new QHBoxLayout;
         firewallRulesPrevious=new QPushButton("Anterior");
         firewallRulesNext=new QPushButton("Siguiente");
@@ -1766,7 +1767,7 @@ class AirBotzDashboard final : public QMainWindow {
         nv->addWidget(label("LECTURA SEGURA","font-size:10px;font-weight:800;color:#64748b;"));
         auto *description=label("Las reglas y contadores se leen del conjunto activo de PF mediante el daemon. Esta pantalla no carga, modifica ni elimina reglas.","font-size:11px;color:#64748b;");
         description->setWordWrap(true); nv->addWidget(description);
-        v->addWidget(note); v->addStretch();
+        v->addWidget(note);
         return page;
     }
 
