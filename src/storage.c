@@ -1096,22 +1096,47 @@ storage_save_ipv6_network_findings(
 }
 
 static int
+storage_parse_mac(const char *text, unsigned char mac[6])
+{
+    size_t i;
+    if (!text || strnlen(text, 18) != 17) return 0;
+    for (i = 0; i < 6; i++) {
+        unsigned char high, low;
+        unsigned char a = (unsigned char)text[i * 3];
+        unsigned char b = (unsigned char)text[i * 3 + 1];
+        if (i && text[i * 3 - 1] != ':') return 0;
+        if (a >= '0' && a <= '9') high = (unsigned char)(a - '0');
+        else if (a >= 'a' && a <= 'f') high = (unsigned char)(a - 'a' + 10);
+        else if (a >= 'A' && a <= 'F') high = (unsigned char)(a - 'A' + 10);
+        else return 0;
+        if (b >= '0' && b <= '9') low = (unsigned char)(b - '0');
+        else if (b >= 'a' && b <= 'f') low = (unsigned char)(b - 'a' + 10);
+        else if (b >= 'A' && b <= 'F') low = (unsigned char)(b - 'A' + 10);
+        else return 0;
+        mac[i] = (unsigned char)((high << 4) | low);
+    }
+    return 1;
+}
+
+static int
+storage_mac_is_unicast(const unsigned char mac[6])
+{
+    return !(mac[0] & 1U) &&
+           (mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) != 0;
+}
+
+static int
 valid_network_device(const struct storage_network_device *entry)
 {
-    unsigned char address[4];
-    unsigned mac[6];
+    unsigned char address[4], mac[6];
     size_t i, n, ssid_length;
 
     if (!entry || !entry->interface_name[0] || !entry->ipv4[0] ||
         !entry->mac[0] || entry->first_seen <= 0 ||
         entry->last_seen < entry->first_seen || entry->observations == 0 ||
         inet_pton(AF_INET, entry->ipv4, address) != 1 ||
-        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x",
-               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5]) != 6 ||
-        strlen(entry->mac) != 17 ||
-        entry->mac[2] != ':' || entry->mac[5] != ':' ||
-        entry->mac[8] != ':' || entry->mac[11] != ':' ||
-        entry->mac[14] != ':' || entry->network_prefix > 32 ||
+        !storage_parse_mac(entry->mac, mac) ||
+        entry->network_prefix > 32 ||
         (strcmp(entry->network_source, "observed") != 0 &&
          strcmp(entry->network_source, "legacy_assumed") != 0 &&
          strcmp(entry->network_source, "unknown") != 0) ||
@@ -1137,13 +1162,9 @@ valid_network_device(const struct storage_network_device *entry)
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
             return 0;
     }
-    for (i = 0; i < 6; i++)
-        if (mac[i] > 255)
-            return 0;
     return 1;
 }
 
-int
 storage_load_network_devices(struct storage_network_device *entries,
                              size_t capacity, size_t *count)
 {
@@ -1263,20 +1284,14 @@ static int
 valid_ipv6_device(const struct storage_ipv6_device *entry)
 {
     struct in6_addr address;
-    unsigned mac[6];
-    char extra;
+    unsigned char mac[6];
     size_t i, n;
     if (!entry || !entry->interface_name[0] || !entry->ipv6[0] ||
         !entry->mac[0] || entry->first_seen <= 0 ||
         entry->last_seen < entry->first_seen || entry->observations == 0 ||
         inet_pton(AF_INET6, entry->ipv6, &address) != 1 ||
         IN6_IS_ADDR_UNSPECIFIED(&address) || IN6_IS_ADDR_MULTICAST(&address) ||
-        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
-               &extra) != 6 || strlen(entry->mac) != 17 ||
-        entry->mac[2] != ':' || entry->mac[5] != ':' ||
-        entry->mac[8] != ':' || entry->mac[11] != ':' ||
-        entry->mac[14] != ':')
+        !storage_parse_mac(entry->mac, mac))
         return 0;
     n = strlen(entry->interface_name);
     if (n >= sizeof(entry->interface_name)) return 0;
@@ -1285,11 +1300,9 @@ valid_ipv6_device(const struct storage_ipv6_device *entry)
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
             return 0;
     }
-    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
     return 1;
 }
 
-int
 storage_load_ipv6_devices(struct storage_ipv6_device *entries,
                           size_t capacity, size_t *count)
 {
@@ -1384,19 +1397,11 @@ storage_save_network_devices(const struct storage_network_device *entries,
 static int
 valid_device_label(const struct storage_device_label *entry)
 {
-    unsigned char address[4];
-    unsigned mac[6];
+    unsigned char address[4], mac[6];
     size_t i, n;
-    char extra;
     if (!entry || !entry->interface_name[0] || !entry->label[0] ||
         inet_pton(AF_INET, entry->ipv4, address) != 1 ||
-        strlen(entry->mac) != 17 ||
-        entry->mac[2] != ':' || entry->mac[5] != ':' ||
-        entry->mac[8] != ':' || entry->mac[11] != ':' ||
-        entry->mac[14] != ':' ||
-        sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
-               &mac[0], &mac[1], &mac[2], &mac[3], &mac[4], &mac[5],
-               &extra) != 6)
+        !storage_parse_mac(entry->mac, mac))
         return 0;
     n = strlen(entry->interface_name);
     if (n >= sizeof(entry->interface_name)) return 0;
@@ -1405,7 +1410,6 @@ valid_device_label(const struct storage_device_label *entry)
         if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
             return 0;
     }
-    for (i = 0; i < 6; i++) if (mac[i] > 255) return 0;
     n = strlen(entry->label);
     if (n > 32) return 0;
     for (i = 0; i < n; i++) {
@@ -1416,7 +1420,6 @@ valid_device_label(const struct storage_device_label *entry)
     return 1;
 }
 
-int
 storage_load_device_labels(struct storage_device_label *entries,
                            size_t capacity, size_t *count)
 {
@@ -1486,31 +1489,6 @@ storage_save_device_labels(const struct storage_device_label *entries,
 }
 
 
-static int
-storage_parse_unicast_mac(const char *text, unsigned char mac[6])
-{
-    size_t i;
-    if (!text || strlen(text) != 17) return 0;
-    for (i = 0; i < 6; i++) {
-        unsigned char high, low;
-        unsigned char a = (unsigned char)text[i * 3];
-        unsigned char b = (unsigned char)text[i * 3 + 1];
-        if (i && text[i * 3 - 1] != ':') return 0;
-        if (a >= '0' && a <= '9') high = (unsigned char)(a - '0');
-        else if (a >= 'a' && a <= 'f') high = (unsigned char)(a - 'a' + 10);
-        else if (a >= 'A' && a <= 'F') high = (unsigned char)(a - 'A' + 10);
-        else return 0;
-        if (b >= '0' && b <= '9') low = (unsigned char)(b - '0');
-        else if (b >= 'a' && b <= 'f') low = (unsigned char)(b - 'a' + 10);
-        else if (b >= 'A' && b <= 'F') low = (unsigned char)(b - 'A' + 10);
-        else return 0;
-        mac[i] = (unsigned char)((high << 4) | low);
-    }
-    if ((mac[0] & 1U) ||
-        !(mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]))
-        return 0;
-    return 1;
-}
 
 static int
 valid_arp_trusted_mapping(const struct storage_arp_trusted_mapping *entry)
@@ -1527,7 +1505,8 @@ valid_arp_trusted_mapping(const struct storage_arp_trusted_mapping *entry)
         address[0] == 0 || address[0] >= 224 ||
         (address[0] == 255 && address[1] == 255 &&
          address[2] == 255 && address[3] == 255) ||
-        !storage_parse_unicast_mac(entry->mac, mac))
+        !storage_parse_mac(entry->mac, mac) ||
+        !storage_mac_is_unicast(mac))
         return 0;
     return 1;
 }
@@ -1617,7 +1596,8 @@ valid_ipv6_trusted_router(const struct storage_ipv6_trusted_router *entry)
         !memchr(entry->mac, '\0', sizeof(entry->mac)) ||
         inet_pton(AF_INET6, entry->address, &address) != 1 ||
         !IN6_IS_ADDR_LINKLOCAL(&address) ||
-        !storage_parse_unicast_mac(entry->mac, mac))
+        !storage_parse_mac(entry->mac, mac) ||
+        !storage_mac_is_unicast(mac))
         return 0;
     return 1;
 }
