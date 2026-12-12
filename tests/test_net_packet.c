@@ -182,6 +182,25 @@ test_ipv4_udp_declared_length(void)
     assert(observation.has_ports);
     assert(observation.source_port == 53000);
     assert(observation.destination_port == 53);
+
+    /*
+     * The first fragment cannot contain more UDP payload than the UDP
+     * datagram's declared length, even when the fragment is otherwise valid.
+     */
+    {
+        unsigned char fragmented[14 + 20 + 40] = { 0 };
+        ethernet(fragmented, 0x0800);
+        fragmented[14] = 0x45;
+        put16(fragmented + 16, 60);
+        put16(fragmented + 20, 0x2000);
+        fragmented[22] = 64;
+        fragmented[23] = 17;
+        put16(fragmented + 34, 53000);
+        put16(fragmented + 36, 53);
+        put16(fragmented + 38, 32);
+        packet = packet_view(fragmented, sizeof(fragmented));
+        assert(net_packet_parse_ipv4(&packet, &observation) == -1);
+    }
 }
 
 static void
