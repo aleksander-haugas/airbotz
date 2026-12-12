@@ -69,8 +69,8 @@ tests/test_network_context: tests/test_network_context.c src/network_context.c i
 tests/test_pf_rules: tests/test_pf_rules.c src/pf/pf_rules.c include/pf_rules.h
 	$(CC) $(CFLAGS) -o $@ tests/test_pf_rules.c src/pf/pf_rules.c
 
-tests/test_pf: tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/logger.c src/path_security.c
+tests/test_pf: tests/test_pf.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) -DAIRBOTZ_PF_TESTING -o $@ tests/test_pf.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 tests/test_pf_live: tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -o $@ tests/test_pf_live.c src/pf/pf.c src/logger.c src/path_security.c
