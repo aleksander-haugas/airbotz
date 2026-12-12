@@ -781,6 +781,12 @@ valid_arp_gateway_entry(const struct storage_arp_gateway *entry)
     for (i = 0; i < 6; i++)
         if (mac[i] > 255)
             return 0;
+    if (address[0] == 0 || address[0] >= 224 ||
+        (address[0] == 255 && address[1] == 255 &&
+         address[2] == 255 && address[3] == 255) ||
+        (mac[0] & 1U) != 0 ||
+        !(mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]))
+        return 0;
     return 1;
 }
 
