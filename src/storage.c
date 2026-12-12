@@ -1165,6 +1165,7 @@ valid_network_device(const struct storage_network_device *entry)
     return 1;
 }
 
+int
 storage_load_network_devices(struct storage_network_device *entries,
                              size_t capacity, size_t *count)
 {
@@ -1303,6 +1304,7 @@ valid_ipv6_device(const struct storage_ipv6_device *entry)
     return 1;
 }
 
+int
 storage_load_ipv6_devices(struct storage_ipv6_device *entries,
                           size_t capacity, size_t *count)
 {
@@ -1420,6 +1422,7 @@ valid_device_label(const struct storage_device_label *entry)
     return 1;
 }
 
+int
 storage_load_device_labels(struct storage_device_label *entries,
                            size_t capacity, size_t *count)
 {
