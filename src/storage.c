@@ -757,8 +757,11 @@ valid_arp_gateway_entry(const struct storage_arp_gateway *entry)
     char extra;
     size_t i, n;
 
-    if (!entry || !entry->interface_name[0] ||
-        !entry->ipv4[0] || !entry->mac[0] ||
+    if (!entry ||
+        !memchr(entry->interface_name, '\0', sizeof(entry->interface_name)) ||
+        !memchr(entry->ipv4, '\0', sizeof(entry->ipv4)) ||
+        !memchr(entry->mac, '\0', sizeof(entry->mac)) ||
+        !entry->interface_name[0] || !entry->ipv4[0] || !entry->mac[0] ||
         (entry->confirmed != 0 && entry->confirmed != 1) ||
         inet_pton(AF_INET, entry->ipv4, address) != 1 ||
         sscanf(entry->mac, "%2x:%2x:%2x:%2x:%2x:%2x%c",
