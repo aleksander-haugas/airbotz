@@ -615,11 +615,11 @@ El objetivo razonable inicial es monitorización SSH, no bloqueo automático. An
 La detección de comportamiento no debe publicitarse como precisión de producción sin un corpus etiquetado representativo y métricas reproducibles. Los benchmarks sintéticos son evidencia de rendimiento en ese escenario, no una garantía de rendimiento general.
 
 
-## 15. Formal acceptance checklist
+## 15. Lista formal de aceptación
 
 The following gates are intentionally separate. An unchecked item is open; it must not be described as passed merely because a focused unit test or a build succeeded.
 
-### G1 — Parser and reader correctness
+### G1 — Corrección del parser y del lector
 
 - [ ] Complete the grammar and negative-case audit for the supported FreeBSD/OpenSSH release matrix.
 - [ ] Add sanitized fixtures for message variants actually observed on each supported target.
@@ -628,7 +628,7 @@ The following gates are intentionally separate. An unchecked item is open; it mu
 - [ ] Run and record a bounded fuzz campaign on the exact release commit.
 - [ ] Record message coverage and known parser blind spots.
 
-### G2 — Detection quality
+### G2 — Calidad de detección
 
 - [ ] Build labelled benign and attack scenarios using synthetic or sanitized data.
 - [ ] Verify exact counts, threshold crossings, expiry, eviction and duplicate suppression for every rule.
@@ -637,7 +637,7 @@ The following gates are intentionally separate. An unchecked item is open; it mu
 - [ ] Confirm success-after-failure is correlation evidence, not proof of compromise.
 - [ ] Confirm missing fields and ambiguous connection identities are never fabricated.
 
-### G3 — Daemon, configuration and privilege boundary
+### G3 — Daemon, configuración y límites de privilegios
 
 - [ ] Review config parsing, duplicate/unknown keys, numeric ranges, path validation and invalid combinations.
 - [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
@@ -646,7 +646,7 @@ The following gates are intentionally separate. An unchecked item is open; it mu
 - [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
 - [ ] Confirm the daemon remains disabled until the operator explicitly enables it and does not change sshd settings.
 
-### G4 — End-to-end monitor-only pilot
+### G4 — Piloto integral de solo monitorización
 
 - [ ] Use an isolated test configuration and test log source; do not mutate production PF state.
 - [ ] Validate STATUS counters and source-health transitions against known synthetic input.
@@ -656,7 +656,7 @@ The following gates are intentionally separate. An unchecked item is open; it mu
 - [ ] Operate in monitor-only mode for an agreed observation period and review findings.
 - [ ] Define alert handling and evidence-retention policy.
 
-### G5 — Release and rollback
+### G5 — Publicación y reversión
 
 - [ ] Freeze the exact commit and record FreeBSD release, architecture and compiler.
 - [ ] Run the production build and full test suite on that commit; record privileged tests that were skipped.
