@@ -3767,14 +3767,33 @@ check_ssh_crypto_algorithms(struct audit_check_result *result)
 }
 
 static int
+ssh_authentication_policy_needs_review(int root_login, int password_auth,
+    int publickey_auth, int empty_passwords)
+{
+    return root_login || password_auth || !publickey_auth || empty_passwords;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_authentication_policy_needs_review(int root_login,
+    int password_auth, int publickey_auth, int empty_passwords)
+{
+    return ssh_authentication_policy_needs_review(root_login, password_auth,
+        publickey_auth, empty_passwords);
+}
+#endif
+
+static int
 check_ssh_authentication_policy(struct audit_check_result *result)
 {
 #if defined(__FreeBSD__)
     char output[AUDIT_SSHD_OUTPUT_MAX + 1];
     char permit_root[64], password_auth[16], publickey_auth[16];
+    char empty_passwords[16];
     char tcp_forwarding[16], agent_forwarding[16], x11_forwarding[16];
     char max_auth_tries[16];
     int root_enabled, password_enabled, publickey_enabled;
+    int empty_passwords_enabled;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -3806,6 +3825,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
                    sizeof(password_auth)) != 0 ||
         sshd_value(output, "pubkeyauthentication", publickey_auth,
                    sizeof(publickey_auth)) != 0 ||
+        sshd_value(output, "permitemptypasswords", empty_passwords,
+                   sizeof(empty_passwords)) != 0 ||
         sshd_value(output, "allowtcpforwarding", tcp_forwarding,
                    sizeof(tcp_forwarding)) != 0 ||
         sshd_value(output, "allowagentforwarding", agent_forwarding,
@@ -3824,12 +3845,13 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     root_enabled = strcmp(permit_root, "no") != 0;
     password_enabled = strcmp(password_auth, "yes") == 0;
     publickey_enabled = strcmp(publickey_auth, "yes") == 0;
+    empty_passwords_enabled = strcmp(empty_passwords, "yes") == 0;
     tcp_enabled = strcmp(tcp_forwarding, "no") != 0;
     agent_enabled = strcmp(agent_forwarding, "yes") == 0;
     x11_enabled = strcmp(x11_forwarding, "yes") == 0;
 
-    result->status = (root_enabled || password_enabled ||
-                      !publickey_enabled) ?
+    result->status = ssh_authentication_policy_needs_review(root_enabled,
+        password_enabled, publickey_enabled, empty_passwords_enabled) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
@@ -3841,11 +3863,12 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              "openssh_authentication_policy_inventory_completed");
     snprintf(result->evidence, sizeof(result->evidence),
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
-             "tcp_forwarding=%s;agent_forwarding=%s;x11_forwarding=%s;"
-             "max_auth_tries=%s",
+             "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
+             "x11_forwarding=%s;max_auth_tries=%s",
              root_enabled ? "enabled" : "disabled",
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
+             empty_passwords_enabled ? "enabled" : "disabled",
              tcp_enabled ? "enabled" : "disabled",
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries);
@@ -3853,7 +3876,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
-             "review_root_login_password_auth_and_publickey_policy" :
+             "review_root_login_password_auth_empty_passwords_and_publickey_policy" :
              "review_forwarding_and_authentication_limits_for_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
