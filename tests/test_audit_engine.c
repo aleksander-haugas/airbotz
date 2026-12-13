@@ -133,6 +133,11 @@ main(void)
     assert(audit_engine_test_ssh_log_level_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_log_level_needs_review(NULL) == 1);
 
+    assert(audit_engine_test_ssh_accept_env_needs_review("") == 0);
+    assert(audit_engine_test_ssh_accept_env_needs_review("LANG LC_*") == 1);
+    assert(audit_engine_test_ssh_accept_env_needs_review("FOO") == 1);
+    assert(audit_engine_test_ssh_accept_env_needs_review(NULL) == 1);
+
     assert(audit_engine_test_ssh_authentication_methods_needs_review("publickey,keyboard-interactive") == 0);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("any") == 1);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("invalid!") == 1);
