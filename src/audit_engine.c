@@ -3908,6 +3908,22 @@ ssh_strict_modes_needs_review(const char *value)
 }
 
 static int
+ssh_max_sessions_needs_review(const char *value)
+{
+    char *end = NULL;
+    long sessions;
+
+    if (!value || value[0] == '\0')
+        return 1;
+    errno = 0;
+    sessions = strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' ||
+        sessions < 1 || sessions > 10)
+        return 1;
+    return 0;
+}
+
+static int
 ssh_authentication_methods_needs_review(const char *value)
 {
     const unsigned char *p;
@@ -4052,6 +4068,12 @@ audit_engine_test_sshd_strict_modes_value(const char *output,
 }
 
 int
+audit_engine_test_ssh_max_sessions_needs_review(const char *value)
+{
+    return ssh_max_sessions_needs_review(value);
+}
+
+int
 audit_engine_test_ssh_authentication_methods_needs_review(const char *value)
 {
     return ssh_authentication_methods_needs_review(value);
@@ -4113,7 +4135,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char strict_modes[16], stream_local_forwarding[16], max_startups[64];
     char hostbased_authentication[16], gssapi_authentication[16];
     char keyboard_interactive_authentication[16];
-    char authentication_methods[128];
+    char authentication_methods[128], max_sessions[16];
     char client_alive_interval[16], client_alive_count_max[16];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
@@ -4187,6 +4209,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
                    sizeof(keyboard_interactive_authentication)) != 0 ||
         sshd_value(output, "authenticationmethods", authentication_methods,
                    sizeof(authentication_methods)) != 0 ||
+        sshd_value(output, "maxsessions", max_sessions,
+                   sizeof(max_sessions)) != 0 ||
         sshd_value(output, "clientaliveinterval", client_alive_interval,
                    sizeof(client_alive_interval)) != 0 ||
         sshd_value(output, "clientalivecountmax", client_alive_count_max,
@@ -4228,7 +4252,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         ssh_gssapi_authentication_needs_review(gssapi_authentication) ||
         ssh_keyboard_interactive_authentication_needs_review(
             keyboard_interactive_authentication) ||
-        ssh_authentication_methods_needs_review(authentication_methods);
+        ssh_authentication_methods_needs_review(authentication_methods) ||
+        ssh_max_sessions_needs_review(max_sessions);
     result->status = (authentication_review || forwarding_review ||
         gateway_ports_review || user_environment_review || user_rc_review ||
         tunnel_review || strict_modes_review || client_alive_review) ?
@@ -4245,7 +4270,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     snprintf(result->evidence, sizeof(result->evidence),
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
              "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
-             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;max_startups=%s;hostbased_auth=%s;gssapi_auth=%s;kbd_interactive_auth=%s;authentication_methods=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;stream_local_forwarding=%s;client_alive_interval=%s;client_alive_count_max=%s",
+             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;max_startups=%s;hostbased_auth=%s;gssapi_auth=%s;kbd_interactive_auth=%s;authentication_methods=%s;max_sessions=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;stream_local_forwarding=%s;client_alive_interval=%s;client_alive_count_max=%s",
              root_enabled ? "enabled" : "disabled",
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
@@ -4253,14 +4278,14 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              tcp_enabled ? "enabled" : "disabled",
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries,
-             login_grace_time, max_startups, hostbased_authentication, gssapi_authentication, keyboard_interactive_authentication, authentication_methods, gateway_ports, permit_user_environment,
+             login_grace_time, max_startups, hostbased_authentication, gssapi_authentication, keyboard_interactive_authentication, authentication_methods, max_sessions, gateway_ports, permit_user_environment,
              permit_user_rc, permit_tunnel, strict_modes, stream_local_forwarding,
              client_alive_interval, client_alive_count_max);
     snprintf(result->expected, sizeof(result->expected),
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
-             "review_root_login_password_auth_empty_passwords_publickey_hostbased_gssapi_keyboard_interactive_authentication_methods_and_connection_limits" :
+             "review_root_login_password_auth_empty_passwords_publickey_hostbased_gssapi_keyboard_interactive_authentication_methods_and_session_limits" :
              "review_ssh_tcp_agent_x11_and_stream_local_forwarding_gateway_ports_user_environment_user_rc_tunneling_strict_modes_and_idle_session_timeouts_against_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
