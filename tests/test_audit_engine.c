@@ -101,15 +101,15 @@ main(void)
     {
         char strict_modes[16];
         assert(audit_engine_test_sshd_strict_modes_value(
-            "permitrootlogin no\\nstrictmodes yes\\n",
+            "permitrootlogin no\nstrictmodes yes\n",
             strict_modes, sizeof(strict_modes)) == 0);
         assert(strcmp(strict_modes, "yes") == 0);
         assert(audit_engine_test_sshd_strict_modes_value(
-            "permitrootlogin no\\nstrictmodes no\\n",
+            "permitrootlogin no\nstrictmodes no\n",
             strict_modes, sizeof(strict_modes)) == 0);
         assert(strcmp(strict_modes, "no") == 0);
         assert(audit_engine_test_sshd_strict_modes_value(
-            "permitrootlogin no\\n",
+            "permitrootlogin no\n",
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
