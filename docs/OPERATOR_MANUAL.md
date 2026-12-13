@@ -117,26 +117,9 @@ Do not change `storage_dir` during an ordinary upgrade or restart. For binary/co
 
 ## 6. Emergency recovery
 
-If an administrator or required management source is blocked:
+If an SSH management source has been blocked by AirBotz, use console or independent out-of-band access and follow the exact-address recovery steps in [the unified SSH security guide](SSH_SECURITY_GUIDE.md). Do not rely on the SSH connection that may be blocked.
 
-1. Use console or independent out-of-band access. Do not rely on the SSH path that may be blocked.
-2. Inspect the active configuration and STATUS. Confirm the configured PF table names and the address that needs release.
-3. If the daemon is responsive, remove only the exact affected address from the list that owns it:
-   ```sh
-   sudo airbotz ip list
-   sudo airbotz ip remove <exact-address> temporary
-   sudo airbotz ip remove <exact-address> permanent
-   sudo airbotz status
-   ```
-   The two removal commands are alternatives; use only the list in which the address is present. Recheck STATUS and verify the corresponding PF table.
-4. If the daemon/control socket is unavailable, stop the service before any manual recovery:
-   ```sh
-   sudo service airbotz stop
-   ```
-   Preserve a root-only backup of the complete configured `storage_dir` before further intervention. Do not delete or rewrite state files by guesswork. Use the documented [PF/storage recovery procedure](PF_OPERATOR_CONTRACT.md#8-recuperacion-ante-divergencias-pfalmacenamiento) to inspect and reconcile the exact address without flushing a table or deleting unknown entries.
-5. Keep automatic blocking disabled until the exemption list and recovery path have been corrected and reviewed. Restart the single service only after the persistent state and PF table contents agree with the intended policy.
-
-If PF rules themselves have cut off connectivity, restore the previous known-good host ruleset using the host's administrative recovery procedure and console access. AirBotz does not own the complete PF ruleset and must not be used as a substitute for its recovery process.
+For general PF/storage divergence, use the [PF operator contract](PF_OPERATOR_CONTRACT.md). Do not flush PF tables, delete unknown entries or edit AirBotz state files while the daemon is running. Preserve a root-only backup of the configured `storage_dir` before any manual recovery.
 
 ## 7. Operational safeguards
 
