@@ -91,6 +91,7 @@ int audit_engine_test_ssh_strict_modes_needs_review(const char *value);
 int audit_engine_test_sshd_strict_modes_value(const char *output, char *value, size_t value_size);
 int audit_engine_test_ssh_max_sessions_needs_review(const char *value);
 int audit_engine_test_ssh_log_level_needs_review(const char *value);
+int audit_engine_test_ssh_accept_env_needs_review(const char *value);
 int audit_engine_test_ssh_authentication_methods_needs_review(const char *value);
 int audit_engine_test_ssh_keyboard_interactive_authentication_needs_review(const char *value);
 int audit_engine_test_ssh_gssapi_authentication_needs_review(const char *value);
