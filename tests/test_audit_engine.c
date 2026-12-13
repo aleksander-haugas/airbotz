@@ -113,6 +113,11 @@ main(void)
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
+    assert(audit_engine_test_ssh_keyboard_interactive_authentication_needs_review("no") == 0);
+    assert(audit_engine_test_ssh_keyboard_interactive_authentication_needs_review("yes") == 1);
+    assert(audit_engine_test_ssh_keyboard_interactive_authentication_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_keyboard_interactive_authentication_needs_review(NULL) == 1);
+
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review("no") == 0);
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review("yes") == 1);
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review("invalid") == 1);
