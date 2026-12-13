@@ -169,7 +169,7 @@ Recomendaciones operativas:
 AirBotz no implementa una política propia para detectar, corregir o compensar saltos del reloj del sistema.
 
 
-## 10. Read-only table consistency analysis
+## 10. Análisis de consistencia de tablas
 
 The standalone PF verbose-rule parser can consume two separate read-only snapshots:
 
@@ -183,7 +183,7 @@ This analysis is currently a standalone library/test capability. It does not exe
 
 Cada regla admite como máximo un valor para cada contador (`Evaluations`, `Packets`, `Bytes`, `States` y `State Creations`), tanto dentro de una misma línea como entre líneas de metadatos. Los duplicados se rechazan para evitar sobrescrituras ambiguas o sumas repetidas. El parser también rechaza el informe si la suma agregada de contadores de paquetes excede `uint64_t`; así evita presentar un total reducido por desbordamiento.
 
-## 11. Initial PF rule-risk classifications
+## 11. Clasificaciones estructurales de riesgo de reglas PF
 
 The standalone parser also computes bounded, aggregate indicators from expanded filter rules:
 
@@ -200,7 +200,7 @@ The parser remains standalone and offline: it does not run `pfctl`, change the r
 El campo `Last Active Time` se conserva por regla como texto local `YYYY-MM-DD HH:MM:SS`, validado sintáctica y calendáricamente. No se convierte a UTC ni se usa para inferir antigüedad sin conocer la zona horaria del host. Un valor duplicado o inválido hace que se rechace el informe. Las líneas de metadatos deben cerrar con un único `]`, sin corchetes anidados ni texto residual.
 
 
-## 10. Read-only ruleset audit
+## 12. Auditoría observacional del ruleset
 
 The audit engine includes `NET-PF-001`, which reads the loaded filter rules (`pfctl -vvsr`), declared tables (`pfctl -s Tables`) and runtime PF state (`pfctl -s info`). It does not load or modify the ruleset, enable PF, or mutate any table.
 
@@ -209,7 +209,7 @@ The check reports aggregate rule/counter totals and bounded review indicators, i
 The parser does not yet model the complete PF grammar or evaluate the effective result of ordered rules, macros, anchors and `quick` precedence. It does not prove packet-level enforcement. Preserve the active ruleset and use the normal host recovery process for any policy changes; this audit is observational only.
 
 
-## 12. Parser independiente de reglas PF
+## 13. Parser independiente de reglas PF
 
 ### 12.1 Propósito y límites
 
@@ -262,7 +262,7 @@ El parser aplica límites de tamaño y capacidad, y rechaza líneas truncadas, N
 
 El campo `Last Active Time` se conserva como texto local `YYYY-MM-DD HH:MM:SS`, validado sintáctica y calendáricamente. No se convierte a UTC ni se usa para inferir antigüedad sin conocer la zona horaria del host. Los valores duplicados o inválidos hacen que se rechace el informe. Las líneas de metadatos deben cerrar con un único corchete y no pueden contener corchetes anidados ni texto residual.
 
-El parser acepta el preámbulo exacto `No ALTQ support in kernel` y lo contabiliza por separado. Otro texto desconocido que no sea una regla se trata como error de análisis. Los selectores de tabla deben estar completos sintácticamente y sus recuentos se validan frente a desbordamientos; las formas de cero con ceros iniciales (por ejemplo, `:000`) se clasifican como vacías.
+El parser acepta el preámbulo exacto `No ALTQ support in kernel` y lo contabiliza por separado. Otro texto desconocido que no sea una regla se trata como error de análisis. Los selectores de tabla deben estar completos sintácticamente y sus recuentos se validan frente a desbordamientos; las formas de cero con ceros iniciales (por ejemplo, `:000`) se clasifican como vacías.\n\nEl campo `Last Active Time` se conserva por regla como texto local `YYYY-MM-DD HH:MM:SS`, validado sintáctica y calendáricamente. No se convierte a UTC ni se usa para inferir antigüedad sin conocer la zona horaria del host. Un valor duplicado o inválido hace que se rechace el informe. Las líneas de metadatos deben cerrar con un único `]`, sin corchetes anidados ni texto residual.
 
 ### 12.5 Pruebas del parser
 
@@ -277,7 +277,7 @@ Estas pruebas ejercitan el parser standalone. No consultan el PF activo, no modi
 
 La auditoría `NET-PF-001` del motor de auditoría es otra comprobación observacional: recoge reglas filter expandidas, tablas declaradas y estado runtime de PF para informar recuentos e indicadores acotados. Tampoco carga reglas ni prueba enforcement a nivel de paquete. No confundas la existencia de un test unitario, el resultado del parser standalone o un `PASS` de auditoría con una validación integral del firewall.
 
-## 13. Procedimiento de revisión antes de cambiar PF
+## 14. Procedimiento de revisión antes de cambiar PF
 
 Antes de cualquier modificación administrativa:
 
