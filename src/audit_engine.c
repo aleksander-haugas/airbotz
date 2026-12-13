@@ -3910,9 +3910,21 @@ ssh_strict_modes_needs_review(const char *value)
 static int
 ssh_authentication_methods_needs_review(const char *value)
 {
-    if (!value)
+    const unsigned char *p;
+
+    if (!value || value[0] == '\0')
         return 1;
-    return strcmp(value, "any") == 0;
+    if (strcmp(value, "any") == 0)
+        return 1;
+    for (p = (const unsigned char *)value; *p; ++p) {
+        if (!((*p >= 'a' && *p <= 'z') ||
+              (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') ||
+              *p == '_' || *p == '-' || *p == ',' ||
+              *p == ':' || *p == ' '))
+            return 1;
+    }
+    return 0;
 }
 
 static int
