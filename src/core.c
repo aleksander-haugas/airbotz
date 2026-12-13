@@ -10681,7 +10681,7 @@ readonly_services_page(char *response, size_t response_size)
         "  jail_records=$(printf '%s\\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\\n"
         "  [ -z \"$jail_records\" ] || printf '%s\\n' \"$jail_records\"\\n"
         "fi\\n";
-    char script[8192];
+    char script[12288];
 
 
     int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
