@@ -75,6 +75,10 @@ main(void)
     assert(audit_engine_test_ssh_forwarding_policy_needs_review(0, 1, 0) == 1);
     assert(audit_engine_test_ssh_forwarding_policy_needs_review(0, 0, 1) == 1);
     assert(audit_engine_test_ssh_forwarding_policy_needs_review(1, 1, 1) == 1);
+    assert(audit_engine_test_ssh_gateway_ports_needs_review("no") == 0);
+    assert(audit_engine_test_ssh_gateway_ports_needs_review("yes") == 1);
+    assert(audit_engine_test_ssh_gateway_ports_needs_review("clientspecified") == 1);
+    assert(audit_engine_test_ssh_gateway_ports_needs_review(NULL) == 1);
 
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
