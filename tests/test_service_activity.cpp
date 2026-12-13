@@ -51,12 +51,12 @@ int main() {
     check(AirBotzServiceActivity::process(states,
         inventory({"sshd|running|enabled|system|404|SSH|ok|0.2|1024",
                    "cron|stopped|enabled|system|-|Cron|ok|0|0",
-                   "agent|running|manual|third_party|303|Agent|ok|0.1|512"}),events),
+                   "agent|stopped|manual|third_party|-|Agent|ok|0|0"}),events),
         "confirmed transitions accepted");
     check(events.size()==3 &&
-          events.at(0).type=="REINICIO" &&
+          events.at(0).type=="DETENCIÓN" &&
           events.at(1).type=="DETENCIÓN" &&
-          events.at(2).type=="DETENCIÓN",
+          events.at(2).type=="REINICIO",
         "PID replacement, stop and third-party stop are detected");
 
     const auto before=states;
