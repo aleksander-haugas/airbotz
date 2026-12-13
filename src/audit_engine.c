@@ -3767,6 +3767,22 @@ check_ssh_crypto_algorithms(struct audit_check_result *result)
 }
 
 static int
+ssh_root_login_needs_review(const char *value)
+{
+    if (!value)
+        return 1;
+    return strcmp(value, "no") != 0;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_root_login_needs_review(const char *value)
+{
+    return ssh_root_login_needs_review(value);
+}
+#endif
+
+static int
 ssh_authentication_policy_needs_review(int root_login, int password_auth,
     int publickey_auth, int empty_passwords)
 {
@@ -4238,7 +4254,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         return -1;
     }
 
-    root_enabled = strcmp(permit_root, "no") != 0;
+    root_enabled = ssh_root_login_needs_review(permit_root);
     password_enabled = strcmp(password_auth, "yes") == 0;
     publickey_enabled = strcmp(publickey_auth, "yes") == 0;
     empty_passwords_enabled = strcmp(empty_passwords, "yes") == 0;
@@ -4288,7 +4304,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
              "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
              "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;max_startups=%s;hostbased_auth=%s;gssapi_auth=%s;kbd_interactive_auth=%s;authentication_methods=%s;max_sessions=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;stream_local_forwarding=%s;client_alive_interval=%s;client_alive_count_max=%s;log_level=%s",
-             root_enabled ? "enabled" : "disabled",
+             permit_root,
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
              empty_passwords_enabled ? "enabled" : "disabled",
