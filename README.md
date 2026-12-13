@@ -66,7 +66,7 @@ See [docs/INTERFACES.md](docs/INTERFACES.md) and [docs/GUI_QT6.md](docs/GUI_QT6.
 
 ## Host security auditing
 
-The audit engine currently registers **59 controls**. Results use a structured schema containing a stable check ID, category, title, status, severity, summary, evidence, expected state, recommendation, privilege context, platform, timestamp and execution duration.
+The audit engine currently registers **60 controls**. Results use a structured schema containing a stable check ID, category, title, status, severity, summary, evidence, expected state, recommendation, privilege context, platform, timestamp and execution duration.
 
 Statuses are PASS, WARN, FAIL, INFO, SKIP and ERROR. Severity is reported separately (CRITICAL, HIGH, MEDIUM, LOW, INFO). A warning can represent a policy review item; it is not automatically proof of an exploitable vulnerability.
 
@@ -344,6 +344,7 @@ See [docs/DESKTOP_NOTIFICATIONS.md](docs/DESKTOP_NOTIFICATIONS.md).
 - FreeBSD (current operator validation: FreeBSD 15.1-RELEASE-p8 amd64).
 - C compiler with C11 support and the system development toolchain.
 - OpenSSL/libcrypto, libutil and libkvm as used by the build.
+- Qt6Core development files for the activity-helper tests included in `make test`.
 - Qt 6 Widgets and Network development files only for the optional dashboard.
 - Clang with libFuzzer only for the optional SSH fuzz target.
 
@@ -358,7 +359,7 @@ make test
 
 The test suite covers SSH parsing, log rotation, detection and blocking; packet parsing and network correlation; PF rule parsing and isolated PF behavior; persistence and address management; IPC and configuration; daemon lifecycle and STATUS; audit and vulnerability parsing/correlation; integrity database, baseline, scanner, comparison and profile; Ed25519 signing; rc.d/install behavior; notifications; and GUI service/jail activity state logic.
 
-Some privileged integration tests report SKIP when run without root. **SKIP is not PASS.** The live PF test is deliberately outside make test because it changes a temporary test address in the configured PF tables. Read its safety instructions before running it.
+The ordinary `make test` target includes Qt 6 Core activity-helper tests, but does not build the dashboard executable. Some privileged integration tests report SKIP when run without root. **SKIP is not PASS.** The live PF test is deliberately outside make test because it changes a temporary test address in the configured PF tables. Read its safety instructions before running it.
 
 Useful optional targets include:
 
@@ -401,6 +402,7 @@ Review the sample and active configuration before starting the service. See [doc
 | Document | Scope |
 |---|---|
 | [Project status and progress](docs/PROJECT_STATUS.md) | Current implementation, validation evidence, limitations and prioritized next steps |
+| [Test catalog and validation guide](docs/TESTING.md) | Complete test inventory, `make test` membership, optional validation targets, requirements and limitations |
 | [Architecture and roadmap](docs/AIRBOTZ_PROJECT_PLAN.md) | Strategic design, security principles and long-term development roadmap |
 | [Command reference](docs/COMMANDS.md) | CLI syntax, audit, vulnerability, integrity, PF, ARP and IPv6 commands |
 | [Operator manual](docs/OPERATOR_MANUAL.md) | AirBotz service lifecycle, status interpretation, manual IP operations and general recovery |
