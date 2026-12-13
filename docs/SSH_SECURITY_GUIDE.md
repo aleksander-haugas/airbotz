@@ -406,7 +406,25 @@ El mecanismo de exclusión `ssh_block_exempt_addresses` admite direcciones IPv4/
 
 La lógica de escalado conserva estado de recurrencia en almacenamiento privado y puede promover bloqueos temporales a niveles superiores o permanentes conforme a los parámetros. Un cambio de política puede cortar la administración remota.
 
-### 9.3 Requisitos antes de considerar activarlo
+### 9.3 Parámetros y escalado del bloqueo
+
+Los parámetros del sample que controlan la escalada son:
+
+| Clave | Sample | Significado |
+|---|---:|---|
+| `ssh_block_threshold` | 8 | Eventos de fallo por origen que disparan una escalada. |
+| `ssh_block_window_seconds` | 300 | Ventana de conteo inicial. |
+| `ssh_block_temp_seconds` | 600 | Duración de la primera entrada temporal (10 minutos). |
+| `ssh_block_temp_level2_seconds` | 3600 | Duración del segundo nivel (1 hora). |
+| `ssh_block_temp_level3_seconds` | 86400 | Duración del tercer nivel temporal (24 horas). |
+| `ssh_block_promotion_window_seconds` | 604800 | Ventana de recurrencia (7 días). |
+| `ssh_block_permanent_after` | 4 | Cruces de umbral dentro de la ventana antes de promover a permanente. |
+
+La lista `ssh_block_exempt_addresses` admite hasta 16 direcciones IPv4/IPv6 exactas, separadas por comas; no admite CIDR ni nombres DNS. La exención se aplica a la dirección que el servidor SSH observa, no necesariamente a la IP privada del usuario detrás de NAT.
+
+Si se cambia esta configuración, los nuevos valores entran en vigor al volver a cargar la configuración del daemon AirBotz. Eso es distinto de modificar o reiniciar `sshd`. La recarga/reinicio de AirBotz también es una acción operativa y requiere planificación y autorización.
+
+### 9.4 Requisitos antes de considerar activarlo
 
 No habilites el bloqueo automático hasta que se hayan revisado y aprobado expresamente:
 
@@ -419,6 +437,33 @@ No habilites el bloqueo automático hasta que se hayan revisado y aprobado expre
 - Registro auditable de cada decisión y prueba de que no se eliminan entradas de otros administradores.
 
 La documentación de producción mantiene el bloqueo PF separado del piloto de monitorización. Un test sintético o un `PASS` del motor de auditoría no autoriza activar el bloqueo.
+
+### 9.5 Recuperación ante un bloqueo administrativo
+
+Utiliza primero consola local o acceso out-of-band. No dependas de la conexión SSH que puede estar bloqueada.
+
+Si el daemon AirBotz responde, identifica la lista que contiene la dirección exacta:
+
+```sh
+sudo airbotz ip list
+sudo airbotz status
+```
+
+Elimina únicamente la dirección afectada de la lista correspondiente. Los dos comandos siguientes son alternativas; ejecuta solo el que coincida con la lista donde aparece:
+
+```sh
+sudo airbotz ip remove <exact-address> temporary
+sudo airbotz ip remove <exact-address> permanent
+sudo airbotz status
+```
+
+Si el daemon o el socket no responden, utiliza consola y detén AirBotz antes de cualquier intervención manual:
+
+```sh
+sudo service airbotz stop
+```
+
+Conserva una copia root-only del `storage_dir` completo antes de continuar. No edites ni borres archivos de estado a ciegas y no vacíes tablas PF completas. Inspecciona la tabla exacta y sigue el procedimiento de recuperación del [contrato operativo PF](PF_OPERATOR_CONTRACT.md). Mantén `automatic_blocking=false` hasta revisar las exenciones y demostrar que existe una ruta de recuperación funcional.
 
 ## 10. Procedimiento recomendado de hardening manual
 
