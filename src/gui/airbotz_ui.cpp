@@ -2097,6 +2097,330 @@ public:
         pages->addWidget(vulnerabilityPage());
         pages->addWidget(integrityPage());
         pages->addWidget(firewallPage());
+        pages->addWidget(servicesDemoPage());
+
+    QWidget *servicesDemoPage() {
+        auto *page = new QWidget;
+        auto *root = new QVBoxLayout(page);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(10);
+
+        auto *banner = panel();
+        auto *bannerLayout = new QHBoxLayout(banner);
+        bannerLayout->setContentsMargins(14,9,14,9);
+        auto *demo = label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bannerLayout->addWidget(demo);
+        bannerLayout->addWidget(label("Maqueta visual. No consulta ni modifica los servicios reales.",
+            "font-size:10px;color:#64748b;"),1);
+        root->addWidget(banner);
+
+        auto *tabs = new QTabWidget;
+        tabs->setDocumentMode(true);
+        tabs->setMovable(false);
+        tabs->setStyleSheet(R"(
+            QTabWidget::pane { background:#ffffff; border:1px solid #e6ebf2; border-radius:9px; top:-1px; }
+            QTabBar::tab { background:#edf2f7; color:#526176; padding:9px 16px; margin-right:4px; border:1px solid #e2e8f0; border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px; font-size:10px; font-weight:650; }
+            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; }
+            QTabBar::tab:hover:!selected { background:#e2eaf4; }
+        )");
+
+        // RESUMEN
+        auto *summary = new QWidget;
+        auto *sv = new QVBoxLayout(summary);
+        sv->setContentsMargins(14,14,14,14);
+        sv->setSpacing(12);
+        auto *metrics = new QGridLayout;
+        metrics->setSpacing(9);
+        const QStringList metricNames = {"SERVICIOS DETECTADOS","EN EJECUCIÓN","DETENIDOS","INICIO AUTOMÁTICO"};
+        const QStringList metricValues = {"12","8","3","9"};
+        const QStringList metricHints = {"Inventario de ejemplo","66,7 % del total","25 % del total","75 % del total"};
+        for (int i=0;i<metricNames.size();++i) {
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
+            cv->addWidget(label(metricNames.at(i),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(label(metricValues.at(i),"font-size:23px;font-weight:800;color:#172338;"));
+            cv->addWidget(label(metricHints.at(i),"font-size:9px;color:#94a3b8;"));
+            metrics->addWidget(card,0,i);
+        }
+        sv->addLayout(metrics);
+
+        auto *charts = new QGridLayout;
+        charts->setSpacing(10);
+        auto *statePanel=panel(); auto *stateLayout=new QVBoxLayout(statePanel);
+        stateLayout->setContentsMargins(14,12,14,12); stateLayout->setSpacing(9);
+        stateLayout->addWidget(label("ESTADO DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList stateNames={"En ejecución","Detenidos","Desconocidos"};
+        const QStringList stateCounts={"8","3","1"};
+        const QStringList stateColors={"#16a34a","#dc8b24","#94a3b8"};
+        for(int i=0;i<stateNames.size();++i) {
+            auto *line=new QHBoxLayout;
+            line->addWidget(label(stateNames.at(i),"font-size:10px;color:#64748b;"),1);
+            auto *bar=new QProgressBar; bar->setRange(0,12); bar->setValue(stateCounts.at(i).toInt());
+            bar->setTextVisible(false); bar->setFixedHeight(10);
+            bar->setStyleSheet(QString("QProgressBar{background:#edf1f5;border:0;border-radius:5px;} QProgressBar::chunk{background:%1;border-radius:5px;}").arg(stateColors.at(i)));
+            line->addWidget(bar,2);
+            line->addWidget(label(stateCounts.at(i),"font-size:10px;font-weight:750;color:#334155;"));
+            stateLayout->addLayout(line);
+        }
+        auto *startupPanel=panel(); auto *startupLayout=new QVBoxLayout(startupPanel);
+        startupLayout->setContentsMargins(14,12,14,12); startupLayout->setSpacing(9);
+        startupLayout->addWidget(label("CONFIGURACIÓN DE ARRANQUE","font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList startupNames={"Habilitados","Deshabilitados","Sin definir"};
+        const QStringList startupCounts={"9","2","1"};
+        const QStringList startupColors={"#2563eb","#94a3b8","#d97706"};
+        for(int i=0;i<startupNames.size();++i) {
+            auto *line=new QHBoxLayout;
+            line->addWidget(label(startupNames.at(i),"font-size:10px;color:#64748b;"),1);
+            auto *bar=new QProgressBar; bar->setRange(0,12); bar->setValue(startupCounts.at(i).toInt());
+            bar->setTextVisible(false); bar->setFixedHeight(10);
+            bar->setStyleSheet(QString("QProgressBar{background:#edf1f5;border:0;border-radius:5px;} QProgressBar::chunk{background:%1;border-radius:5px;}").arg(startupColors.at(i)));
+            line->addWidget(bar,2);
+            line->addWidget(label(startupCounts.at(i),"font-size:10px;font-weight:750;color:#334155;"));
+            startupLayout->addLayout(line);
+        }
+        charts->addWidget(statePanel,0,0);
+        charts->addWidget(startupPanel,0,1);
+        sv->addLayout(charts);
+        auto *summaryNote=panel(); auto *sn=new QVBoxLayout(summaryNote);
+        sn->setContentsMargins(13,10,13,10); sn->setSpacing(3);
+        sn->addWidget(label("LECTURA DEL PANEL","font-size:9px;font-weight:800;color:#64748b;"));
+        auto *snText=label("Los gráficos resumen el inventario ficticio de esta maqueta. En la integración real, los estados desconocidos se mantendrán separados de los servicios detenidos.",
+            "font-size:10px;color:#64748b;");
+        snText->setWordWrap(true); sn->addWidget(snText);
+        sv->addWidget(summaryNote);
+        sv->addStretch(1);
+        tabs->addTab(summary,"Resumen");
+
+        // INVENTARIO
+        auto *inventory=new QWidget;
+        auto *iv=new QVBoxLayout(inventory);
+        iv->setContentsMargins(12,12,12,12); iv->setSpacing(8);
+        auto *inventoryHead=new QHBoxLayout;
+        inventoryHead->addWidget(label("INVENTARIO DE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        inventoryHead->addStretch();
+        inventoryHead->addWidget(label("12 registros de demostración","font-size:9px;color:#94a3b8;"));
+        iv->addLayout(inventoryHead);
+        auto *table=new QTableWidget(12,6);
+        table->setHorizontalHeaderLabels({"SERVICIO","ESTADO","ARRANQUE","ORIGEN","PID","DESCRIPCIÓN"});
+        table->verticalHeader()->setVisible(false);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setStretchLastSection(true);
+        const QList<QStringList> rows={
+            {"sshd","ACTIVO","HABILITADO","Sistema","66247","Acceso remoto seguro"},
+            {"pf","ACTIVO","HABILITADO","Sistema","—","Cortafuegos de paquetes"},
+            {"syslogd","ACTIVO","HABILITADO","Sistema","734","Registro del sistema"},
+            {"cron","ACTIVO","HABILITADO","Sistema","812","Tareas programadas"},
+            {"local_unbound","ACTIVO","HABILITADO","Sistema","901","Resolvedor DNS local"},
+            {"zfs","ACTIVO","HABILITADO","Sistema","—","Servicios de ZFS"},
+            {"dbus","ACTIVO","HABILITADO","Terceros","1102","Bus de mensajes del sistema"},
+            {"sddm","ACTIVO","HABILITADO","Terceros","1180","Gestor de inicio gráfico"},
+            {"avahi-daemon","DETENIDO","DESHABILITADO","Terceros","—","Descubrimiento de servicios LAN"},
+            {"ntpd","DETENIDO","DESHABILITADO","Sistema","—","Sincronización horaria"},
+            {"cupsd","DETENIDO","MANUAL","Terceros","—","Servidor de impresión"},
+            {"smartd","DESCONOCIDO","SIN DEFINIR","Terceros","—","Monitorización SMART"}
+        };
+        for(int row=0;row<rows.size();++row) for(int col=0;col<6;++col) {
+            auto *item=new QTableWidgetItem(rows.at(row).at(col));
+            if(col==0||col==4) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            if(col==1) {
+                const QString st=rows.at(row).at(col);
+                item->setForeground(st=="ACTIVO"?QColor("#15803d"):st=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+            }
+            table->setItem(row,col,item);
+        }
+        iv->addWidget(table,1);
+        auto *inventoryNote=label("Los PID, estados y descripciones son ejemplos; no corresponden a una consulta del sistema.",
+            "font-size:9px;color:#94a3b8;");
+        iv->addWidget(inventoryNote);
+        tabs->addTab(inventory,"Inventario");
+
+        // ACTIVIDAD
+        auto *activity=new QWidget;
+        auto *av=new QVBoxLayout(activity);
+        av->setContentsMargins(14,14,14,14); av->setSpacing(10);
+        av->addWidget(label("HISTORIAL DE ACTIVIDAD · EJEMPLO","font-size:10px;font-weight:800;color:#334155;"));
+        auto *activityMetrics=new QGridLayout; activityMetrics->setSpacing(9);
+        const QStringList activityNames={"INICIOS","DETENCIONES","CAMBIOS DE ESTADO"};
+        const QStringList activityValues={"6","2","8"};
+        for(int i=0;i<3;++i) {
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(12,9,12,9); cv->setSpacing(3);
+            cv->addWidget(label(activityNames.at(i),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(label(activityValues.at(i),"font-size:20px;font-weight:800;color:#172338;"));
+            activityMetrics->addWidget(card,0,i);
+        }
+        av->addLayout(activityMetrics);
+        auto *events=new QTableWidget(7,4);
+        events->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
+        events->verticalHeader()->setVisible(false);
+        events->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        events->setSelectionBehavior(QAbstractItemView::SelectRows);
+        events->setAlternatingRowColors(true);
+        events->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        const QList<QStringList> eventRows={
+            {"14:32:08","sshd","Inicio","Correcto"},
+            {"14:28:41","avahi-daemon","Detención","Correcto"},
+            {"14:15:02","dbus","Comprobación","Activo"},
+            {"13:58:19","cupsd","Consulta de estado","Detenido"},
+            {"13:42:55","pf","Comprobación","Activo"},
+            {"13:21:10","cron","Inicio","Correcto"},
+            {"12:54:37","smartd","Consulta de estado","Desconocido"}
+        };
+        for(int row=0;row<eventRows.size();++row) for(int col=0;col<4;++col)
+            events->setItem(row,col,new QTableWidgetItem(eventRows.at(row).at(col)));
+        av->addWidget(events,1);
+        auto *activityHint=label("En la versión real, esta pestaña mostrará eventos recopilados por AirBotz; no se generarán eventos ficticios.",
+            "font-size:9px;color:#94a3b8;");
+        activityHint->setWordWrap(true); av->addWidget(activityHint);
+        tabs->addTab(activity,"Actividad");
+
+        // DEPENDENCIAS
+        auto *dependencies=new QWidget;
+        auto *dv=new QVBoxLayout(dependencies);
+        dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
+        dv->addWidget(label("RELACIONES ENTRE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        auto *depTable=new QTableWidget(7,4);
+        depTable->setHorizontalHeaderLabels({"SERVICIO","DEPENDE DE","RELACIÓN","OBSERVACIÓN"});
+        depTable->verticalHeader()->setVisible(false);
+        depTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        depTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        depTable->setAlternatingRowColors(true);
+        depTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        const QList<QStringList> depRows={
+            {"sddm","dbus","Dependencia","Sesión gráfica"},
+            {"avahi-daemon","dbus","Integración","Anuncios mDNS"},
+            {"cupsd","dbus","Integración","Impresión"},
+            {"sshd","red","Recurso","Conectividad de red"},
+            {"local_unbound","red","Recurso","Resolución DNS"},
+            {"smartd","dispositivos de almacenamiento","Supervisión","Lectura SMART"},
+            {"AirBotz","daemon AirBotz","Supervisión","Consulta de servicios"}
+        };
+        for(int row=0;row<depRows.size();++row) for(int col=0;col<4;++col)
+            depTable->setItem(row,col,new QTableWidgetItem(depRows.at(row).at(col)));
+        dv->addWidget(depTable,1);
+        auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
+        dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
+        dn->addWidget(label("NOTA SOBRE DEPENDENCIAS","font-size:9px;font-weight:800;color:#64748b;"));
+        auto *depText=label("Relaciones ilustrativas, no verificadas en rc.d. La integración deberá distinguir dependencias declaradas, recursos compartidos y simples relaciones operativas.",
+            "font-size:10px;color:#64748b;");
+        depText->setWordWrap(true); dn->addWidget(depText);
+        dv->addWidget(depNote);
+        tabs->addTab(dependencies,"Dependencias");
+
+        root->addWidget(tabs,1);
+        return page;
+    }
+
+    QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
+        const QStringList &metrics,const QStringList &columns,
+        const QList<QStringList> &rows,const QString &detail) {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+
+        auto *banner=panel(); auto *bv=new QHBoxLayout(banner);
+        bv->setContentsMargins(14,10,14,10);
+        auto *demo=label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bv->addWidget(demo);
+        auto *bannerText=label("Ejemplo visual: no representa el estado real de este equipo.",
+            "font-size:10px;color:#64748b;");
+        bv->addWidget(bannerText,1);
+        v->addWidget(banner);
+
+        auto *intro=panel(); auto *iv=new QVBoxLayout(intro);
+        iv->setContentsMargins(15,12,15,12); iv->setSpacing(4);
+        iv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
+        auto *desc=label(subtitle,"font-size:11px;color:#64748b;");
+        desc->setWordWrap(true); iv->addWidget(desc);
+        v->addWidget(intro);
+
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        for(int i=0;i<metrics.size();++i) {
+            const QStringList parts=metrics.at(i).split("|");
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
+            cv->addWidget(label(parts.value(0),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(label(parts.value(1),"font-size:21px;font-weight:800;color:#172338;"));
+            stats->addWidget(card,0,i);
+        }
+        v->addLayout(stats);
+
+        auto *tablePanel=panel(); auto *tv=new QVBoxLayout(tablePanel);
+        tv->setContentsMargins(12,11,12,12); tv->setSpacing(8);
+        tv->addWidget(label("INVENTARIO DE EJEMPLO","font-size:11px;font-weight:800;color:#172338;"));
+        auto *table=new QTableWidget(static_cast<int>(rows.size()),columns.size());
+        table->setHorizontalHeaderLabels(columns);
+        table->verticalHeader()->setVisible(false);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->setMinimumHeight(220);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        for(int row=0;row<rows.size();++row) {
+            for(int col=0;col<columns.size();++col) {
+                auto *item=new QTableWidgetItem(rows.at(row).value(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                table->setItem(row,col,item);
+            }
+        }
+        tv->addWidget(table);
+        v->addWidget(tablePanel,1);
+
+        auto *note=panel(); auto *nv=new QVBoxLayout(note);
+        nv->setContentsMargins(14,10,14,10); nv->setSpacing(4);
+        nv->addWidget(label("NOTAS","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *noteText=label(detail,"font-size:10px;color:#64748b;");
+        noteText->setWordWrap(true); nv->addWidget(noteText);
+        v->addWidget(note);
+        return page;
+    }
+
+
+public:
+    AirBotzDashboard() {
+        setWindowTitle("AirBotz");
+        resize(1440, 900); setMinimumSize(1100, 720);
+        auto *root = new QWidget; auto *outer = new QHBoxLayout(root); outer->setContentsMargins(0,0,0,0); outer->setSpacing(0);
+        auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(224);
+        auto *sv = new QVBoxLayout(side); sv->setContentsMargins(18,22,18,18); sv->setSpacing(7);
+        auto *brand = new QHBoxLayout;
+        auto *mark = label("A", "background:#2563eb;color:white;font-size:19px;font-weight:800;border-radius:9px;padding:8px 12px;");
+        brand->addWidget(mark); auto *bn = new QVBoxLayout; bn->setSpacing(0);
+        bn->addWidget(label("AIRBOTZ", "color:#f8fafc;font-size:15px;font-weight:800;letter-spacing:1px;"));
+        bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
+        brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
+        sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
+        const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad","⛨   Firewall","⚙   Servicios","✚   Antivirus"};
+        for(int i=0;i<8;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
+        sv->addStretch();
+        sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
+        sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
+        auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
+        auto *top = new QHBoxLayout;
+        auto *titles = new QVBoxLayout; titles->setSpacing(2);
+        pageTitle = label("Resumen general", "font-size:22px;font-weight:750;color:#172338;");
+        titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
+        top->addLayout(titles); top->addStretch();
+        daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
+        top->addWidget(daemonBadge); top->addSpacing(12);
+        daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
+        top->addWidget(daemonStateLabel);
+        rv->addLayout(top);
+        auto *line = new QFrame; line->setFixedHeight(1); line->setStyleSheet("background:#e5eaf1;border:0;"); rv->addWidget(line);
+        pages = new QStackedWidget; pages->setObjectName("pages");
+        pages->addWidget(dashboardPage());
+        pages->addWidget(networkPage());
+        pages->addWidget(auditPage());
+        pages->addWidget(vulnerabilityPage());
+        pages->addWidget(integrityPage());
+        pages->addWidget(firewallPage());
         pages->addWidget(demoIntegrationPage("Servicios","Inventario ilustrativo de servicios del sistema.",
             {"SERVICIOS|6","EN EJECUCIÓN|4","DETENIDOS|2","INICIO AUTO.|5"},
             {"SERVICIO","ESTADO","INICIO","DESCRIPCIÓN"},
