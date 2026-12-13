@@ -10576,6 +10576,182 @@ out:
  * bounded status, LAN, audit and vulnerability pages, but never administrative
  * mutations or commands that trigger scans, package operations or downloads.
  */
+/*
+ * Read-only inventory of FreeBSD rc.d services. Only the standard "status"
+ * action is invoked; no service is started, stopped, enabled or modified.
+ */
+static int
+readonly_services_page(char *response, size_t response_size)
+{
+    static const char script[] =
+        "LC_ALL=C; export LC_ALL\n"
+        "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
+        "enabled_names=$(/usr/sbin/service -e 2>/dev/null | /usr/bin/sed 's#.*/##' | /usr/bin/tr '\\n' ' ')\n"
+        "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
+        "for s in $all; do\n"
+        "  case \"$s\" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac\n"
+        "  total=$((total + 1))\n"
+        "  if [ \"$total\" -gt 512 ]; then break; fi\n"
+        "  case \" $enabled_names \" in *\" $s \"*) startup=enabled ;; *)\n"
+        "    configured=$(/usr/sbin/sysrc -n \"\${s}_enable\" 2>/dev/null)\n"
+        "    case \"$configured\" in YES|yes) startup=enabled ;; NO|no) startup=disabled ;; *) startup=manual ;; esac\n"
+        "  esac\n"
+        "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
+        "  status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
+        "  if [ \"$status_rc\" -eq 0 ]; then state=running\n"
+        "  elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped\n"
+        "  else state=unknown; fi\n"
+        "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
+        "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
+        "  [ -n \"$pid\" ] || pid=-\n"
+        "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
+        "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
+        "  else origin=unknown; fi\n"
+        "  printf 'ROW|%s|%s|%s|%s|%s|No declarada en rc.d\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\"\n"
+        "done\n"
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n";
+
+    int pipefd[2], status = 0, n, meta_seen = 0;
+    pid_t pid;
+    char output[65536], payload[49152];
+    size_t output_used = 0, payload_used = 0, rows = 0;
+    size_t total = 0, running = 0, stopped = 0, unknown = 0;
+    size_t enabled = 0, disabled = 0, manual = 0;
+    struct pollfd pfd;
+    time_t deadline;
+
+    if (!response || response_size < 256 || pipe(pipefd) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        int nullfd;
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+            _exit(127);
+        close(pipefd[1]);
+        nullfd = open("/dev/null", O_WRONLY);
+        if (nullfd >= 0) {
+            (void)dup2(nullfd, STDERR_FILENO);
+            close(nullfd);
+        }
+        execl("/bin/sh", "sh", "-c", script, (char *)NULL);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    (void)fcntl(pipefd[0], F_SETFL, O_NONBLOCK);
+    pfd.fd = pipefd[0];
+    pfd.events = POLLIN | POLLHUP;
+    pfd.revents = 0;
+    deadline = time(NULL) + 5;
+    for (;;) {
+        ssize_t got;
+        int remaining = (int)((deadline - time(NULL)) * 1000);
+        if (remaining <= 0)
+            break;
+        n = poll(&pfd, 1, remaining);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        for (;;) {
+            got = read(pipefd[0], output + output_used,
+                sizeof(output) - output_used);
+            if (got > 0) {
+                output_used += (size_t)got;
+                if (output_used == sizeof(output))
+                    break;
+            } else if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                break;
+            } else if (got < 0 && errno == EINTR) {
+                continue;
+            } else {
+                goto services_read_done;
+            }
+        }
+        if (output_used == sizeof(output))
+            break;
+    }
+services_read_done:
+    close(pipefd[0]);
+    if (waitpid(pid, &status, WNOHANG) == 0) {
+        (void)kill(pid, SIGKILL);
+        (void)waitpid(pid, &status, 0);
+        (void)snprintf(response, response_size,
+            "ERROR services status query timed out or exceeded its output limit\n");
+        return -1;
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+        output_used == 0 || output_used == sizeof(output)) {
+        (void)snprintf(response, response_size,
+            "ERROR FreeBSD rc.d inventory unavailable or incomplete\n");
+        return -1;
+    }
+    output[output_used] = '\0';
+    {
+        char *cursor = output;
+        while (cursor && *cursor) {
+            char *next = strchr(cursor, '\n');
+            if (next)
+                *next = '\0';
+            if (strncmp(cursor, "ROW|", 4) == 0) {
+                size_t length = strlen(cursor + 4);
+                if (length + (rows ? 1U : 0U) > sizeof(payload) - payload_used) {
+                    (void)snprintf(response, response_size,
+                        "ERROR service inventory payload exceeded its limit\n");
+                    return -1;
+                }
+                if (rows)
+                    payload[payload_used++] = '\n';
+                memcpy(payload + payload_used, cursor + 4, length);
+                payload_used += length;
+                rows++;
+            } else if (strncmp(cursor, "META|", 5) == 0) {
+                unsigned long long a, b, d, e, f, g, h;
+                if (sscanf(cursor + 5, "%llu|%llu|%llu|%llu|%llu|%llu|%llu",
+                        &a, &b, &d, &e, &f, &g, &h) != 7) {
+                    (void)snprintf(response, response_size,
+                        "ERROR malformed service inventory summary\n");
+                    return -1;
+                }
+                total = (size_t)a;
+                running = (size_t)b;
+                stopped = (size_t)d;
+                unknown = (size_t)e;
+                enabled = (size_t)f;
+                disabled = (size_t)g;
+                manual = (size_t)h;
+                meta_seen = 1;
+            }
+            cursor = next ? next + 1 : NULL;
+        }
+    }
+    if (!meta_seen || total != rows) {
+        (void)snprintf(response, response_size,
+            "ERROR incomplete service inventory response\n");
+        return -1;
+    }
+    n = snprintf(response, response_size,
+        "OK schema=1 services_total=%zu services_count=%zu services_running=%zu services_stopped=%zu services_unknown=%zu services_enabled=%zu services_disabled=%zu services_manual=%zu",
+        total, rows, running, stopped, unknown, enabled, disabled, manual);
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    {
+        size_t used = (size_t)n;
+        if (audit_page_append_b64(response, response_size, &used,
+                "services_b64", payload, payload_used) != 0 ||
+            used + 2U > response_size)
+            return -1;
+        response[used++] = '\n';
+        response[used] = '\0';
+    }
+    return 0;
+}
+
 /* Privileged, bounded socket inventory for the read-only dashboard. */
 static int
 readonly_connections_page(char *response, size_t response_size)
@@ -10664,6 +10840,8 @@ handle_readonly_status(const char *request, char *response,
 {
     if (request && strcmp(request, "CONNECTIONS_PAGE") == 0)
         return readonly_connections_page(response, response_size);
+    if (request && strcmp(request, "SERVICES_PAGE") == 0)
+        return readonly_services_page(response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
