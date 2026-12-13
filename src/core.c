@@ -10586,20 +10586,25 @@ readonly_services_page(char *response, size_t response_size)
     static const char script[] =
         "LC_ALL=C; export LC_ALL\n"
         "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
-        "enabled_names=$(/usr/sbin/service -e 2>/dev/null | /usr/bin/sed 's#.*/##' | /usr/bin/tr '\\n' ' ')\n"
+        "enabled_paths=$(/usr/sbin/service -e 2>/dev/null) || exit 11\n"
+        "rc_config=$(/usr/sbin/sysrc -a 2>/dev/null) || exit 12\n"
+        "enabled_names=$(printf '%s\\n' \"$enabled_paths\" | /usr/bin/sed 's#.*/##')\n"
+        "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && $2 == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
         "for s in $all; do\n"
         "  case \"$s\" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac\n"
         "  total=$((total + 1))\n"
-        "  if [ \"$total\" -gt 512 ]; then break; fi\n"
+        "  if [ \"$total\" -gt 512 ]; then total=512; break; fi\n"
         "  case \" $enabled_names \" in *\" $s \"*) startup=enabled ;; *)\n"
-        "    configured=$(/usr/sbin/sysrc -n \"${s}_enable\" 2>/dev/null)\n"
-        "    case \"$configured\" in YES|yes) startup=enabled ;; NO|no) startup=disabled ;; *) startup=manual ;; esac\n"
+        "    case \" $disabled_names \" in *\" $s \"*) startup=disabled ;; *) startup=manual ;; esac\n"
         "  esac\n"
         "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
-        "  status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
-        "  if [ \"$status_rc\" -eq 0 ]; then state=running\n"
-        "  elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped\n"
+        "  status_output=\n"
+        "  if [ \"$startup\" = enabled ]; then\n"
+        "    status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
+        "    if [ \"$status_rc\" -eq 0 ]; then state=running\n"
+        "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped\n"
+        "    else state=unknown; fi\n"
         "  else state=unknown; fi\n"
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
         "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
@@ -10609,7 +10614,7 @@ readonly_services_page(char *response, size_t response_size)
         "  else origin=unknown; fi\n"
         "  printf 'ROW|%s|%s|%s|%s|%s|No declarada en rc.d\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n";
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";
 
     int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
     pid_t pid;
@@ -10647,7 +10652,7 @@ readonly_services_page(char *response, size_t response_size)
     pfd.fd = pipefd[0];
     pfd.events = POLLIN | POLLHUP;
     pfd.revents = 0;
-    deadline = time(NULL) + 5;
+    deadline = time(NULL) + 8;
     for (;;) {
         ssize_t got;
         int remaining = (int)((deadline - time(NULL)) * 1000);
