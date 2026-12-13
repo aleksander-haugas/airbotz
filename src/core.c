@@ -10592,6 +10592,7 @@ readonly_services_page(char *response, size_t response_size)
         "enabled_names=$(printf '%s\\n%s\\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\\n' ' ')\n"
         "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
+        "ps_snapshot=$(/bin/ps -axo pid=,pcpu=,rss= 2>/dev/null)\n"
         "for s in $all; do\n"
         "  case \"$s\" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac\n"
         "  total=$((total + 1))\n"
@@ -10613,6 +10614,11 @@ readonly_services_page(char *response, size_t response_size)
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
         "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
         "  [ -n \"$pid\" ] || pid=-\n"
+        "  cpu=0.00; rss_kb=0\n"
+        "  if [ \"$state\" = running ] && [ \"$pid\" != - ]; then\n"
+        "    resource_row=$(printf '%s\\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { printf \"%s|%s\", $2, $3; exit }')\n"
+        "    if [ -n \"$resource_row\" ]; then cpu=\${resource_row%%|*}; rss_kb=\${resource_row#*|}; fi\n"
+        "  fi\n"
         "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
         "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
         "  else origin=unknown; fi\n"
@@ -10664,7 +10670,7 @@ readonly_services_page(char *response, size_t response_size)
         "    esac\n"
         "  fi\n"
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
-        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\"\n"
+        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
         "done\n"
         "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";
     char script[8192];
