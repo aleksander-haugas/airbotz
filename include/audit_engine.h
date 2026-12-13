@@ -96,6 +96,7 @@ int audit_engine_test_ssh_expose_auth_info_needs_review(const char *value);
 int audit_engine_test_ssh_permit_open_needs_review(const char *value);
 int audit_engine_test_ssh_permit_listen_needs_review(const char *value);
 int audit_engine_test_ssh_disable_forwarding_needs_review(const char *value);
+int audit_engine_test_ssh_disable_forwarding_is_effective(const char *value);
 int audit_engine_test_ssh_authentication_methods_needs_review(const char *value);
 int audit_engine_test_ssh_keyboard_interactive_authentication_needs_review(const char *value);
 int audit_engine_test_ssh_gssapi_authentication_needs_review(const char *value);
