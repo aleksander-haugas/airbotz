@@ -82,6 +82,7 @@ int audit_engine_test_ssh_authentication_policy_needs_review(int root_login, int
 int audit_engine_test_ssh_max_auth_tries_needs_review(const char *value);
 int audit_engine_test_ssh_login_grace_time_needs_review(const char *value);
 int audit_engine_test_ssh_forwarding_policy_needs_review(int tcp, int agent, int x11);
+int audit_engine_test_ssh_gateway_ports_needs_review(const char *value);
 #endif
 
 #endif
