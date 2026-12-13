@@ -111,6 +111,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *servicesStateValues[3]{}, *servicesStartupValues[3]{};
     QProgressBar *servicesStateBars[3]{}, *servicesStartupBars[3]{};
     QTableWidget *servicesTable{};
+    QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
+    QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
@@ -2089,6 +2091,49 @@ class AirBotzDashboard final : public QMainWindow {
         charts->addWidget(statePanel,0,0);
         charts->addWidget(startupPanel,0,1);
         sv->addLayout(charts);
+
+        auto *resourcePanels=new QHBoxLayout;
+        resourcePanels->setSpacing(10);
+        auto *resourceChartPanel=panel();
+        auto *resourceChartLayout=new QVBoxLayout(resourceChartPanel);
+        resourceChartLayout->setContentsMargins(14,12,14,12);
+        resourceChartLayout->setSpacing(7);
+        resourceChartLayout->addWidget(label("MAYOR CONSUMO DE CPU","font-size:10px;font-weight:800;color:#334155;"));
+        for(int i=0;i<5;i++) {
+            auto *resourceRow=new QHBoxLayout;
+            servicesResourceChartNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceChartNames[i]->setMinimumWidth(92);
+            resourceRow->addWidget(servicesResourceChartNames[i]);
+            servicesResourceBars[i]=new QProgressBar;
+            servicesResourceBars[i]->setRange(0,100);
+            servicesResourceBars[i]->setValue(0);
+            servicesResourceBars[i]->setTextVisible(false);
+            servicesResourceBars[i]->setFixedHeight(9);
+            servicesResourceBars[i]->setStyleSheet("QProgressBar{background:#edf1f5;border:0;border-radius:4px;} QProgressBar::chunk{background:#2563eb;border-radius:4px;}");
+            resourceRow->addWidget(servicesResourceBars[i],1);
+            resourceChartLayout->addLayout(resourceRow);
+        }
+        auto *resourceListPanel=panel();
+        auto *resourceListLayout=new QVBoxLayout(resourceListPanel);
+        resourceListLayout->setContentsMargins(14,12,14,12);
+        resourceListLayout->setSpacing(7);
+        resourceListLayout->addWidget(label("CONSUMO POR SERVICIO","font-size:10px;font-weight:800;color:#334155;"));
+        for(int i=0;i<5;i++) {
+            auto *resourceRow=new QHBoxLayout;
+            servicesResourceListNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceListValues[i]=label("CPU — · RAM —","font-size:9px;font-weight:700;color:#334155;");
+            resourceRow->addWidget(servicesResourceListNames[i],1);
+            resourceRow->addWidget(servicesResourceListValues[i]);
+            resourceListLayout->addLayout(resourceRow);
+        }
+        resourcePanels->addWidget(resourceChartPanel,1);
+        resourcePanels->addWidget(resourceListPanel,1);
+        sv->addLayout(resourcePanels);
+        servicesResourceNote=label("Consumo medido sobre el PID principal comunicado por rc.d; los procesos secundarios no se incluyen.",
+            "font-size:9px;color:#94a3b8;");
+        servicesResourceNote->setWordWrap(true);
+        sv->addWidget(servicesResourceNote);
+
         auto *summaryNote=panel(); auto *sn=new QVBoxLayout(summaryNote);
         sn->setContentsMargins(13,10,13,10); sn->setSpacing(3);
         sn->addWidget(label("LECTURA DEL PANEL","font-size:9px;font-weight:800;color:#64748b;"));
@@ -2239,14 +2284,22 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             servicesTable->setRowCount(0);
+            struct ServiceResource { QString name; double cpu; qulonglong rssKb; };
+            QList<ServiceResource> serviceResources;
             for(const QByteArray &record:records) {
                 const QList<QByteArray> fields=record.split('|');
-                if(fields.size()!=7) {
+                if(fields.size()!=9) {
                     servicesTable->setRowCount(0);
                     servicesStatusLabel->setText("REGISTRO NO VÁLIDO");
                     servicesBannerText->setText("Se ha descartado el inventario por un registro mal formado.");
                     return;
                 }
+                bool cpuOk=false, rssOk=false;
+                const double cpu=QString::fromUtf8(fields.at(7)).toDouble(&cpuOk);
+                const qulonglong rssKb=QString::fromUtf8(fields.at(8)).toULongLong(&rssOk);
+                if(fields.at(1)=="running" && fields.at(4)!="-" && cpuOk && rssOk &&
+                   cpu>=0.0 && rssKb>0)
+                    serviceResources.append({QString::fromUtf8(fields.at(0)),cpu,rssKb});
                 const int row=servicesTable->rowCount();
                 servicesTable->insertRow(row);
                 for(int col=0;col<6;col++) {
@@ -2277,6 +2330,45 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesTable->setItem(row,col,item);
                 }
             }
+            std::sort(serviceResources.begin(),serviceResources.end(),
+                [](const ServiceResource &a,const ServiceResource &b) {
+                    if(a.cpu!=b.cpu) return a.cpu>b.cpu;
+                    return a.rssKb>b.rssKb;
+                });
+            const int resourceCount=qMin(5,serviceResources.size());
+            const double maxCpu=resourceCount>0?serviceResources.first().cpu:1.0;
+            const int cpuScale=qMax(100,static_cast<int>(maxCpu*100.0)+1);
+            auto humanMemory=[](qulonglong kb) {
+                const double bytes=static_cast<double>(kb)*1024.0;
+                if(bytes>=1024.0*1024.0*1024.0)
+                    return QString("%1 GB").arg(bytes/(1024.0*1024.0*1024.0),0,'f',2);
+                if(bytes>=1024.0*1024.0)
+                    return QString("%1 MB").arg(bytes/(1024.0*1024.0),0,'f',1);
+                return QString("%1 KB").arg(kb);
+            };
+            for(int i=0;i<5;i++) {
+                if(i<resourceCount) {
+                    const auto &entry=serviceResources.at(i);
+                    servicesResourceChartNames[i]->setText(entry.name);
+                    servicesResourceChartNames[i]->setToolTip(entry.name);
+                    servicesResourceBars[i]->setRange(0,cpuScale);
+                    servicesResourceBars[i]->setValue(qBound(0,qRound(entry.cpu*100.0),cpuScale));
+                    servicesResourceListNames[i]->setText(entry.name);
+                    servicesResourceListNames[i]->setToolTip(entry.name);
+                    servicesResourceListValues[i]->setText(
+                        QString("CPU %1% · RAM %2").arg(entry.cpu,0,'f',1).arg(humanMemory(entry.rssKb)));
+                } else {
+                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceBars[i]->setRange(0,100);
+                    servicesResourceBars[i]->setValue(0);
+                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                }
+            }
+            servicesResourceNote->setText(resourceCount>0
+                ?QString("Top %1 por CPU · medición del PID principal; los procesos secundarios no se incluyen.")
+                    .arg(resourceCount)
+                :"No hay servicios activos con PID y métricas verificables en esta consulta.");
             const qulonglong maximum=qMax<qulonglong>(1,total);
             servicesMetricValues[0]->setText(QString::number(total));
             servicesMetricHints[0]->setText("Scripts rc.d detectados");
