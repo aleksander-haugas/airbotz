@@ -1992,113 +1992,6 @@ class AirBotzDashboard final : public QMainWindow {
         });
     }
 
-    QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
-        const QStringList &metrics,const QStringList &columns,
-        const QList<QStringList> &rows,const QString &detail) {
-        auto *page=new QWidget;
-        auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
-
-        auto *banner=panel(); auto *bv=new QHBoxLayout(banner);
-        bv->setContentsMargins(14,10,14,10);
-        auto *demo=label("DEMO · DATOS FICTICIOS",
-            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
-        bv->addWidget(demo);
-        auto *bannerText=label("Ejemplo visual: no representa el estado real de este equipo.",
-            "font-size:10px;color:#64748b;");
-        bv->addWidget(bannerText,1);
-        v->addWidget(banner);
-
-        auto *intro=panel(); auto *iv=new QVBoxLayout(intro);
-        iv->setContentsMargins(15,12,15,12); iv->setSpacing(4);
-        iv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
-        auto *desc=label(subtitle,"font-size:11px;color:#64748b;");
-        desc->setWordWrap(true); iv->addWidget(desc);
-        v->addWidget(intro);
-
-        auto *stats=new QGridLayout; stats->setSpacing(10);
-        for(int i=0;i<metrics.size();++i) {
-            const QStringList parts=metrics.at(i).split("|");
-            auto *card=panel(); auto *cv=new QVBoxLayout(card);
-            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
-            cv->addWidget(label(parts.value(0),"font-size:9px;font-weight:750;color:#64748b;"));
-            cv->addWidget(label(parts.value(1),"font-size:21px;font-weight:800;color:#172338;"));
-            stats->addWidget(card,0,i);
-        }
-        v->addLayout(stats);
-
-        auto *tablePanel=panel(); auto *tv=new QVBoxLayout(tablePanel);
-        tv->setContentsMargins(12,11,12,12); tv->setSpacing(8);
-        tv->addWidget(label("INVENTARIO DE EJEMPLO","font-size:11px;font-weight:800;color:#172338;"));
-        auto *table=new QTableWidget(static_cast<int>(rows.size()),columns.size());
-        table->setHorizontalHeaderLabels(columns);
-        table->verticalHeader()->setVisible(false);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->setSelectionBehavior(QAbstractItemView::SelectRows);
-        table->setSelectionMode(QAbstractItemView::SingleSelection);
-        table->setAlternatingRowColors(true);
-        table->setMinimumHeight(220);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        for(int row=0;row<rows.size();++row) {
-            for(int col=0;col<columns.size();++col) {
-                auto *item=new QTableWidgetItem(rows.at(row).value(col));
-                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                table->setItem(row,col,item);
-            }
-        }
-        tv->addWidget(table);
-        v->addWidget(tablePanel,1);
-
-        auto *note=panel(); auto *nv=new QVBoxLayout(note);
-        nv->setContentsMargins(14,10,14,10); nv->setSpacing(4);
-        nv->addWidget(label("NOTAS","font-size:10px;font-weight:800;color:#64748b;"));
-        auto *noteText=label(detail,"font-size:10px;color:#64748b;");
-        noteText->setWordWrap(true); nv->addWidget(noteText);
-        v->addWidget(note);
-        return page;
-    }
-
-
-public:
-    AirBotzDashboard() {
-        setWindowTitle("AirBotz");
-        resize(1440, 900); setMinimumSize(1100, 720);
-        auto *root = new QWidget; auto *outer = new QHBoxLayout(root); outer->setContentsMargins(0,0,0,0); outer->setSpacing(0);
-        auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(224);
-        auto *sv = new QVBoxLayout(side); sv->setContentsMargins(18,22,18,18); sv->setSpacing(7);
-        auto *brand = new QHBoxLayout;
-        auto *mark = label("A", "background:#2563eb;color:white;font-size:19px;font-weight:800;border-radius:9px;padding:8px 12px;");
-        brand->addWidget(mark); auto *bn = new QVBoxLayout; bn->setSpacing(0);
-        bn->addWidget(label("AIRBOTZ", "color:#f8fafc;font-size:15px;font-weight:800;letter-spacing:1px;"));
-        bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
-        brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
-        sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
-        const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad","⛨   Firewall","⚙   Servicios","✚   Antivirus"};
-        for(int i=0;i<8;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
-        sv->addStretch();
-        sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
-        sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
-        auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
-        auto *top = new QHBoxLayout;
-        auto *titles = new QVBoxLayout; titles->setSpacing(2);
-        pageTitle = label("Resumen general", "font-size:22px;font-weight:750;color:#172338;");
-        titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
-        top->addLayout(titles); top->addStretch();
-        daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
-        top->addWidget(daemonBadge); top->addSpacing(12);
-        daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
-        top->addWidget(daemonStateLabel);
-        rv->addLayout(top);
-        auto *line = new QFrame; line->setFixedHeight(1); line->setStyleSheet("background:#e5eaf1;border:0;"); rv->addWidget(line);
-        pages = new QStackedWidget; pages->setObjectName("pages");
-        pages->addWidget(dashboardPage());
-        pages->addWidget(networkPage());
-        pages->addWidget(auditPage());
-        pages->addWidget(vulnerabilityPage());
-        pages->addWidget(integrityPage());
-        pages->addWidget(firewallPage());
-        pages->addWidget(servicesDemoPage());
-
     QWidget *servicesDemoPage() {
         auto *page = new QWidget;
         auto *root = new QVBoxLayout(page);
@@ -2316,6 +2209,7 @@ public:
         return page;
     }
 
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -2383,6 +2277,7 @@ public:
     }
 
 
+
 public:
     AirBotzDashboard() {
         setWindowTitle("AirBotz");
@@ -2421,11 +2316,7 @@ public:
         pages->addWidget(vulnerabilityPage());
         pages->addWidget(integrityPage());
         pages->addWidget(firewallPage());
-        pages->addWidget(demoIntegrationPage("Servicios","Inventario ilustrativo de servicios del sistema.",
-            {"SERVICIOS|6","EN EJECUCIÓN|4","DETENIDOS|2","INICIO AUTO.|5"},
-            {"SERVICIO","ESTADO","INICIO","DESCRIPCIÓN"},
-            {{"sshd","EN EJECUCIÓN","AUTOMÁTICO","Acceso remoto seguro"},{"pf","EN EJECUCIÓN","AUTOMÁTICO","Cortafuegos de paquetes"},{"syslogd","EN EJECUCIÓN","AUTOMÁTICO","Registro del sistema"},{"ntpd","DETENIDO","MANUAL","Sincronización horaria"},{"cron","EN EJECUCIÓN","AUTOMÁTICO","Tareas programadas"},{"example-agent","DETENIDO","MANUAL","Servicio ilustrativo"}},
-            "Todos los servicios y estados mostrados son ejemplos. La GUI no consulta, inicia, detiene ni reconfigura servicios."));
+        pages->addWidget(servicesDemoPage());
         pages->addWidget(demoIntegrationPage("Antivirus","Panel ilustrativo del motor de análisis y sus resultados.",
             {"MOTOR|DEMO AV 1.0","PROTECCIÓN|SIMULADA","ÚLTIMO ANÁLISIS|12:40","DETECCIONES|2"},
             {"OBJETO","RESULTADO","SEVERIDAD","FECHA"},
