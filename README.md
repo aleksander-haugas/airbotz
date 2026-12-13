@@ -10,6 +10,7 @@ The project is designed for FreeBSD systems that need a local security and opera
 
 ## Contents
 
+- [Current project status and progress](docs/PROJECT_STATUS.md)
 - [What AirBotz provides](#what-airbotz-provides)
 - [Architecture and interfaces](#architecture-and-interfaces)
 - [Host security auditing](#host-security-auditing)
@@ -399,6 +400,8 @@ Review the sample and active configuration before starting the service. See [doc
 
 | Document | Scope |
 |---|---|
+| [Project status and progress](docs/PROJECT_STATUS.md) | Current implementation, validation evidence, limitations and prioritized next steps |
+| [Architecture and roadmap](docs/AIRBOTZ_PROJECT_PLAN.md) | Strategic design, security principles and long-term development roadmap |
 | [Command reference](docs/COMMANDS.md) | CLI syntax, audit, vulnerability, integrity, PF, ARP and IPv6 commands |
 | [Operator manual](docs/OPERATOR_MANUAL.md) | AirBotz service lifecycle, status interpretation, manual IP operations and general recovery |
 | [Interfaces](docs/INTERFACES.md) | Daemon, CLI, GUI, notification and IPC security boundaries |
