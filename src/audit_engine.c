@@ -3784,6 +3784,30 @@ audit_engine_test_ssh_authentication_policy_needs_review(int root_login,
 #endif
 
 static int
+ssh_max_auth_tries_needs_review(const char *value)
+{
+    char *end = NULL;
+    long attempts;
+
+    if (!value || value[0] == '\0')
+        return 1;
+    errno = 0;
+    attempts = strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' ||
+        attempts < 1 || attempts > 4)
+        return 1;
+    return 0;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_max_auth_tries_needs_review(const char *value)
+{
+    return ssh_max_auth_tries_needs_review(value);
+}
+#endif
+
+static int
 check_ssh_authentication_policy(struct audit_check_result *result)
 {
 #if defined(__FreeBSD__)
@@ -3793,7 +3817,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char tcp_forwarding[16], agent_forwarding[16], x11_forwarding[16];
     char max_auth_tries[16];
     int root_enabled, password_enabled, publickey_enabled;
-    int empty_passwords_enabled;
+    int empty_passwords_enabled, max_auth_tries_review;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -3849,14 +3873,16 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     tcp_enabled = strcmp(tcp_forwarding, "no") != 0;
     agent_enabled = strcmp(agent_forwarding, "yes") == 0;
     x11_enabled = strcmp(x11_forwarding, "yes") == 0;
+    max_auth_tries_review = ssh_max_auth_tries_needs_review(max_auth_tries);
 
-    result->status = ssh_authentication_policy_needs_review(root_enabled,
-        password_enabled, publickey_enabled, empty_passwords_enabled) ?
+    result->status = (ssh_authentication_policy_needs_review(root_enabled,
+        password_enabled, publickey_enabled, empty_passwords_enabled) ||
+        max_auth_tries_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
         ((root_enabled || password_enabled || !publickey_enabled ||
-          empty_passwords_enabled) ?
+          empty_passwords_enabled || max_auth_tries_review) ?
          AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
@@ -3877,7 +3903,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
-             "review_root_login_password_auth_empty_passwords_and_publickey_policy" :
+             "review_root_login_password_auth_empty_passwords_publickey_and_max_auth_tries" :
              "review_forwarding_and_authentication_limits_for_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
