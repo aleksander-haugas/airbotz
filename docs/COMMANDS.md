@@ -65,7 +65,7 @@ AirBotz está orientado a FreeBSD. En los ejemplos:
 - `sudo airbotz` significa ejecutar el cliente con privilegios root.
 - `<...>` representa un argumento que debes sustituir.
 - Las direcciones IP y MAC de ejemplo pertenecen a rangos/documentación ficticios.
-- Los comandos de cliente requieren que el daemon esté activo y que el socket de control sea accesible. Las operaciones `integrity` se ejecutan directamente y exigen UID real y efectivo 0.
+- Los comandos de control (`status`, `audit`, `ip`, `arp` e `ipv6`) usan el socket IPC y requieren que el daemon esté activo. `vulnerability inventory`, las tres actualizaciones explícitas de catálogos, `vulnerability correlate` e `integrity` se ejecutan localmente desde la CLI y no necesitan que el daemon esté activo; las operaciones que lo requieren exigen UID real y efectivo 0.
 
 Rutas predeterminadas del código:
 
@@ -93,6 +93,21 @@ network_scan_detection_enabled=false
 Por tanto, **no copies el sample y lo actives sin revisarlo**. Esa configuración de ejemplo habilita PF y el bloqueo automático SSH, aunque la captura de red y la detección de escaneos estén deshabilitadas. En cambio, si se omiten las opciones booleanas, el parser inicializa PF, bloqueo automático, captura y monitor de gateway como desactivados. Comprueba el archivo activo antes de arrancar el servicio.
 
 La instalación del Makefile coloca el archivo como `airbotz.conf.sample`; no crea ni sobrescribe el archivo activo `airbotz.conf`.
+
+### ¿Qué comandos necesitan que AirBotz esté ejecutándose?
+
+| Comando | ¿Necesita daemon? | Privilegios / efecto |
+|---|---|---|
+| `status`, `audit`, `audit --category`, `audit --check`, `audit cancel` | Sí | IPC local; auditoría de host de solo lectura y persistencia del informe. |
+| `ip list`, `arp`, `ipv6` | Sí | IPC; las variantes `list/show/risk` consultan. `add/remove/set/reset/confirm` modifican datos gestionados por AirBotz. |
+| `vulnerability inventory` | No | Root; captura una instantánea local de `pkg query`. |
+| `audit refresh-vulnerabilities` / `audit refresh-kev` | No | Root; actualizan explícitamente catálogos externos/locales. |
+| `vulnerability refresh-epss` | No | Root; descarga y valida el catálogo EPSS. |
+| `vulnerability correlate` | No | Root; correlación local de inventario y VuXML/KEV/EPSS disponibles. |
+| `integrity init/verify/update` | No | Root; lee o cambia el baseline local. |
+| `airbotz` sin subcomando | No hay cliente IPC | Inicia el proceso daemon en primer plano; normalmente lo gestiona rc.d. |
+
+Las operaciones locales siguen leyendo la configuración indicada por `-c`. Si la configuración no puede cargarse, el comando puede rechazar la operación; no asumas que omitir el daemon equivale a omitir la validación de configuración.
 
 ## 2. Compilar, probar e instalar
 
