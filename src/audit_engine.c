@@ -3907,6 +3907,38 @@ ssh_strict_modes_needs_review(const char *value)
     return strcmp(value, "yes") != 0;
 }
 
+static int
+ssh_client_alive_interval_needs_review(const char *value)
+{
+    char *end = NULL;
+    long seconds;
+
+    if (!value || value[0] == '\0')
+        return 1;
+    errno = 0;
+    seconds = strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' ||
+        seconds < 1 || seconds > 900)
+        return 1;
+    return 0;
+}
+
+static int
+ssh_client_alive_count_max_needs_review(const char *value)
+{
+    char *end = NULL;
+    long count;
+
+    if (!value || value[0] == '\0')
+        return 1;
+    errno = 0;
+    count = strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' ||
+        count < 1 || count > 3)
+        return 1;
+    return 0;
+}
+
 #ifdef AUDIT_ENGINE_TESTING
 int
 audit_engine_test_ssh_user_environment_needs_review(const char *value)
@@ -3938,6 +3970,18 @@ audit_engine_test_sshd_strict_modes_value(const char *output,
 {
     return sshd_value(output, "strictmodes", value, value_size);
 }
+
+int
+audit_engine_test_ssh_client_alive_interval_needs_review(const char *value)
+{
+    return ssh_client_alive_interval_needs_review(value);
+}
+
+int
+audit_engine_test_ssh_client_alive_count_max_needs_review(const char *value)
+{
+    return ssh_client_alive_count_max_needs_review(value);
+}
 #endif
 
 static int
@@ -3951,11 +3995,13 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char max_auth_tries[16], login_grace_time[32], gateway_ports[32];
     char permit_user_environment[16], permit_user_rc[16], permit_tunnel[32];
     char strict_modes[16];
+    char client_alive_interval[16], client_alive_count_max[16];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
     int login_grace_time_review, authentication_review, forwarding_review;
     int gateway_ports_review, user_environment_review, user_rc_review;
     int tunnel_review, strict_modes_review;
+    int client_alive_review;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -4008,7 +4054,11 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         sshd_value(output, "permittunnel", permit_tunnel,
                    sizeof(permit_tunnel)) != 0 ||
         sshd_value(output, "strictmodes", strict_modes,
-                   sizeof(strict_modes)) != 0) {
+                   sizeof(strict_modes)) != 0 ||
+        sshd_value(output, "clientaliveinterval", client_alive_interval,
+                   sizeof(client_alive_interval)) != 0 ||
+        sshd_value(output, "clientalivecountmax", client_alive_count_max,
+                   sizeof(client_alive_count_max)) != 0) {
         result->status = AUDIT_STATUS_ERROR;
         snprintf(result->summary, sizeof(result->summary),
                  "openssh_effective_configuration_incomplete");
@@ -4035,16 +4085,19 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     user_rc_review = ssh_user_rc_needs_review(permit_user_rc);
     tunnel_review = ssh_tunnel_needs_review(permit_tunnel);
     strict_modes_review = ssh_strict_modes_needs_review(strict_modes);
+    client_alive_review =
+        ssh_client_alive_interval_needs_review(client_alive_interval) ||
+        ssh_client_alive_count_max_needs_review(client_alive_count_max);
 
     result->status = (authentication_review || forwarding_review ||
         gateway_ports_review || user_environment_review || user_rc_review ||
-        tunnel_review || strict_modes_review) ?
+        tunnel_review || strict_modes_review || client_alive_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
         (authentication_review ? AUDIT_SEVERITY_MEDIUM :
          ((forwarding_review || gateway_ports_review || user_environment_review ||
-           user_rc_review || tunnel_review || strict_modes_review) ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
+           user_rc_review || tunnel_review || strict_modes_review || client_alive_review) ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
              "openssh_authentication_policy_needs_review" :
@@ -4052,7 +4105,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     snprintf(result->evidence, sizeof(result->evidence),
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
              "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
-             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s",
+             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;client_alive_interval=%s;client_alive_count_max=%s",
              root_enabled ? "enabled" : "disabled",
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
@@ -4061,13 +4114,14 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries,
              login_grace_time, gateway_ports, permit_user_environment,
-             permit_user_rc, permit_tunnel, strict_modes);
+             permit_user_rc, permit_tunnel, strict_modes, client_alive_interval,
+             client_alive_count_max);
     snprintf(result->expected, sizeof(result->expected),
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
              "review_root_login_password_auth_empty_passwords_publickey_and_authentication_limits" :
-             "review_ssh_forwarding_gateway_ports_user_environment_user_rc_tunneling_and_strict_modes_against_host_role");
+             "review_ssh_forwarding_gateway_ports_user_environment_user_rc_tunneling_strict_modes_and_idle_session_timeouts_against_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
 #else
