@@ -10603,7 +10603,6 @@ readonly_services_page(char *response, size_t response_size)
         "  esac\n"
         "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
         "  status_output=; status_note=Estado no consultado\n"
-        "  status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\\n"
         "    status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
         "    if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
         "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
