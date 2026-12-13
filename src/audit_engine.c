@@ -3357,8 +3357,7 @@ sshd_value(const char *output, const char *key,
     size_t key_len = strlen(key);
 
     while (*line) {
-        const char *end = strchr(line, '
-');
+        const char *end = strchr(line, '\n');
         size_t length = end ? (size_t)(end - line) : strlen(line);
         if (length > key_len && strncmp(line, key, key_len) == 0 &&
             line[key_len] == ' ') {
@@ -3405,8 +3404,7 @@ sshd_optional_value(const char *output, const char *key,
     const char *line = output;
     size_t key_len = strlen(key);
     while (*line) {
-        const char *end = strchr(line, '
-');
+        const char *end = strchr(line, '\n');
         size_t length = end ? (size_t)(end - line) : strlen(line);
         if (length >= key_len && strncmp(line, key, key_len) == 0 &&
             (length == key_len || line[key_len] == ' ')) {
