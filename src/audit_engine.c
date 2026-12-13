@@ -3908,6 +3908,14 @@ ssh_strict_modes_needs_review(const char *value)
 }
 
 static int
+ssh_hostbased_authentication_needs_review(const char *value)
+{
+    if (!value)
+        return 1;
+    return strcmp(value, "no") != 0;
+}
+
+static int
 ssh_max_startups_needs_review(const char *value)
 {
     char *end = NULL;
@@ -4008,6 +4016,12 @@ audit_engine_test_sshd_strict_modes_value(const char *output,
 }
 
 int
+audit_engine_test_ssh_hostbased_authentication_needs_review(const char *value)
+{
+    return ssh_hostbased_authentication_needs_review(value);
+}
+
+int
 audit_engine_test_ssh_max_startups_needs_review(const char *value)
 {
     return ssh_max_startups_needs_review(value);
@@ -4043,6 +4057,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char max_auth_tries[16], login_grace_time[32], gateway_ports[32];
     char permit_user_environment[16], permit_user_rc[16], permit_tunnel[32];
     char strict_modes[16], stream_local_forwarding[16], max_startups[64];
+    char hostbased_authentication[16];
     char client_alive_interval[16], client_alive_count_max[16];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
@@ -4107,6 +4122,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
                    sizeof(stream_local_forwarding)) != 0 ||
         sshd_value(output, "maxstartups", max_startups,
                    sizeof(max_startups)) != 0 ||
+        sshd_value(output, "hostbasedauthentication", hostbased_authentication,
+                   sizeof(hostbased_authentication)) != 0 ||
         sshd_value(output, "clientaliveinterval", client_alive_interval,
                    sizeof(client_alive_interval)) != 0 ||
         sshd_value(output, "clientalivecountmax", client_alive_count_max,
@@ -4143,7 +4160,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         ssh_client_alive_count_max_needs_review(client_alive_count_max);
 
     authentication_review = authentication_review ||
-        ssh_max_startups_needs_review(max_startups);
+        ssh_max_startups_needs_review(max_startups) ||
+        ssh_hostbased_authentication_needs_review(hostbased_authentication);
     result->status = (authentication_review || forwarding_review ||
         gateway_ports_review || user_environment_review || user_rc_review ||
         tunnel_review || strict_modes_review || client_alive_review) ?
@@ -4160,7 +4178,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     snprintf(result->evidence, sizeof(result->evidence),
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
              "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
-             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;max_startups=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;stream_local_forwarding=%s;client_alive_interval=%s;client_alive_count_max=%s",
+             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;max_startups=%s;hostbased_auth=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s;permit_tunnel=%s;strict_modes=%s;stream_local_forwarding=%s;client_alive_interval=%s;client_alive_count_max=%s",
              root_enabled ? "enabled" : "disabled",
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
@@ -4168,14 +4186,14 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              tcp_enabled ? "enabled" : "disabled",
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries,
-             login_grace_time, max_startups, gateway_ports, permit_user_environment,
+             login_grace_time, max_startups, hostbased_authentication, gateway_ports, permit_user_environment,
              permit_user_rc, permit_tunnel, strict_modes, stream_local_forwarding,
              client_alive_interval, client_alive_count_max);
     snprintf(result->expected, sizeof(result->expected),
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
-             "review_root_login_password_auth_empty_passwords_publickey_authentication_limits_and_max_startups" :
+             "review_root_login_password_auth_empty_passwords_publickey_hostbased_authentication_and_connection_limits" :
              "review_ssh_tcp_agent_x11_and_stream_local_forwarding_gateway_ports_user_environment_user_rc_tunneling_strict_modes_and_idle_session_timeouts_against_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
