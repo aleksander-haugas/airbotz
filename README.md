@@ -116,7 +116,7 @@ The BSM checks inventory boot configuration, kernel audit condition, conventiona
 
 NET-PF-001 observes loaded PF filter rules, runtime state and declared tables. It applies bounded pattern flags for broad outbound passes, inbound SSH exposure and missing table references. It does not evaluate the complete semantics of PF rule ordering or prove packet-level effectiveness.
 
-See [docs/BSM_AUDIT_INVENTORY.md](docs/BSM_AUDIT_INVENTORY.md), [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md) and [docs/PF_RULE_PARSER.md](docs/PF_RULE_PARSER.md).
+See [docs/BSM_AUDIT_INVENTORY.md](docs/BSM_AUDIT_INVENTORY.md), [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md) and [docs/PF_OPERATOR_CONTRACT.md](docs/PF_OPERATOR_CONTRACT.md).
 
 ## SSH monitoring and response
 
@@ -234,7 +234,7 @@ AirBotz does not silently rewrite the host's PF ruleset. The host ruleset must d
 
 Live PF tests are deliberately separate from the ordinary test suite because they temporarily add and remove a documentation-range test address in the configured AirBotz tables.
 
-See [docs/PF_OPERATOR_CONTRACT.md](docs/PF_OPERATOR_CONTRACT.md).
+See [docs/PF_OPERATOR_CONTRACT.md](docs/PF_OPERATOR_CONTRACT.md) for the unified PF integration, parser, audit, drift and recovery guide.
 
 ## Vulnerability intelligence
 
@@ -407,7 +407,7 @@ Review the sample and active configuration before starting the service. See [doc
 | [Service discovery](docs/SERVICE_DISCOVERY.md) | Read-only service/capability and listening-socket inventory |
 | [BSM audit inventory](docs/BSM_AUDIT_INVENTORY.md) | FreeBSD audit configuration and trail metadata checks |
 | [Desktop notifications](docs/DESKTOP_NOTIFICATIONS.md) | KDE FIFO notification channel and validation |
-| [PF operator contract](docs/PF_OPERATOR_CONTRACT.md) | PF table ownership, drift, mutation and recovery boundaries |
+| [PF security and operations guide](docs/PF_OPERATOR_CONTRACT.md) | Unified PF integration, managed tables, rule parser, audit indicators, drift, recovery and operational safeguards |
 | [SSH security guide](docs/SSH_SECURITY_GUIDE.md) | Unified SSH audit, effective policy, parser, log reader, behavioural detection, manual hardening, PF response safeguards and production gates |
 | [Integrity and signature commands](docs/COMMANDS.md#12-utilidad-ed25519-para-manifiestos-exportados) | Baseline and detached signature workflow |
 | [Configuration upgrade/rollback](docs/CONFIG_UPGRADE_ROLLBACK.md) | Controlled binary/configuration upgrade and rollback |
