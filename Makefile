@@ -19,7 +19,7 @@ all: airbotz airbotz-integrity-sign
 # The daemon's POSIX feature-test macro is intentionally not propagated to Qt:
 # FreeBSD libc++ expects BSD-visible declarations such as isascii().
 tests/test_jail_activity: tests/test_jail_activity.cpp src/gui/jail_activity.h
-	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC `pkg-config --cflags Qt6Core` -o $@ tests/test_jail_activity.cpp `pkg-config --libs Qt6Core`
+	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC -Isrc/gui `pkg-config --cflags Qt6Core` -o $@ tests/test_jail_activity.cpp `pkg-config --libs Qt6Core`
 
 test-jail-activity: tests/test_jail_activity
 	./tests/test_jail_activity
