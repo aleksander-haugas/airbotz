@@ -3883,11 +3883,25 @@ ssh_user_environment_needs_review(const char *value)
     return 1;
 }
 
+static int
+ssh_user_rc_needs_review(const char *value)
+{
+    if (!value)
+        return 1;
+    return strcmp(value, "no") != 0;
+}
+
 #ifdef AUDIT_ENGINE_TESTING
 int
 audit_engine_test_ssh_user_environment_needs_review(const char *value)
 {
     return ssh_user_environment_needs_review(value);
+}
+
+int
+audit_engine_test_ssh_user_rc_needs_review(const char *value)
+{
+    return ssh_user_rc_needs_review(value);
 }
 #endif
 
@@ -3900,11 +3914,11 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char empty_passwords[16];
     char tcp_forwarding[16], agent_forwarding[16], x11_forwarding[16];
     char max_auth_tries[16], login_grace_time[32], gateway_ports[32];
-    char permit_user_environment[16];
+    char permit_user_environment[16], permit_user_rc[16];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
     int login_grace_time_review, authentication_review, forwarding_review;
-    int gateway_ports_review, user_environment_review;
+    int gateway_ports_review, user_environment_review, user_rc_review;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -3951,7 +3965,9 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         sshd_value(output, "gatewayports", gateway_ports,
                    sizeof(gateway_ports)) != 0 ||
         sshd_value(output, "permituserenvironment", permit_user_environment,
-                   sizeof(permit_user_environment)) != 0) {
+                   sizeof(permit_user_environment)) != 0 ||
+        sshd_value(output, "permituserrc", permit_user_rc,
+                   sizeof(permit_user_rc)) != 0) {
         result->status = AUDIT_STATUS_ERROR;
         snprintf(result->summary, sizeof(result->summary),
                  "openssh_effective_configuration_incomplete");
@@ -3975,15 +3991,16 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         agent_enabled, x11_enabled);
     gateway_ports_review = ssh_gateway_ports_needs_review(gateway_ports);
     user_environment_review = ssh_user_environment_needs_review(permit_user_environment);
+    user_rc_review = ssh_user_rc_needs_review(permit_user_rc);
 
     result->status = (authentication_review || forwarding_review ||
-        gateway_ports_review || user_environment_review) ?
+        gateway_ports_review || user_environment_review || user_rc_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
         (authentication_review ? AUDIT_SEVERITY_MEDIUM :
-         ((forwarding_review || gateway_ports_review || user_environment_review) ?
-          AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
+         ((forwarding_review || gateway_ports_review || user_environment_review ||
+           user_rc_review) ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
              "openssh_authentication_policy_needs_review" :
@@ -3991,7 +4008,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     snprintf(result->evidence, sizeof(result->evidence),
              "root_login=%s;password_auth=%s;publickey_auth=%s;"
              "empty_passwords=%s;tcp_forwarding=%s;agent_forwarding=%s;"
-             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;gateway_ports=%s;permit_user_environment=%s",
+             "x11_forwarding=%s;max_auth_tries=%s;login_grace_time=%s;gateway_ports=%s;permit_user_environment=%s;permit_user_rc=%s",
              root_enabled ? "enabled" : "disabled",
              password_enabled ? "enabled" : "disabled",
              publickey_enabled ? "enabled" : "disabled",
@@ -3999,13 +4016,14 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              tcp_enabled ? "enabled" : "disabled",
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries,
-             login_grace_time, gateway_ports, permit_user_environment);
+             login_grace_time, gateway_ports, permit_user_environment,
+             permit_user_rc);
     snprintf(result->expected, sizeof(result->expected),
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
              "review_root_login_password_auth_empty_passwords_publickey_and_authentication_limits" :
-             "review_enabled_ssh_forwarding_gateway_ports_and_user_environment_against_host_role");
+             "review_ssh_forwarding_gateway_ports_user_environment_and_user_rc_against_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
 #else
