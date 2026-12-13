@@ -2415,7 +2415,7 @@ class AirBotzDashboard final : public QMainWindow {
 
         for(const auto &event:detected) {
             events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
-                +"\\t"+event.name+"\\t"+event.type+"\\t"+event.result);
+                +"\t"+event.name+"\t"+event.type+"\t"+event.result);
         }
         if(!detected.isEmpty()) {
             while(events.size()>500) events.removeFirst();
