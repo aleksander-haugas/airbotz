@@ -3855,7 +3855,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
-        ((root_enabled || password_enabled || !publickey_enabled) ?
+        ((root_enabled || password_enabled || !publickey_enabled ||
+          empty_passwords_enabled) ?
          AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
