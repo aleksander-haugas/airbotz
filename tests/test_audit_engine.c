@@ -138,6 +138,12 @@ main(void)
     assert(audit_engine_test_ssh_accept_env_needs_review("FOO") == 1);
     assert(audit_engine_test_ssh_accept_env_needs_review(NULL) == 1);
 
+    assert(audit_engine_test_ssh_expose_auth_info_needs_review("no") == 0);
+    assert(audit_engine_test_ssh_expose_auth_info_needs_review("yes") == 1);
+    assert(audit_engine_test_ssh_expose_auth_info_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_expose_auth_info_needs_review(NULL) == 1);
+
+
     assert(audit_engine_test_ssh_authentication_methods_needs_review("publickey,keyboard-interactive") == 0);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("any") == 1);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("invalid!") == 1);
