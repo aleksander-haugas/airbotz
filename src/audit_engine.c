@@ -4365,14 +4365,16 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     result->status = (authentication_review || forwarding_review ||
         gateway_ports_review || user_environment_review || user_rc_review ||
         tunnel_review || strict_modes_review || client_alive_review || logging_review || accept_env_review ||
-        expose_auth_info_review || permit_open_review ||\n        permit_listen_review) ?
+        expose_auth_info_review || permit_open_review ||
+        permit_listen_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
         (authentication_review ? AUDIT_SEVERITY_MEDIUM :
          ((forwarding_review || gateway_ports_review || user_environment_review ||
            user_rc_review || tunnel_review || strict_modes_review || client_alive_review || logging_review || accept_env_review ||
-          expose_auth_info_review || permit_open_review ||\n          permit_listen_review) ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
+          expose_auth_info_review || permit_open_review ||
+           permit_listen_review) ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
              "openssh_authentication_policy_needs_review" :
