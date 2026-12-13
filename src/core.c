@@ -10593,7 +10593,7 @@ readonly_services_page(char *response, size_t response_size)
         "  total=$((total + 1))\n"
         "  if [ \"$total\" -gt 512 ]; then break; fi\n"
         "  case \" $enabled_names \" in *\" $s \"*) startup=enabled ;; *)\n"
-        "    configured=$(/usr/sbin/sysrc -n \"\${s}_enable\" 2>/dev/null)\n"
+        "    configured=$(/usr/sbin/sysrc -n \"${s}_enable\" 2>/dev/null)\n"
         "    case \"$configured\" in YES|yes) startup=enabled ;; NO|no) startup=disabled ;; *) startup=manual ;; esac\n"
         "  esac\n"
         "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
