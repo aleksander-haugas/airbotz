@@ -93,6 +93,10 @@ main(void)
     assert(audit_engine_test_ssh_tunnel_needs_review("ethernet") == 1);
     assert(audit_engine_test_ssh_tunnel_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_tunnel_needs_review(NULL) == 1);
+    assert(audit_engine_test_ssh_strict_modes_needs_review("yes") == 0);
+    assert(audit_engine_test_ssh_strict_modes_needs_review("no") == 1);
+    assert(audit_engine_test_ssh_strict_modes_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_strict_modes_needs_review(NULL) == 1);
 
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
