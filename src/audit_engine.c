@@ -4143,6 +4143,12 @@ audit_engine_test_ssh_expose_auth_info_needs_review(const char *value)
 }
 
 int
+audit_engine_test_ssh_permit_open_needs_review(const char *value)
+{
+    return ssh_permit_open_needs_review(value);
+}
+
+int
 audit_engine_test_ssh_authentication_methods_needs_review(const char *value)
 {
     return ssh_authentication_methods_needs_review(value);
