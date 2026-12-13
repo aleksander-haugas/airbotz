@@ -3912,7 +3912,7 @@ ssh_gssapi_authentication_needs_review(const char *value)
 {
     if (!value)
         return 1;
-    return strcmp(value, "yes") == 0;
+    return strcmp(value, "no") != 0;
 }
 
 static int
