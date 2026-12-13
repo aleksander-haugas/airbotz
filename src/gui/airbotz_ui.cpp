@@ -2252,6 +2252,13 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesStateBars[i]->setValue(0);
                     servicesStartupBars[i]->setValue(0);
                 }
+                for(int i=0;i<5;i++) {
+                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceBars[i]->setValue(0);
+                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                }
+                servicesResourceNote->setText("No hay métricas disponibles en esta consulta.");
                 return;
             }
             const auto x=ipcFields(line);
@@ -2335,7 +2342,7 @@ class AirBotzDashboard final : public QMainWindow {
                     if(a.cpu!=b.cpu) return a.cpu>b.cpu;
                     return a.rssKb>b.rssKb;
                 });
-            const int resourceCount=qMin(5,serviceResources.size());
+            const int resourceCount=static_cast<int>(serviceResources.size()<5?serviceResources.size():5);
             const double maxCpu=resourceCount>0?serviceResources.first().cpu:1.0;
             const int cpuScale=qMax(100,static_cast<int>(maxCpu*100.0)+1);
             auto humanMemory=[](qulonglong kb) {
