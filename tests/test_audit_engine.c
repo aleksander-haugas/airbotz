@@ -115,7 +115,7 @@ main(void)
 
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review("no") == 0);
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review("yes") == 1);
-    assert(audit_engine_test_ssh_gssapi_authentication_needs_review("invalid") == 0);
+    assert(audit_engine_test_ssh_gssapi_authentication_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_gssapi_authentication_needs_review(NULL) == 1);
 
     assert(audit_engine_test_ssh_hostbased_authentication_needs_review("no") == 0);
