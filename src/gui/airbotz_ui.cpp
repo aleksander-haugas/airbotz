@@ -2393,12 +2393,26 @@ class AirBotzDashboard final : public QMainWindow {
             if(fields.size()!=9) continue;
             const QString name=QString::fromUtf8(fields.at(0));
             const QString state=QString::fromUtf8(fields.at(1));
+            const QString pid=QString::fromUtf8(fields.at(4));
             if(name.isEmpty()||state.isEmpty()) continue;
             const QString previous=settings.value(name).toString();
-            settings.setValue(name,state);
-            if(previous.isEmpty()||previous==state) continue;
-            const QString event=state=="running"?"INICIO":
-                state=="stopped"?"DETENCIÓN":"CAMBIO DE ESTADO";
+            const QString previousState=previous.section('|',0,0);
+            const QString previousPid=previous.section('|',1,1);
+            const bool currentPidValid=pid!="-" && pid.toLongLong()>0;
+            const bool previousPidValid=previousPid!="-" &&
+                previousPid.toLongLong()>0;
+            settings.setValue(name,state+"|"+pid);
+            if(previous.isEmpty()) continue;
+            QString event;
+            if(previousState!=state) {
+                event=state=="running"?"INICIO":
+                    state=="stopped"?"DETENCIÓN":"CAMBIO DE ESTADO";
+            } else if(state=="running" && previous.contains('|') &&
+                      previousPidValid && currentPidValid &&
+                      previousPid!=pid) {
+                event="REINICIO";
+            }
+            if(event.isEmpty()) continue;
             const QString result=state=="running"?"ACTIVO":
                 state=="stopped"?"DETENIDO":"DESCONOCIDO";
             events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
