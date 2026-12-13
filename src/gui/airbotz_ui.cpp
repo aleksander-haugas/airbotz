@@ -117,8 +117,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
-    QTableWidget *servicesActivityTable{};
-    QLabel *servicesActivitySummary{}, *servicesActivityStarts{}, *servicesActivityStops{}, *servicesActivityChanges{};
+    QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
+    QLabel *servicesActivityCurrentSummary{}, *servicesActivitySummary{}, *servicesActivityStarts{}, *servicesActivityStops{}, *servicesActivityChanges{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
     QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
@@ -2236,6 +2236,20 @@ class AirBotzDashboard final : public QMainWindow {
             activityMetrics->addWidget(card,0,i);
         }
         av->addLayout(activityMetrics);
+        av->addWidget(label("ESTADO ACTUAL DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        servicesActivityCurrentSummary=label("Esperando la primera consulta del inventario…",
+            "font-size:9px;color:#94a3b8;");
+        av->addWidget(servicesActivityCurrentSummary);
+        servicesActivityCurrentTable=new QTableWidget(0,4);
+        servicesActivityCurrentTable->setHorizontalHeaderLabels({"SERVICIO","ESTADO ACTUAL","PID","ARRANQUE"});
+        servicesActivityCurrentTable->verticalHeader()->setVisible(false);
+        servicesActivityCurrentTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        servicesActivityCurrentTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        servicesActivityCurrentTable->setAlternatingRowColors(true);
+        servicesActivityCurrentTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        servicesActivityCurrentTable->setMinimumHeight(150);
+        av->addWidget(servicesActivityCurrentTable,2);
+        av->addWidget(label("HISTORIAL DE CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
         servicesActivityTable=new QTableWidget(0,4);
         servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
         servicesActivityTable->verticalHeader()->setVisible(false);
@@ -2243,8 +2257,9 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         servicesActivityTable->setAlternatingRowColors(true);
         servicesActivityTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        av->addWidget(servicesActivityTable,1);
-        servicesActivitySummary=label("Los eventos se generan únicamente al observar cambios entre consultas. La primera lectura establece una referencia y no se contabiliza como evento.",
+        servicesActivityTable->setMinimumHeight(130);
+        av->addWidget(servicesActivityTable,2);
+        servicesActivitySummary=label("El historial se genera desde que AirBotz empieza a observar cambios; no reconstruye eventos anteriores.",
             "font-size:9px;color:#94a3b8;");
         servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
         loadServicesActivity();
@@ -2305,6 +2320,43 @@ class AirBotzDashboard final : public QMainWindow {
         }
         servicesInventoryCount->setText(QString("%1 de %2 servicios").arg(visible)
             .arg(servicesTable->rowCount()));
+    }
+
+    void updateServicesActivitySnapshot(const QList<QByteArray> &records) {
+        if(!servicesActivityCurrentTable) return;
+        servicesActivityCurrentTable->setRowCount(0);
+        int running=0,stopped=0,unknown=0;
+        for(const QByteArray &record:records) {
+            const QList<QByteArray> fields=record.split('|');
+            if(fields.size()!=9) continue;
+            const QString name=QString::fromUtf8(fields.at(0));
+            const QString state=QString::fromUtf8(fields.at(1));
+            const QString pid=QString::fromUtf8(fields.at(4));
+            const QString startup=QString::fromUtf8(fields.at(2));
+            if(state=="running") ++running;
+            else if(state=="stopped") ++stopped;
+            else ++unknown;
+            const int row=servicesActivityCurrentTable->rowCount();
+            servicesActivityCurrentTable->insertRow(row);
+            const QString stateText=state=="running"?"ACTIVO":
+                state=="stopped"?"DETENIDO":"DESCONOCIDO";
+            const QString startupText=startup=="enabled"?"HABILITADO":
+                startup=="disabled"?"DESHABILITADO":"MANUAL";
+            const QString values[]={name,stateText,pid=="-"?"—":pid,startupText};
+            for(int col=0;col<4;++col) {
+                auto *item=new QTableWidgetItem(values[col]);
+                if(col==0||col==2)
+                    item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==1)
+                    item->setForeground(stateText=="ACTIVO"?QColor("#15803d"):
+                        stateText=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                servicesActivityCurrentTable->setItem(row,col,item);
+            }
+        }
+        servicesActivityCurrentSummary->setText(QString(
+            "Última consulta · %1 servicios · %2 activos · %3 detenidos · %4 desconocidos · %5")
+            .arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown)
+            .arg(QDateTime::currentDateTime().toString("HH:mm:ss")));
     }
 
     void loadServicesActivity() {
@@ -2422,6 +2474,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             servicesTable->setRowCount(0);
             updateServicesActivity(records);
+            updateServicesActivitySnapshot(records);
             struct ServiceResource { QString name; double cpu; qulonglong rssKb; };
             QList<ServiceResource> serviceResources;
             for(const QByteArray &record:records) {
