@@ -2333,8 +2333,8 @@ class AirBotzDashboard final : public QMainWindow {
 
     void updateServicesActivity(const QList<QByteArray> &records) {
         QSettings settings("AirBotz","AirBotz");
+        QStringList events=settings.value("services/activity_events").toStringList();
         settings.beginGroup("services/activity_states");
-        QStringList events=settings.value("../activity_events").toStringList();
         bool changed=false;
         for(const QByteArray &record:records) {
             const QList<QByteArray> fields=record.split('|');
