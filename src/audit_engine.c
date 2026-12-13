@@ -4549,8 +4549,7 @@ authkey_risky_options(const char *line)
 
     if (!line)
         return -1;
-    while (*p && *p != '
-' && *p != '\r') {
+    while (*p && *p != '\n' && *p != '\r') {
         if (escaped)
             escaped = 0;
         else if (*p == '\\' && quoted)
@@ -6207,8 +6206,7 @@ check_installed_package_integrity(struct audit_check_result *result)
                     if (output_bytes > 65536)
                         output_over_limit = 1;
                     for (j = 0; j < (size_t)n; j++) {
-                        if (buffer[j] == '
-')
+                        if (buffer[j] == '\n')
                             diagnostic_lines++;
                     }
                 } else if (n == 0) {
@@ -6320,12 +6318,10 @@ cisa_json_string(const char *object, const char *limit, const char *key,
             break;
         v = p + strlen(needle);
         while (v < limit && (*v == ' ' || *v == '\t' ||
-               *v == '\r' || *v == '
-')) v++;
+               *v == '\r' || *v == '\n')) v++;
         if (v >= limit || *v++ != ':') { p += strlen(needle); continue; }
         while (v < limit && (*v == ' ' || *v == '\t' ||
-               *v == '\r' || *v == '
-')) v++;
+               *v == '\r' || *v == '\n')) v++;
         if (v >= limit || *v++ != '"') { p += strlen(needle); continue; }
         while (v < limit && *v != '"') {
             unsigned char ch = (unsigned char)*v++;
@@ -6514,8 +6510,7 @@ check_cisa_kev(struct audit_check_result *result)
         char *value = strchr(field, ':');
         if (!value) break;
         value++;
-        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '
-') value++;
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n') value++;
         if (*value++ != '"') { field = strstr(value, "\"cveID\""); continue; }
         while (value[n] && value[n] != '"' && n + 1 < sizeof(id)) n++;
         if (n >= 13 && n < sizeof(id) && value[n] == '"') {
@@ -6857,10 +6852,8 @@ check_package_vulnerabilities(struct audit_check_result *result)
     output[used] = '\0';
     {
         char *save = NULL, *line;
-        for (line = strtok_r(output, "
-", &save); line;
-             line = strtok_r(NULL, "
-", &save)) {
+        for (line = strtok_r(output, "\n", &save); line;
+             line = strtok_r(NULL, "\n", &save)) {
             char *vulnerable = strstr(line, " is vulnerable:");
             char *cve;
             if (vulnerable && vulnerable > line) {
@@ -7740,8 +7733,7 @@ service_inventory_count_enabled(const char *output,
         return -1;
     for (line = strtok_r((char *)output, "
 ", &save);
-         line; line = strtok_r(NULL, "
-", &save)) {
+         line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r')
             line++;
         if (strncmp(line, "/etc/rc.d/", 10) == 0 &&
@@ -7778,8 +7770,7 @@ service_inventory_count_listeners(const char *output, size_t *count,
         return -1;
     for (line = strtok_r((char *)output, "
 ", &save);
-         line; line = strtok_r(NULL, "
-", &save)) {
+         line; line = strtok_r(NULL, "\n", &save)) {
         char *fields[8], *field_save = NULL, *field;
         size_t field_count = 0, i;
         long pid;
@@ -7850,8 +7841,7 @@ service_inventory_count_listener_executables(
 
     for (line = strtok_r((char *)output, "
 ", &save);
-         line; line = strtok_r(NULL, "
-", &save)) {
+         line; line = strtok_r(NULL, "\n", &save)) {
         char *cursor = line, *end = NULL, *pid_text, *comm, *osrel, *path;
         long pid;
         size_t i;
@@ -8052,10 +8042,8 @@ bsm_count_auditd_processes(char *output, size_t *count)
 
     if (!output || !count)
         return -1;
-    for (line = strtok_r(output, "
-", &save);
-         line; line = strtok_r(NULL, "
-", &save)) {
+    for (line = strtok_r(output, "\n", &save);
+         line; line = strtok_r(NULL, "\n", &save)) {
         char *cursor = line, *pid_text, *comm, *osrel, *path, *end = NULL;
         long pid;
 
