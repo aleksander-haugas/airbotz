@@ -3,6 +3,7 @@
 /airbotz-dashboard
 /airbotz-integrity-sign
 /airbotz-ui-lab
+/site/
 /src/*.o
 *.core
 
