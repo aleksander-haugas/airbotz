@@ -10593,7 +10593,7 @@ readonly_services_page(char *response, size_t response_size)
         "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
         "ps_snapshot=$(/bin/ps -axo pid,rss 2>/dev/null)\n"
-        "top_snapshot=$(/usr/bin/top -b -d 1 -n 2 2>/dev/null)\n"
+        "top_snapshot=$(/usr/bin/top -b -d 2 all 2>/dev/null)\n"
         "for s in $all; do\n"
         "  case \"$s\" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac\n"
         "  total=$((total + 1))\n"
