@@ -9,6 +9,7 @@
 #include <QGridLayout>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QProgressBar>
 #include <QTableWidget>
 #include <QAbstractItemView>
 #include <QHeaderView>
