@@ -2241,7 +2241,7 @@ class AirBotzDashboard final : public QMainWindow {
             servicesTable->setRowCount(0);
             for(const QByteArray &record:records) {
                 const QList<QByteArray> fields=record.split('|');
-                if(fields.size()!=6) {
+                if(fields.size()!=7) {
                     servicesTable->setRowCount(0);
                     servicesStatusLabel->setText("REGISTRO NO VÁLIDO");
                     servicesBannerText->setText("Se ha descartado el inventario por un registro mal formado.");
@@ -2250,7 +2250,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const int row=servicesTable->rowCount();
                 servicesTable->insertRow(row);
                 for(int col=0;col<6;col++) {
-                    QString value=QString::fromUtf8(fields.at(col));
+                    QString value=QString::fromUtf8(fields.at(col==5?5:col));
                     if(col==1) {
                         if(value=="running") value="ACTIVO";
                         else if(value=="stopped") value="DETENIDO";
@@ -2267,9 +2267,13 @@ class AirBotzDashboard final : public QMainWindow {
                     auto *item=new QTableWidgetItem(value);
                     if(col==0||col==4)
                         item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                    if(col==1)
+                    if(col==1) {
                         item->setForeground(value=="ACTIVO"?QColor("#15803d"):
                             value=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                        item->setToolTip(QString::fromUtf8(fields.at(6)));
+                    }
+                    if(col==5)
+                        item->setToolTip(value);
                     servicesTable->setItem(row,col,item);
                 }
             }
