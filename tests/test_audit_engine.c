@@ -113,6 +113,14 @@ main(void)
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("no") == 0);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("yes") == 1);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("all") == 1);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("local") == 1);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("remote") == 1);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_stream_local_forwarding_needs_review(NULL) == 1);
+
     assert(audit_engine_test_ssh_client_alive_interval_needs_review("300") == 0);
     assert(audit_engine_test_ssh_client_alive_interval_needs_review("1") == 0);
     assert(audit_engine_test_ssh_client_alive_interval_needs_review("0") == 1);
