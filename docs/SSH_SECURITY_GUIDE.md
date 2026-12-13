@@ -569,7 +569,60 @@ El objetivo razonable inicial es monitorización SSH, no bloqueo automático. An
 
 La detección de comportamiento no debe publicitarse como precisión de producción sin un corpus etiquetado representativo y métricas reproducibles. Los benchmarks sintéticos son evidencia de rendimiento en ese escenario, no una garantía de rendimiento general.
 
-## 15. Referencias de implementación
+
+## 15. Formal acceptance checklist
+
+The following gates are intentionally separate. An unchecked item is open; it must not be described as passed merely because a focused unit test or a build succeeded.
+
+### G1 — Parser and reader correctness
+
+- [ ] Complete the grammar and negative-case audit for the supported FreeBSD/OpenSSH release matrix.
+- [ ] Add sanitized fixtures for message variants actually observed on each supported target.
+- [ ] Measure unknown, malformed and oversized records against local reference logs without exporting raw logs.
+- [ ] Verify partial lines, rotation, copytruncate, missing/reappearing source, read errors and recovery.
+- [ ] Run and record a bounded fuzz campaign on the exact release commit.
+- [ ] Record message coverage and known parser blind spots.
+
+### G2 — Detection quality
+
+- [ ] Build labelled benign and attack scenarios using synthetic or sanitized data.
+- [ ] Verify exact counts, threshold crossings, expiry, eviction and duplicate suppression for every rule.
+- [ ] Measure false positives, false negatives, precision and recall.
+- [ ] Tune thresholds and document operator-managed source context for the target environment.
+- [ ] Confirm success-after-failure is correlation evidence, not proof of compromise.
+- [ ] Confirm missing fields and ambiguous connection identities are never fabricated.
+
+### G3 — Daemon, configuration and privilege boundary
+
+- [ ] Review config parsing, duplicate/unknown keys, numeric ranges, path validation and invalid combinations.
+- [ ] Verify ownership and permissions for config, log, storage, PID and socket paths.
+- [ ] Verify signal handling, shutdown, resource cleanup and single-instance behavior.
+- [ ] Verify IPC peer credentials, framing limits, deadlines and error paths.
+- [ ] Confirm startup restore and runtime operation do not alter unrelated PF rules/tables.
+- [ ] Confirm the daemon remains disabled until the operator explicitly enables it and does not change sshd settings.
+
+### G4 — End-to-end monitor-only pilot
+
+- [ ] Use an isolated test configuration and test log source; do not mutate production PF state.
+- [ ] Validate STATUS counters and source-health transitions against known synthetic input.
+- [ ] Run representative benign traffic and controlled authentication-failure scenarios.
+- [ ] Measure CPU, resident memory, I/O, processing delay, event loss and saturation behavior.
+- [ ] Exercise AirBotz daemon restart and host reboot recovery in a disposable environment.
+- [ ] Operate in monitor-only mode for an agreed observation period and review findings.
+- [ ] Define alert handling and evidence-retention policy.
+
+### G5 — Release and rollback
+
+- [ ] Freeze the exact commit and record FreeBSD release, architecture and compiler.
+- [ ] Run the production build and full test suite on that commit; record privileged tests that were skipped.
+- [ ] Run and record fuzz/load tests required by the release policy.
+- [ ] Review the final diff, sample configuration, rc.d script, install/uninstall behavior and permissions.
+- [ ] Publish installation, upgrade, disable, rollback and troubleshooting instructions.
+- [ ] Obtain explicit operator approval before production deployment.
+
+**PF response is a separate release gate.** It additionally requires a proven PF table ownership model, safe behavior with concurrent writers, protected management/recovery paths, dry-run preview, expiry, audit records, operator override and tested emergency disable. Monitor-only acceptance does not approve automatic blocking.
+
+## 16. Referencias de implementación
 
 | Área | Código/documentación |
 |---|---|
