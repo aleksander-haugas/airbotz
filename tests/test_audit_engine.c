@@ -53,6 +53,11 @@ main(void)
     assert(audit_engine_test_ssh_access_list_count("") == 0);
     assert(audit_engine_test_ssh_access_list_count("alice bob group\tcarol") == 4);
     assert(audit_engine_test_ssh_access_list_count(NULL) == -1);
+    assert(audit_engine_test_ssh_authentication_policy_needs_review(0, 0, 1, 0) == 0);
+    assert(audit_engine_test_ssh_authentication_policy_needs_review(0, 0, 1, 1) == 1);
+    assert(audit_engine_test_ssh_authentication_policy_needs_review(0, 1, 1, 0) == 1);
+    assert(audit_engine_test_ssh_authentication_policy_needs_review(1, 0, 1, 0) == 1);
+    assert(audit_engine_test_ssh_authentication_policy_needs_review(0, 0, 0, 0) == 1);
 
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
