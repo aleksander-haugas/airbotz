@@ -15,7 +15,7 @@ CORE_TEST_SRC=src/path_security.c src/audit_engine.c src/vulnerability_inventory
 
 all: airbotz airbotz-integrity-sign
 
-# Optional Qt 6 dashboard; excluded from the default build and test suite.
+# Optional Qt 6 dashboard executable; excluded from the default build/test. The test target includes activity-helper tests that require Qt6Core.
 # The daemon's POSIX feature-test macro is intentionally not propagated to Qt:
 # FreeBSD libc++ expects BSD-visible declarations such as isascii().
 tests/test_jail_activity: tests/test_jail_activity.cpp src/gui/jail_activity.h
