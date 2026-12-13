@@ -223,7 +223,7 @@ airbotz [-c <config>] ipv6 routers trusted add <link-local-ipv6> <mac>
 airbotz [-c <config>] ipv6 routers trusted remove <link-local-ipv6>
 ```
 
-La opción `-c` debe ir antes del comando. En `integrity`, las operaciones se ejecutan directamente por el cliente y no necesitan que el daemon esté activo; el resto de comandos de control requieren el socket IPC y el daemon:
+La opción `-c` debe ir antes del comando. `integrity` y las operaciones `vulnerability` locales se ejecutan directamente y no necesitan el daemon. `status`, `audit`, `ip`, `arp` e `ipv6` utilizan IPC y requieren el socket y el daemon:
 
 ```sh
 sudo airbotz -c /ruta/airbotz.conf status
