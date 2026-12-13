@@ -10616,6 +10616,7 @@ readonly_services_page(char *response, size_t response_size)
         "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
         "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
         "  else origin=unknown; fi\n"
+        ;
     static const char script_suffix[] =
         "  description=\n"
         "  if [ \"$origin\" = third_party ]; then\n"
@@ -10649,7 +10650,8 @@ readonly_services_page(char *response, size_t response_size)
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
         "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";    char script[8192];
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";
+    char script[8192];
 
 
     int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
