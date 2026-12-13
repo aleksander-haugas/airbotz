@@ -12,7 +12,7 @@ This document is the canonical reference for the current graphical interface. It
 
 ## 2. Build, installation and launch
 
-The GUI is optional and is excluded from the normal daemon/CLI build and default test suite.
+The dashboard executable is optional and is excluded from the normal daemon/CLI build. The `make test` target does include the two GUI activity-helper tests (`test-jail-activity` and `test-service-activity`), which require Qt 6 Core; they do not build or exercise the full dashboard.
 
 Check that Qt 6 Widgets and Network development metadata is available:
 
@@ -44,7 +44,7 @@ Launch from the logged-in desktop session:
 airbotz-gui
 ```
 
-Do not run the dashboard as root. The launcher rejects UID 0 and starts the installed dashboard directly. The standard `make install` does not install the Qt dashboard; `make install-gui` is a separate step. The default `make` and `make test` do not require Qt 6.
+Do not run the dashboard as root. The launcher rejects UID 0 and starts the installed dashboard directly. The standard `make install` does not install the Qt dashboard; `make install-gui` is a separate step. The default `make` does not require Qt 6. The ordinary `make test` requires Qt 6 Core for its activity-helper tests; `make gui` additionally requires Qt 6 Widgets and Network.
 
 ## 3. Main window and navigation
 
@@ -300,6 +300,7 @@ Related documentation:
 
 - `docs/INTERFACES.md` — concise overview of process/interface separation and IPC boundaries.
 - `docs/COMMANDS.md` — CLI commands and explicit administrative workflows.
+- `docs/TESTING.md` — complete test catalog and validation requirements.
 - `docs/AUDIT_ENGINE_DESIGN.md` — audit engine contract and controls.
 - `docs/SERVICE_DISCOVERY.md` — service discovery/inventory behavior.
 - `docs/SSH_SECURITY_GUIDE.md` — SSH assessment and operator procedures.
