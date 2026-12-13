@@ -87,6 +87,7 @@ int audit_engine_test_ssh_user_environment_needs_review(const char *value);
 int audit_engine_test_ssh_user_rc_needs_review(const char *value);
 int audit_engine_test_ssh_tunnel_needs_review(const char *value);
 int audit_engine_test_ssh_strict_modes_needs_review(const char *value);
+int audit_engine_test_sshd_strict_modes_value(const char *output, char *value, size_t value_size);
 #endif
 
 #endif
