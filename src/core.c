@@ -10675,15 +10675,21 @@ readonly_services_page(char *response, size_t response_size)
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
         "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n"
+        "jail_snapshot=$(/usr/sbin/jls -n jid name path 2>/dev/null) || exit 13\\n"
+        "if [ -n \"$jail_snapshot\" ]; then\\n"
+        "  jail_records=$(printf '%s\\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\\n"
+        "  [ -z \"$jail_records\" ] || printf '%s\\n' \"$jail_records\"\\n"
+        "fi\\n";
     char script[8192];
 
 
     int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
     int script_len;
     pid_t pid;
-    char output[65536], payload[49152];
+    char output[65536], payload[49152], jail_payload[8192];
     size_t output_used = 0, payload_used = 0, rows = 0;
+    size_t jail_payload_used = 0, jail_rows = 0;
     size_t total = 0, running = 0, stopped = 0, unknown = 0;
     size_t enabled = 0, disabled = 0, manual = 0;
     struct pollfd pfd;
@@ -10796,6 +10802,19 @@ services_read_done:
                 memcpy(payload + payload_used, cursor + 4, length);
                 payload_used += length;
                 rows++;
+            } else if (strncmp(cursor, "JAIL|", 5) == 0) {
+                size_t length = strlen(cursor + 5);
+                if (jail_rows >= 256U ||
+                    length + (jail_rows ? 1U : 0U) > sizeof(jail_payload) - jail_payload_used) {
+                    (void)snprintf(response, response_size,
+                        "ERROR jail inventory payload exceeded its limit\n");
+                    return -1;
+                }
+                if (jail_rows)
+                    jail_payload[jail_payload_used++] = '\n';
+                memcpy(jail_payload + jail_payload_used, cursor + 5, length);
+                jail_payload_used += length;
+                jail_rows++;
             } else if (strncmp(cursor, "META|", 5) == 0) {
                 unsigned long long a, b, d, e, f, g, h;
                 if (sscanf(cursor + 5, "%llu|%llu|%llu|%llu|%llu|%llu|%llu",
@@ -10821,15 +10840,18 @@ services_read_done:
             "ERROR incomplete service inventory response\n");
         return -1;
     }
+    jail_payload[jail_payload_used] = '\0';
     n = snprintf(response, response_size,
-        "OK schema=1 services_total=%zu services_count=%zu services_running=%zu services_stopped=%zu services_unknown=%zu services_enabled=%zu services_disabled=%zu services_manual=%zu",
-        total, rows, running, stopped, unknown, enabled, disabled, manual);
+        "OK schema=1 services_total=%zu services_count=%zu services_running=%zu services_stopped=%zu services_unknown=%zu services_enabled=%zu services_disabled=%zu services_manual=%zu jails_count=%zu",
+        total, rows, running, stopped, unknown, enabled, disabled, manual, jail_rows);
     if (n < 0 || (size_t)n >= response_size)
         return -1;
     {
         size_t used = (size_t)n;
         if (audit_page_append_b64(response, response_size, &used,
                 "services_b64", payload, payload_used) != 0 ||
+            audit_page_append_b64(response, response_size, &used,
+                "jails_b64", jail_payload, jail_payload_used) != 0 ||
             used + 2U > response_size)
             return -1;
         response[used++] = '\n';

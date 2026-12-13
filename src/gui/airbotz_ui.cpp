@@ -2372,8 +2372,8 @@ class AirBotzDashboard final : public QMainWindow {
             servicesActivityTable->insertRow(row);
             for(int col=0;col<4;++col)
                 servicesActivityTable->setItem(row,col,new QTableWidgetItem(fields.at(col)));
-            if(fields.at(2)=="INICIO") ++starts;
-            else if(fields.at(2)=="DETENCIÓN") ++stops;
+            if(fields.at(2)=="INICIO" || fields.at(2)=="INICIO DE JAIL") ++starts;
+            else if(fields.at(2)=="DETENCIÓN" || fields.at(2)=="DETENCIÓN DE JAIL") ++stops;
             else ++changes;
         }
         servicesActivityStarts->setText(QString::number(starts));
@@ -2427,6 +2427,60 @@ class AirBotzDashboard final : public QMainWindow {
         }
     }
 
+    void updateJailsActivity(const QList<QByteArray> &records) {
+        QSettings settings("AirBotz","AirBotz");
+        QStringList events=settings.value("services/activity_events").toStringList();
+        settings.beginGroup("services/jail_activity_states");
+        QStringList previousNames=settings.childKeys();
+        bool changed=false;
+        auto appendEvent=[&](const QString &name,const QString &event,const QString &result) {
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\t"+name+"\t"+event+"\t"+result);
+            changed=true;
+        };
+        for(const QByteArray &record:records) {
+            const QList<QByteArray> fields=record.split('|');
+            if(fields.size()!=3) continue;
+            bool jidOk=false;
+            const QString jid=QString::fromUtf8(fields.at(0));
+            const QString name=QString::fromUtf8(fields.at(1));
+            const QString path=QString::fromUtf8(fields.at(2));
+            (void)jid.toULongLong(&jidOk);
+            if(!jidOk||name.isEmpty()||path.isEmpty()||!path.startsWith('/')) continue;
+            const QString previous=settings.value(name).toString();
+            const QStringList previousFields=previous.split('\t');
+            if(previous.isEmpty()) {
+                settings.setValue(name,path+"\t"+jid);
+            } else if(previousFields.size()==2) {
+                const QString previousPath=previousFields.at(0);
+                const QString previousJid=previousFields.at(1);
+                if(previousPath!=path) {
+                    appendEvent(name+" ("+previousPath+")","DETENCIÓN DE JAIL","DETENIDO");
+                    appendEvent(name+" ("+path+")","INICIO DE JAIL","ACTIVO");
+                } else if(previousJid!=jid) {
+                    appendEvent(name,"RECREACIÓN DE JAIL","RECREADA");
+                }
+                settings.setValue(name,path+"\t"+jid);
+            } else {
+                settings.setValue(name,path+"\t"+jid);
+            }
+            previousNames.removeAll(name);
+        }
+        for(const QString &name:previousNames) {
+            const QString previous=settings.value(name).toString();
+            const QString path=previous.section('\t',0,0);
+            appendEvent(path.isEmpty()?name:name+" ("+path+")",
+                "DETENCIÓN DE JAIL","DETENIDO");
+            settings.remove(name);
+        }
+        settings.endGroup();
+        if(changed) {
+            while(events.size()>500) events.removeFirst();
+            settings.setValue("services/activity_events",events);
+            loadServicesActivity();
+        }
+    }
+
     void refreshServicesPage() {
         if(!servicesTable || !servicesStatusLabel) return;
         servicesStatusLabel->setText("CONSULTANDO…");
@@ -2459,7 +2513,9 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const auto x=ipcFields(line);
             bool totalOk=false,countOk=false,runOk=false,stopOk=false,unknownOk=false;
-            bool enabledOk=false,disabledOk=false,manualOk=false;
+            bool enabledOk=false,disabledOk=false,manualOk=false,jailsCountOk=false;
+            const qulonglong jailsCount=x.value("jails_count").toULongLong(&jailsCountOk);
+            const QByteArray decodedJails=QByteArray::fromBase64(x.value("jails_b64").toLatin1());
             const qulonglong total=x.value("services_total").toULongLong(&totalOk);
             const qulonglong count=x.value("services_count").toULongLong(&countOk);
             const qulonglong running=x.value("services_running").toULongLong(&runOk);
@@ -2470,7 +2526,8 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong manual=x.value("services_manual").toULongLong(&manualOk);
             const QByteArray decoded=QByteArray::fromBase64(x.value("services_b64").toLatin1());
             if(!totalOk||!countOk||!runOk||!stopOk||!unknownOk||!enabledOk||
-               !disabledOk||!manualOk||total>512||count!=total||
+               !disabledOk||!manualOk||!jailsCountOk||jailsCount>256||
+               decodedJails.size()>8192||total>512||count!=total||
                running+stopped+unknown!=total||enabled+disabled+manual!=total||
                decoded.size()>49152) {
                 servicesStatusLabel->setText("RESPUESTA NO VÁLIDA");
@@ -2486,9 +2543,29 @@ class AirBotzDashboard final : public QMainWindow {
                 servicesTable->setRowCount(0);
                 return;
             }
+            const QList<QByteArray> jailRecords=decodedJails.isEmpty()?QList<QByteArray>{}:decodedJails.split('\n');
+            if(static_cast<qulonglong>(jailRecords.size())!=jailsCount) {
+                servicesStatusLabel->setText("INVENTARIO DE JAILS INCOMPLETO");
+                servicesBannerText->setText("El número de jails no coincide con el resumen recibido; no se actualiza su historial.");
+                servicesTable->setRowCount(0);
+                return;
+            }
+            for(const QByteArray &record:jailRecords) {
+                const QList<QByteArray> fields=record.split('|');
+                bool jidOk=false;
+                const qulonglong jid=fields.value(0).toULongLong(&jidOk);
+                if(fields.size()!=3||!jidOk||jid==0||fields.at(1).isEmpty()||
+                   !fields.at(2).startsWith('/')) {
+                    servicesStatusLabel->setText("INVENTARIO DE JAILS NO VÁLIDO");
+                    servicesBannerText->setText("Se ha descartado el inventario de jails por un registro mal formado.");
+                    servicesTable->setRowCount(0);
+                    return;
+                }
+            }
             servicesTable->setRowCount(0);
             updateServicesActivity(records);
             updateServicesActivitySnapshot(records);
+            updateJailsActivity(jailRecords);
             struct ServiceResource { QString name; double cpu; qulonglong rssKb; };
             QList<ServiceResource> serviceResources;
             for(const QByteArray &record:records) {
