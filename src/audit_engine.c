@@ -3843,6 +3843,21 @@ audit_engine_test_ssh_login_grace_time_needs_review(const char *value)
 #endif
 
 static int
+ssh_forwarding_policy_needs_review(int tcp, int agent, int x11)
+{
+    return tcp || agent || x11;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_forwarding_policy_needs_review(int tcp, int agent,
+    int x11)
+{
+    return ssh_forwarding_policy_needs_review(tcp, agent, x11);
+}
+#endif
+
+static int
 check_ssh_authentication_policy(struct audit_check_result *result)
 {
 #if defined(__FreeBSD__)
@@ -3853,7 +3868,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char max_auth_tries[16], login_grace_time[32];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
-    int login_grace_time_review;
+    int login_grace_time_review, authentication_review, forwarding_review;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -3913,17 +3928,18 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     x11_enabled = strcmp(x11_forwarding, "yes") == 0;
     max_auth_tries_review = ssh_max_auth_tries_needs_review(max_auth_tries);
     login_grace_time_review = ssh_login_grace_time_needs_review(login_grace_time);
-
-    result->status = (ssh_authentication_policy_needs_review(root_enabled,
+    authentication_review = ssh_authentication_policy_needs_review(root_enabled,
         password_enabled, publickey_enabled, empty_passwords_enabled) ||
-        max_auth_tries_review || login_grace_time_review) ?
+        max_auth_tries_review || login_grace_time_review;
+    forwarding_review = ssh_forwarding_policy_needs_review(tcp_enabled,
+        agent_enabled, x11_enabled);
+
+    result->status = (authentication_review || forwarding_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
-        ((root_enabled || password_enabled || !publickey_enabled ||
-          empty_passwords_enabled || max_auth_tries_review ||
-          login_grace_time_review) ?
-         AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
+        (authentication_review ? AUDIT_SEVERITY_MEDIUM :
+         (forwarding_review ? AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO));
     snprintf(result->summary, sizeof(result->summary),
              result->status == AUDIT_STATUS_WARN ?
              "openssh_authentication_policy_needs_review" :
@@ -3945,7 +3961,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     snprintf(result->recommendation, sizeof(result->recommendation),
              result->status == AUDIT_STATUS_WARN ?
              "review_root_login_password_auth_empty_passwords_publickey_and_authentication_limits" :
-             "review_forwarding_and_authentication_limits_for_host_role");
+             "review_enabled_ssh_forwarding_against_host_role");
     snprintf(result->source, sizeof(result->source), "sshd_-T");
     return 0;
 #else
