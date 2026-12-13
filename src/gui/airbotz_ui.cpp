@@ -35,6 +35,7 @@
 #include <memory>
 #include <algorithm>
 #include "jail_activity.h"
+#include "service_activity.h"
 
 static QLabel *label(const QString &s, const QString &style = QString()) {
     auto *w = new QLabel(s);
@@ -2388,40 +2389,35 @@ class AirBotzDashboard final : public QMainWindow {
         QSettings settings("AirBotz","AirBotz");
         QStringList events=settings.value("services/activity_events").toStringList();
         settings.beginGroup("services/activity_states");
-        bool changed=false;
-        for(const QByteArray &record:records) {
-            const QList<QByteArray> fields=record.split('|');
-            if(fields.size()!=9) continue;
-            const QString name=QString::fromUtf8(fields.at(0));
-            const QString state=QString::fromUtf8(fields.at(1));
-            const QString pid=QString::fromUtf8(fields.at(4));
-            if(name.isEmpty()||state.isEmpty()) continue;
-            const QString previous=settings.value(name).toString();
-            const QString previousState=previous.section('|',0,0);
-            const QString previousPid=previous.section('|',1,1);
-            const bool currentPidValid=pid!="-" && pid.toLongLong()>0;
-            const bool previousPidValid=previousPid!="-" &&
-                previousPid.toLongLong()>0;
-            settings.setValue(name,state+"|"+pid);
-            if(previous.isEmpty()) continue;
-            QString event;
-            if(previousState!=state) {
-                event=state=="running"?"INICIO":
-                    state=="stopped"?"DETENCIÓN":"CAMBIO DE ESTADO";
-            } else if(state=="running" && previous.contains('|') &&
-                      previousPidValid && currentPidValid &&
-                      previousPid!=pid) {
-                event="REINICIO";
-            }
-            if(event.isEmpty()) continue;
-            const QString result=state=="running"?"ACTIVO":
-                state=="stopped"?"DETENIDO":"DESCONOCIDO";
-            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
-                +"\t"+name+"\t"+event+"\t"+result);
-            changed=true;
+
+        QHash<QString,AirBotzServiceActivity::State> states;
+        const QStringList savedNames=settings.childKeys();
+        for(const QString &name:savedNames) {
+            const QStringList fields=settings.value(name).toString().split('|');
+            if(fields.size()!=2) continue;
+            const QString status=fields.at(0);
+            if(status!="running" && status!="stopped" && status!="unknown")
+                continue;
+            states.insert(name,AirBotzServiceActivity::State{
+                status,fields.at(1),status!="unknown"});
+        }
+
+        QList<AirBotzServiceActivity::Event> detected;
+        if(!AirBotzServiceActivity::process(states,records,detected)) {
+            settings.endGroup();
+            return;
+        }
+
+        for(auto it=states.cbegin();it!=states.cend();++it) {
+            settings.setValue(it.key(),it.value().status+"|"+it.value().pid);
         }
         settings.endGroup();
-        if(changed) {
+
+        for(const auto &event:detected) {
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\\t"+event.name+"\\t"+event.type+"\\t"+event.result);
+        }
+        if(!detected.isEmpty()) {
             while(events.size()>500) events.removeFirst();
             settings.setValue("services/activity_events",events);
             loadServicesActivity();
