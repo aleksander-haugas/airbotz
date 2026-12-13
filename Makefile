@@ -18,6 +18,12 @@ all: airbotz airbotz-integrity-sign
 # Optional Qt 6 dashboard; excluded from the default build and test suite.
 # The daemon's POSIX feature-test macro is intentionally not propagated to Qt:
 # FreeBSD libc++ expects BSD-visible declarations such as isascii().
+tests/test_jail_activity: tests/test_jail_activity.cpp src/gui/jail_activity.h
+	$(CXX) $(CXXFLAGS) -std=c++17 -fPIC `pkg-config --cflags Qt6Core` -o $@ tests/test_jail_activity.cpp `pkg-config --libs Qt6Core`
+
+test-jail-activity: tests/test_jail_activity
+	./tests/test_jail_activity
+
 gui:
 	@pkg-config --exists Qt6Widgets Qt6Network || { echo "Qt 6 Widgets/Network development files not found (pkg-config Qt6Widgets Qt6Network)" >&2; exit 1; }
 	$(CXX) $(CXXFLAGS) -U_POSIX_C_SOURCE -std=c++17 -fPIC `pkg-config --cflags Qt6Widgets Qt6Network` -o airbotz-dashboard src/gui/airbotz_ui.cpp `pkg-config --libs Qt6Widgets Qt6Network`
@@ -50,7 +56,7 @@ tests/test_notify_publisher: tests/test_notify_publisher.c src/notify_publisher.
 tests/test_notify_integration: tests/test_notify_integration.c src/notify_publisher.c include/notify_publisher.h
 	$(CC) $(CFLAGS) -o $@ tests/test_notify_integration.c src/notify_publisher.c
 
-test-notify-integration: tests/test_notify_integration
+test-notify-integration: tests/test_notify_integration tests/test_jail_activity
 	sh tests/test_notify_integration.sh
 
 
@@ -176,7 +182,7 @@ fuzz-ssh: tests/fuzz_ssh_parser
 clean:
 	rm -f $(OBJ) $(DEP) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration
 
-test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-interface-launchers test-readonly-ipc
+test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-interface-launchers test-readonly-ipc
 	./tests/test_ssh
 	./tests/test_net_packet
 	./tests/test_pf_rules
