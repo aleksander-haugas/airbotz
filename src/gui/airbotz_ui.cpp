@@ -16,6 +16,7 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDateTime>
+#include <QSettings>
 #include <QTimeZone>
 #include <QLocalSocket>
 #include <QTimer>
@@ -116,6 +117,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
+    QTableWidget *servicesActivityTable{};
+    QLabel *servicesActivitySummary{}, *servicesActivityStarts{}, *servicesActivityStops{}, *servicesActivityChanges{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
     QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
@@ -2218,29 +2221,33 @@ class AirBotzDashboard final : public QMainWindow {
         auto *activity=new QWidget;
         auto *av=new QVBoxLayout(activity);
         av->setContentsMargins(14,14,14,14); av->setSpacing(10);
-        av->addWidget(label("HISTORIAL DE ACTIVIDAD · SIN REGISTROS","font-size:10px;font-weight:800;color:#334155;"));
+        av->addWidget(label("HISTORIAL DE ACTIVIDAD · CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
         auto *activityMetrics=new QGridLayout; activityMetrics->setSpacing(9);
         const QStringList activityNames={"INICIOS","DETENCIONES","CAMBIOS DE ESTADO"};
-        const QStringList activityValues={"—","—","—"};
+        servicesActivityStarts=label("0","font-size:20px;font-weight:800;color:#172338;");
+        servicesActivityStops=label("0","font-size:20px;font-weight:800;color:#172338;");
+        servicesActivityChanges=label("0","font-size:20px;font-weight:800;color:#172338;");
+        QLabel *activityValues[]={servicesActivityStarts,servicesActivityStops,servicesActivityChanges};
         for(int i=0;i<3;++i) {
             auto *card=panel(); auto *cv=new QVBoxLayout(card);
             cv->setContentsMargins(12,9,12,9); cv->setSpacing(3);
             cv->addWidget(label(activityNames.at(i),"font-size:9px;font-weight:750;color:#64748b;"));
-            cv->addWidget(label(activityValues.at(i),"font-size:20px;font-weight:800;color:#172338;"));
+            cv->addWidget(activityValues[i]);
             activityMetrics->addWidget(card,0,i);
         }
         av->addLayout(activityMetrics);
-        auto *events=new QTableWidget(0,4);
-        events->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
-        events->verticalHeader()->setVisible(false);
-        events->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        events->setSelectionBehavior(QAbstractItemView::SelectRows);
-        events->setAlternatingRowColors(true);
-        events->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        av->addWidget(events,1);
-        auto *activityHint=label("El histórico de cambios de estado todavía no está disponible. No se muestran eventos inventados ni se infieren inicios o detenciones a partir de una consulta puntual.",
+        servicesActivityTable=new QTableWidget(0,4);
+        servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
+        servicesActivityTable->verticalHeader()->setVisible(false);
+        servicesActivityTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        servicesActivityTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        servicesActivityTable->setAlternatingRowColors(true);
+        servicesActivityTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        av->addWidget(servicesActivityTable,1);
+        servicesActivitySummary=label("Los eventos se generan únicamente al observar cambios entre consultas. La primera lectura establece una referencia y no se contabiliza como evento.",
             "font-size:9px;color:#94a3b8;");
-        activityHint->setWordWrap(true); av->addWidget(activityHint);
+        servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
+        loadServicesActivity();
         tabs->addTab(activity,"Actividad");
 
         // DEPENDENCIAS
@@ -2298,6 +2305,60 @@ class AirBotzDashboard final : public QMainWindow {
         }
         servicesInventoryCount->setText(QString("%1 de %2 servicios").arg(visible)
             .arg(servicesTable->rowCount()));
+    }
+
+    void loadServicesActivity() {
+        if(!servicesActivityTable) return;
+        QSettings settings("AirBotz","AirBotz");
+        const QStringList saved=settings.value("services/activity_events").toStringList();
+        servicesActivityTable->setRowCount(0);
+        int starts=0,stops=0,changes=0;
+        for(auto it=saved.crbegin();it!=saved.crend();++it) {
+            const QStringList fields=it->split('\t');
+            if(fields.size()!=4) continue;
+            const int row=servicesActivityTable->rowCount();
+            servicesActivityTable->insertRow(row);
+            for(int col=0;col<4;++col)
+                servicesActivityTable->setItem(row,col,new QTableWidgetItem(fields.at(col)));
+            if(fields.at(2)=="INICIO") ++starts;
+            else if(fields.at(2)=="DETENCIÓN") ++stops;
+            else ++changes;
+        }
+        servicesActivityStarts->setText(QString::number(starts));
+        servicesActivityStops->setText(QString::number(stops));
+        servicesActivityChanges->setText(QString::number(changes));
+        servicesActivitySummary->setText(QString("Historial local · %1 eventos conservados (máximo 500). Los cambios se detectan durante la actualización periódica mientras AirBotz está en ejecución.")
+            .arg(servicesActivityTable->rowCount()));
+    }
+
+    void updateServicesActivity(const QList<QByteArray> &records) {
+        QSettings settings("AirBotz","AirBotz");
+        settings.beginGroup("services/activity_states");
+        QStringList events=settings.value("../activity_events").toStringList();
+        bool changed=false;
+        for(const QByteArray &record:records) {
+            const QList<QByteArray> fields=record.split('|');
+            if(fields.size()!=9) continue;
+            const QString name=QString::fromUtf8(fields.at(0));
+            const QString state=QString::fromUtf8(fields.at(1));
+            if(name.isEmpty()||state.isEmpty()) continue;
+            const QString previous=settings.value(name).toString();
+            settings.setValue(name,state);
+            if(previous.isEmpty()||previous==state) continue;
+            const QString event=state=="running"?"INICIO":
+                state=="stopped"?"DETENCIÓN":"CAMBIO DE ESTADO";
+            const QString result=state=="running"?"ACTIVO":
+                state=="stopped"?"DETENIDO":"DESCONOCIDO";
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\t"+name+"\t"+event+"\t"+result);
+            changed=true;
+        }
+        settings.endGroup();
+        if(changed) {
+            while(events.size()>500) events.removeFirst();
+            settings.setValue("services/activity_events",events);
+            loadServicesActivity();
+        }
     }
 
     void refreshServicesPage() {
@@ -2360,6 +2421,7 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             servicesTable->setRowCount(0);
+            updateServicesActivity(records);
             struct ServiceResource { QString name; double cpu; qulonglong rssKb; };
             QList<ServiceResource> serviceResources;
             for(const QByteArray &record:records) {
