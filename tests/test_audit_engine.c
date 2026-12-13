@@ -159,6 +159,10 @@ main(void)
     assert(audit_engine_test_ssh_disable_forwarding_needs_review("no") == 1);
     assert(audit_engine_test_ssh_disable_forwarding_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_disable_forwarding_needs_review(NULL) == 1);
+    assert(audit_engine_test_ssh_disable_forwarding_is_effective("yes") == 1);
+    assert(audit_engine_test_ssh_disable_forwarding_is_effective("no") == 0);
+    assert(audit_engine_test_ssh_disable_forwarding_is_effective("invalid") == 0);
+    assert(audit_engine_test_ssh_disable_forwarding_is_effective(NULL) == 0);
 
 
 
