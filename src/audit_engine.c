@@ -4024,11 +4024,12 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     gateway_ports_review = ssh_gateway_ports_needs_review(gateway_ports);
     user_environment_review = ssh_user_environment_needs_review(permit_user_environment);
     user_rc_review = ssh_user_rc_needs_review(permit_user_rc);
-    tunnel_review = ssh_tunnel_needs_review(permit_tunnel);\n    strict_modes_review = ssh_strict_modes_needs_review(strict_modes);
+    tunnel_review = ssh_tunnel_needs_review(permit_tunnel);
+    strict_modes_review = ssh_strict_modes_needs_review(strict_modes);
 
     result->status = (authentication_review || forwarding_review ||
         gateway_ports_review || user_environment_review || user_rc_review ||
-        tunnel_review) ?
+        tunnel_review || strict_modes_review) ?
         AUDIT_STATUS_WARN : AUDIT_STATUS_INFO;
     result->severity = strcmp(permit_root, "yes") == 0 ?
         AUDIT_SEVERITY_HIGH :
@@ -4051,7 +4052,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
              agent_enabled ? "enabled" : "disabled",
              x11_enabled ? "enabled" : "disabled", max_auth_tries,
              login_grace_time, gateway_ports, permit_user_environment,
-             permit_user_rc, permit_tunnel);
+             permit_user_rc, permit_tunnel, strict_modes);
     snprintf(result->expected, sizeof(result->expected),
              "ssh_authentication_and_forwarding_policy_reviewed");
     snprintf(result->recommendation, sizeof(result->recommendation),
