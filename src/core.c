@@ -10583,7 +10583,7 @@ out:
 static int
 readonly_services_page(char *response, size_t response_size)
 {
-    static const char script[] =
+    static const char script_prefix[] =
         "LC_ALL=C; export LC_ALL\n"
         "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
         "enabled_paths=$(/usr/sbin/service -e 2>/dev/null) || exit 11\n"
@@ -10616,6 +10616,7 @@ readonly_services_page(char *response, size_t response_size)
         "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
         "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
         "  else origin=unknown; fi\n"
+    static const char script_suffix[] =
         "  description=\n"
         "  if [ \"$origin\" = third_party ]; then\n"
         "    package=$(/usr/sbin/pkg which -q \"/usr/local/etc/rc.d/$s\" 2>/dev/null)\n"
@@ -10648,9 +10649,11 @@ readonly_services_page(char *response, size_t response_size)
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
         "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\\n";    char script[8192];
+
 
     int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
+    int script_len;
     pid_t pid;
     char output[65536], payload[49152];
     size_t output_used = 0, payload_used = 0, rows = 0;
@@ -10659,6 +10662,9 @@ readonly_services_page(char *response, size_t response_size)
     struct pollfd pfd;
     time_t deadline;
 
+    script_len = snprintf(script, sizeof(script), "%s%s", script_prefix, script_suffix);
+    if (script_len < 0 || (size_t)script_len >= sizeof(script))
+        return -1;
     if (!response || response_size < 256)
         return -1;
     if (geteuid() != 0) {
