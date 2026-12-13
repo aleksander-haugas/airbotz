@@ -4177,6 +4177,12 @@ audit_engine_test_ssh_permit_listen_needs_review(const char *value)
 }
 
 int
+audit_engine_test_ssh_disable_forwarding_needs_review(const char *value)
+{
+    return ssh_disable_forwarding_needs_review(value);
+}
+
+int
 audit_engine_test_ssh_authentication_methods_needs_review(const char *value)
 {
     return ssh_authentication_methods_needs_review(value);
