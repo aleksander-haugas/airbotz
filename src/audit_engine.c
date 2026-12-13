@@ -3931,6 +3931,13 @@ audit_engine_test_ssh_strict_modes_needs_review(const char *value)
 {
     return ssh_strict_modes_needs_review(value);
 }
+
+int
+audit_engine_test_sshd_strict_modes_value(const char *output,
+    char *value, size_t value_size)
+{
+    return sshd_value(output, "strictmodes", value, value_size);
+}
 #endif
 
 static int
@@ -3999,7 +4006,9 @@ check_ssh_authentication_policy(struct audit_check_result *result)
         sshd_value(output, "permituserrc", permit_user_rc,
                    sizeof(permit_user_rc)) != 0 ||
         sshd_value(output, "permittunnel", permit_tunnel,
-                   sizeof(permit_tunnel)) != 0) {
+                   sizeof(permit_tunnel)) != 0 ||
+        sshd_value(output, "strictmodes", strict_modes,
+                   sizeof(strict_modes)) != 0) {
         result->status = AUDIT_STATUS_ERROR;
         snprintf(result->summary, sizeof(result->summary),
                  "openssh_effective_configuration_incomplete");
