@@ -87,6 +87,12 @@ main(void)
     assert(audit_engine_test_ssh_user_rc_needs_review("yes") == 1);
     assert(audit_engine_test_ssh_user_rc_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_user_rc_needs_review(NULL) == 1);
+    assert(audit_engine_test_ssh_tunnel_needs_review("no") == 0);
+    assert(audit_engine_test_ssh_tunnel_needs_review("yes") == 1);
+    assert(audit_engine_test_ssh_tunnel_needs_review("point-to-point") == 1);
+    assert(audit_engine_test_ssh_tunnel_needs_review("ethernet") == 1);
+    assert(audit_engine_test_ssh_tunnel_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_tunnel_needs_review(NULL) == 1);
 
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
