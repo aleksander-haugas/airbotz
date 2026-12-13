@@ -1,9 +1,10 @@
 # AirBotz — Project Architecture and Security Roadmap
 
-Status: strategic architecture and long-term roadmap. The repository already contains an implemented FreeBSD core and an SSH observe-only detection workstream; this document does not imply that the wider roadmap is implemented.
-Current release focus: SSH 1.0 monitor-only. Its binding scope and acceptance gates are in [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md).
-Target platform: FreeBSD 15.1 operator-validated; FreeBSD 15.x is the initial intended family, but each supported release still requires an explicit compatibility decision and validation.
-Implementation direction: hand-written C, FreeBSD/POSIX interfaces, minimal mandatory dependencies, modular collectors and parsers.
+**Document role:** strategic architecture and long-term roadmap. For the live implementation snapshot, operator-reported validation evidence and current priorities, see [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Project status:** active development; not production-ready.
+**Current operator-validation platform:** FreeBSD 15.1-RELEASE-p8 amd64. Other FreeBSD releases and architectures require explicit compatibility decisions and validation.
+**Current development focus:** complete safe service inventory, strengthen SSH security assessment/hardening workflow, then implement service-specific pre-enable assessment beginning with Samba. See PROJECT_STATUS.md for the ordered workstream.
+**Implementation direction:** hand-written C, FreeBSD/POSIX interfaces, minimal mandatory dependencies, modular collectors and parsers.
 
 ## 1. Project vision
 
@@ -220,64 +221,73 @@ All automated blocking remains default-off during development. Protect managemen
 
 ## 10. Development and validation roadmap
 
+The roadmap below is strategic. The current implementation state and operator-reported test evidence are maintained separately in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 ### Project definition
 - [x] P0. Establish FreeBSD-first project direction and initial SSHD research baseline.
-- [ ] P1. Approve this architecture and dependency policy against the actual supported FreeBSD release matrix.
+- [~] P1. Validate architecture and dependency policy against FreeBSD 15.1; broader release/architecture compatibility remains open.
 
-### Core reliability (existing workstream)
-- [x] IPC I4 request framing, size limits and absolute idle-client deadline; root integration validation is recorded in `AUDIT_TODO.md`.
-- [ ] Finish PF reconciliation only when exclusive table ownership or an atomic ownership model is proven. Snapshot-plus-separate-mutation is not atomic against independent PF writers.
-- [ ] Continue configuration, daemon lifecycle, path-permission and regression audits. Storage and core IPC reliability have substantial operator-validated coverage; see `AUDIT_TODO.md` for evidence and remaining gaps.
+### Core reliability
+- [x] Implement bounded administrative IPC framing, size limits and idle-client deadlines.
+- [x] Implement a separate UID-restricted, read-only GUI IPC surface.
+- [~] Maintain daemon lifecycle, configuration, storage, path-permission and regression assurance; continue adversarial and privileged integration testing.
+- [ ] Complete safe PF reconciliation only when ownership/atomicity against independent PF writers is proven.
 
-### SSH 1.0 monitor-only release
-- [x] Implement the bounded SSH parser/reader and six observe-only detection rules; operator-reported FreeBSD 15.1 test validation is recorded in `AUDIT_TODO.md`.
-- [~] Complete parser/corpus coverage review and detection-quality evaluation; thresholds remain provisional until labelled benign/attack data is evaluated.
-- [ ] Complete configuration, daemon lifecycle, end-to-end monitor-only pilot, resource/loss measurements and rollback documentation.
-- [ ] Obtain explicit release approval. No automatic SSH-triggered PF response is included.
-- See [SSH_PRODUCTION_READINESS.md](SSH_PRODUCTION_READINESS.md) for mandatory acceptance gates.
+### SSH security
+- [x] Implement bounded SSH log parsing/reading and six observe-only behavioural detection patterns.
+- [x] Implement structured SSH effective-configuration and related file/key audit controls.
+- [~] Complete detection-quality evaluation with labelled benign/attack data, resource/loss measurements and an end-to-end monitor-only pilot.
+- [ ] Implement an operator-guided SSH hardening workflow with pre-change access checks, explicit approval, validation and recovery guidance.
+- [ ] Obtain explicit release approval after documented operational acceptance. Automatic remediation and automatic SSH-triggered PF response are not implied.
 
-### Telemetry and parsers
-- [ ] T1. Inventory and fingerprint sanitized SSHD sample corpus.
-- [x] T2. Define the version 1 normalized event/evidence contract in [NORMALIZED_EVENT_CONTRACT.md](NORMALIZED_EVENT_CONTRACT.md); implementation remains a separate task.
-- [ ] T3. Implement SSHD parser from real fixtures.
-- [ ] T4. Implement PF/network scan metadata collector and detector.
-- [ ] T5. Evaluate BSM/auditpipe collection and event coverage.
-- [~] T6. Initial read-only FreeBSD inventory is implemented as `SYS-SERVICES-001` (rc scripts, boot-enabled rc scripts and listening-socket counts); full running-process attribution and broader package capabilities remain open. See [SERVICE_DISCOVERY.md](SERVICE_DISCOVERY.md).
-- [ ] T7. Add Samba/SMB parser.
-- [ ] T8. Add CUPS/IPP and printer-exposure checks.
-- [ ] T9. Add NFS/RPC, DNS, HTTP, SMTP, FTP/inetd and other adapters according to demand.
-- [ ] T10. Add bounded cross-source correlation and explainable detections.
+### Service discovery and pre-enable hardening
+- [x] Implement initial read-only rc.d/service inventory and GUI presentation.
+- [~] Complete safe status probes, process/listener attribution and clear handling of unknown states.
+- [ ] Implement a service security assessment workflow before any recommendation to enable a service.
+- [ ] Implement SSH hardening workflow as a priority service-specific case.
+- [ ] Implement Samba read-only assessment and hardening guidance before any Samba enablement recommendation.
+- [ ] Add further service-specific assessments according to actual installed inventory (for example CUPS, Avahi, databases, VPN and other detected services).
+- [ ] Keep applying hardening and enabling services as separate operator-approved actions.
 
-### Host auditing
-- [ ] A1. Define trusted-baseline format, lifecycle, storage and remote/offline trust options.
-- [ ] A2. Implement read-only base-system and critical-file integrity checks.
-- [ ] A3. Implement account, privilege, startup and persistence audits.
-- [ ] A4. Implement kernel/module, process and listening-socket audits.
-- [ ] A5. Implement service-specific configuration audits.
-- [ ] A6. Integrate pkg audit as an optional capability.
-- [ ] A7. Design and implement Nmap active-audit adapter with explicit scope and safe defaults.
-- [ ] A8. Produce machine-readable forensic and security-audit reports.
+### Telemetry and network
+- [x] Implement optional BPF capture, bounded packet parsing and alert-only network scan/discovery observations.
+- [x] Define the version 1 normalized event/evidence contract; a complete shared event bus and broad cross-source correlator are not implied.
+- [~] Expand representative PCAP fixtures, BSM/auditpipe coverage, resource/loss evaluation and labelled network detection quality.
+- [ ] Add service-specific log parsers and bounded cross-source correlation as evidence and demand justify them.
+
+### Host auditing and integrity
+- [x] Implement a structured read-only audit engine with current host, account, SSH, filesystem, service, BSM, PF and vulnerability-related controls.
+- [x] Implement local package inventory and VuXML/CVE correlation with KEV/EPSS context.
+- [x] Implement SHA-256 integrity baseline verification and optional detached Ed25519 manifest signatures.
+- [~] Expand audit coverage, trusted/offline baseline lifecycle, external escrow and anti-rollback safeguards.
+- [ ] Add further forensic and host-security checks only with clear evidence sources, tests and resource bounds.
 
 ### Response, quality and release
-- [ ] Q1. Add adversarial parser fixtures, fuzzing, malformed input and resource-exhaustion tests.
-- [ ] Q2. Measure CPU, memory, I/O and event-loss behavior under load.
-- [ ] Q3. Validate on supported FreeBSD releases and representative service configurations.
-- [ ] Q4. Benchmark detection quality against Fail2ban/SSHGuard on identical labeled datasets.
-- [ ] Q5. Document limitations, false-positive rates, precision/recall and response safeguards.
-- [ ] Q6. Keep automatic response disabled until safety tests and operator policy are approved.
+- [x] Keep detection, audit assessment, policy and PF enforcement as separate layers.
+- [~] Continue adversarial parser fixtures, fuzzing, malformed-input and resource-exhaustion tests.
+- [ ] Measure CPU, memory, I/O and event-loss behavior under representative load.
+- [ ] Validate supported FreeBSD releases and representative service configurations.
+- [ ] Benchmark detection quality on identical labelled datasets and document false-positive/negative rates.
+- [ ] Complete operational recovery, upgrade/rollback and production acceptance gates.
+- [ ] Do not claim production readiness until security, resource, compatibility and operational gates are approved.
 
 ## 11. Release philosophy
 
-The first product milestone is a reliable FreeBSD host sensor and PF state manager with SSH visibility. The immediate release candidate is narrower: SSH 1.0 monitor-only, with no automatic PF response. It must pass the dedicated [SSH production-readiness gates](SSH_PRODUCTION_READINESS.md) before a production pilot. Additional parsers and audit modules are enabled progressively after fixtures, capability detection, resource limits and FreeBSD validation exist.
+AirBotz is being developed as a broader FreeBSD host-security and system-auditing platform, not solely as an SSH monitor or jail monitor. Its current implemented subsystems and unfinished areas are summarized in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-A module is not considered complete because it compiles. Completion requires:
-- documented event sources and coverage limitations;
-- sanitized fixtures from real or representative environments;
-- positive and negative tests;
-- malformed/oversized/binary input handling;
-- performance and resource bounds;
-- FreeBSD validation;
-- operational documentation and a recorded commit.
+A module is not considered complete because it compiles or has a GUI page. Completion requires:
+- documented event sources, behavior and coverage limitations;
+- safe capability detection and explicit unavailable/unknown states;
+- positive, negative and malformed-input tests;
+- representative fixtures and, where relevant, labelled detection-quality evaluation;
+- CPU, memory, I/O and event-loss bounds;
+- validation on the declared FreeBSD target;
+- operational documentation, recovery procedures and a recorded commit;
+- explicit approval for any action that changes host configuration or runtime state.
+
+Service enablement is a separate decision from discovery and hardening. AirBotz must assess and harden a service before recommending that it be enabled; passing an assessment must never enable it automatically. SSH and Samba are priority examples, not permission to change their live configuration or restart them.
+
+The GUI is an optional read-only inspection client. A visible feature does not imply that its engine is implemented; Antivirus remains demonstration-only and the Dependencies view remains a placeholder. MCP and OMEN are outside the current workstream.
 
 ## 12. Primary references
 
