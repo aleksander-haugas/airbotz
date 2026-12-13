@@ -7731,8 +7731,7 @@ service_inventory_count_enabled(const char *output,
 
     if (!output || !base_count || !local_count)
         return -1;
-    for (line = strtok_r((char *)output, "
-", &save);
+    for (line = strtok_r((char *)output, "\n", &save);
          line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r')
             line++;
@@ -7768,8 +7767,7 @@ service_inventory_count_listeners(const char *output, size_t *count,
     if (!output || !count || !process_ids || process_capacity == 0 ||
         !process_count || !unattributed_count)
         return -1;
-    for (line = strtok_r((char *)output, "
-", &save);
+    for (line = strtok_r((char *)output, "\n", &save);
          line; line = strtok_r(NULL, "\n", &save)) {
         char *fields[8], *field_save = NULL, *field;
         size_t field_count = 0, i;
@@ -7839,8 +7837,7 @@ service_inventory_count_listener_executables(
         !base_executables || !optional_executables || !other_executables)
         return -1;
 
-    for (line = strtok_r((char *)output, "
-", &save);
+    for (line = strtok_r((char *)output, "\n", &save);
          line; line = strtok_r(NULL, "\n", &save)) {
         char *cursor = line, *end = NULL, *pid_text, *comm, *osrel, *path;
         long pid;
@@ -8250,8 +8247,7 @@ bsm_read_audit_directory_policy(int *dir_entries, int *standard_entries,
     {
         char *line = content;
         while (line < content + used) {
-            char *end = memchr(line, '
-',
+            char *end = memchr(line, '\n',
                                (size_t)((content + used) - line));
             char *value, *tail;
 
@@ -8482,12 +8478,10 @@ check_bsm_audit_configuration(struct audit_check_result *result)
         }
         value += sizeof("auditd_enable: ") - 1;
         if (strncmp(value, "YES", 3) == 0 &&
-            (value[3] == '
-' || value[3] == '\0'))
+            (value[3] == '\n' || value[3] == '\0'))
             auditd_enabled = 1;
         else if (strncmp(value, "NO", 2) == 0 &&
-                 (value[2] == '
-' || value[2] == '\0'))
+                 (value[2] == '\n' || value[2] == '\0'))
             auditd_enabled = 0;
         else {
             result->status = AUDIT_STATUS_ERROR;
@@ -8548,8 +8542,7 @@ check_bsm_audit_configuration(struct audit_check_result *result)
     if (control_present && !control_unsafe && !control_error) {
         char *line = control;
         while (line < control + control_used) {
-            char *end = memchr(line, '
-',
+            char *end = memchr(line, '\n',
                                (size_t)((control + control_used) - line));
             char *colon, *key, *value, *tail;
             unsigned int bit = 0;
