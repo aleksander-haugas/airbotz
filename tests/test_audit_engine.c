@@ -113,6 +113,19 @@ main(void)
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review("300") == 0);
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review("1") == 0);
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review("0") == 1);
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review("901") == 1);
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_client_alive_interval_needs_review(NULL) == 1);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review("3") == 0);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review("1") == 0);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review("0") == 1);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review("4") == 1);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_client_alive_count_max_needs_review(NULL) == 1);
+
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
     assert(audit_engine_test_authorized_key_options(
