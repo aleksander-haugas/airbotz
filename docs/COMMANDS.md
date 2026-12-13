@@ -1,5 +1,59 @@
 # AirBotz — manual de comandos
 
+> **Guía operativa:** empieza por las consultas de solo lectura. Las operaciones que cambian listas de confianza, direcciones PF, baseline, catálogos o estado del servicio están señaladas expresamente. No ejecutes una operación de cambio sin revisar primero su alcance.
+
+## 0. Cómo utilizar esta guía
+
+### Flujo recomendado para una primera revisión
+
+1. Confirma que estás en el host FreeBSD correcto y que el binario corresponde a la revisión que has compilado.
+2. Lee la configuración activa antes de iniciar el daemon:
+   ```sh
+   sudo sed -n '1,240p' /usr/local/etc/airbotz/airbotz.conf
+   ```
+3. Consulta el estado sin modificarlo:
+   ```sh
+   sudo service airbotz status
+   sudo airbotz status
+   ```
+4. Ejecuta primero una auditoría general:
+   ```sh
+   sudo airbotz audit
+   ```
+5. Revisa las áreas por separado si necesitas más detalle:
+   ```sh
+   sudo airbotz audit --category system
+   sudo airbotz audit --category accounts
+   sudo airbotz audit --category ssh
+   sudo airbotz audit --category network
+   sudo airbotz audit --category vulnerability
+   ```
+6. Lee la evidencia y la recomendación de cada control antes de cambiar nada. Una advertencia no autoriza por sí misma una corrección automática.
+
+### Clasificación de operaciones
+
+| Grupo | Ejemplos | Efecto esperado |
+|---|---|---|
+| Consulta | `status`, `ip list`, `arp ... list/show/risk`, `ipv6 ... list/show/risk`, `trusted list` | Lee estado o inventario; no debería modificar la política del host. |
+| Auditoría | `audit`, `audit --category`, `audit --check` | Ejecuta comprobaciones y guarda informes; los controles de host son de solo lectura. |
+| Captura/inventario local | `vulnerability inventory`, `vulnerability correlate`, `integrity verify` | Lee datos locales y genera informes; no instala ni actualiza paquetes. |
+| Descarga explícita | `audit refresh-vulnerabilities`, `audit refresh-kev`, `vulnerability refresh-epss` | Contacta fuentes externas y actualiza catálogos locales validados. |
+| Cambio de confianza | `arp trusted add/remove`, `ipv6 routers trusted add/remove`, `arp gateway confirm/reset`, etiquetas | Modifica datos persistentes de inventario o confianza de AirBotz. No cambia la configuración de red del sistema. |
+| Cambio de PF | `ip add/remove` | Modifica tablas PF gestionadas por AirBotz. Puede afectar al tráfico si las reglas PF del host utilizan esas tablas. |
+| Cambio de baseline | `integrity init`, `integrity update --confirm` | Crea o sustituye la referencia de integridad. Solo después de revisar los cambios. |
+| Ciclo de vida | `service airbotz start/stop/restart` | Inicia, detiene o reinicia el daemon. No es una operación de consulta. |
+
+### Convenciones de sintaxis
+
+- Los comandos `sudo airbotz ...` requieren privilegios root cuando así se indica en su sección.
+- `<valor>` es un marcador: sustitúyelo por un valor real; no escribas los signos `<>`.
+- `-` en los filtros significa «sin filtro» para ese campo.
+- `offset` es un desplazamiento de paginación, no un número de página.
+- Las direcciones `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` y `2001:db8::/32` son rangos reservados para documentación. No representan hosts reales.
+- La opción global `-c <config>` va antes del subcomando.
+- No hay subcomandos CLI `help` ni `version` implementados en esta revisión.
+
+
 **Alcance:** este documento describe la CLI que implementan `src/main.c`, el protocolo de control de `src/core.c`, el archivo `config/airbotz.conf` y los objetivos del `Makefile` en la rama `rebuild/minimal-pf-ssh`.
 
 No es una lista de comandos genéricos de FreeBSD ni una promesa de funciones futuras. Si un comando no aparece aquí, no debe darse por soportado por esta versión.
@@ -46,12 +100,11 @@ Desde el repositorio:
 
 ```sh
 cd ~/Projects/airbotz
-make clean
 make
 make test
 ```
 
-- `make clean`: elimina los objetos, ejecutables y binarios de prueba listados en el objetivo `clean`.
+- La compilación incremental conserva los objetos y ejecutables existentes. No necesitas limpiar el árbol para una compilación normal; evita `make clean` si no existe una razón concreta, porque elimina también binarios de pruebas.
 - `make`: compila `airbotz` y `airbotz-integrity-sign`.
 - `make test`: compila y ejecuta las pruebas incluidas en el objetivo `test`, además de los objetivos `test-integrity-sign`, `test-rcd` y `test-install`.
 
@@ -125,7 +178,13 @@ airbotz [-c <config>] audit refresh-vulnerabilities
 airbotz [-c <config>] audit refresh-kev
 airbotz [-c <config>] vulnerability inventory
 airbotz [-c <config>] vulnerability refresh-epss
+airbotz [-c <config>] integrity init
+airbotz [-c <config>] integrity verify
+airbotz [-c <config>] integrity update --confirm
 airbotz [-c <config>] vulnerability correlate
+airbotz [-c <config>] integrity init
+airbotz [-c <config>] integrity verify
+airbotz [-c <config>] integrity update --confirm
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
 airbotz [-c <config>] ip add <address> permanent
@@ -153,7 +212,7 @@ airbotz [-c <config>] ipv6 routers trusted add <link-local-ipv6> <mac>
 airbotz [-c <config>] ipv6 routers trusted remove <link-local-ipv6>
 ```
 
-La opción `-c` debe ir antes del comando:
+La opción `-c` debe ir antes del comando. En `integrity`, las operaciones se ejecutan directamente por el cliente y no necesitan que el daemon esté activo; el resto de comandos de control requieren el socket IPC y el daemon:
 
 ```sh
 sudo airbotz -c /ruta/airbotz.conf status
@@ -488,7 +547,7 @@ La CLI interpreta el informe recibido así:
 
 El cliente espera el resultado consultando el estado del worker. Su límite de espera es 120 segundos; si se supera, imprime un error de espera. Eso no demuestra que el worker haya terminado: consulta de nuevo el estado del trabajo/daemon y revisa el log.
 
-## 7. Baseline de integridad
+## 8. Baseline de integridad
 
 La CLI implementa tres operaciones locales:
 
