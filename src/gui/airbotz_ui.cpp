@@ -111,6 +111,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *servicesStateValues[3]{}, *servicesStartupValues[3]{};
     QProgressBar *servicesStateBars[3]{}, *servicesStartupBars[3]{};
     QTableWidget *servicesTable{};
+    QLineEdit *servicesSearch{};
+    QComboBox *servicesStateFilter{}, *servicesStartupFilter{}, *servicesOriginFilter{};
     QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
@@ -2154,6 +2156,24 @@ class AirBotzDashboard final : public QMainWindow {
         servicesInventoryCount=label("Consultando inventario…","font-size:9px;color:#94a3b8;");
         inventoryHead->addWidget(servicesInventoryCount);
         iv->addLayout(inventoryHead);
+        auto *inventoryFilters=new QHBoxLayout;
+        inventoryFilters->setSpacing(7);
+        servicesSearch=new QLineEdit;
+        servicesSearch->setPlaceholderText("Buscar servicio, PID o descripción…");
+        inventoryFilters->addWidget(servicesSearch,2);
+        servicesStateFilter=new QComboBox;
+        servicesStateFilter->addItems({"Todos los estados","ACTIVO","DETENIDO","DESCONOCIDO"});
+        inventoryFilters->addWidget(servicesStateFilter,1);
+        servicesStartupFilter=new QComboBox;
+        servicesStartupFilter->addItems({"Todos los arranques","HABILITADO","DESHABILITADO","MANUAL"});
+        inventoryFilters->addWidget(servicesStartupFilter,1);
+        servicesOriginFilter=new QComboBox;
+        servicesOriginFilter->addItems({"Todos los orígenes","Sistema","Terceros","Desconocido"});
+        inventoryFilters->addWidget(servicesOriginFilter,1);
+        auto *clearInventoryFilters=new QPushButton("Limpiar");
+        clearInventoryFilters->setObjectName("quick");
+        inventoryFilters->addWidget(clearInventoryFilters);
+        iv->addLayout(inventoryFilters);
         servicesTable=new QTableWidget(0,6);
         auto *table=servicesTable;
         table->setHorizontalHeaderLabels({"SERVICIO","ESTADO","ARRANQUE","ORIGEN","PID","DESCRIPCIÓN"});
@@ -2175,6 +2195,24 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:9px;color:#94a3b8;");
         iv->addWidget(servicesInventoryNote);
         tabs->addTab(inventory,"Inventario");
+        QObject::connect(servicesSearch,&QLineEdit::textChanged,this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesStateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesStartupFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesOriginFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(clearInventoryFilters,&QPushButton::clicked,this,[this] {
+            servicesSearch->clear();
+            servicesStateFilter->setCurrentIndex(0);
+            servicesStartupFilter->setCurrentIndex(0);
+            servicesOriginFilter->setCurrentIndex(0);
+        });
 
         // ACTIVIDAD
         auto *activity=new QWidget;
@@ -2229,6 +2267,37 @@ class AirBotzDashboard final : public QMainWindow {
 
         root->addWidget(tabs,1);
         return page;
+    }
+
+    void filterServicesInventory() {
+        if(!servicesTable||!servicesSearch||!servicesStateFilter||
+           !servicesStartupFilter||!servicesOriginFilter) return;
+        const QString query=servicesSearch->text().trimmed();
+        const QString state=servicesStateFilter->currentIndex()==0?
+            QString():servicesStateFilter->currentText();
+        const QString startup=servicesStartupFilter->currentIndex()==0?
+            QString():servicesStartupFilter->currentText();
+        const QString origin=servicesOriginFilter->currentIndex()==0?
+            QString():servicesOriginFilter->currentText();
+        int visible=0;
+        for(int row=0;row<servicesTable->rowCount();++row) {
+            QString joined;
+            for(int col=0;col<servicesTable->columnCount();++col) {
+                const auto *item=servicesTable->item(row,col);
+                if(item) joined+=item->text()+" ";
+            }
+            bool match=query.isEmpty()||joined.contains(query,Qt::CaseInsensitive);
+            const auto *stateItem=servicesTable->item(row,1);
+            const auto *startupItem=servicesTable->item(row,2);
+            const auto *originItem=servicesTable->item(row,3);
+            if(!state.isEmpty()&&(!stateItem||stateItem->text()!=state)) match=false;
+            if(!startup.isEmpty()&&(!startupItem||startupItem->text()!=startup)) match=false;
+            if(!origin.isEmpty()&&(!originItem||originItem->text()!=origin)) match=false;
+            servicesTable->setRowHidden(row,!match);
+            if(match) ++visible;
+        }
+        servicesInventoryCount->setText(QString("%1 de %2 servicios").arg(visible)
+            .arg(servicesTable->rowCount()));
     }
 
     void refreshServicesPage() {
@@ -2398,7 +2467,7 @@ class AirBotzDashboard final : public QMainWindow {
             servicesStatusLabel->setText("DATOS REALES · SOLO LECTURA");
             servicesBannerText->setText(QString("Consulta completada · %1 · %2 servicios").arg(
                 QDateTime::currentDateTime().toString("HH:mm:ss")).arg(total));
-            servicesInventoryCount->setText(QString("%1 servicios detectados").arg(total));
+            filterServicesInventory();
             servicesInventoryNote->setText(QString("Estados: %1 activos · %2 detenidos · %3 desconocidos. "
                 "Arranque: %4 habilitados · %5 deshabilitados · %6 sin definir. "
                 "La columna PID solo se rellena cuando rc.d lo comunica.")
