@@ -10617,7 +10617,7 @@ readonly_services_page(char *response, size_t response_size)
         "  cpu=0.00; rss_kb=0\n"
         "  if [ \"$state\" = running ] && [ \"$pid\" != - ]; then\n"
         "    resource_row=$(printf '%s\\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { printf \"%s|%s\", $2, $3; exit }')\n"
-        "    if [ -n \"$resource_row\" ]; then cpu=\${resource_row%%|*}; rss_kb=\${resource_row#*|}; fi\n"
+        "    if [ -n \"$resource_row\" ]; then cpu=${resource_row%%|*}; rss_kb=${resource_row#*|}; fi\n"
         "  fi\n"
         "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
         "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
