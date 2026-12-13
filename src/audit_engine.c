@@ -3054,12 +3054,10 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
         comment = strchr(line, '#');
         if (comment)
             *comment = '\0';
-        directive = strtok_r(line, " \t\r
-", &save);
+        directive = strtok_r(line, " \t\r\n", &save);
         if (!directive || strcasecmp(directive, "Include") != 0)
             continue;
-        pattern = strtok_r(NULL, " \t\r
-", &save);
+        pattern = strtok_r(NULL, " \t\r\n", &save);
         if (!pattern) {
             audit->read_errors++;
             failed = 1;
@@ -3121,8 +3119,7 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
                 }
             }
             globfree(&matches);
-            pattern = strtok_r(NULL, " \t\r
-", &save);
+            pattern = strtok_r(NULL, " \t\r\n", &save);
         }
     }
     if (ferror(stream)) {
