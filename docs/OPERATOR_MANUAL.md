@@ -60,7 +60,7 @@ Interpret the principal STATUS fields:
 | `ssh_detection_active`, `ssh_detection_evictions`, `ssh_detection_partial` | Active observations, capacity evictions and whether retained evidence has partial visibility. |
 | `network_capture=disabled/active/degraded/unavailable` | State of optional BPF capture. Disabled is expected when capture is not configured. Degraded/unavailable needs interface/permission investigation if capture was intended. |
 
-Use `audit` for the fuller read-only health report. The `SYS-SERVICES-001` check provides aggregate rc-script, boot-enabled service and listening-socket counts; see [FreeBSD Service Discovery](SERVICE_DISCOVERY.md) for its interpretation and limitations. A successful STATUS or AUDIT response does not prove that PF rules block the intended traffic. For PF rule ownership, ordering, drift and verification limits, follow [the PF operator contract](PF_OPERATOR_CONTRACT.md).
+Use `audit` for the fuller read-only health report. The `SYS-SERVICES-001` check provides aggregate rc-script, boot-enabled service and listening-socket counts; see [FreeBSD Service Discovery](SERVICE_DISCOVERY.md) for its interpretation and limitations. A successful STATUS or AUDIT response does not prove that PF rules block the intended traffic. For PF rule ownership, ordering, drift and verification limits, follow [the unified PF guide](PF_OPERATOR_CONTRACT.md).
 
 Do not treat a zero counter as proof that no activity occurred: the relevant source may be unavailable, the feature disabled, or evidence may have expired/been evicted.
 
@@ -103,7 +103,7 @@ Never edit files under `storage_dir` or change the PF tables manually while the 
 
 The authoritative SSH procedure is [the unified SSH security guide](SSH_SECURITY_GUIDE.md). It documents the six SSH audit controls, effective OpenSSH policy, safe manual hardening, log parser and reader, detection rules, PF blocking safeguards, escalation parameters and lockout recovery.
 
-Do not enable automatic SSH blocking merely because PF is enabled. Keep it disabled until the SSH guide's explicit prerequisites and the PF operator contract have been reviewed and approved.
+Do not enable automatic SSH blocking merely because PF is enabled. Keep it disabled until the SSH guide's explicit prerequisites and the unified PF guide have been reviewed and approved.
 
 ## 5. Restart and persistence behaviour
 
@@ -111,7 +111,7 @@ A normal service restart stops and starts the same rc.d-managed daemon. It does 
 
 At startup AirBotz loads its permanent and temporary lists, removes expired temporary entries, and reapplies persisted permanent and still-unexpired temporary addresses to the configured PF tables when PF integration is enabled. SSH blocking recurrence state is also persisted and restored within its configured promotion window; the SSH guide describes its exact semantics. In-memory detector correlation windows and packet-observation state are runtime state; do not assume they survive a restart.
 
-A restart is not a PF ruleset reload and does not enable PF. AirBotz manages entries in its configured tables; the host ruleset must already declare and reference those tables. See [the PF operator contract](PF_OPERATOR_CONTRACT.md).
+A restart is not a PF ruleset reload and does not enable PF. AirBotz manages entries in its configured tables; the host ruleset must already declare and reference those tables. See [the unified PF guide](PF_OPERATOR_CONTRACT.md).
 
 Do not change `storage_dir` during an ordinary upgrade or restart. For binary/configuration upgrades and full-state rollback, use [the controlled upgrade procedure](CONFIG_UPGRADE_ROLLBACK.md).
 
@@ -119,7 +119,7 @@ Do not change `storage_dir` during an ordinary upgrade or restart. For binary/co
 
 If an SSH management source has been blocked by AirBotz, use console or independent out-of-band access and follow the exact-address recovery steps in [the unified SSH security guide](SSH_SECURITY_GUIDE.md). Do not rely on the SSH connection that may be blocked.
 
-For general PF/storage divergence, use the [PF operator contract](PF_OPERATOR_CONTRACT.md). Do not flush PF tables, delete unknown entries or edit AirBotz state files while the daemon is running. Preserve a root-only backup of the configured `storage_dir` before any manual recovery.
+For general PF/storage divergence, use the [unified PF guide](PF_OPERATOR_CONTRACT.md). Do not flush PF tables, delete unknown entries or edit AirBotz state files while the daemon is running. Preserve a root-only backup of the configured `storage_dir` before any manual recovery.
 
 ## 7. Operational safeguards
 
