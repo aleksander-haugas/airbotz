@@ -34,6 +34,7 @@
 #include <QStringList>
 #include <memory>
 #include <algorithm>
+#include "jail_activity.h"
 
 static QLabel *label(const QString &s, const QString &style = QString()) {
     auto *w = new QLabel(s);
@@ -2431,60 +2432,36 @@ class AirBotzDashboard final : public QMainWindow {
         QSettings settings("AirBotz","AirBotz");
         QStringList events=settings.value("services/activity_events").toStringList();
         settings.beginGroup("services/jail_activity_states");
-        QStringList previousNames=settings.childKeys();
-        bool changed=false;
-        auto appendEvent=[&](const QString &name,const QString &event,const QString &result) {
-            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
-                +"\t"+name+"\t"+event+"\t"+result);
-            changed=true;
-        };
-        for(const QByteArray &record:records) {
-            const QList<QByteArray> fields=record.split('|');
-            if(fields.size()!=3) continue;
-            bool jidOk=false;
-            const QString jid=QString::fromUtf8(fields.at(0));
-            const QString name=QString::fromUtf8(fields.at(1));
-            const QString path=QString::fromUtf8(fields.at(2));
-            (void)jid.toULongLong(&jidOk);
-            if(!jidOk||name.isEmpty()||path.isEmpty()||!path.startsWith('/')) continue;
-            const QString previous=settings.value(name).toString();
-            const QStringList previousFields=previous.split('\t');
-            if(previous.isEmpty()) {
-                settings.setValue(name,path+"\t"+jid+"\t1");
-            } else if(previousFields.size()==2 || previousFields.size()==3) {
-                const QString previousPath=previousFields.at(0);
-                const QString previousJid=previousFields.at(1);
-                const bool wasActive=previousFields.size()==2 || previousFields.at(2)!="0";
-                if(!wasActive) {
-                    appendEvent(name,"INICIO DE JAIL","ACTIVO");
-                } else if(previousPath!=path) {
-                    appendEvent(name+" ("+previousPath+")","DETENCIÓN DE JAIL","DETENIDO");
-                    appendEvent(name+" ("+path+")","INICIO DE JAIL","ACTIVO");
-                } else if(previousJid!=jid) {
-                    appendEvent(name,"RECREACIÓN DE JAIL","RECREADA");
-                }
-                settings.setValue(name,path+"\t"+jid+"\t1");
-            } else {
-                settings.setValue(name,path+"\t"+jid+"\t1");
-            }
-            previousNames.removeAll(name);
+
+        QHash<QString,AirBotzJailActivity::State> states;
+        const QStringList savedNames=settings.childKeys();
+        for(const QString &name:savedNames) {
+            const QStringList fields=settings.value(name).toString().split('\t');
+            if(fields.size()!=2 && fields.size()!=3) continue;
+            AirBotzJailActivity::State state;
+            state.path=fields.at(0);
+            state.jid=fields.at(1);
+            state.active=fields.size()==2 || fields.at(2)!="0";
+            states.insert(name,state);
         }
-        for(const QString &name:previousNames) {
-            const QString previous=settings.value(name).toString();
-            const QStringList previousFields=previous.split('\t');
-            const bool wasActive=previousFields.size()<3 || previousFields.at(2)!="0";
-            if(wasActive) {
-                const QString path=previous.section('\t',0,0);
-                appendEvent(path.isEmpty()?name:name+" ("+path+")",
-                    "DETENCIÓN DE JAIL","DETENIDO");
-                if(previousFields.size()>=2)
-                    settings.setValue(name,previousFields.at(0)+"\t"+previousFields.at(1)+"\t0");
-                else
-                    settings.setValue(name,previous+"\t0");
-            }
+
+        QList<AirBotzJailActivity::Event> detected;
+        if(!AirBotzJailActivity::process(states,records,detected)) {
+            settings.endGroup();
+            return;
+        }
+
+        for(auto it=states.cbegin();it!=states.cend();++it) {
+            settings.setValue(it.key(),it.value().path+"\t"+it.value().jid+
+                (it.value().active?"\t1":"\t0"));
         }
         settings.endGroup();
-        if(changed) {
+
+        for(const auto &event:detected) {
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\t"+event.name+"\t"+event.type+"\t"+event.result);
+        }
+        if(!detected.isEmpty()) {
             while(events.size()>500) events.removeFirst();
             settings.setValue("services/activity_events",events);
             loadServicesActivity();
