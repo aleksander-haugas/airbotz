@@ -3991,6 +3991,20 @@ ssh_disable_forwarding_needs_review(const char *value)
 }
 
 static int
+ssh_disable_forwarding_is_effective(const char *value)
+{
+    return value && strcmp(value, "yes") == 0;
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_ssh_disable_forwarding_is_effective(const char *value)
+{
+    return ssh_disable_forwarding_is_effective(value);
+}
+#endif
+
+static int
 ssh_authentication_methods_needs_review(const char *value)
 {
     const unsigned char *p;
@@ -4250,7 +4264,7 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     int tunnel_review, strict_modes_review, logging_review, accept_env_review;
     int client_alive_review, expose_auth_info_review;
     int permit_open_review, permit_listen_review;
-    int disable_forwarding_review;
+    int disable_forwarding_review, forwarding_disabled;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -4354,20 +4368,26 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     authentication_review = ssh_authentication_policy_needs_review(root_enabled,
         password_enabled, publickey_enabled, empty_passwords_enabled) ||
         max_auth_tries_review || login_grace_time_review;
-    forwarding_review = ssh_forwarding_policy_needs_review(tcp_enabled,
-        agent_enabled, x11_enabled) ||
-        ssh_stream_local_forwarding_needs_review(stream_local_forwarding);
-    gateway_ports_review = ssh_gateway_ports_needs_review(gateway_ports);
+    forwarding_disabled = ssh_disable_forwarding_is_effective(disable_forwarding);
+    forwarding_review = !forwarding_disabled &&
+        (ssh_forwarding_policy_needs_review(tcp_enabled,
+         agent_enabled, x11_enabled) ||
+         ssh_stream_local_forwarding_needs_review(stream_local_forwarding));
+    gateway_ports_review = !forwarding_disabled &&
+        ssh_gateway_ports_needs_review(gateway_ports);
     user_environment_review = ssh_user_environment_needs_review(permit_user_environment);
     user_rc_review = ssh_user_rc_needs_review(permit_user_rc);
-    tunnel_review = ssh_tunnel_needs_review(permit_tunnel);
+    tunnel_review = !forwarding_disabled &&
+        ssh_tunnel_needs_review(permit_tunnel);
     strict_modes_review = ssh_strict_modes_needs_review(strict_modes);
     logging_review = ssh_log_level_needs_review(log_level);
     accept_env_review = ssh_accept_env_needs_review(accept_env);
     expose_auth_info_review =
         ssh_expose_auth_info_needs_review(expose_auth_info);
-    permit_open_review = ssh_permit_open_needs_review(permit_open);
-    permit_listen_review = ssh_permit_listen_needs_review(permit_listen);
+    permit_open_review = !forwarding_disabled &&
+        ssh_permit_open_needs_review(permit_open);
+    permit_listen_review = !forwarding_disabled &&
+        ssh_permit_listen_needs_review(permit_listen);
     disable_forwarding_review =
         ssh_disable_forwarding_needs_review(disable_forwarding);
     client_alive_review =
