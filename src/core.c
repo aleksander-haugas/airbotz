@@ -10567,8 +10567,8 @@ out:
  * mutations or commands that trigger scans, package operations or downloads.
  */
 /*
- * Read-only inventory of FreeBSD rc.d services. Only the standard "status"
- * action is invoked; no service is started, stopped, enabled or modified.
+ * Read-only inventory of FreeBSD rc.d services. Only scripts without custom
+ * status hooks are queried; no service is started, stopped or modified.
  */
 static int
 readonly_services_page(char *response, size_t response_size)
@@ -10592,13 +10592,20 @@ readonly_services_page(char *response, size_t response_size)
         "    case \" $disabled_names \" in *\" $s \"*) startup=disabled ;; *) startup=manual ;; esac\n"
         "  esac\n"
         "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
-        "  status_output=; status_note=No consultado: inicio no habilitado\n"
-        "  if [ \"$startup\" = enabled ]; then\n"
-        "    status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
-        "    if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
-        "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
-        "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
-        "    else state=unknown; status_note=Estado no verificable\n"
+        "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system; rc_script=\"/etc/rc.d/$s\"\n"
+        "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party; rc_script=\"/usr/local/etc/rc.d/$s\"\n"
+        "  else origin=unknown; rc_script=; fi\n"
+        "  status_output=; status_note=Script rc.d no localizado\n"
+        "  if [ -n \"$rc_script\" ] && [ -r \"$rc_script\" ]; then\n"
+        "    if /usr/bin/grep -Eq '(^|[^[:alnum:]_])(status_cmd|status_precmd|status_postcmd)([^[:alnum:]_]|$)' \"$rc_script\"; then\n"
+        "      state=unknown; status_note=No consultado: accion status personalizada\n"
+        "    else\n"
+        "      status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
+        "      if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
+        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
+        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
+        "      else state=unknown; status_note=Estado no verificable\n"
+        "      fi\n"
         "    fi\n"
         "  else state=unknown; fi\n"
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
@@ -10611,9 +10618,6 @@ readonly_services_page(char *response, size_t response_size)
         "    [ -n \"$cpu_row\" ] && cpu=$cpu_row\n"
         "    [ -n \"$rss_row\" ] && rss_kb=$rss_row\n"
         "  fi\n"
-        "  if [ -f \"/etc/rc.d/$s\" ]; then origin=system\n"
-        "  elif [ -f \"/usr/local/etc/rc.d/$s\" ]; then origin=third_party\n"
-        "  else origin=unknown; fi\n"
         ;
     static const char script_suffix[] =
         "  description=; rc_script=\n"
