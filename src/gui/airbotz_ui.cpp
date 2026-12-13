@@ -2450,28 +2450,38 @@ class AirBotzDashboard final : public QMainWindow {
             const QString previous=settings.value(name).toString();
             const QStringList previousFields=previous.split('\t');
             if(previous.isEmpty()) {
-                settings.setValue(name,path+"\t"+jid);
-            } else if(previousFields.size()==2) {
+                settings.setValue(name,path+"\t"+jid+"\t1");
+            } else if(previousFields.size()==2 || previousFields.size()==3) {
                 const QString previousPath=previousFields.at(0);
                 const QString previousJid=previousFields.at(1);
-                if(previousPath!=path) {
+                const bool wasActive=previousFields.size()==2 || previousFields.at(2)!="0";
+                if(!wasActive) {
+                    appendEvent(name,"INICIO DE JAIL","ACTIVO");
+                } else if(previousPath!=path) {
                     appendEvent(name+" ("+previousPath+")","DETENCIÓN DE JAIL","DETENIDO");
                     appendEvent(name+" ("+path+")","INICIO DE JAIL","ACTIVO");
                 } else if(previousJid!=jid) {
                     appendEvent(name,"RECREACIÓN DE JAIL","RECREADA");
                 }
-                settings.setValue(name,path+"\t"+jid);
+                settings.setValue(name,path+"\t"+jid+"\t1");
             } else {
-                settings.setValue(name,path+"\t"+jid);
+                settings.setValue(name,path+"\t"+jid+"\t1");
             }
             previousNames.removeAll(name);
         }
         for(const QString &name:previousNames) {
             const QString previous=settings.value(name).toString();
-            const QString path=previous.section('\t',0,0);
-            appendEvent(path.isEmpty()?name:name+" ("+path+")",
-                "DETENCIÓN DE JAIL","DETENIDO");
-            settings.remove(name);
+            const QStringList previousFields=previous.split('\t');
+            const bool wasActive=previousFields.size()<3 || previousFields.at(2)!="0";
+            if(wasActive) {
+                const QString path=previous.section('\t',0,0);
+                appendEvent(path.isEmpty()?name:name+" ("+path+")",
+                    "DETENCIÓN DE JAIL","DETENIDO");
+                if(previousFields.size()>=2)
+                    settings.setValue(name,previousFields.at(0)+"\t"+previousFields.at(1)+"\t0");
+                else
+                    settings.setValue(name,previous+"\t0");
+            }
         }
         settings.endGroup();
         if(changed) {
