@@ -239,8 +239,7 @@ read_securelevel_boot_config(int *enabled, int *configured)
         char *line = output;
         int seen_enable = 0, seen_level = 0;
         while (*line) {
-            char *end = strchr(line, '
-');
+            char *end = strchr(line, '\n');
             size_t length = end ? (size_t)(end - line) : strlen(line);
             char entry[128];
 
