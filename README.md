@@ -400,7 +400,7 @@ Review the sample and active configuration before starting the service. See [doc
 | Document | Scope |
 |---|---|
 | [Command reference](docs/COMMANDS.md) | CLI syntax, audit, vulnerability, integrity, PF, ARP and IPv6 commands |
-| [Operator manual](docs/OPERATOR_MANUAL.md) | Service operation, status interpretation, SSH blocking safeguards and recovery |
+| [Operator manual](docs/OPERATOR_MANUAL.md) | AirBotz service lifecycle, status interpretation, manual IP operations and general recovery |
 | [Interfaces](docs/INTERFACES.md) | Daemon, CLI, GUI, notification and IPC security boundaries |
 | [Qt 6 dashboard](docs/GUI_QT6.md) | GUI build, installation and read-only data model |
 | [Network capture](docs/NETWORK_CAPTURE.md) | BPF capture, parser scope, detection behavior and limitations |
