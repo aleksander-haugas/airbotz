@@ -98,6 +98,21 @@ main(void)
     assert(audit_engine_test_ssh_strict_modes_needs_review("invalid") == 1);
     assert(audit_engine_test_ssh_strict_modes_needs_review(NULL) == 1);
 
+    {
+        char strict_modes[16];
+        assert(audit_engine_test_sshd_strict_modes_value(
+            "permitrootlogin no\\nstrictmodes yes\\n",
+            strict_modes, sizeof(strict_modes)) == 0);
+        assert(strcmp(strict_modes, "yes") == 0);
+        assert(audit_engine_test_sshd_strict_modes_value(
+            "permitrootlogin no\\nstrictmodes no\\n",
+            strict_modes, sizeof(strict_modes)) == 0);
+        assert(strcmp(strict_modes, "no") == 0);
+        assert(audit_engine_test_sshd_strict_modes_value(
+            "permitrootlogin no\\n",
+            strict_modes, sizeof(strict_modes)) == -1);
+    }
+
     assert(audit_engine_test_authorized_key_options(
         "command=\"/usr/bin/id\" ssh-ed25519 AAAA") == 1);
     assert(audit_engine_test_authorized_key_options(
