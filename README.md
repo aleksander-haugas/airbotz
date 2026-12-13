@@ -303,7 +303,7 @@ Service activity tracking uses validated snapshots. It establishes a baseline on
 
 The GUI does not manage service lifecycle. It does not enable, start, stop or restart services, modify rc.conf, apply hardening or rewrite service configuration. Some service scripts have custom status hooks that cannot safely be called as root; those states may remain unknown until a dedicated safe probe exists. Resource and service inventories are snapshots, not proof of complete process-to-service attribution.
 
-Build the optional dashboard with make gui; install it separately with make install-gui. Run airbotz-gui as the logged-in desktop user, never as root. Qt 6 is not required for the daemon, CLI or default test suite.
+Build the optional dashboard with make gui; install it separately with make install-gui. Run airbotz-gui as the logged-in desktop user, never as root. Qt6Core is required by the default test suite's activity-helper tests; Qt6Widgets and Qt6Network are required only to build the optional dashboard.
 
 See [docs/GUI_QT6.md](docs/GUI_QT6.md) and [docs/SERVICE_DISCOVERY.md](docs/SERVICE_DISCOVERY.md).
 
