@@ -78,6 +78,7 @@ int audit_engine_test_authorized_key_options(const char *line);
 int audit_engine_test_authorized_key_noninteractive_shell(const char *shell);
 int audit_engine_test_ssh_weak_algorithms(const char *list, int kind);
 int audit_engine_test_ssh_access_list_count(const char *list);
+int audit_engine_test_ssh_authentication_policy_needs_review(int root_login, int password_auth, int publickey_auth, int empty_passwords);
 #endif
 
 #endif
