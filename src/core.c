@@ -10611,7 +10611,7 @@ readonly_services_page(char *response, size_t response_size)
         "done\n"
         "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n";
 
-    int pipefd[2], status = 0, n, meta_seen = 0;
+    int pipefd[2], status = 0, n, meta_seen = 0, read_eof = 0;
     pid_t pid;
     char output[65536], payload[49152];
     size_t output_used = 0, payload_used = 0, rows = 0;
@@ -10670,6 +10670,7 @@ readonly_services_page(char *response, size_t response_size)
             } else if (got < 0 && errno == EINTR) {
                 continue;
             } else {
+                read_eof = 1;
                 goto services_read_done;
             }
         }
@@ -10678,7 +10679,13 @@ readonly_services_page(char *response, size_t response_size)
     }
 services_read_done:
     close(pipefd[0]);
-    if (waitpid(pid, &status, WNOHANG) == 0) {
+    if (read_eof) {
+        if (waitpid(pid, &status, 0) != pid) {
+            (void)snprintf(response, response_size,
+                "ERROR could not collect service inventory helper status\n");
+            return -1;
+        }
+    } else {
         (void)kill(pid, SIGKILL);
         (void)waitpid(pid, &status, 0);
         (void)snprintf(response, response_size,
