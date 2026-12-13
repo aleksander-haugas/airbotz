@@ -1,0 +1,61 @@
+site_name: AirBotz
+site_description: FreeBSD-first host security, network visibility and system auditing
+site_url: https://aleksander-haugas.github.io/airbotz/
+repo_url: https://github.com/aleksander-haugas/airbotz
+repo_name: aleksander-haugas/airbotz
+
+docs_dir: docs
+site_dir: site
+strict: true
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.instant
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Project:
+      - Current status: PROJECT_STATUS.md
+      - Project plan: AIRBOTZ_PROJECT_PLAN.md
+  - Operator documentation:
+      - Operator manual: OPERATOR_MANUAL.md
+      - Commands reference: COMMANDS.md
+      - Testing guide: TESTING.md
+      - Configuration upgrade and rollback: CONFIG_UPGRADE_ROLLBACK.md
+  - Security:
+      - Audit engine: AUDIT_ENGINE_DESIGN.md
+      - SSH security: SSH_SECURITY_GUIDE.md
+      - PF operations: PF_OPERATOR_CONTRACT.md
+      - Service discovery: SERVICE_DISCOVERY.md
+      - BSM audit inventory: BSM_AUDIT_INVENTORY.md
+      - Path security review: PATH_SECURITY_REVIEW.md
+  - Architecture and interfaces:
+      - Interfaces: INTERFACES.md
+      - Qt 6 GUI: GUI_QT6.md
+      - Normalized event contract: NORMALIZED_EVENT_CONTRACT.md
+      - Daemon resource review: DAEMON_RESOURCE_REVIEW.md
+  - Components:
+      - Network capture: NETWORK_CAPTURE.md
+      - Log rotation: LOG_ROTATION.md
+      - Desktop notifications: DESKTOP_NOTIFICATIONS.md
+  - Reference:
+      - Audit history: AUDIT_HISTORY.md
