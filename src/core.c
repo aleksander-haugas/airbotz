@@ -10588,8 +10588,9 @@ readonly_services_page(char *response, size_t response_size)
         "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
         "enabled_paths=$(/usr/sbin/service -e 2>/dev/null) || exit 11\n"
         "rc_config=$(/usr/sbin/sysrc -a 2>/dev/null) || exit 12\n"
-        "enabled_names=$(printf '%s\\n' \"$enabled_paths\" | /usr/bin/sed 's#.*/##')\n"
-        "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && $2 == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_config_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"YES\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_names=$(printf '%s\\n%s\\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\\n' ' ')\n"
+        "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
         "for s in $all; do\n"
         "  case \"$s\" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac\n"
@@ -10625,7 +10626,14 @@ readonly_services_page(char *response, size_t response_size)
     struct pollfd pfd;
     time_t deadline;
 
-    if (!response || response_size < 256 || pipe(pipefd) != 0)
+    if (!response || response_size < 256)
+        return -1;
+    if (geteuid() != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR root privileges required for complete FreeBSD service inventory\\n");
+        return -1;
+    }
+    if (pipe(pipefd) != 0)
         return -1;
     pid = fork();
     if (pid < 0) {
