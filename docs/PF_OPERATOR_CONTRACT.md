@@ -1,6 +1,6 @@
-# AirBotz — contrato de integración con PF
+# AirBotz — guía unificada de seguridad, integración y operación de PF
 
-Este documento define lo que debe configurar y verificar el operador para que las direcciones administradas por AirBotz tengan efecto en PF. AirBotz administra el contenido de dos tablas; **no crea, habilita ni reescribe el ruleset del host**.
+Este es el documento normativo único de PF para AirBotz. Reúne el contrato de integración, la gestión de direcciones, el análisis de divergencias, la recuperación, la auditoría de reglas y el alcance del parser independiente. AirBotz administra el contenido de dos tablas; **no crea, habilita ni reescribe el ruleset del host**. Las secciones de parser describen análisis estructural offline/observacional, no una evaluación completa de la política efectiva.
 
 ## 1. Propiedad y nombres de tablas
 
@@ -207,3 +207,87 @@ The audit engine includes `NET-PF-001`, which reads the loaded filter rules (`pf
 The check reports aggregate rule/counter totals and bounded review indicators, including broad outbound pass rules, inbound services available from any source, inbound SSH pass rules from any source, empty table references, missing table declarations and unreferenced declared tables. A WARN is a prompt for operator review, not a verdict that the rule is exploitable. In particular, a broad outbound pass may be an intentional host policy, and an empty dynamic block table may be expected.
 
 The parser does not yet model the complete PF grammar or evaluate the effective result of ordered rules, macros, anchors and `quick` precedence. It does not prove packet-level enforcement. Preserve the active ruleset and use the normal host recovery process for any policy changes; this audit is observational only.
+
+
+## 12. Parser independiente de reglas PF
+
+### 12.1 Propósito y límites
+
+El parser standalone consume una instantánea expandida de reglas obtenida externamente mediante `pfctl -vvsr`. Es una biblioteca de análisis: **no ejecuta pfctl**, no carga ni valida reglas contra el kernel, no modifica tablas, no cambia el firewall y no está conectado al STATUS del daemon.
+
+Conserva registros acotados de reglas filter `pass`/`block`, número de regla, dirección, calificador de familia, indicadores `quick`/`keep state`, selectores wildcard de origen/destino, indicadores de puertos/tablas y contadores disponibles de evaluaciones, paquetes, bytes, estados y creaciones de estado. Los registros no filter (por ejemplo, `scrub`) se contabilizan aparte.
+
+El parser también admite un análisis separado de:
+- Reglas filter expandidas (`pfctl -vvsr`).
+- Nombres de tablas declaradas (`pfctl -s Tables`).
+
+La comparación distingue:
+- Tablas referenciadas por reglas pero no declaradas.
+- Tablas declaradas pero no referenciadas.
+- Recuentos totales de declaraciones y referencias.
+
+Una tabla declarada puede estar vacía y seguir existiendo. Una referencia con sufijo `:0` indica una referencia observada con cero entradas; no equivale a una tabla inexistente. La consulta de nombres declarados es la evidencia autoritativa de existencia para este análisis.
+
+### 12.2 Indicadores estructurales
+
+El parser calcula indicadores agregados y acotados, entre ellos:
+
+- **Broad outbound pass:** regla `pass out` con origen y destino sin restricciones (`any` o `all`). Puede ser una política egress intencionada; no demuestra exposición por sí sola.
+- **Inbound any-source service:** regla `pass in` con restricción de puerto y origen sin restricción. No demuestra que exista un proceso escuchando ni que la regla sea alcanzable tras aplicar precedencia.
+- **Inbound SSH any-source:** indicador específico cuando la regla expandida muestra acceso SSH desde cualquier origen.
+- **IPv4 inbound table block:** regla `block in` con origen de tabla y calificador `inet`; las referencias vacías se cuentan por separado.
+- **IPv6 inbound table block:** patrón equivalente con `inet6`.
+- **Table references:** nombres de tablas y recuentos de entradas que aparecen en las reglas expandidas.
+
+El parser conserva selectores positivos y negados explícitos de tablas de origen/destino; no interpreta `! any` como wildcard. El selector de protocolo `all` no elimina restricciones de dirección que también aparezcan en la regla. Puede contar un token literal de puerto 2222 si está presente en la regla expandida, pero no infiere el servicio real asociado a ese puerto.
+
+Estos indicadores son señales para revisión, no puntuaciones de severidad, vulnerabilidades, detecciones de ataque ni instrucciones para cambiar reglas automáticamente.
+
+### 12.3 Qué no puede demostrar
+
+PF puede expandir macros y listas, sintetizar tablas automáticas y mostrar reglas optimizadas con nombres generados. Una instantánea compilada no permite reconstruir de forma fiable:
+- Macros y archivos fuente originales ni la procedencia de cada regla.
+- La jerarquía completa de anchors ni todas las relaciones entre reglas.
+- La política completa de NAT, routing, interfaces y traducción.
+- El resultado efectivo de todas las reglas ordenadas, expresiones negadas o precedencia `quick`.
+- La alcanzabilidad real de un servicio o la efectividad del filtrado para un paquete concreto.
+
+Un calificador de familia ausente se clasifica como no especificado; no prueba alcance dual-stack. Una regla inbound-any-source puede quedar afectada por reglas `quick` anteriores. Un bloqueo IPv4 puede estar acompañado por otra regla IPv6. Un anchor o una regla cargada desde otra ruta puede alterar la interpretación.
+
+Por tanto, nunca conviertas un contador aislado en un juicio automático de seguridad. Correlaciona la salida con el ruleset activo completo, la topología, los sockets, la política del host y pruebas controladas autorizadas.
+
+### 12.4 Validación de entrada y contadores
+
+El parser aplica límites de tamaño y capacidad, y rechaza líneas truncadas, NUL incrustado, cabeceras de regla malformadas, contadores inválidos y agotamiento de capacidad. Para cada regla admite como máximo un valor por contador (`Evaluations`, `Packets`, `Bytes`, `States` y `State Creations`), tanto dentro de una línea como entre líneas de metadatos. Los duplicados se rechazan. También rechaza agregados de paquetes que excedan `uint64_t`, evitando presentar totales desbordados.
+
+El campo `Last Active Time` se conserva como texto local `YYYY-MM-DD HH:MM:SS`, validado sintáctica y calendáricamente. No se convierte a UTC ni se usa para inferir antigüedad sin conocer la zona horaria del host. Los valores duplicados o inválidos hacen que se rechace el informe. Las líneas de metadatos deben cerrar con un único corchete y no pueden contener corchetes anidados ni texto residual.
+
+El parser acepta el preámbulo exacto `No ALTQ support in kernel` y lo contabiliza por separado. Otro texto desconocido que no sea una regla se trata como error de análisis. Los selectores de tabla deben estar completos sintácticamente y sus recuentos se validan frente a desbordamientos; las formas de cero con ceros iniciales (por ejemplo, `:000`) se clasifican como vacías.
+
+### 12.5 Pruebas del parser
+
+Desde la raíz del repositorio:
+
+```sh
+make tests/test_pf_rules
+./tests/test_pf_rules
+```
+
+Estas pruebas ejercitan el parser standalone. No consultan el PF activo, no modifican tablas y no demuestran que las reglas cargadas en el host apliquen la política esperada.
+
+La auditoría `NET-PF-001` del motor de auditoría es otra comprobación observacional: recoge reglas filter expandidas, tablas declaradas y estado runtime de PF para informar recuentos e indicadores acotados. Tampoco carga reglas ni prueba enforcement a nivel de paquete. No confundas la existencia de un test unitario, el resultado del parser standalone o un `PASS` de auditoría con una validación integral del firewall.
+
+## 13. Procedimiento de revisión antes de cambiar PF
+
+Antes de cualquier modificación administrativa:
+
+1. Identificar la configuración PF realmente cargada y los anchors activos; no asumir que el archivo principal representa todo el ruleset.
+2. Guardar una copia root-only del ruleset y de los archivos fuente relevantes.
+3. Registrar `pfctl -s info`, `pfctl -s Tables`, las dos tablas AirBotz y las reglas expandidas/contadores.
+4. Revisar la procedencia de cada entrada unmanaged y cada diferencia missing; no eliminarlas por inferencia.
+5. Confirmar por separado IPv4, IPv6, dirección, interfaz, protocolo, puertos y ruta de administración.
+6. Disponer de consola u otro canal de recuperación independiente.
+7. Validar la sintaxis y el efecto previsto en un entorno de prueba antes de cargar cambios en producción.
+8. Obtener aprobación explícita del operador responsable del firewall.
+
+AirBotz no aplica hardening de PF, no reescribe el ruleset ni habilita el firewall automáticamente. La gestión de direcciones desde CLI tampoco sustituye la revisión de las reglas que deben darles efecto.
