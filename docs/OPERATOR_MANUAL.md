@@ -1,6 +1,6 @@
 # AirBotz operator manual
 
-This manual covers the installed FreeBSD service, status interpretation, manual IP operations, SSH blocking exemptions and escalation durations, restart behaviour, and emergency recovery. The installed service is the single daemon managed by FreeBSD rc.d; do not launch a second copy.
+This manual covers the installed FreeBSD service, status interpretation, manual IP operations, restart behaviour and general emergency recovery. SSH audit, hardening, log detection, automatic-blocking policy and SSH lockout recovery are maintained in the single [SSH security guide](SSH_SECURITY_GUIDE.md). The installed service is the single daemon managed by FreeBSD rc.d; do not launch a second copy.
 
 ## 1. Service and configuration
 
@@ -99,51 +99,17 @@ Permanent membership dominates temporary membership for the same address. Adding
 
 Never edit files under `storage_dir` or change the PF tables manually while the daemon is running. AirBotz may rewrite its persistent files and restore managed entries at startup.
 
-## 4. SSH automatic blocking, exemptions and durations
+## 4. SSH security and automatic blocking
 
-SSH detection findings and SSH automatic blocking are separate mechanisms. The six correlation findings reported in STATUS are behavioural indicators; the legacy per-source blocking path is separately controlled by the active configuration.
+The authoritative SSH procedure is [the unified SSH security guide](SSH_SECURITY_GUIDE.md). It documents the six SSH audit controls, effective OpenSSH policy, safe manual hardening, log parser and reader, detection rules, PF blocking safeguards, escalation parameters and lockout recovery.
 
-Before enabling automatic blocking, protect management and recovery paths. The only SSH blocking exemption mechanism is `ssh_block_exempt_addresses`: an explicit comma-separated list of up to 16 exact IPv4/IPv6 addresses. It does not accept CIDR ranges, hostnames, subnets or inferred identities. An empty or omitted list exempts nobody, including the administrator's current SSH source.
-
-Example active configuration entries (choose the values deliberately):
-
-```ini
-enable_pf=true
-automatic_blocking=false
-ssh_block_exempt_addresses=192.0.2.10,2001:db8::10
-ssh_block_threshold=8
-ssh_block_window_seconds=300
-ssh_block_temp_seconds=600
-ssh_block_temp_level2_seconds=3600
-ssh_block_temp_level3_seconds=86400
-ssh_block_promotion_window_seconds=604800
-ssh_block_permanent_after=4
-```
-
-The durations and thresholds mean:
-
-- `ssh_block_threshold` failed-authentication events from one source within `ssh_block_window_seconds` trigger an escalation. The sample values are 8 events in 300 seconds.
-- First escalation: `ssh_block_temp_seconds` (sample: 600 seconds / 10 minutes).
-- Second escalation level: `ssh_block_temp_level2_seconds` (sample: 3,600 seconds / 1 hour).
-- Third and later non-permanent escalation levels: `ssh_block_temp_level3_seconds` (sample: 86,400 seconds / 24 hours).
-- After `ssh_block_permanent_after` escalation crossings within `ssh_block_promotion_window_seconds`, the source is promoted to the permanent list. Sample values: 4 crossings within 604,800 seconds / 7 days.
-
-These are configured operational thresholds, not calibrated predictions of malicious intent. The blocking path acts on explicit failed-authentication events per source; it is not driven by every named SSH detection finding. Exemptions prevent the blocking path from acting on the exact listed source addresses, but do not hide or relabel their detection evidence.
-
-**Do not turn `automatic_blocking=true` on merely because PF is enabled.** First confirm that `enable_pf=true`, the exact management/recovery source addresses are exempted, the PF tables and rules are correct, and console/out-of-band recovery is available. If those conditions are not met, keep automatic blocking false. The feature is opt-in and can block the administrator if exemptions are incomplete.
-
-After changing configuration, restart the service for the new settings to take effect:
-
-```sh
-sudo service airbotz restart
-sudo airbotz status
-```
+Do not enable automatic SSH blocking merely because PF is enabled. Keep it disabled until the SSH guide's explicit prerequisites and the PF operator contract have been reviewed and approved.
 
 ## 5. Restart and persistence behaviour
 
 A normal service restart stops and starts the same rc.d-managed daemon. It does not intentionally clear AirBotz's persistent IP lists.
 
-At startup AirBotz loads its permanent and temporary lists, removes expired temporary entries, and reapplies persisted permanent and still-unexpired temporary addresses to the configured PF tables when PF integration is enabled. SSH blocking recurrence state is also persisted and restored within its configured promotion window. In-memory detector correlation windows and packet-observation state are runtime state; do not assume they survive a restart.
+At startup AirBotz loads its permanent and temporary lists, removes expired temporary entries, and reapplies persisted permanent and still-unexpired temporary addresses to the configured PF tables when PF integration is enabled. SSH blocking recurrence state is also persisted and restored within its configured promotion window; the SSH guide describes its exact semantics. In-memory detector correlation windows and packet-observation state are runtime state; do not assume they survive a restart.
 
 A restart is not a PF ruleset reload and does not enable PF. AirBotz manages entries in its configured tables; the host ruleset must already declare and reference those tables. See [the PF operator contract](PF_OPERATOR_CONTRACT.md).
 
