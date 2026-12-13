@@ -239,7 +239,8 @@ read_securelevel_boot_config(int *enabled, int *configured)
         char *line = output;
         int seen_enable = 0, seen_level = 0;
         while (*line) {
-            char *end = strchr(line, '\n');
+            char *end = strchr(line, '
+');
             size_t length = end ? (size_t)(end - line) : strlen(line);
             char entry[128];
 
@@ -3054,10 +3055,12 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
         comment = strchr(line, '#');
         if (comment)
             *comment = '\0';
-        directive = strtok_r(line, " \t\r\n", &save);
+        directive = strtok_r(line, " \t\r
+", &save);
         if (!directive || strcasecmp(directive, "Include") != 0)
             continue;
-        pattern = strtok_r(NULL, " \t\r\n", &save);
+        pattern = strtok_r(NULL, " \t\r
+", &save);
         if (!pattern) {
             audit->read_errors++;
             failed = 1;
@@ -3119,7 +3122,8 @@ ssh_config_audit_file(struct ssh_config_audit *audit, const char *path,
                 }
             }
             globfree(&matches);
-            pattern = strtok_r(NULL, " \t\r\n", &save);
+            pattern = strtok_r(NULL, " \t\r
+", &save);
         }
     }
     if (ferror(stream)) {
@@ -3354,7 +3358,8 @@ sshd_value(const char *output, const char *key,
     size_t key_len = strlen(key);
 
     while (*line) {
-        const char *end = strchr(line, '\n');
+        const char *end = strchr(line, '
+');
         size_t length = end ? (size_t)(end - line) : strlen(line);
         if (length > key_len && strncmp(line, key, key_len) == 0 &&
             line[key_len] == ' ') {
@@ -3401,7 +3406,8 @@ sshd_optional_value(const char *output, const char *key,
     const char *line = output;
     size_t key_len = strlen(key);
     while (*line) {
-        const char *end = strchr(line, '\n');
+        const char *end = strchr(line, '
+');
         size_t length = end ? (size_t)(end - line) : strlen(line);
         if (length >= key_len && strncmp(line, key, key_len) == 0 &&
             (length == key_len || line[key_len] == ' ')) {
@@ -4234,7 +4240,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     char keyboard_interactive_authentication[16];
     char authentication_methods[128], max_sessions[16], log_level[32];
     char accept_env[256], expose_auth_info[16];
-    char permit_open[512], permit_listen[512];\n    char disable_forwarding[16];
+    char permit_open[512], permit_listen[512];
+    char disable_forwarding[16];
     char client_alive_interval[16], client_alive_count_max[16];
     int root_enabled, password_enabled, publickey_enabled;
     int empty_passwords_enabled, max_auth_tries_review;
@@ -4242,7 +4249,8 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     int gateway_ports_review, user_environment_review, user_rc_review;
     int tunnel_review, strict_modes_review, logging_review, accept_env_review;
     int client_alive_review, expose_auth_info_review;
-    int permit_open_review, permit_listen_review;\n    int disable_forwarding_review;
+    int permit_open_review, permit_listen_review;
+    int disable_forwarding_review;
     int tcp_enabled, agent_enabled, x11_enabled;
     int rc;
 
@@ -4359,7 +4367,9 @@ check_ssh_authentication_policy(struct audit_check_result *result)
     expose_auth_info_review =
         ssh_expose_auth_info_needs_review(expose_auth_info);
     permit_open_review = ssh_permit_open_needs_review(permit_open);
-    permit_listen_review = ssh_permit_listen_needs_review(permit_listen);\n    disable_forwarding_review =\n        ssh_disable_forwarding_needs_review(disable_forwarding);
+    permit_listen_review = ssh_permit_listen_needs_review(permit_listen);
+    disable_forwarding_review =
+        ssh_disable_forwarding_needs_review(disable_forwarding);
     client_alive_review =
         ssh_client_alive_interval_needs_review(client_alive_interval) ||
         ssh_client_alive_count_max_needs_review(client_alive_count_max);
@@ -4539,7 +4549,8 @@ authkey_risky_options(const char *line)
 
     if (!line)
         return -1;
-    while (*p && *p != '\n' && *p != '\r') {
+    while (*p && *p != '
+' && *p != '\r') {
         if (escaped)
             escaped = 0;
         else if (*p == '\\' && quoted)
@@ -6196,7 +6207,8 @@ check_installed_package_integrity(struct audit_check_result *result)
                     if (output_bytes > 65536)
                         output_over_limit = 1;
                     for (j = 0; j < (size_t)n; j++) {
-                        if (buffer[j] == '\n')
+                        if (buffer[j] == '
+')
                             diagnostic_lines++;
                     }
                 } else if (n == 0) {
@@ -6308,10 +6320,12 @@ cisa_json_string(const char *object, const char *limit, const char *key,
             break;
         v = p + strlen(needle);
         while (v < limit && (*v == ' ' || *v == '\t' ||
-               *v == '\r' || *v == '\n')) v++;
+               *v == '\r' || *v == '
+')) v++;
         if (v >= limit || *v++ != ':') { p += strlen(needle); continue; }
         while (v < limit && (*v == ' ' || *v == '\t' ||
-               *v == '\r' || *v == '\n')) v++;
+               *v == '\r' || *v == '
+')) v++;
         if (v >= limit || *v++ != '"') { p += strlen(needle); continue; }
         while (v < limit && *v != '"') {
             unsigned char ch = (unsigned char)*v++;
@@ -6500,7 +6514,8 @@ check_cisa_kev(struct audit_check_result *result)
         char *value = strchr(field, ':');
         if (!value) break;
         value++;
-        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n') value++;
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '
+') value++;
         if (*value++ != '"') { field = strstr(value, "\"cveID\""); continue; }
         while (value[n] && value[n] != '"' && n + 1 < sizeof(id)) n++;
         if (n >= 13 && n < sizeof(id) && value[n] == '"') {
@@ -6842,8 +6857,10 @@ check_package_vulnerabilities(struct audit_check_result *result)
     output[used] = '\0';
     {
         char *save = NULL, *line;
-        for (line = strtok_r(output, "\n", &save); line;
-             line = strtok_r(NULL, "\n", &save)) {
+        for (line = strtok_r(output, "
+", &save); line;
+             line = strtok_r(NULL, "
+", &save)) {
             char *vulnerable = strstr(line, " is vulnerable:");
             char *cve;
             if (vulnerable && vulnerable > line) {
@@ -7721,8 +7738,10 @@ service_inventory_count_enabled(const char *output,
 
     if (!output || !base_count || !local_count)
         return -1;
-    for (line = strtok_r((char *)output, "\n", &save);
-         line; line = strtok_r(NULL, "\n", &save)) {
+    for (line = strtok_r((char *)output, "
+", &save);
+         line; line = strtok_r(NULL, "
+", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r')
             line++;
         if (strncmp(line, "/etc/rc.d/", 10) == 0 &&
@@ -7757,8 +7776,10 @@ service_inventory_count_listeners(const char *output, size_t *count,
     if (!output || !count || !process_ids || process_capacity == 0 ||
         !process_count || !unattributed_count)
         return -1;
-    for (line = strtok_r((char *)output, "\n", &save);
-         line; line = strtok_r(NULL, "\n", &save)) {
+    for (line = strtok_r((char *)output, "
+", &save);
+         line; line = strtok_r(NULL, "
+", &save)) {
         char *fields[8], *field_save = NULL, *field;
         size_t field_count = 0, i;
         long pid;
@@ -7827,8 +7848,10 @@ service_inventory_count_listener_executables(
         !base_executables || !optional_executables || !other_executables)
         return -1;
 
-    for (line = strtok_r((char *)output, "\n", &save);
-         line; line = strtok_r(NULL, "\n", &save)) {
+    for (line = strtok_r((char *)output, "
+", &save);
+         line; line = strtok_r(NULL, "
+", &save)) {
         char *cursor = line, *end = NULL, *pid_text, *comm, *osrel, *path;
         long pid;
         size_t i;
@@ -8029,8 +8052,10 @@ bsm_count_auditd_processes(char *output, size_t *count)
 
     if (!output || !count)
         return -1;
-    for (line = strtok_r(output, "\n", &save);
-         line; line = strtok_r(NULL, "\n", &save)) {
+    for (line = strtok_r(output, "
+", &save);
+         line; line = strtok_r(NULL, "
+", &save)) {
         char *cursor = line, *pid_text, *comm, *osrel, *path, *end = NULL;
         long pid;
 
@@ -8237,7 +8262,8 @@ bsm_read_audit_directory_policy(int *dir_entries, int *standard_entries,
     {
         char *line = content;
         while (line < content + used) {
-            char *end = memchr(line, '\n',
+            char *end = memchr(line, '
+',
                                (size_t)((content + used) - line));
             char *value, *tail;
 
@@ -8468,10 +8494,12 @@ check_bsm_audit_configuration(struct audit_check_result *result)
         }
         value += sizeof("auditd_enable: ") - 1;
         if (strncmp(value, "YES", 3) == 0 &&
-            (value[3] == '\n' || value[3] == '\0'))
+            (value[3] == '
+' || value[3] == '\0'))
             auditd_enabled = 1;
         else if (strncmp(value, "NO", 2) == 0 &&
-                 (value[2] == '\n' || value[2] == '\0'))
+                 (value[2] == '
+' || value[2] == '\0'))
             auditd_enabled = 0;
         else {
             result->status = AUDIT_STATUS_ERROR;
@@ -8532,7 +8560,8 @@ check_bsm_audit_configuration(struct audit_check_result *result)
     if (control_present && !control_unsafe && !control_error) {
         char *line = control;
         while (line < control + control_used) {
-            char *end = memchr(line, '\n',
+            char *end = memchr(line, '
+',
                                (size_t)((control + control_used) - line));
             char *colon, *key, *value, *tail;
             unsigned int bit = 0;
