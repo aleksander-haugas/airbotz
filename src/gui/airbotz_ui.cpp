@@ -2034,8 +2034,8 @@ class AirBotzDashboard final : public QMainWindow {
         auto *metrics = new QGridLayout;
         metrics->setSpacing(9);
         const QStringList metricNames = {"SERVICIOS DETECTADOS","EN EJECUCIÓN","DETENIDOS","INICIO AUTOMÁTICO"};
-        const QStringList metricValues = {"12","8","3","9"};
-        const QStringList metricHints = {"Inventario de ejemplo","66,7 % del total","25 % del total","75 % del total"};
+        const QStringList metricValues = {"—","—","—","—"};
+        const QStringList metricHints = {"Esperando datos reales…","Esperando datos reales…","Esperando datos reales…","Esperando datos reales…"};
         for (int i=0;i<metricNames.size();++i) {
             auto *card=panel(); auto *cv=new QVBoxLayout(card);
             cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
@@ -2054,7 +2054,7 @@ class AirBotzDashboard final : public QMainWindow {
         stateLayout->setContentsMargins(14,12,14,12); stateLayout->setSpacing(9);
         stateLayout->addWidget(label("ESTADO DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
         const QStringList stateNames={"En ejecución","Detenidos","Desconocidos"};
-        const QStringList stateCounts={"8","3","1"};
+        const QStringList stateCounts={"0","0","0"};
         const QStringList stateColors={"#16a34a","#dc8b24","#94a3b8"};
         for(int i=0;i<stateNames.size();++i) {
             auto *line=new QHBoxLayout;
@@ -2072,7 +2072,7 @@ class AirBotzDashboard final : public QMainWindow {
         startupLayout->setContentsMargins(14,12,14,12); startupLayout->setSpacing(9);
         startupLayout->addWidget(label("CONFIGURACIÓN DE ARRANQUE","font-size:10px;font-weight:800;color:#334155;"));
         const QStringList startupNames={"Habilitados","Deshabilitados","Sin definir"};
-        const QStringList startupCounts={"9","2","1"};
+        const QStringList startupCounts={"0","0","0"};
         const QStringList startupColors={"#2563eb","#94a3b8","#d97706"};
         for(int i=0;i<startupNames.size();++i) {
             auto *line=new QHBoxLayout;
