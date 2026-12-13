@@ -113,6 +113,16 @@ main(void)
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
+    assert(audit_engine_test_ssh_max_startups_needs_review("10:30:100") == 0);
+    assert(audit_engine_test_ssh_max_startups_needs_review("5:20:50") == 0);
+    assert(audit_engine_test_ssh_max_startups_needs_review("11:30:100") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review("10:31:100") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review("10:30:101") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review("20:30:10") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review("10:30") == 1);
+    assert(audit_engine_test_ssh_max_startups_needs_review(NULL) == 1);
+
     assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("no") == 0);
     assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("yes") == 1);
     assert(audit_engine_test_ssh_stream_local_forwarding_needs_review("all") == 1);
