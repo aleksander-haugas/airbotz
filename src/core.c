@@ -997,8 +997,7 @@ network_ipv6_send_cert_identity_observe(
      * RFC 3971 requires source == target for standard Neighbor
      * Advertisements. RFC 6496 proxy advertisements are exempt.
      */
-    if (!proxy_message && nd->icmpv6_type == 136 &&
-        memcmp(nd->source, nd->target, 16) != 0)
+    if (!proxy_message && nd->icmpv6_type == 136 &&        memcmp(nd->source, nd->target, 16) != 0)
         return "na_source_target_mismatch";
     if (proxy_message) {
         if ((nd->send_proxy_flags &
@@ -1997,8 +1996,7 @@ network_ipv6_send_cert_chain_observe(const char *interface_name,
         if (!free_slot)
             return "session_cache_full";
         session = free_slot;
-        memset(session, 0, sizeof(*session));
-        session->used = 1;
+        memset(session, 0, sizeof(*session));        session->used = 1;
         snprintf(session->interface_name, sizeof(session->interface_name),
             "%s", interface_name);
         memcpy(session->source, nd->source, 16);
@@ -2997,8 +2995,7 @@ static struct network_service_candidate_state
     network_service_candidates[NETWORK_SERVICE_CANDIDATE_MAX];
 
 #define NETWORK_UDP_SERVICE_FLOW_MAX 512
-struct network_udp_service_flow {
-    int used;
+struct network_udp_service_flow {    int used;
     int response_seen;
     char interface_name[16];
     unsigned char client[4], server[4];
@@ -3997,8 +3994,7 @@ ipv6_trusted_parse(const char *address_text, const char *mac_text,
         mac_bytes[i] = (unsigned char)values[i];
         (void)snprintf(canonical_mac + i * 3, 4,
                        i == 5 ? "%02x" : "%02x:", values[i]);
-    }
-    return 0;
+    }    return 0;
 }
 
 static int
@@ -4997,8 +4993,7 @@ network_scan_distributed_observe(const char *interface_name,
 static int
 network_tcp_flow_is_established(const char *interface_name,
     const struct net_ipv4_observation *ip, const struct timespec *now)
-{
-    size_t i;
+{    size_t i;
     for (i = 0; i < NETWORK_TCP_FLOW_MAX; i++) {
         struct network_tcp_flow *flow = &network_tcp_flows[i];
         if (!flow->used || flow->stage != 3 ||
@@ -5998,7 +5993,6 @@ network_ipv6_udp_scan_alert_observe(struct network_capture_slot *capture_slot,
     struct timespec now;
     char source_text[INET6_ADDRSTRLEN], destination_text[INET6_ADDRSTRLEN];
     char source_mac[18];
-
     if (!capture_slot || !udp)
         return;
     interface_name = capture_slot->name;
@@ -6997,8 +6991,7 @@ network_ipv6_tcp_geometry_response_observe(const char *interface_name,
                 (time_t)cfg.network_scan_window_seconds ||
             strcmp(entry->interface_name, interface_name) != 0 ||
             memcmp(entry->source, tcp->destination, 16) != 0 ||
-            entry->destination_port != tcp->source_port)
-            continue;
+            entry->destination_port != tcp->source_port)            continue;
         for (j = 0; j < entry->destination_count; j++) {
             char source[INET6_ADDRSTRLEN], destination[INET6_ADDRSTRLEN];
             if (memcmp(entry->destinations[j], tcp->source, 16) != 0 ||
@@ -7998,7 +7991,6 @@ restore_signal_handlers(void)
         sigint_handler_ready = 0;
     }
 }
-
 static int
 append_text(char *out, size_t size, size_t *used, const char *fmt,
             const char *ip, const char *when)
@@ -8997,8 +8989,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
                 (unsigned long long)net_kernel_received,
                 (unsigned long long)net_kernel_dropped,
                 net_kernel_drop_percent,
-                net_kernel_stats_interfaces,
-                (unsigned long long)net_kernel_stats_errors,
+                net_kernel_stats_interfaces,                (unsigned long long)net_kernel_stats_errors,
                 (unsigned long long)net_truncated,
                 (unsigned long long)arp_conflict_findings, arp_neighbor_count,
                 (unsigned long long)arp_neighbor_evictions,
@@ -9997,8 +9988,7 @@ handle_ipc_request(const char *request, char *response, size_t response_size,
              mapping_index++) {
             char ip[16], mac[18];
             const char *source = "config";
-            size_t dynamic_index;
-            if (!inet_ntop(AF_INET,
+            size_t dynamic_index;            if (!inet_ntop(AF_INET,
                     cfg.arp_trusted_mapping_ipv4[mapping_index], ip, sizeof(ip)))
                 continue;
             (void)snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x",
@@ -10602,14 +10592,15 @@ readonly_services_page(char *response, size_t response_size)
         "    case \" $disabled_names \" in *\" $s \"*) startup=disabled ;; *) startup=manual ;; esac\n"
         "  esac\n"
         "  case \"$startup\" in enabled) enabled=$((enabled + 1)) ;; disabled) disabled=$((disabled + 1)) ;; *) manual=$((manual + 1)) ;; esac\n"
-        "  status_output=; status_note=Estado no consultado\n"
+        "  status_output=; status_note=No consultado: inicio no habilitado\n"
+        "  if [ \"$startup\" = enabled ]; then\n"
         "    status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
         "    if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
         "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
         "    elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
         "    else state=unknown; status_note=Estado no verificable\n"
         "    fi\n"
-        "  fi\n"
+        "  else state=unknown; fi\n"
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
         "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
         "  [ -n \"$pid\" ] || pid=-\n"
@@ -10997,8 +10988,7 @@ handle_readonly_status(const char *request, char *response,
             return -1;
         }
         count = report.rule_count;
-        if ((size_t)offset > count) {
-            (void)snprintf(response, response_size,
+        if ((size_t)offset > count) {            (void)snprintf(response, response_size,
                 "ERROR PF rules offset exceeds record count %zu\n", count);
             return -1;
         }
@@ -11997,8 +11987,7 @@ core_run(void)
                 network_capture_process();
                 audit_worker_poll();
                 /*
-                 * Service dashboard IPC during the capture wait as well as
-                 * at the start of each maintenance cycle. This keeps bursts
+                 * Service dashboard IPC during the capture wait as well as                 * at the start of each maintenance cycle. This keeps bursts
                  * of read-only GUI requests from overflowing the listen queue.
                  */
                 if (readonly_ipc_ready && readonly_ipc_process() != 0)
