@@ -121,7 +121,7 @@ make test
 
 - La compilación incremental conserva los objetos y ejecutables existentes. No necesitas limpiar el árbol para una compilación normal; evita `make clean` si no existe una razón concreta, porque elimina también binarios de pruebas.
 - `make`: compila `airbotz` y `airbotz-integrity-sign`.
-- `make test`: compila y ejecuta las pruebas incluidas en el objetivo `test`, además de los objetivos `test-integrity-sign`, `test-rcd` y `test-install`.
+- `make test`: compila y ejecuta las pruebas incluidas en el objetivo `test`, además de los objetivos `test-integrity-sign`, `test-rcd` y `test-install`. Incluye los tests de actividad GUI y, por ello, requiere Qt 6 Core aunque no construye el dashboard.
 
 Objetivos adicionales definidos en el Makefile:
 
@@ -139,7 +139,7 @@ make test-pf-live
 - `eval-ssh-detection`: evaluación de escenarios sintéticos etiquetados; no es una prueba de calidad de producción.
 - `test-pf-live`: compila la prueba PF en vivo e indica ejecutarla manualmente como root; no forma parte del objetivo `test`.
 
-Algunas pruebas de integración pueden necesitar root y mostrar `SKIP` si se ejecutan sin privilegios. **SKIP no significa PASS.** Consulta el resultado de cada prueba y ejecuta aparte las pruebas privilegiadas pertinentes.
+El catálogo completo, la separación entre pruebas ordinarias y optativas y sus limitaciones están en [TESTING.md](TESTING.md). Algunas pruebas de integración pueden necesitar root y mostrar `SKIP` si se ejecutan sin privilegios. **SKIP no significa PASS.** Consulta el resultado de cada prueba y ejecuta aparte las pruebas privilegiadas pertinentes.
 
 Instalar después de compilar y probar:
 
