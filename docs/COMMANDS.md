@@ -180,11 +180,7 @@ airbotz [-c <config>] vulnerability inventory
 airbotz [-c <config>] vulnerability refresh-epss
 airbotz [-c <config>] integrity init
 airbotz [-c <config>] integrity verify
-airbotz [-c <config>] integrity update --confirm
 airbotz [-c <config>] vulnerability correlate
-airbotz [-c <config>] integrity init
-airbotz [-c <config>] integrity verify
-airbotz [-c <config>] integrity update --confirm
 airbotz [-c <config>] audit cancel
 airbotz [-c <config>] ip list
 airbotz [-c <config>] ip add <address> permanent
