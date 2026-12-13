@@ -463,7 +463,7 @@ Si el daemon o el socket no responden, utiliza consola y detén AirBotz antes de
 sudo service airbotz stop
 ```
 
-Conserva una copia root-only del `storage_dir` completo antes de continuar. No edites ni borres archivos de estado a ciegas y no vacíes tablas PF completas. Inspecciona la tabla exacta y sigue el procedimiento de recuperación del [contrato operativo PF](PF_OPERATOR_CONTRACT.md). Mantén `automatic_blocking=false` hasta revisar las exenciones y demostrar que existe una ruta de recuperación funcional.
+Conserva una copia root-only del `storage_dir` completo antes de continuar. No edites ni borres archivos de estado a ciegas y no vacíes tablas PF completas. Inspecciona la tabla exacta y sigue el procedimiento de recuperación del [guía unificada de PF](PF_OPERATOR_CONTRACT.md). Mantén `automatic_blocking=false` hasta revisar las exenciones y demostrar que existe una ruta de recuperación funcional.
 
 ## 10. Procedimiento recomendado de hardening manual
 
