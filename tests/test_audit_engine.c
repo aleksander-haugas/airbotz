@@ -113,6 +113,13 @@ main(void)
             strict_modes, sizeof(strict_modes)) == -1);
     }
 
+    assert(audit_engine_test_ssh_max_sessions_needs_review("10") == 0);
+    assert(audit_engine_test_ssh_max_sessions_needs_review("1") == 0);
+    assert(audit_engine_test_ssh_max_sessions_needs_review("11") == 1);
+    assert(audit_engine_test_ssh_max_sessions_needs_review("0") == 1);
+    assert(audit_engine_test_ssh_max_sessions_needs_review("invalid") == 1);
+    assert(audit_engine_test_ssh_max_sessions_needs_review(NULL) == 1);
+
     assert(audit_engine_test_ssh_authentication_methods_needs_review("publickey,keyboard-interactive") == 0);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("any") == 1);
     assert(audit_engine_test_ssh_authentication_methods_needs_review("invalid!") == 1);
