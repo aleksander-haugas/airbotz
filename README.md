@@ -393,7 +393,7 @@ make gui
 sudo make install-gui
 ~~~
 
-Review the sample and active configuration before starting the service. See [docs/COMMANDS.md](docs/COMMANDS.md), [docs/OPERATOR_MANUAL.md](docs/OPERATOR_MANUAL.md) and [docs/CONFIG_UPGRADE_ROLLBACK.md](docs/CONFIG_UPGRADE_ROLLBACK.md) for controlled operation and upgrade procedures.
+Review the sample and active configuration before starting the service. See [docs/COMMANDS.md](docs/COMMANDS.md), [docs/SSH_SECURITY_GUIDE.md](docs/SSH_SECURITY_GUIDE.md), [docs/OPERATOR_MANUAL.md](docs/OPERATOR_MANUAL.md) and [docs/CONFIG_UPGRADE_ROLLBACK.md](docs/CONFIG_UPGRADE_ROLLBACK.md) for controlled operation, SSH review and upgrade procedures.
 
 ## Documentation
 
@@ -408,9 +408,7 @@ Review the sample and active configuration before starting the service. See [doc
 | [BSM audit inventory](docs/BSM_AUDIT_INVENTORY.md) | FreeBSD audit configuration and trail metadata checks |
 | [Desktop notifications](docs/DESKTOP_NOTIFICATIONS.md) | KDE FIFO notification channel and validation |
 | [PF operator contract](docs/PF_OPERATOR_CONTRACT.md) | PF table ownership, drift, mutation and recovery boundaries |
-| [SSH production readiness](docs/SSH_PRODUCTION_READINESS.md) | SSH monitoring acceptance criteria and production gates |
-| [SSH detection design](docs/SSHD_DETECTION_DESIGN.md) | Correlation semantics and detection evidence |
-| [SSH log audit](docs/SSH_LOG_AUDIT.md) | Offline parser audit methodology |
+| [SSH security guide](docs/SSH_SECURITY_GUIDE.md) | Unified SSH audit, effective policy, parser, log reader, behavioural detection, manual hardening, PF response safeguards and production gates |
 | [Integrity and signature commands](docs/COMMANDS.md#12-utilidad-ed25519-para-manifiestos-exportados) | Baseline and detached signature workflow |
 | [Configuration upgrade/rollback](docs/CONFIG_UPGRADE_ROLLBACK.md) | Controlled binary/configuration upgrade and rollback |
 | [Normalized event contract](docs/NORMALIZED_EVENT_CONTRACT.md) | Future-facing event schema contract; not a claim of completed cross-source processing |
