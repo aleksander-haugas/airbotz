@@ -22,7 +22,7 @@ The GUI and its documentation are not a substitute for the engines underneath th
 |---|---|---|
 | Core daemon and CLI | Implemented; actively maintained | Continue lifecycle, configuration, privilege, path and regression reviews |
 | IPC | Root-only administrative IPC and separate UID-restricted read-only GUI IPC implemented | Continue adversarial and privileged integration validation |
-| Host audit engine | Structured engine with 59 registered controls documented in README | Expand coverage and validate control semantics on supported FreeBSD releases |
+| Host audit engine | Structured engine with 60 registered controls | Expand coverage and validate control semantics on supported FreeBSD releases |
 | SSH monitoring | Parser/reader and six behavioural detection rules implemented; observe-only monitoring supported | Detection-quality evaluation, end-to-end pilot, resource/loss measurements and explicit release approval remain |
 | SSH configuration audit | AUTH-SSH-001..006 plus SSH host-key metadata check documented and implemented | Assessment/recommendations are not automatic configuration remediation |
 | Passive network capture | Optional BPF capture and bounded packet parsing implemented | Coverage depends on interfaces, BPF, topology and capture health; broader real-world PCAP validation remains |
@@ -46,7 +46,7 @@ The GUI and its documentation are not a substitute for the engines underneath th
 
 The audit engine exposes structured results with stable check IDs, status, severity, evidence, expected state and recommendations. Current statuses are PASS, WARN, FAIL, INFO, SKIP and ERROR. Severity is separate from status; WARN is not automatically proof of compromise or exploitability.
 
-The current catalog is documented as 59 registered controls. Coverage includes FreeBSD platform/kernel metadata, account/group policy, OpenSSH effective policy and file/key metadata, startup/persistence, storage/filesystem permissions and metadata, service/capability inventory, BSM audit configuration, PF state/rules, filesystem integrity and package/vulnerability integration.
+The current catalog contains 60 registered controls in `src/audit_engine.c`. Coverage includes FreeBSD platform/kernel metadata, account/group policy, OpenSSH effective policy and file/key metadata, startup/persistence, storage/filesystem permissions and metadata, service/capability inventory, BSM audit configuration, PF state/rules, filesystem integrity and package/vulnerability integration.
 
 ### SSH
 
@@ -118,6 +118,7 @@ The following documentation work has been published on the active development br
 - [SSH_SECURITY_GUIDE.md](SSH_SECURITY_GUIDE.md): consolidated SSH audit, detection, manual hardening and operational safeguards.
 - [PF_OPERATOR_CONTRACT.md](PF_OPERATOR_CONTRACT.md): unified PF integration, parser, audit, drift and recovery guidance.
 - [GUI_QT6.md](GUI_QT6.md): consolidated canonical Qt 6 GUI guide.
+- [TESTING.md](TESTING.md): complete test inventory, execution targets, dependencies and validation limits.
 - [INTERFACES.md](INTERFACES.md): concise interface architecture and security boundaries.
 - [OPERATOR_MANUAL.md](OPERATOR_MANUAL.md): general operator workflow and links to canonical SSH/PF guides.
 - README: implementation overview, boundaries and documentation index.
