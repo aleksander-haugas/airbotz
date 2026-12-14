@@ -2817,6 +2817,7 @@ public:
             {"OBJETO","RESULTADO","SEVERIDAD","FECHA"},
             {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","12:39"},{"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","12:40"},{"system-file.txt","SIN AMENAZAS (DEMO)","—","12:40"}},
             "Motor, análisis, detecciones y cuarentena son datos ficticios. No existe un análisis antivirus real ni se ha accedido a archivos del sistema."));
+        pages->addWidget(servicesDemoPage());
         auto *logsPage=new QWidget;
         auto *logsLayout=new QVBoxLayout(logsPage);
         logsLayout->setContentsMargins(0,0,0,0);
