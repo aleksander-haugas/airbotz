@@ -26,11 +26,13 @@ main(void)
         "/tmp/airbotz-missing-provider-secrets-%ld", (long)getpid());
     CHECK(spamhaus_dqs_worker_init(missing_path) == 0,
         "start asynchronous Spamhaus worker");
-    CHECK(spamhaus_dqs_worker_request("192.168.1.1") == 0,
-        "queue target for worker-side validation");
+    CHECK(spamhaus_dqs_worker_request("192.168.1.1") == -1,
+        "reject private target before queueing");
+    CHECK(spamhaus_dqs_worker_request("8.8.8.8") == 0,
+        "queue public target");
     status = 1;
     for (attempt = 0; attempt < 100; attempt++) {
-        if (spamhaus_dqs_worker_status("192.168.1.1", &result) == 0 &&
+        if (spamhaus_dqs_worker_status("8.8.8.8", &result) == 0 &&
             result.state != SPAMHAUS_JOB_PENDING) {
             status = 0;
             break;
