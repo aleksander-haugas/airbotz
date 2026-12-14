@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 struct response_sink {
@@ -77,7 +78,8 @@ abuseipdb_check(const char *api_key, const char *address, long max_age_days,
     struct curl_slist *headers = NULL;
     struct response_sink sink;
     char key_header[PROVIDER_SECRET_MAX + 8];
-    char *escaped = NULL, *url = NULL;
+    char *escaped = NULL;
+    char url[512];
     long status = 0;
     enum abuseipdb_result result = ABUSEIPDB_TRANSPORT_ERROR;
 
@@ -96,10 +98,9 @@ abuseipdb_check(const char *api_key, const char *address, long max_age_days,
     escaped = curl_easy_escape(curl, address, 0);
     if (!escaped)
         goto done;
-    if (asprintf(&url, "https://api.abuseipdb.com/api/v2/check?ipAddress=%s&maxAgeInDays=%ld&verbose",
-                 escaped, max_age_days) < 0)
-        url = NULL;
-    if (!url)
+    if (snprintf(url, sizeof(url),
+        "https://api.abuseipdb.com/api/v2/check?ipAddress=%s&maxAgeInDays=%ld&verbose",
+        escaped, max_age_days) >= (int)sizeof(url))
         goto done;
     if (snprintf(key_header, sizeof(key_header), "Key: %s", api_key) >=
         (int)sizeof(key_header))
@@ -140,7 +141,6 @@ done:
         curl_easy_cleanup(curl);
     if (escaped)
         curl_free(escaped);
-    free(url);
     curl_global_cleanup();
     memset(key_header, 0, sizeof(key_header));
     return result;
