@@ -1571,8 +1571,8 @@ class AirBotzDashboard final : public QMainWindow {
                 else if(code=="127.0.0.3") name="CSS";
                 else if(code=="127.0.0.4") name="XBL/CBL";
                 else if(code=="127.0.0.9") name="DROP";
-                else if(code=="127.0.0.10") name="PBL (política ISP";
-                else if(code=="127.0.0.11") name="PBL (política Spamhaus";
+                else if(code=="127.0.0.10") name="PBL (ISP)";
+                else if(code=="127.0.0.11") name="PBL (Spamhaus)";
                 else name=code;
                 if(!names.contains(name)) names<<name;
             }
