@@ -1015,7 +1015,6 @@ class AirBotzDashboard final : public QMainWindow {
         reputationTable->setSelectionMode(QAbstractItemView::SingleSelection);
         reputationTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         reputationTable->verticalHeader()->setDefaultSectionSize(29);
-        reputationTable->setPlaceholderText("Sin consultas realizadas. Introduce una IP pública para comenzar.");
         resultsLayout->addWidget(reputationTable,1);
         reputationBody->addWidget(resultsPanel,3);
 
@@ -1145,7 +1144,11 @@ class AirBotzDashboard final : public QMainWindow {
                         const QString country=obj.value("country").toString();
                         const QString region=obj.value("region").toString();
                         const QString city=obj.value("city").toString();
-                        const QString location=QStringList{city,region,country}.filter([](const QString &v){return !v.isEmpty();}).join(" · ");
+                        QStringList locationParts;
+                        if(!city.isEmpty()) locationParts<<city;
+                        if(!region.isEmpty()) locationParts<<region;
+                        if(!country.isEmpty()) locationParts<<country;
+                        const QString location=locationParts.join(" · ");
                         ipLookupGeo->setText("Ubicación aproximada: "+(location.isEmpty()?QString("sin datos"):location));
                         const QJsonObject connection=obj.value("connection").toObject();
                         const QString asn=connection.value("asn").toVariant().toString();
@@ -1193,8 +1196,6 @@ class AirBotzDashboard final : public QMainWindow {
                     return;
                 }
                 QStringList selected;
-                const QStringList lines=output.split(' ');
-                Q_UNUSED(lines);
                 for(const QString &line:output.split(QRegularExpression("[\\r\\n]+"))) {
                     const QString trimmed=line.trimmed();
                     if(trimmed.startsWith("NetRange:",Qt::CaseInsensitive) ||
@@ -1209,10 +1210,12 @@ class AirBotzDashboard final : public QMainWindow {
                     if(selected.size()>=4) break;
                 }
                 ipLookupWhois->setText("WHOIS clásico: "+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
+                ipLookupButton->setEnabled(true);
             });
             QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
                 if(generation!=ipLookupGeneration) return;
                 ipLookupWhois->setText("WHOIS clásico: comando whois no instalado o no ejecutable");
+                ipLookupButton->setEnabled(true);
                 whois->deleteLater();
             });
             whois->start();
