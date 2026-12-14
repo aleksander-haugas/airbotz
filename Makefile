@@ -140,8 +140,8 @@ tests/test_spamhaus_dqs_client: tests/test_spamhaus_dqs_client.c src/spamhaus_dq
 tests/test_spamhaus_dqs_worker: tests/test_spamhaus_dqs_worker.c src/spamhaus_dqs_worker.c src/spamhaus_dqs_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/spamhaus_dqs_worker.h include/spamhaus_dqs_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_spamhaus_dqs_worker.c src/spamhaus_dqs_worker.c src/spamhaus_dqs_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
-tests/test_spamcop_client: tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c include/spamcop_client.h include/abuseipdb_client.h
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c `pkg-config --libs libcurl`
+tests/test_spamcop_client: tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/spamcop_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
 tests/test_abuseipdb_worker: tests/test_abuseipdb_worker.c src/abuseipdb_worker.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/abuseipdb_worker.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_abuseipdb_worker.c src/abuseipdb_worker.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
