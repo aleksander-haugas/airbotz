@@ -67,7 +67,7 @@ spamhaus_dqs_build_query(const char *key, const char *address,
         return -1;
     }
 
-    n = snprintf(query, query_size, "%s.%s.zen.dq.spamhaus.net",
+    n = snprintf(query, query_size, "%s.%s.zen.dq.spamhaus.net.",
                  reversed, key);
     return n < 0 || (size_t)n >= query_size ? -1 : 0;
 }
