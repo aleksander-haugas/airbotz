@@ -20,7 +20,7 @@ main(void)
                                    query, sizeof(query)) == 0,
           "IPv6 query built");
     CHECK(strcmp(query,
-          "8.8.8.8.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.6.8.4.6.8.4.6.8.0.1.0.0.2.0123456789abcdefghijklmnop.zen.dq.spamhaus.net") == 0,
+          "8.8.8.8.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.6.8.4.0.6.8.4.1.0.0.2.0123456789abcdefghijklmnop.zen.dq.spamhaus.net") == 0,
           "IPv6 nibble sequence reversed");
     CHECK(spamhaus_dqs_build_query(key, "192.168.1.1", query, sizeof(query)) != 0,
           "private IPv4 rejected");
