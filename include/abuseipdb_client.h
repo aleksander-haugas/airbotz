@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define ABUSEIPDB_RESPONSE_MAX 65536
+#define ABUSEIPDB_RESPONSE_MAX 8192
 
 enum abuseipdb_result {
     ABUSEIPDB_OK = 0,
