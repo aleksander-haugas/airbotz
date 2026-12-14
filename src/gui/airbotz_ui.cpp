@@ -917,7 +917,160 @@ class AirBotzDashboard final : public QMainWindow {
         networkTabs->addTab(summaryTab,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
         networkTabs->addTab(interfacesTab,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Interfaces");
         networkTabs->addTab(arpTab,tabIcon(QStyle::SP_FileDialogListView,QColor("#15803d")),"LAN / ARP");
+        auto *reputationTab=new QWidget(networkTabs);
+        auto *reputationLayout=new QVBoxLayout(reputationTab);
+        reputationLayout->setContentsMargins(0,8,0,0);
+        reputationLayout->setSpacing(8);
+
+        auto *reputationBanner=panel();
+        auto *reputationBannerLayout=new QHBoxLayout(reputationBanner);
+        reputationBannerLayout->setContentsMargins(13,9,13,9);
+        reputationBannerLayout->addWidget(label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
+        auto *reputationBannerText=label(
+            "Ejemplo visual: no se han realizado consultas a servicios externos ni comprobaciones de reputación.",
+            "font-size:10px;color:#64748b;");
+        reputationBannerText->setWordWrap(true);
+        reputationBannerLayout->addWidget(reputationBannerText,1);
+        reputationLayout->addWidget(reputationBanner);
+
+        auto *reputationMetrics=new QGridLayout;
+        reputationMetrics->setSpacing(8);
+        auto addReputationMetric=[&](int column,const QString &title,const QString &value,
+                                     const QString &hint,const QString &color) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(12,9,12,9);
+            box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#64748b;"));
+            box->addWidget(label(value,QString("font-size:20px;font-weight:800;color:%1;").arg(color)));
+            auto *detail=label(hint,"font-size:9px;color:#8491a5;");
+            detail->setWordWrap(true);
+            box->addWidget(detail);
+            card->setMinimumHeight(78);
+            reputationMetrics->addWidget(card,0,column);
+        };
+        addReputationMetric(0,"IP EVALUADAS","5","Direcciones de ejemplo","#2563eb");
+        addReputationMetric(1,"LISTAS DNSBL","2","Coincidencias simuladas","#dc2626");
+        addReputationMetric(2,"TOR EXIT NODES","1","Coincidencia ficticia","#7c3aed");
+        addReputationMetric(3,"I2P","0","Sin coincidencias en el ejemplo","#0f766e");
+        reputationLayout->addLayout(reputationMetrics);
+
+        auto *lookupPanel=panel();
+        auto *lookupLayout=new QVBoxLayout(lookupPanel);
+        lookupLayout->setContentsMargins(12,10,12,10);
+        lookupLayout->setSpacing(7);
+        auto *lookupHeader=new QHBoxLayout;
+        lookupHeader->addWidget(label("CONSULTA DE REPUTACIÓN IP",
+            "font-size:13px;font-weight:800;color:#172338;"));
+        lookupHeader->addStretch();
+        lookupHeader->addWidget(label("CONSULTA MANUAL · FUTURA INTEGRACIÓN",
+            "font-size:9px;font-weight:800;color:#64748b;"));
+        lookupLayout->addLayout(lookupHeader);
+        auto *lookupRow=new QHBoxLayout;
+        auto *lookupInput=new QLineEdit;
+        lookupInput->setPlaceholderText("Introduce una dirección IPv4 o IPv6 (ejemplo: 203.0.113.25)");
+        lookupInput->setText("185.220.101.42");
+        lookupInput->setClearButtonEnabled(true);
+        auto *lookupButton=new QPushButton("Consultar ejemplo");
+        lookupButton->setEnabled(false);
+        lookupButton->setToolTip("Las consultas reales se integrarán en una fase posterior.");
+        lookupRow->addWidget(lookupInput,1);
+        lookupRow->addWidget(lookupButton);
+        lookupLayout->addLayout(lookupRow);
+        auto *lookupHint=label("La consulta externa estará desactivada hasta integrar proveedores, límites de uso y validación de resultados.",
+            "font-size:9px;color:#8491a5;");
+        lookupHint->setWordWrap(true);
+        lookupLayout->addWidget(lookupHint);
+        reputationLayout->addWidget(lookupPanel);
+
+        auto *reputationBody=new QHBoxLayout;
+        reputationBody->setSpacing(8);
+        auto *resultsPanel=panel();
+        auto *resultsLayout=new QVBoxLayout(resultsPanel);
+        resultsLayout->setContentsMargins(11,10,11,10);
+        resultsLayout->setSpacing(6);
+        resultsLayout->addWidget(label("DIRECCIONES EVALUADAS · DATOS FICTICIOS",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        auto *reputationTable=new QTableWidget(5,6);
+        reputationTable->setHorizontalHeaderLabels({"IP","PAÍS / REGIÓN","ASN / RED","DNSBL","TOR / I2P","RIESGO"});
+        reputationTable->verticalHeader()->hide();
+        reputationTable->setShowGrid(false);
+        reputationTable->setAlternatingRowColors(true);
+        reputationTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        reputationTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        reputationTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        reputationTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        reputationTable->verticalHeader()->setDefaultSectionSize(29);
+        const QStringList reputationRows[]={
+            {"185.220.101.42","Alemania · Hesse","AS12345 · Hosting","2 listas","Tor exit","ALTO"},
+            {"203.0.113.25","Países Bajos · Holanda Meridional","AS64500 · Residencial","Sin listas","Sin coincidencia","BAJO"},
+            {"198.51.100.77","Estados Unidos · Virginia","AS64510 · Datacenter","1 lista","Sin coincidencia","MEDIO"},
+            {"192.0.2.88","Francia · Île-de-France","AS64520 · VPN","Sin listas","I2P posible","MEDIO"},
+            {"203.0.113.90","España · Madrid","AS64530 · Empresarial","Sin listas","Sin coincidencia","BAJO"}
+        };
+        for(int row=0;row<5;++row) {
+            for(int col=0;col<6;++col) {
+                auto *item=new QTableWidgetItem(reputationRows[row].at(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                reputationTable->setItem(row,col,item);
+            }
+        }
+        reputationTable->selectRow(0);
+        resultsLayout->addWidget(reputationTable,1);
+        reputationBody->addWidget(resultsPanel,3);
+
+        auto *detailPanel=panel();
+        detailPanel->setMinimumWidth(245);
+        auto *detailLayout=new QVBoxLayout(detailPanel);
+        detailLayout->setContentsMargins(12,10,12,10);
+        detailLayout->setSpacing(7);
+        detailLayout->addWidget(label("FICHA DE DIRECCIÓN",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        detailLayout->addWidget(label("185.220.101.42",
+            "font-size:18px;font-weight:800;color:#172338;"));
+        detailLayout->addWidget(label("ALEMANIA · HESSE",
+            "font-size:10px;font-weight:800;color:#64748b;"));
+        auto *detailRule=new QFrame;
+        detailRule->setFrameShape(QFrame::HLine);
+        detailRule->setStyleSheet("color:#e5eaf1;");
+        detailLayout->addWidget(detailRule);
+        const QString details[]={
+            "ASN: AS12345",
+            "Organización: Example Hosting GmbH",
+            "Tipo de red: Centro de datos",
+            "DNS inverso: node.example.invalid",
+            "RDAP: datos de demostración",
+            "Fuente geográfica: Demo GeoIP"
+        };
+        for(const QString &entry:details)
+            detailLayout->addWidget(label(entry,"font-size:10px;color:#536176;"));
+        detailLayout->addSpacing(4);
+        detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        const QString checks[]={
+            "Spamhaus ZEN: LISTADA · DEMO",
+            "DNSBL adicional: 1 coincidencia",
+            "AbuseIPDB: 87/100 · DEMO",
+            "Tor: Exit node · DEMO",
+            "I2P: Sin coincidencia"
+        };
+        for(const QString &entry:checks) {
+            auto *line=label(entry,"font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+            line->setWordWrap(true);
+            detailLayout->addWidget(line);
+        }
+        detailLayout->addStretch();
+        reputationBody->addWidget(detailPanel,1);
+        reputationLayout->addLayout(reputationBody,1);
+        auto *reputationNote=label(
+            "La geolocalización IP es aproximada. Una inclusión DNSBL, VPN, Tor o I2P no demuestra por sí sola actividad maliciosa. Cada resultado real deberá mostrar proveedor, fecha, evidencia y nivel de confianza.",
+            "font-size:9px;color:#64748b;");
+        reputationNote->setWordWrap(true);
+        reputationLayout->addWidget(reputationNote);
+
         networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
+        networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Reputación IP");
         networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
         networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
