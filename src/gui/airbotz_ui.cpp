@@ -2942,7 +2942,7 @@ class AirBotzDashboard final : public QMainWindow {
         const QString kind=info.isDir()?"Directorio":"Archivo";
         const QString owner=info.owner().isEmpty()?"desconocido":info.owner();
         const QString group=info.group().isEmpty()?"desconocido":info.group();
-        logsSelectedInfo->setText(QString("%1 · %2 bytes\\nPropietario: %3 · Grupo: %4\\nModificado: %5\\nOrigen asignado por ubicación: %6")
+        logsSelectedInfo->setText(QString("%1 · %2 bytes\nPropietario: %3 · Grupo: %4\nModificado: %5\nOrigen asignado por ubicación: %6")
             .arg(kind,QString::number(info.size()),owner,group,
                  info.lastModified().toString("yyyy-MM-dd HH:mm:ss"),
                  thirdParty?"Terceros (/usr/local/var/log)":"Sistema (/var/log)"));
