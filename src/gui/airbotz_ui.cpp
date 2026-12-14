@@ -2939,10 +2939,11 @@ class AirBotzDashboard final : public QMainWindow {
             :"background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         logsSelectedName->setText(info.fileName());
         logsSelectedPath->setText(path);
-        const QString readable=info.isReadable()?"Lectura disponible para este usuario":"Sin permiso de lectura para este usuario";
         const QString kind=info.isDir()?"Directorio":"Archivo";
-        logsSelectedInfo->setText(QString("%1 · %2 · %3 bytes\nModificado: %4\nOrigen asignado por ubicación: %5")
-            .arg(kind,readable,QString::number(info.size()),
+        const QString owner=info.owner().isEmpty()?"desconocido":info.owner();
+        const QString group=info.group().isEmpty()?"desconocido":info.group();
+        logsSelectedInfo->setText(QString("%1 · %2 bytes\\nPropietario: %3 · Grupo: %4\\nModificado: %5\\nOrigen asignado por ubicación: %6")
+            .arg(kind,QString::number(info.size()),owner,group,
                  info.lastModified().toString("yyyy-MM-dd HH:mm:ss"),
                  thirdParty?"Terceros (/usr/local/var/log)":"Sistema (/var/log)"));
     }
@@ -3006,7 +3007,7 @@ class AirBotzDashboard final : public QMainWindow {
         logsSourceList->setAlternatingRowColors(true);
         logsSourceList->setSpacing(2);
         logsSourceList->setWordWrap(true);
-        logsSourceList->setStyleSheet("QListWidget::item{padding:8px 7px;border-bottom:1px solid #edf1f5;} QListWidget::item:selected{background:#eaf2ff;color:#1d4ed8;}");
+        logsSourceList->setStyleSheet("QListWidget{background:#ffffff;alternate-background-color:#f8fafc;color:#536176;border:1px solid #e6ebf2;outline:0;} QListWidget::item{background:#ffffff;color:#536176;padding:8px 7px;border-bottom:1px solid #edf1f5;} QListWidget::item:alternate{background:#f8fafc;color:#536176;} QListWidget::item:selected{background:#eaf2ff;color:#1d4ed8;} QListWidget::item:selected:active{background:#eaf2ff;color:#1d4ed8;}");
         leftLayout->addWidget(logsSourceList,1);
         auto *right=panel();
         auto *rightLayout=new QVBoxLayout(right);
