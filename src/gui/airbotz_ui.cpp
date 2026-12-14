@@ -632,10 +632,19 @@ class AirBotzDashboard final : public QMainWindow {
         networkTabs->setDocumentMode(true);
         networkTabs->setAutoFillBackground(true);
         networkTabs->setStyleSheet(R"(
+            QTabWidget {
+                background:#f4f6fa;
+            }
             QTabWidget::pane {
                 background:#f4f6fa;
                 border:0;
                 top:-1px;
+            }
+            QTabBar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab-bar {
+                background:#f4f6fa;
             }
             QTabBar::tab {
                 background:#e9eef5;
@@ -2886,10 +2895,19 @@ public:
         securityTabs->setDocumentMode(true);
         securityTabs->setAutoFillBackground(true);
         securityTabs->setStyleSheet(R"(
+            QTabWidget {
+                background:#f4f6fa;
+            }
             QTabWidget::pane {
                 background:#f4f6fa;
                 border:0;
                 top:-1px;
+            }
+            QTabBar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab-bar {
+                background:#f4f6fa;
             }
             QTabBar::tab {
                 background:#e9eef5;
