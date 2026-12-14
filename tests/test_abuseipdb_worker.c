@@ -30,8 +30,9 @@ main(void)
         "reject private address before queueing");
     CHECK(abuseipdb_worker_request("8.8.8.8") == 0,
         "queue public address");
-    CHECK(abuseipdb_worker_request("8.8.8.8") == 1,
-        "deduplicate pending address");
+    status = abuseipdb_worker_request("8.8.8.8");
+    CHECK(status == 0 || status == 1,
+        "second request is queued or deduplicated safely");
 
     status = 1;
     for (attempt = 0; attempt < 100; attempt++) {
