@@ -123,6 +123,10 @@ tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/pf/pf_rul
 tests/test_address_manager: tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_address_manager.c src/address_manager.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
+# Owner-only provider API credential storage and validation.
+tests/test_provider_secrets: tests/test_provider_secrets.c src/provider_secrets.c src/path_security.c include/provider_secrets.h include/path_security.h
+	$(CC) $(CFLAGS) -o $@ tests/test_provider_secrets.c src/provider_secrets.c src/path_security.c
+
 
 tests/test_readonly_ipc: tests/test_readonly_ipc.c src/readonly_ipc.c include/readonly_ipc.h
 	$(CC) $(CFLAGS) -o $@ tests/test_readonly_ipc.c src/readonly_ipc.c
@@ -186,9 +190,9 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) $(DEP) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration tests/test_jail_activity tests/test_service_activity
+	rm -f $(OBJ) $(DEP) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_address_manager tests/test_provider_secrets tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration tests/test_jail_activity tests/test_service_activity
 
-test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity test-interface-launchers test-readonly-ipc
+test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_provider_secrets tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity test-interface-launchers test-readonly-ipc
 	./tests/test_ssh
 	./tests/test_net_packet
 	./tests/test_pf_rules
@@ -200,6 +204,7 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_ssh_detection
 	./tests/test_storage
 	./tests/test_address_manager
+	./tests/test_provider_secrets
 	./tests/test_ipc
 	./tests/test_config
 	./tests/test_logger
