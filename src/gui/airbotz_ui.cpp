@@ -37,6 +37,7 @@
 #include <cerrno>
 #include <cstring>
 #include <QMap>
+#include <QSet>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -78,6 +79,51 @@ static QIcon tabIcon(QStyle::StandardPixmap standardPixmap, const QColor &color)
     painter.end();
     return QIcon(pixmap);
 }
+static QString reputationRemoteIp(const QString &endpoint) {
+    const QString value=endpoint.trimmed();
+    if(value.isEmpty() || value=="*:*" || value=="-") return {};
+    QString host;
+    if(value.startsWith('[')) {
+        const int closing=value.indexOf(']');
+        if(closing<=1) return {};
+        host=value.mid(1,closing-1);
+    } else {
+        const int colon=value.lastIndexOf(':');
+        host=colon>0?value.left(colon):value;
+    }
+    QHostAddress address;
+    if(!address.setAddress(host)) return {};
+    return address.toString();
+}
+static bool reputationPublicIp(const QString &value) {
+    QHostAddress address;
+    if(!address.setAddress(value) || address.isNull() ||
+       address.isLoopback() || address.isMulticast() || address.isLinkLocal())
+        return false;
+    if(address.protocol()==QAbstractSocket::IPv4Protocol) {
+        const quint32 ip=address.toIPv4Address();
+        const quint32 first=ip>>24;
+        const quint32 second=(ip>>16)&0xffU;
+        const quint32 third=(ip>>8)&0xffU;
+        if(first==0 || first==10 || first==127 || first>=224 ||
+           (first==100 && second>=64 && second<=127) ||
+           (first==169 && second==254) ||
+           (first==172 && second>=16 && second<=31) ||
+           (first==192 && second==168) ||
+           (first==192 && second==0 && third==0) ||
+           (first==192 && second==0 && third==2) ||
+           (first==198 && (second==18 || second==19)) ||
+           (first==198 && second==51 && third==100) ||
+           (first==203 && second==0 && third==113))
+            return false;
+        return true;
+    }
+    const Q_IPV6ADDR bytes=address.toIPv6Address();
+    if((bytes[0]&0xe0U)!=0x20U) return false;
+    if(bytes[0]==0x20 && bytes[1]==0x01 &&
+       bytes[2]==0x0d && bytes[3]==0xb8) return false;
+    return true;
+}
 static QFrame *panel() {
     auto *f = new QFrame;
     f->setObjectName("panel");
@@ -112,6 +158,7 @@ class AirBotzDashboard final : public QMainWindow {
     quint64 ipLookupGeneration=0;
     QLabel *ipLookupCountValue{};
     int ipLookupCount=0;
+    QMap<QString,QStringList> reputationPeerData;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -1102,6 +1149,14 @@ class AirBotzDashboard final : public QMainWindow {
         networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
         networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Reputación IP");
         networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
+        QObject::connect(ipLookupResultsTable,&QTableWidget::cellDoubleClicked,this,
+            [this](int row,int) {
+                if(!ipLookupResultsTable || !ipLookupInput || !ipLookupButton) return;
+                auto *item=ipLookupResultsTable->item(row,0);
+                if(!item) return;
+                ipLookupInput->setText(item->text());
+                ipLookupButton->click();
+            });
         QObject::connect(ipLookupButton,&QPushButton::clicked,this,[this] {
             const QString value=ipLookupInput?ipLookupInput->text().trimmed():QString();
             QHostAddress address;
@@ -1109,24 +1164,9 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupStatus->setText("Dirección no válida. Introduce una IPv4 o IPv6 literal.");
                 return;
             }
-            if(address.isLoopback() || address.isMulticast() || address.isLinkLocal()) {
-                ipLookupStatus->setText("La consulta pública no admite loopback, multicast ni link-local.");
+            if(!reputationPublicIp(value)) {
+                ipLookupStatus->setText("La dirección es privada, reservada o no enrutable; no se enviará a proveedores públicos.");
                 return;
-            }
-            if(address.protocol()==QAbstractSocket::IPv4Protocol) {
-                const quint32 ip=address.toIPv4Address();
-                if((ip>>24)==10 || (ip>>20)==0xac1 || (ip>>16)==0xc0a8 ||
-                   (ip>>24)==127 || (ip>>16)==0xa9fe || (ip>>24)==0 ||
-                   (ip>>24)>=224) {
-                    ipLookupStatus->setText("La dirección es privada, reservada o no enrutable; no se enviará a proveedores públicos.");
-                    return;
-                }
-            } else {
-                const Q_IPV6ADDR bytes=address.toIPv6Address();
-                if((bytes[0]&0xfe)==0xfc) {
-                    ipLookupStatus->setText("La dirección IPv6 es ULA privada; no se enviará a proveedores públicos.");
-                    return;
-                }
             }
             const quint64 generation=++ipLookupGeneration;
             ++ipLookupCount;
@@ -1139,11 +1179,11 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupRdap->setText("RDAP: consultando…");
             ipLookupPtr->setText("DNS inverso: consultando…");
             ipLookupWhois->setText("WHOIS clásico: consultando…");
-            ipLookupResultsTable->setRowCount(1);
-            const QStringList initial={value,"Consultando…","Consultando…","No consultado","Pendiente","SIN EVALUAR"};
-            for(int col=0;col<initial.size();++col)
-                ipLookupResultsTable->setItem(0,col,new QTableWidgetItem(initial.at(col)));
-            ipLookupResultsTable->item(0,0)->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            if(!reputationPeerData.contains(value))
+                reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
+            reputationPeerData[value][1]="Consultando…";
+            reputationPeerData[value][2]="Consultando…";
+            rebuildReputationPeerTable();
 
             if(!ipLookupNetworkAccess) ipLookupNetworkAccess=new QNetworkAccessManager(this);
             auto requestJson=[this,generation,value](const QUrl &url,const QString &kind) {
@@ -1193,8 +1233,8 @@ class AirBotzDashboard final : public QMainWindow {
                         ipLookupNetworkInfo->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
                             .arg(asn.isEmpty()?"sin datos":asn,org.isEmpty()?"sin datos":org,
                                  isp.isEmpty()?"sin datos":isp,type.isEmpty()?"sin datos":type));
-                        ipLookupResultsTable->item(0,1)->setText(location.isEmpty()?"Sin datos":location);
-                        ipLookupResultsTable->item(0,2)->setText(asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
+                        updateReputationPeerField(value,1,location.isEmpty()?"Sin datos":location);
+                        updateReputationPeerField(value,2,asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
                     } else {
                         const QString name=obj.value("name").toString();
                         const QString handle=obj.value("handle").toString();
@@ -1314,6 +1354,30 @@ class AirBotzDashboard final : public QMainWindow {
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
 
+    void updateReputationPeerField(const QString &ip,int column,const QString &value) {
+        if(!reputationPeerData.contains(ip) || column<0 || column>=6) return;
+        reputationPeerData[ip][column]=value;
+        rebuildReputationPeerTable();
+    }
+
+    void rebuildReputationPeerTable() {
+        if(!ipLookupResultsTable) return;
+        ipLookupResultsTable->setUpdatesEnabled(false);
+        ipLookupResultsTable->clearContents();
+        ipLookupResultsTable->setRowCount(reputationPeerData.size());
+        int row=0;
+        for(auto it=reputationPeerData.cbegin();it!=reputationPeerData.cend();++it,++row) {
+            for(int col=0;col<6;++col) {
+                auto *item=new QTableWidgetItem(it.value().value(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==5 && it.value().value(col)=="Sin evaluar")
+                    item->setForeground(QColor("#64748b"));
+                ipLookupResultsTable->setItem(row,col,item);
+            }
+        }
+        ipLookupResultsTable->setUpdatesEnabled(true);
+    }
+
     void refreshNetworkConnections() {
         if(networkConnectionsQueryActive || !networkConnectionsTable) return;
         networkConnectionsQueryActive=true;
@@ -1337,6 +1401,7 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             const QList<QByteArray> records=decoded.split('\n');
+            QSet<QString> currentRemoteIps;
             int row=0;
             for(const QByteArray &record:records) {
                 if(record.isEmpty() || row>=25) continue;
@@ -1344,6 +1409,9 @@ class AirBotzDashboard final : public QMainWindow {
                 if(cells.size()!=6) continue;
                 const QString protocol=QString::fromLocal8Bit(cells.at(3));
                 const QString remote=QString::fromLocal8Bit(cells.at(5));
+                const QString remoteIp=reputationRemoteIp(remote);
+                if(!remoteIp.isEmpty() && reputationPublicIp(remoteIp))
+                    currentRemoteIps.insert(remoteIp);
                 QString state=QStringLiteral("—");
                 if(protocol.startsWith("tcp",Qt::CaseInsensitive))
                     state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
@@ -1367,9 +1435,22 @@ class AirBotzDashboard final : public QMainWindow {
                 }
                 ++row;
             }
+            QMap<QString,QStringList> refreshedPeers;
+            for(const QString &ip:currentRemoteIps) {
+                refreshedPeers.insert(ip,reputationPeerData.value(ip,
+                    QStringList{ip,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"}));
+            }
+            reputationPeerData=refreshedPeers;
+            rebuildReputationPeerTable();
             networkConnectionsStatus->setText(
                 QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
                     .arg(total).arg(row));
+            if(ipLookupStatus) {
+                ipLookupStatus->setText(currentRemoteIps.isEmpty()
+                    ?"No hay IP públicas remotas en las conexiones actuales."
+                    :QString("%1 IP públicas remotas únicas detectadas. Haz doble clic en una fila para consultar su reputación; las consultas externas se realizan bajo demanda.")
+                        .arg(currentRemoteIps.size()));
+            }
         },131072);
     }
 
