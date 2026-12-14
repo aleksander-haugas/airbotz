@@ -1369,7 +1369,12 @@ class AirBotzDashboard final : public QMainWindow {
         const QString path=reputationStorePath();
         if(path.isEmpty()) return;
         const QFileInfo info(path);
-        QDir().mkpath(info.absolutePath());
+        if(!QDir().mkpath(info.absolutePath()) ||
+           !QFile::setPermissions(info.absolutePath(),
+               QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo asegurar el directorio privado del registro de reputación.");
+            return;
+        }
         QJsonArray records;
         for(auto it=reputationPeerData.cbegin();it!=reputationPeerData.cend();++it) {
             QJsonObject record;
@@ -1388,6 +1393,11 @@ class AirBotzDashboard final : public QMainWindow {
         QSaveFile file(path);
         if(!file.open(QIODevice::WriteOnly)) {
             if(ipLookupStatus) ipLookupStatus->setText("No se pudo abrir el registro local de reputación: "+file.errorString());
+            return;
+        }
+        if(!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudieron asegurar los permisos privados del registro de reputación.");
+            file.cancelWriting();
             return;
         }
         const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Compact);
