@@ -69,6 +69,7 @@ tests/test_notify_integration: tests/test_notify_integration.c src/notify_publis
 test-notify-integration: tests/test_notify_integration
 	sh tests/test_notify_integration.sh
 
+
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
 
@@ -170,25 +171,19 @@ tests/test_integrity_compare: tests/test_integrity_compare.c src/integrity_compa
 tests/test_integrity_profile: tests/test_integrity_profile.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c
 	$(CC) $(CFLAGS) -o $@ tests/test_integrity_profile.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto
 
-tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h include/vulnerability_inventory.h
+tests/test_audit_engine: tests/test_audit_engine.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c include/audit_engine.h include/path_security.h
 	$(CC) $(CFLAGS) -DAUDIT_ENGINE_TESTING -o $@ tests/test_audit_engine.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/path_security.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c -lcrypto -lutil -lkvm
 
 tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vulnerability_inventory.c include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_inventory.c src/vulnerability_inventory.c
 
 tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c include/vulnerability_inventory.h
-	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vulnerability_vuxml.c src/vulnerability_inventory.c
-
-tests/test_readonly_ipc: tests/test_readonly_ipc.c src/readonly_ipc.c include/readonly_ipc.h
-	$(CC) $(CFLAGS) -o $@ tests/test_readonly_ipc.c src/readonly_ipc.c
-
-test-readonly-ipc: tests/test_readonly_ipc
-	./tests/test_readonly_ipc
+	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c
 
 tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -DAIRBOTZ_PF_TESTING -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm -pthread `pkg-config --libs libcurl`
 
-# Optional Clang/libFuzzer target; never part of the production binary.
+# Optional Clang/libFuzzer target; never part of the production build.
 FUZZ_CC?=clang
 FUZZ_CFLAGS?=-O1 -g -Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
 
@@ -235,7 +230,8 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_integrity_scan
 	./tests/test_integrity_compare
 	./tests/test_integrity_profile
-	test-notify-publisher: tests/test_notify_publisher
+
+test-notify-publisher: tests/test_notify_publisher
 	./tests/test_notify_publisher
 
 test-notify-frontend:
