@@ -938,8 +938,8 @@ class AirBotzDashboard final : public QMainWindow {
         auto *reputationBanner=panel();
         auto *reputationBannerLayout=new QHBoxLayout(reputationBanner);
         reputationBannerLayout->setContentsMargins(13,9,13,9);
-        reputationBannerLayout->addWidget(label("DEMO · DATOS FICTICIOS",
-            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
+        reputationBannerLayout->addWidget(label("CONSULTA REAL · FASE 1",
+            "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
         auto *reputationBannerText=label(
             "Ejemplo visual: no se han realizado consultas a servicios externos ni comprobaciones de reputación.",
             "font-size:10px;color:#64748b;");
@@ -963,10 +963,10 @@ class AirBotzDashboard final : public QMainWindow {
             card->setMinimumHeight(78);
             reputationMetrics->addWidget(card,0,column);
         };
-        addReputationMetric(0,"IP EVALUADAS","5","Direcciones de ejemplo","#2563eb");
-        addReputationMetric(1,"LISTAS DNSBL","2","Coincidencias simuladas","#dc2626");
-        addReputationMetric(2,"TOR EXIT NODES","1","Coincidencia ficticia","#7c3aed");
-        addReputationMetric(3,"I2P","0","Sin coincidencias en el ejemplo","#0f766e");
+        addReputationMetric(0,"IP EVALUADAS","0","Consultas realizadas en esta sesión","#2563eb");
+        addReputationMetric(1,"LISTAS DNSBL","—","Integración pendiente","#dc2626");
+        addReputationMetric(2,"TOR EXIT NODES","—","Integración pendiente","#7c3aed");
+        addReputationMetric(3,"I2P","—","Integración pendiente","#0f766e");
         reputationLayout->addLayout(reputationMetrics);
 
         auto *lookupPanel=panel();
@@ -1105,7 +1105,7 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupPtr->setText("DNS inverso: consultando…");
             ipLookupWhois->setText("WHOIS clásico: consultando…");
             ipLookupResultsTable->setRowCount(1);
-            const QStringList initial={value,"Consultando…","Consultando…","No consultado","Pendiente","—"};
+            const QStringList initial={value,"Consultando…","Consultando…","No consultado","Pendiente","SIN EVALUAR"};
             for(int col=0;col<initial.size();++col)
                 ipLookupResultsTable->setItem(0,col,new QTableWidgetItem(initial.at(col)));
             ipLookupResultsTable->item(0,0)->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
