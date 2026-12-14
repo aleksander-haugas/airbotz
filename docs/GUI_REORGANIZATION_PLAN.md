@@ -269,7 +269,7 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 The inventory and target structure are documented. No GUI navigation code has been changed by this plan.
 
-**Current roadmap status:** Phase 0 inventory recorded; baseline build/test and implementation mapping remain pending.
+**Current roadmap status:** Phase 0 inventory, baseline build/test and implementation mapping recorded. Visual comparison remains pending because no baseline screenshot was supplied. No GUI navigation code has been changed yet.
 
 
 ### 0.1 Baseline captured on 2026-12-14
