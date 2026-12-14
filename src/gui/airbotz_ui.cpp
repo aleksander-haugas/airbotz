@@ -844,11 +844,11 @@ class AirBotzDashboard final : public QMainWindow {
         interfacesPanelLayout->addWidget(interfacesNote);
         interfacesLayout->addWidget(interfacesPanel,1);
 
-        networkTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),summaryTab,"Resumen");
-        networkTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon),interfacesTab,"Interfaces");
-        networkTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_FileDialogListView),arpTab,"LAN / ARP");
-        networkTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_BrowserReload),connectionsTab,"Conexiones");
-        networkTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),firewallPage(),"Firewall");
+        networkTabs->addTab(summaryTab,QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),"Resumen");
+        networkTabs->addTab(interfacesTab,QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon),"Interfaces");
+        networkTabs->addTab(arpTab,QApplication::style()->standardIcon(QStyle::SP_FileDialogListView),"LAN / ARP");
+        networkTabs->addTab(connectionsTab,QApplication::style()->standardIcon(QStyle::SP_BrowserReload),"Conexiones");
+        networkTabs->addTab(firewallPage(),QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),"Firewall");
         networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
@@ -2248,7 +2248,7 @@ class AirBotzDashboard final : public QMainWindow {
         snText->setWordWrap(true); sn->addWidget(snText);
         sv->addWidget(summaryNote);
         sv->addStretch(1);
-        tabs->addTab(QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),summary,"Resumen");
+        tabs->addTab(summary,QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),"Resumen");
 
         // INVENTARIO
         auto *inventory=new QWidget;
@@ -2298,7 +2298,7 @@ class AirBotzDashboard final : public QMainWindow {
         servicesInventoryNote=label("Los datos se consultan directamente a rc.d; una consulta no concluyente se mostrará como desconocida.",
             "font-size:9px;color:#94a3b8;");
         iv->addWidget(servicesInventoryNote);
-        tabs->addTab(QApplication::style()->standardIcon(QStyle::SP_FileIcon),inventory,"Inventario");
+        tabs->addTab(inventory,QApplication::style()->standardIcon(QStyle::SP_FileIcon),"Inventario");
         QObject::connect(servicesSearch,&QLineEdit::textChanged,this,[this] {
             filterServicesInventory();
         });
@@ -2364,7 +2364,7 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:9px;color:#94a3b8;");
         servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
         loadServicesActivity();
-        tabs->addTab(QApplication::style()->standardIcon(QStyle::SP_BrowserReload),activity,"Actividad");
+        tabs->addTab(activity,QApplication::style()->standardIcon(QStyle::SP_BrowserReload),"Actividad");
 
         // DEPENDENCIAS
         auto *dependencies=new QWidget;
@@ -2386,7 +2386,7 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:10px;color:#64748b;");
         depText->setWordWrap(true); dn->addWidget(depText);
         dv->addWidget(depNote);
-        tabs->addTab(QApplication::style()->standardIcon(QStyle::SP_DirLinkIcon),dependencies,"Dependencias");
+        tabs->addTab(dependencies,QApplication::style()->standardIcon(QStyle::SP_DirLinkIcon),"Dependencias");
 
         root->addWidget(tabs,1);
         return page;
@@ -2931,9 +2931,9 @@ public:
                 background:#f8fafc;
             }
         )");
-        securityTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_DialogApplyButton),auditPage(),"Auditoría");
-        securityTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),vulnerabilityPage(),"Vulnerabilidades");
-        securityTabs->addTab(QApplication::style()->standardIcon(QStyle::SP_FileDialogContentsView),integrityPage(),"Integridad");
+        securityTabs->addTab(auditPage(),QApplication::style()->standardIcon(QStyle::SP_DialogApplyButton),"Auditoría");
+        securityTabs->addTab(vulnerabilityPage(),QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),"Vulnerabilidades");
+        securityTabs->addTab(integrityPage(),QApplication::style()->standardIcon(QStyle::SP_FileDialogContentsView),"Integridad");
         securityLayout->addWidget(securityTabs);
         pages->addWidget(securityPage);
 
