@@ -184,8 +184,27 @@ Use these checkboxes as the single source of progress. A task is complete only a
 - [x] Update navigation labels, initial/page titles, selected-state handling and dashboard quick links.
 - [x] Update page indices and refresh-timer conditions for the new section layout.
 - [x] Build the GUI and verify every top-level entry and nested tab manually.
+- [x] Organize Red y Firewall into Resumen, Interfaces, LAN / ARP, Conexiones and Firewall tabs.
+- [x] Add a read-only, dynamically discovered FreeBSD interface inventory and its GUI table.
+- [x] Apply light tab-bar backgrounds and selected/unselected tab styling in Red y Firewall and Seguridad.
+- [x] Add visible, color-tinted icons to Red y Firewall, Seguridad and Servicios tabs; user confirmed the icons are clearly visible.
 
-### Phase 2 — Move existing pages, one at a time
+### Phase 2 — Functional verification of moved views, one at a time
+
+- [ ] Verify Inicio summary and quick links after all navigation indices change.
+- [ ] Verify Red y Firewall / Resumen metrics and refresh behavior.
+- [ ] Verify Interfaces inventory against the host's actual interfaces and available addresses.
+- [ ] Verify LAN / ARP data, pagination and device history.
+- [ ] Verify local socket display and limits in Conexiones.
+- [ ] Verify PF state, rules, counters, pagination and refresh behavior in Firewall.
+- [ ] Verify Seguridad / Auditoría saved report, filters, pagination and detail panel.
+- [ ] Verify Seguridad / Vulnerabilidades saved correlation, KEV/EPSS fields, filters and details.
+- [ ] Verify Seguridad / Integridad baseline and saved verification report states.
+- [ ] Verify the existing Antivirus demo is clearly labelled and does not imply real protection.
+- [ ] Verify Servicios remains unchanged with all four tabs and their data.
+- [ ] Verify Registros is clearly identified as a planned capability until its implementation exists.
+
+### Phase 2 — Move existing pages, one at a time (historical checklist)
 
 - [ ] Move Red / ARP into Red y Firewall / LAN.
 - [ ] Verify LAN data, pagination and device history.
@@ -267,9 +286,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ## 9. Current progress
 
-The inventory and target structure are documented. The six-section navigation skeleton is implemented, built, installed and manually checked by the user. Servicios is present with its four existing tabs. Local `make gui` and `make test` completed successfully; three root-only integration tests were skipped. The next step is functional verification of each moved view, one at a time.
+The six-section navigation skeleton is implemented, built, installed and manually checked by the user. Red y Firewall now has five tabs, including a dynamically discovered read-only interface inventory. Seguridad and Servicios retain their grouped tabs. Tab-bar backgrounds were adjusted for light surfaces, and tab icons were added with stronger color contrast; the user confirmed the icons are clearly visible. The interface inventory backend and GUI compile, but host-level data correctness and the moved views still require functional verification.
 
-**Current roadmap status:** Phase 0 and Phase 1 are complete. The user confirmed the six top-level sections and all four Servicios tabs are visible in the installed GUI. `make gui`, `make test` and `sudo make install-gui` completed; three root-only integration tests were skipped. No baseline screenshot was supplied, so pixel-level visual comparison is not part of acceptance. Phase 2 functional verification is next.
+**Current roadmap status:** Phase 0 and Phase 1 are complete. `make gui` completed successfully after the tab icon contrast change, and the user visually confirmed icon visibility. `make test` was completed successfully earlier in this UI cycle, with three root-only integration tests skipped. Phase 2 functional verification is next, beginning with the network section's data and refresh behavior.
 
 
 ### 0.1 Baseline captured on 2026-12-14
@@ -294,10 +313,13 @@ The inventory and target structure are documented. The six-section navigation sk
 | Firewall refresh | 15-second timer; refreshes only while Red y Firewall is active and its Firewall tab is selected |
 | Network refresh | 5-second timer; currently runs continuously |
 | Initial refresh | Network, audit, vulnerability, dashboard and firewall refreshes are requested during construction |
-| IPC data families | `STATUS`, `LAN_PAGE`, `CONNECTIONS_PAGE`, `AUDIT_PAGE`, `VULN_PAGE`, `INTEGRITY_SUMMARY`, `INTEGRITY_RESULT`, `PF_RULES_PAGE`, and `SERVICES_PAGE` |
+| IPC data families | `STATUS`, `LAN_PAGE`, `CONNECTIONS_PAGE`, `AUDIT_PAGE`, `VULN_PAGE`, `INTEGRITY_SUMMARY`, `INTEGRITY_RESULT`, `PF_RULES_PAGE`, `SERVICES_PAGE`, and `INTERFACES_PAGE` |
 
 **Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. IPC command formats and backend behavior are unchanged.
 
 **Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment), and `a7d6a2c8` (restore Services page in the navigation stack). Local validation on FreeBSD: `make gui` and `make test` completed successfully; `sudo make install-gui` completed successfully. `test_readonly_ipc`, `test_ipc` and `test_status` were skipped because root privileges were unavailable. User manually confirmed the six sections and four Servicios tabs are visible.
 
 **Visual baseline:** no screenshot was supplied. The source-level review above is the available baseline; visual comparison remains pending manual review after the first navigation build.
+
+
+**Latest UI verification:** commit `371dec28` adds higher-contrast tinted icons to the nested tabs. The user confirmed the result is visually clear; the local `make gui` build completed without warnings or errors.
