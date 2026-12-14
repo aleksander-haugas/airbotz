@@ -23,6 +23,7 @@
 #include "integrity_baseline.h"
 #include "integrity_db.h"
 #include "abuseipdb_worker.h"
+#include "spamhaus_dqs_worker.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -68,6 +69,7 @@ static int ssh_ready;
 static int ipc_ready;
 static int readonly_ipc_ready;
 static int abuseipdb_worker_ready;
+static int spamhaus_dqs_worker_ready;
 
 struct network_capture_slot {
     int descriptor;
@@ -11173,6 +11175,78 @@ readonly_abuseipdb_request(const char *request, char *response,
     return 1;
 }
 
+static const char *
+spamhaus_dqs_job_state_name(enum spamhaus_dqs_job_state state)
+{
+    switch (state) {
+    case SPAMHAUS_JOB_PENDING: return "PENDING";
+    case SPAMHAUS_JOB_LISTED: return "LISTED";
+    case SPAMHAUS_JOB_NOT_LISTED: return "NOT_LISTED";
+    case SPAMHAUS_JOB_DNS_ERROR: return "DNS_ERROR";
+    case SPAMHAUS_JOB_PROVIDER_ERROR: return "PROVIDER_ERROR";
+    case SPAMHAUS_JOB_INVALID: return "INVALID";
+    case SPAMHAUS_JOB_NO_CREDENTIALS: return "NO_CREDENTIALS";
+    case SPAMHAUS_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_spamhaus_dqs_request(const char *request, char *response,
+                              size_t response_size)
+{
+    const char *address;
+    struct spamhaus_dqs_job_result result;
+    size_t used, i;
+    int n;
+
+    if (strncmp(request, "SPAMHAUS_CHECK ", 15) == 0) {
+        address = request + 15;
+        if (!*address || strchr(address, ' ') ||
+            spamhaus_dqs_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable Spamhaus request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=spamhaus_dqs state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "SPAMHAUS_STATUS ", 16) == 0) {
+        address = request + 16;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid Spamhaus status request\n");
+            return -1;
+        }
+        if (spamhaus_dqs_worker_status(address, &result) != 0 &&
+            result.state != SPAMHAUS_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR Spamhaus status unavailable\n");
+            return -1;
+        }
+        n = snprintf(response, response_size,
+            "OK provider=spamhaus_dqs state=%s code_count=%zu codes=",
+            spamhaus_dqs_job_state_name(result.state), result.code_count);
+        if (n < 0 || (size_t)n >= response_size)
+            return -1;
+        used = (size_t)n;
+        for (i = 0; i < result.code_count; i++) {
+            n = snprintf(response + used, response_size - used,
+                "%s%s", i ? "," : "", result.codes[i]);
+            if (n < 0 || (size_t)n >= response_size - used)
+                return -1;
+            used += (size_t)n;
+        }
+        if (used + 2U > response_size)
+            return -1;
+        response[used++] = '\n';
+        response[used] = '\0';
+        return 0;
+    }
+    return 1;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
@@ -11186,6 +11260,9 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
                     strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
         return readonly_abuseipdb_request(request, response, response_size);
+    if (request && (strncmp(request, "SPAMHAUS_CHECK ", 15) == 0 ||
+                    strncmp(request, "SPAMHAUS_STATUS ", 16) == 0))
+        return readonly_spamhaus_dqs_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
@@ -12067,6 +12144,7 @@ core_init(const char *path)
     ipc_ready = 0;
     readonly_ipc_ready = 0;
     abuseipdb_worker_ready = 0;
+    spamhaus_dqs_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -12262,6 +12340,12 @@ core_init(const char *path)
             return -1;
         }
         abuseipdb_worker_ready = 1;
+        if (spamhaus_dqs_worker_init("/usr/local/etc/airbotz/provider-secrets.conf") != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous Spamhaus DQS worker");
+            core_shutdown();
+            return -1;
+        }
+        spamhaus_dqs_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -12359,6 +12443,10 @@ core_shutdown(void)
     if (abuseipdb_worker_ready) {
         abuseipdb_worker_shutdown();
         abuseipdb_worker_ready = 0;
+    }
+    if (spamhaus_dqs_worker_ready) {
+        spamhaus_dqs_worker_shutdown();
+        spamhaus_dqs_worker_ready = 0;
     }
     if (ipc_ready) {
         ipc_shutdown();
