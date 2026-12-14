@@ -10632,7 +10632,8 @@ readonly_services_page(char *response, size_t response_size)
         "  fi\n"
         "  if [ -z \"$description\" ] && [ -n \"$rc_script\" ] && [ -r \"$rc_script\" ]; then\n"
         "    description=$(/usr/bin/awk -F'\\\"' '/^desc=\\\"/ { print $2; exit }' \"$rc_script\")\n"
-        "  fi\n"
+        "  fi\n";
+    static const char script_suffix_tail[] =
         "  if [ -z \"$description\" ]; then\n"
         "    case \"$s\" in\n"
         "      pf) description=Firewall de filtrado de paquetes de FreeBSD ;;\n"
@@ -10691,7 +10692,7 @@ readonly_services_page(char *response, size_t response_size)
     struct pollfd pfd;
     time_t deadline;
 
-    script_len = snprintf(script, sizeof(script), "%s%s", script_prefix, script_suffix);
+    script_len = snprintf(script, sizeof(script), "%s%s%s", script_prefix, script_suffix, script_suffix_tail);
     if (script_len < 0 || (size_t)script_len >= sizeof(script))
         return -1;
     if (!response || response_size < 256)
