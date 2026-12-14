@@ -12065,6 +12065,7 @@ core_init(const char *path)
     ssh_ready = 0;
     ipc_ready = 0;
     readonly_ipc_ready = 0;
+    abuseipdb_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -12254,6 +12255,12 @@ core_init(const char *path)
         char readonly_path[104];
         int path_length = snprintf(readonly_path, sizeof(readonly_path),
             "/var/run/airbotz-readonly-%u.sock", cfg.readonly_socket_uid);
+        if (abuseipdb_worker_init("/usr/local/etc/airbotz/provider-secrets.conf") != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous AbuseIPDB worker");
+            core_shutdown();
+            return -1;
+        }
+        abuseipdb_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -12347,6 +12354,10 @@ core_shutdown(void)
     if (readonly_ipc_ready) {
         readonly_ipc_shutdown();
         readonly_ipc_ready = 0;
+    }
+    if (abuseipdb_worker_ready) {
+        abuseipdb_worker_shutdown();
+        abuseipdb_worker_ready = 0;
     }
     if (ipc_ready) {
         ipc_shutdown();
