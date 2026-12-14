@@ -39,6 +39,10 @@
 #include <QMap>
 #include <QDialog>
 #include <QScrollArea>
+#include <QListWidget>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QDir>
 #include <QFont>
 #include <QColor>
 #include <QStyle>
@@ -150,6 +154,9 @@ class AirBotzDashboard final : public QMainWindow {
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
+    QListWidget *logsSourceList{};
+    QLabel *logsOriginBadge{}, *logsSelectedName{}, *logsSelectedPath{}, *logsSelectedInfo{}, *logsCatalogStatus{};
+    QList<QFileInfo> logsSources;
     QLabel *servicesActivityCurrentSummary{}, *servicesActivitySummary{}, *servicesActivityStarts{}, *servicesActivityStops{}, *servicesActivityChanges{};
     quint64 integrityGeneration=0;
     QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
@@ -2914,6 +2921,130 @@ class AirBotzDashboard final : public QMainWindow {
         }
     }
 
+    void updateLogSourceDetails(int row) {
+        if(row<0 || row>=logsSources.size()) {
+            logsOriginBadge->setText("SIN SELECCION");
+            logsOriginBadge->setStyleSheet("background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+            logsSelectedName->setText("Selecciona un archivo de registro");
+            logsSelectedPath->setText("La ruta completa aparecerá aquí.");
+            logsSelectedInfo->setText("El catálogo muestra archivos detectados en las ubicaciones estándar de registros de FreeBSD.");
+            return;
+        }
+        const QFileInfo info=logsSources.at(row);
+        const QString path=info.absoluteFilePath();
+        const bool thirdParty=path.startsWith("/usr/local/var/log/");
+        logsOriginBadge->setText(thirdParty?"TERCEROS · /usr/local":"SISTEMA · /var");
+        logsOriginBadge->setStyleSheet(thirdParty
+            ?"background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"
+            :"background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        logsSelectedName->setText(info.fileName());
+        logsSelectedPath->setText(path);
+        const QString readable=info.isReadable()?"Lectura disponible para este usuario":"Sin permiso de lectura para este usuario";
+        const QString kind=info.isDir()?"Directorio":"Archivo";
+        logsSelectedInfo->setText(QString("%1 · %2 · %3 bytes\nModificado: %4\nOrigen asignado por ubicación: %5")
+            .arg(kind,readable,QString::number(info.size()),
+                 info.lastModified().toString("yyyy-MM-dd HH:mm:ss"),
+                 thirdParty?"Terceros (/usr/local/var/log)":"Sistema (/var/log)"));
+    }
+
+    void refreshLogSources() {
+        if(!logsSourceList) return;
+        logsSourceList->clear();
+        logsSources.clear();
+        const QString roots[]={"/var/log","/usr/local/var/log"};
+        QStringList seen;
+        for(const QString &root:roots) {
+            if(!QDir(root).exists()) continue;
+            QDirIterator iterator(root,
+                QDir::Files|QDir::Hidden|QDir::NoDotAndDotDot|QDir::NoSymLinks,
+                QDirIterator::Subdirectories);
+            while(iterator.hasNext() && logsSources.size()<1000) {
+                iterator.next();
+                const QFileInfo info=iterator.fileInfo();
+                if(!info.isFile() || info.isSymLink()) continue;
+                const QString path=info.absoluteFilePath();
+                if(seen.contains(path)) continue;
+                seen.append(path);
+                logsSources.append(info);
+            }
+        }
+        std::sort(logsSources.begin(),logsSources.end(),[](const QFileInfo &a,const QFileInfo &b) {
+            return a.absoluteFilePath().compare(b.absoluteFilePath(),Qt::CaseInsensitive)<0;
+        });
+        for(const QFileInfo &info:logsSources) {
+            auto *item=new QListWidgetItem(info.fileName()+"\n"+info.absoluteFilePath());
+            item->setToolTip(info.absoluteFilePath());
+            logsSourceList->addItem(item);
+        }
+        logsCatalogStatus->setText(QString("%1 archivos detectados · máximo 1000 · solo lectura")
+            .arg(logsSources.size()));
+        if(logsSources.isEmpty()) updateLogSourceDetails(-1);
+        else {
+            logsSourceList->setCurrentRow(0);
+            updateLogSourceDetails(0);
+        }
+    }
+
+    QWidget *logsPage() {
+        auto *page=new QWidget;
+        auto *layout=new QHBoxLayout(page);
+        layout->setContentsMargins(0,0,0,0);
+        layout->setSpacing(12);
+
+        auto *left=panel();
+        left->setMinimumWidth(310);
+        left->setMaximumWidth(390);
+        auto *leftLayout=new QVBoxLayout(left);
+        leftLayout->setContentsMargins(12,12,12,12);
+        leftLayout->setSpacing(8);
+        leftLayout->addWidget(label("ARCHIVOS DE REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
+        logsCatalogStatus=label("Buscando archivos locales…","font-size:10px;color:#64748b;");
+        leftLayout->addWidget(logsCatalogStatus);
+        logsSourceList=new QListWidget;
+        logsSourceList->setObjectName("logsSourceList");
+        logsSourceList->setSelectionMode(QAbstractItemView::SingleSelection);
+        logsSourceList->setAlternatingRowColors(true);
+        logsSourceList->setSpacing(2);
+        logsSourceList->setWordWrap(true);
+        logsSourceList->setStyleSheet("QListWidget::item{padding:8px 7px;border-bottom:1px solid #edf1f5;} QListWidget::item:selected{background:#eaf2ff;color:#1d4ed8;}");
+        leftLayout->addWidget(logsSourceList,1);
+        auto *right=panel();
+        auto *rightLayout=new QVBoxLayout(right);
+        rightLayout->setContentsMargins(16,14,16,14);
+        rightLayout->setSpacing(10);
+        auto *header=new QHBoxLayout;
+        header->addWidget(label("INFORMACION DEL REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
+        header->addStretch();
+        logsOriginBadge=label("SIN SELECCION","background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        header->addWidget(logsOriginBadge);
+        rightLayout->addLayout(header);
+        logsSelectedName=label("Selecciona un archivo","font-size:17px;font-weight:750;color:#172338;");
+        rightLayout->addWidget(logsSelectedName);
+        logsSelectedPath=label("Ruta completa","font-size:10px;color:#475569;");
+        logsSelectedPath->setWordWrap(true);
+        logsSelectedPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        rightLayout->addWidget(logsSelectedPath);
+        auto *separator=new QFrame;
+        separator->setFrameShape(QFrame::HLine);
+        separator->setStyleSheet("color:#e5eaf1;");
+        rightLayout->addWidget(separator);
+        logsSelectedInfo=label("Selecciona un archivo para consultar su procedencia y metadatos.","font-size:11px;color:#64748b;");
+        logsSelectedInfo->setWordWrap(true);
+        logsSelectedInfo->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+        rightLayout->addWidget(logsSelectedInfo);
+        rightLayout->addStretch();
+        auto *notice=label("Visor de contenido pendiente: esta fase solo descubre y clasifica archivos. No abre, modifica ni elimina registros.","font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:7px;padding:10px;");
+        notice->setWordWrap(true);
+        rightLayout->addWidget(notice);
+        layout->addWidget(left);
+        layout->addWidget(right,1);
+        QObject::connect(logsSourceList,&QListWidget::currentRowChanged,this,[this](int row) {
+            updateLogSourceDetails(row);
+        });
+        refreshLogSources();
+        return page;
+    }
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -3072,20 +3203,7 @@ public:
             {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","12:39"},{"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","12:40"},{"system-file.txt","SIN AMENAZAS (DEMO)","—","12:40"}},
             "Motor, análisis, detecciones y cuarentena son datos ficticios. No existe un análisis antivirus real ni se ha accedido a archivos del sistema."));
         pages->addWidget(servicesDemoPage());
-        auto *logsPage=new QWidget;
-        auto *logsLayout=new QVBoxLayout(logsPage);
-        logsLayout->setContentsMargins(0,0,0,0);
-        auto *logsPanel=panel();
-        auto *logsPanelLayout=new QVBoxLayout(logsPanel);
-        logsPanelLayout->setContentsMargins(16,14,16,14);
-        logsPanelLayout->setSpacing(8);
-        logsPanelLayout->addWidget(label("Visor de registros del sistema","font-size:15px;font-weight:750;color:#172338;"));
-        auto *logsNotice=label("Sección pendiente de implementación. Mostrará registros reales de arranque, kernel, autenticación, seguridad, red, firewall, servicios y aplicaciones. No se muestran datos ficticios ni se modifican archivos de registro.", "font-size:11px;color:#64748b;");
-        logsNotice->setWordWrap(true);
-        logsPanelLayout->addWidget(logsNotice);
-        logsLayout->addWidget(logsPanel);
-        logsLayout->addStretch();
-        pages->addWidget(logsPage);
+        pages->addWidget(logsPage());
         rv->addWidget(pages,1);
         servicesRefreshTimer=new QTimer(this);
         servicesRefreshTimer->setInterval(30000);
