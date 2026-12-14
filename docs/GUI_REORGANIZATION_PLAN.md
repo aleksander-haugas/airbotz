@@ -267,9 +267,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ## 9. Current progress
 
-The inventory and target structure are documented. The first navigation implementation is committed; local compilation and manual GUI verification are pending.
+The inventory and target structure are documented. The first navigation implementation is committed. Local `make gui` and `make test` completed successfully; three root-only integration tests were skipped. Manual GUI verification remains pending.
 
-**Current roadmap status:** Phase 0 is complete. Phase 1 navigation skeleton is implemented in source, pending local build and manual verification. Visual comparison remains pending because no baseline screenshot was supplied.
+**Current roadmap status:** Phase 0 is complete. Phase 1 navigation skeleton is implemented and builds successfully; automated project tests completed. The final Phase 1 acceptance check remains manual verification of all six sections, nested tabs and quick links. Visual comparison remains pending because no baseline screenshot was supplied.
 
 
 ### 0.1 Baseline captured on 2026-12-14
@@ -298,6 +298,6 @@ The inventory and target structure are documented. The first navigation implemen
 
 **Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. IPC command formats and backend behavior are unchanged.
 
-**Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment). Local build and manual GUI verification are still pending.
+**Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment). Local validation on FreeBSD: `make gui` completed successfully and `make test` completed successfully. `test_readonly_ipc`, `test_ipc` and `test_status` were skipped because root privileges were unavailable. Manual GUI verification remains pending.
 
 **Visual baseline:** no screenshot was supplied. The source-level review above is the available baseline; visual comparison remains pending manual review after the first navigation build.
