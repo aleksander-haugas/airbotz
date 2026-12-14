@@ -44,6 +44,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <net/if_types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <openssl/err.h>
@@ -10935,10 +10936,155 @@ readonly_connections_page(char *response, size_t response_size)
     return 0;
 }
 
+/* Bounded, read-only interface inventory for the dashboard. */
+static int
+readonly_interfaces_page(char *response, size_t response_size)
+{
+    struct interface_record {
+        char name[IFNAMSIZ];
+        char type[24];
+        char state[32];
+        char mac[32];
+        char ipv4[INET_ADDRSTRLEN];
+        char ipv6[INET6_ADDRSTRLEN + IFNAMSIZ + 2];
+        char mtu[16];
+        unsigned int flags;
+        unsigned char link_type;
+    } records[128];
+    struct ifaddrs *interfaces = NULL, *ifa;
+    char payload[32768];
+    size_t count = 0, payload_used = 0, i;
+    int control = -1, n;
+
+    if (!response || response_size < 128) return -1;
+    if (getifaddrs(&interfaces) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR interface inventory unavailable: %s\n", strerror(errno));
+        return -1;
+    }
+    control = socket(AF_INET, SOCK_DGRAM, 0);
+    memset(records, 0, sizeof(records));
+    for (ifa = interfaces; ifa; ifa = ifa->ifa_next) {
+        struct interface_record *record = NULL;
+        if (!ifa->ifa_name || !ifa->ifa_name[0]) continue;
+        for (i = 0; i < count; i++) {
+            if (strcmp(records[i].name, ifa->ifa_name) == 0) {
+                record = &records[i];
+                break;
+            }
+        }
+        if (!record) {
+            if (count >= sizeof(records) / sizeof(records[0])) {
+                freeifaddrs(interfaces);
+                if (control >= 0) close(control);
+                (void)snprintf(response, response_size,
+                    "ERROR interface inventory exceeds supported limit\n");
+                return -1;
+            }
+            record = &records[count++];
+            (void)snprintf(record->name, sizeof(record->name), "%s", ifa->ifa_name);
+            record->flags = ifa->ifa_flags;
+            (void)snprintf(record->state, sizeof(record->state), "%s%s",
+                (ifa->ifa_flags & IFF_UP) ? "UP" : "DOWN",
+                (ifa->ifa_flags & IFF_RUNNING) ? " / RUNNING" : "");
+            if (control >= 0) {
+                struct ifreq request;
+                memset(&request, 0, sizeof(request));
+                (void)snprintf(request.ifr_name, sizeof(request.ifr_name), "%s", ifa->ifa_name);
+                if (ioctl(control, SIOCGIFMTU, &request) == 0)
+                    (void)snprintf(record->mtu, sizeof(record->mtu), "%d", request.ifr_mtu);
+            }
+            if (strncmp(ifa->ifa_name, "lo", 2) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "Loopback");
+            else if (strncmp(ifa->ifa_name, "bridge", 6) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "Bridge");
+            else if (strncmp(ifa->ifa_name, "vlan", 4) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "VLAN");
+            else if (strncmp(ifa->ifa_name, "wlan", 4) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "Wi-Fi");
+            else if (strncmp(ifa->ifa_name, "tun", 3) == 0 ||
+                     strncmp(ifa->ifa_name, "tap", 3) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "Tunnel / TAP");
+            else if (strncmp(ifa->ifa_name, "epair", 5) == 0 ||
+                     strncmp(ifa->ifa_name, "vtnet", 5) == 0)
+                (void)snprintf(record->type, sizeof(record->type), "Virtual Ethernet");
+            else
+                (void)snprintf(record->type, sizeof(record->type), "Other");
+        }
+        if (!ifa->ifa_addr) continue;
+        if (ifa->ifa_addr->sa_family == AF_LINK) {
+            const struct sockaddr_dl *link =
+                (const struct sockaddr_dl *)ifa->ifa_addr;
+            record->link_type = link->sdl_type;
+            if (link->sdl_alen == 6 && !record->mac[0]) {
+                const unsigned char *address =
+                    (const unsigned char *)LLADDR(link);
+                (void)snprintf(record->mac, sizeof(record->mac),
+                    "%02x:%02x:%02x:%02x:%02x:%02x",
+                    address[0], address[1], address[2],
+                    address[3], address[4], address[5]);
+            }
+            if (strcmp(record->type, "Other") == 0 && link->sdl_type == IFT_ETHER)
+                (void)snprintf(record->type, sizeof(record->type), "Ethernet");
+        } else if (ifa->ifa_addr->sa_family == AF_INET && !record->ipv4[0]) {
+            const struct sockaddr_in *address =
+                (const struct sockaddr_in *)ifa->ifa_addr;
+            if (!inet_ntop(AF_INET, &address->sin_addr,
+                    record->ipv4, sizeof(record->ipv4)))
+                record->ipv4[0] = '\0';
+        } else if (ifa->ifa_addr->sa_family == AF_INET6 && !record->ipv6[0]) {
+            const struct sockaddr_in6 *address =
+                (const struct sockaddr_in6 *)ifa->ifa_addr;
+            char text[INET6_ADDRSTRLEN];
+            if (inet_ntop(AF_INET6, &address->sin6_addr, text, sizeof(text))) {
+                if (IN6_IS_ADDR_LINKLOCAL(&address->sin6_addr))
+                    (void)snprintf(record->ipv6, sizeof(record->ipv6),
+                        "%s%%%s", text, record->name);
+                else
+                    (void)snprintf(record->ipv6, sizeof(record->ipv6), "%s", text);
+            }
+        }
+    }
+    freeifaddrs(interfaces);
+    if (control >= 0) close(control);
+
+    for (i = 0; i < count; i++) {
+        struct interface_record *record = &records[i];
+        n = snprintf(payload + payload_used, sizeof(payload) - payload_used,
+            "%s%s@%s@%s@%s@%s@%s@%s",
+            i ? "\n" : "", record->name,
+            record->type[0] ? record->type : "Other",
+            record->state[0] ? record->state : "UNKNOWN",
+            record->mac[0] ? record->mac : "-",
+            record->ipv4[0] ? record->ipv4 : "-",
+            record->ipv6[0] ? record->ipv6 : "-",
+            record->mtu[0] ? record->mtu : "-");
+        if (n < 0 || (size_t)n >= sizeof(payload) - payload_used)
+            return -1;
+        payload_used += (size_t)n;
+    }
+    n = snprintf(response, response_size,
+        "OK schema=1 interfaces_total=%zu interfaces_count=%zu",
+        count, count);
+    if (n < 0 || (size_t)n >= response_size) return -1;
+    {
+        size_t used = (size_t)n;
+        if (audit_page_append_b64(response, response_size, &used,
+                "interfaces_b64", payload, payload_used) != 0 ||
+            used + 2U > response_size)
+            return -1;
+        response[used++] = '\n';
+        response[used] = '\0';
+    }
+    return 0;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strcmp(request, "INTERFACES_PAGE") == 0)
+        return readonly_interfaces_page(response, response_size);
     if (request && strcmp(request, "CONNECTIONS_PAGE") == 0)
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
