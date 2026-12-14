@@ -22,6 +22,7 @@
 #include "notify_publisher.h"
 #include "integrity_baseline.h"
 #include "integrity_db.h"
+#include "abuseipdb_worker.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -66,6 +67,7 @@ static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
 static int readonly_ipc_ready;
+static int abuseipdb_worker_ready;
 
 struct network_capture_slot {
     int descriptor;
@@ -11100,6 +11102,76 @@ readonly_interfaces_page(char *response, size_t response_size)
     return 0;
 }
 
+static const char *
+abuseipdb_job_state_name(enum abuseipdb_job_state state)
+{
+    switch (state) {
+    case ABUSEIPDB_JOB_PENDING: return "PENDING";
+    case ABUSEIPDB_JOB_COMPLETE: return "COMPLETE";
+    case ABUSEIPDB_JOB_HTTP_ERROR: return "HTTP_ERROR";
+    case ABUSEIPDB_JOB_TRANSPORT_ERROR: return "TRANSPORT_ERROR";
+    case ABUSEIPDB_JOB_INVALID: return "INVALID";
+    case ABUSEIPDB_JOB_TOO_LARGE: return "TOO_LARGE";
+    case ABUSEIPDB_JOB_NO_CREDENTIALS: return "NO_CREDENTIALS";
+    case ABUSEIPDB_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_abuseipdb_request(const char *request, char *response,
+                           size_t response_size)
+{
+    const char *address;
+    struct abuseipdb_job_result result;
+    size_t used;
+    int n;
+
+    if (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0) {
+        address = request + 20;
+        if (!*address || strchr(address, ' ') ||
+            abuseipdb_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable IP reputation request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=abuseipdb state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0) {
+        address = request + 21;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid IP reputation status request\n");
+            return -1;
+        }
+        if (abuseipdb_worker_status(address, &result) != 0 &&
+            result.state != ABUSEIPDB_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR IP reputation status unavailable\n");
+            return -1;
+        }
+        n = snprintf(response, response_size,
+            "OK provider=abuseipdb state=%s http_status=%ld body_length=%zu",
+            abuseipdb_job_state_name(result.state), result.http_status,
+            result.body_length);
+        if (n < 0 || (size_t)n >= response_size)
+            return -1;
+        used = (size_t)n;
+        if (result.body_length > 0 &&
+            audit_page_append_b64(response, response_size, &used,
+                "body_b64", result.body, result.body_length) != 0)
+            return -1;
+        if (used + 2U > response_size)
+            return -1;
+        response[used++] = '\n';
+        response[used] = '\0';
+        return 0;
+    }
+    return 1;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
@@ -11110,6 +11182,9 @@ handle_readonly_status(const char *request, char *response,
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
+    if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
+                    strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
+        return readonly_abuseipdb_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
