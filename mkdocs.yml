@@ -51,6 +51,7 @@ nav:
   - Architecture and interfaces:
       - Interfaces: INTERFACES.md
       - Qt 6 GUI: GUI_QT6.md
+      - GUI reorganization roadmap: GUI_REORGANIZATION_PLAN.md
       - Normalized event contract: NORMALIZED_EVENT_CONTRACT.md
       - Daemon resource review: DAEMON_RESOURCE_REVIEW.md
   - Components:
