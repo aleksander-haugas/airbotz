@@ -2779,7 +2779,7 @@ public:
         auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
         auto *top = new QHBoxLayout;
         auto *titles = new QVBoxLayout; titles->setSpacing(2);
-        pageTitle = label("Resumen general", "font-size:22px;font-weight:750;color:#172338;");
+        pageTitle = label("Inicio", "font-size:22px;font-weight:750;color:#172338;");
         titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
         daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
