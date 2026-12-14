@@ -2142,7 +2142,7 @@ run_provider_credentials_cli(int argc, char **argv)
         goto out;
     }
     if (provider_secret_prompt("API key", first, sizeof(first)) != 0 ||
-        !provider_secrets_validate_value(first)) {
+        first[0] == '\0' || !provider_secrets_validate_value(first)) {
         fprintf(stderr, "Invalid or empty API key; no changes made.\\n");
         goto out;
     }
