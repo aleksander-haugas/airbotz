@@ -93,10 +93,13 @@ The target is a grouping proposal. Existing features must be moved without losin
 
 ### 5.2 Red y Firewall
 
+- Resumen.
+- Interfaces.
 - LAN / ARP.
-- Conexiones locales.
+- Conexiones.
 - PF / Firewall.
-- Actividad de red (future, only if a distinct useful view is implemented; do not duplicate existing capture counters without added value).
+
+The Interfaces view discovers the host's interfaces locally through FreeBSD system APIs. It is read-only and does not depend on the daemon's `INTERFACES_PAGE` IPC response. The inventory includes interface identity/type, state, MAC, IP addresses and MTU where available. Interface names and types must be discovered dynamically; do not hardcode Linux device names or assume a fixed set of FreeBSD drivers.
 
 ### 5.3 Seguridad
 
@@ -193,7 +196,7 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 - [ ] Verify Inicio summary and quick links after all navigation indices change.
 - [ ] Verify Red y Firewall / Resumen metrics and refresh behavior.
-- [ ] Verify Interfaces inventory against the host's actual interfaces and available addresses.
+- [x] Verify Interfaces inventory against the host's actual interfaces and available addresses; user confirmed the displayed information is correct.
 - [ ] Verify LAN / ARP data, pagination and device history.
 - [ ] Verify local socket display and limits in Conexiones.
 - [ ] Verify PF state, rules, counters, pagination and refresh behavior in Firewall.
@@ -286,9 +289,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ## 9. Current progress
 
-The six-section navigation skeleton is implemented, built, installed and manually checked by the user. Red y Firewall now has five tabs, including a dynamically discovered read-only interface inventory. Seguridad and Servicios retain their grouped tabs. Tab-bar backgrounds were adjusted for light surfaces, and tab icons were added with stronger color contrast; the user confirmed the icons are clearly visible. The interface inventory backend and GUI compile, but host-level data correctness and the moved views still require functional verification.
+The six-section navigation skeleton is implemented, built, installed and manually checked by the user. Red y Firewall has five tabs. Its Interfaces tab now queries FreeBSD locally through native system APIs rather than relying on daemon IPC. The user checked the result against the host's actual interface information and confirmed it is correct. Seguridad and Servicios retain their grouped tabs. Tab-bar backgrounds were adjusted for light surfaces, and tab icons were added with stronger color contrast; the user confirmed the icons are clearly visible.
 
-**Current roadmap status:** Phase 0 and Phase 1 are complete. `make gui` completed successfully after the tab icon contrast change, and the user visually confirmed icon visibility. `make test` was completed successfully earlier in this UI cycle, with three root-only integration tests skipped. Phase 2 functional verification is next, beginning with the network section's data and refresh behavior.
+**Current roadmap status:** Phase 0 and Phase 1 are complete. In Phase 2, the Interfaces inventory has passed user verification against the host's real interfaces and addresses. Other moved views still require functional verification. The latest `make gui` completed successfully after the native interface query compile fixes. The earlier full `make test` completed successfully, with three root-only integration tests skipped because the run was not root. The next verification item is Red y Firewall / Resumen, followed by LAN / ARP.
 
 
 ### 0.1 Baseline captured on 2026-12-14
@@ -315,7 +318,7 @@ The six-section navigation skeleton is implemented, built, installed and manuall
 | Initial refresh | Network, audit, vulnerability, dashboard and firewall refreshes are requested during construction |
 | IPC data families | `STATUS`, `LAN_PAGE`, `CONNECTIONS_PAGE`, `AUDIT_PAGE`, `VULN_PAGE`, `INTEGRITY_SUMMARY`, `INTEGRITY_RESULT`, `PF_RULES_PAGE`, `SERVICES_PAGE`, and `INTERFACES_PAGE` |
 
-**Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. IPC command formats and backend behavior are unchanged.
+**Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. The GUI's interface inventory is local and does not use the daemon IPC command. The daemon-side `INTERFACES_PAGE` handler remains separate and is not required by the GUI.
 
 **Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment), and `a7d6a2c8` (restore Services page in the navigation stack). Local validation on FreeBSD: `make gui` and `make test` completed successfully; `sudo make install-gui` completed successfully. `test_readonly_ipc`, `test_ipc` and `test_status` were skipped because root privileges were unavailable. User manually confirmed the six sections and four Servicios tabs are visible.
 
@@ -323,3 +326,6 @@ The six-section navigation skeleton is implemented, built, installed and manuall
 
 
 **Latest UI verification:** commit `371dec28` adds higher-contrast tinted icons to the nested tabs. The user confirmed the result is visually clear; the local `make gui` build completed without warnings or errors.
+
+
+**Native interface discovery:** commits `dc7aa75b`, `a2bd688e` and `8dce1ebb` moved interface enumeration into the GUI using FreeBSD APIs and fixed the platform-specific compile issues. The user pulled the fix, built `make gui` successfully, launched the dashboard and confirmed the displayed interface information is correct.
