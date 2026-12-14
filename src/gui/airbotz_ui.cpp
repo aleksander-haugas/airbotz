@@ -26,6 +26,16 @@
 #include <QFontDatabase>
 #include <functional>
 #include <unistd.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/if_dl.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <cerrno>
+#include <cstring>
+#include <QMap>
 #include <QDialog>
 #include <QScrollArea>
 #include <QFont>
@@ -1010,49 +1020,111 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void refreshNetworkInterfaces() {
-        if(networkInterfacesQueryActive || !networkInterfacesTable) return;
-        networkInterfacesQueryActive=true;
-        requestIpc("INTERFACES_PAGE",[this](const QByteArray &line) {
-            networkInterfacesQueryActive=false;
-            networkInterfacesTable->clearContents();
-            networkInterfacesTable->setRowCount(0);
-            if(!line.startsWith("OK schema=1")) {
-                networkInterfacesStatus->setText("Inventario de interfaces no disponible: "+QString::fromUtf8(line).trimmed());
-                return;
-            }
-            const auto fields=ipcFields(line);
-            bool totalOk=false;
-            const qulonglong total=fields.value("interfaces_total").toULongLong(&totalOk);
-            const QByteArray decoded=QByteArray::fromBase64(fields.value("interfaces_b64").toLatin1());
-            if(!totalOk || total>128 || decoded.size()>32768) {
-                networkInterfacesStatus->setText("Respuesta de interfaces no válida; datos descartados.");
-                return;
-            }
-            const QList<QByteArray> records=decoded.split('\n');
-            int row=0;
-            for(const QByteArray &record:records) {
-                if(record.isEmpty()) continue;
-                const QList<QByteArray> cells=record.split('@');
-                if(cells.size()!=7 || row>=128) continue;
-                QStringList values;
-                for(const QByteArray &cell:cells) values.append(QString::fromLocal8Bit(cell));
-                if(values.at(0).isEmpty() || values.at(0).contains(QRegularExpression("[\\r\\n@]"))) continue;
-                const int targetRow=networkInterfacesTable->rowCount();
-                networkInterfacesTable->insertRow(targetRow);
-                for(int col=0;col<values.size();++col) {
-                    const QString value=values.at(col).isEmpty()?"—":values.at(col);
-                    auto *item=new QTableWidgetItem(value);
-                    if(col==0 || col==3 || col==4 || col==5)
-                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                    if(col==2)
-                        item->setForeground(value.startsWith("UP")?QColor("#15803d"):QColor("#64748b"));
-                    networkInterfacesTable->setItem(targetRow,col,item);
+        if(!networkInterfacesTable) return;
+        networkInterfacesTable->setUpdatesEnabled(false);
+        networkInterfacesTable->clearContents();
+        networkInterfacesTable->setRowCount(0);
+
+        struct InterfaceRecord {
+            QString type{"Other"};
+            QString state{"UNKNOWN"};
+            QString mac{"-"};
+            QString ipv4{"-"};
+            QString ipv6{"-"};
+            QString mtu{"-"};
+        };
+        QMap<QString,InterfaceRecord> inventory;
+        struct ifaddrs *interfaces=nullptr;
+        if(getifaddrs(&interfaces)!=0) {
+            networkInterfacesStatus->setText(
+                QString("No se pudo consultar el inventario nativo: %1")
+                    .arg(QString::fromLocal8Bit(strerror(errno))));
+            networkInterfacesTable->setUpdatesEnabled(true);
+            return;
+        }
+
+        const int control=socket(AF_INET,SOCK_DGRAM,0);
+        for(struct ifaddrs *ifa=interfaces;ifa;ifa=ifa->ifa_next) {
+            if(!ifa->ifa_name || !ifa->ifa_name[0]) continue;
+            const QString name=QString::fromLocal8Bit(ifa->ifa_name);
+            auto it=inventory.find(name);
+            if(it==inventory.end()) {
+                InterfaceRecord record;
+                const unsigned int flags=ifa->ifa_flags;
+                if(flags & IFF_UP)
+                    record.state=(flags & IFF_RUNNING)?"UP / RUNNING":"UP / SIN ENLACE";
+                else
+                    record.state="DOWN";
+                if(name=="lo0" || name.startsWith("lo"))
+                    record.type="Loopback";
+                else if(name.startsWith("bridge"))
+                    record.type="Bridge";
+                else if(name.startsWith("vlan"))
+                    record.type="VLAN";
+                else if(name.startsWith("wlan"))
+                    record.type="Wi-Fi";
+                else if(name.startsWith("epair") || name.startsWith("vtnet") ||
+                        name.startsWith("tap") || name.startsWith("tun"))
+                    record.type="Virtual";
+                else if(name.startsWith("pflog"))
+                    record.type="Firewall log";
+                if(control>=0) {
+                    struct ifreq request{};
+                    const QByteArray nativeName=name.toLocal8Bit();
+                    qstrncpy(request.ifr_name,nativeName.constData(),sizeof(request.ifr_name));
+                    if(ioctl(control,SIOCGIFMTU,&request)==0)
+                        record.mtu=QString::number(request.ifr_mtu);
                 }
-                ++row;
+                it=inventory.insert(name,record);
             }
-            networkInterfacesStatus->setText(QString("%1 interfaces detectadas · datos reales del sistema · consulta de solo lectura.")
-                .arg(total));
-        },65536);
+            if(!ifa->ifa_addr) continue;
+            if(ifa->ifa_addr->sa_family==AF_LINK) {
+                const auto *link=reinterpret_cast<const sockaddr_dl*>(ifa->ifa_addr);
+                if(link->sdl_alen==6 && it->mac=="-") {
+                    const auto *address=reinterpret_cast<const unsigned char*>(LLADDR(link));
+                    it->mac=QString("%1:%2:%3:%4:%5:%6")
+                        .arg(address[0],2,16,QChar('0')).arg(address[1],2,16,QChar('0'))
+                        .arg(address[2],2,16,QChar('0')).arg(address[3],2,16,QChar('0'))
+                        .arg(address[4],2,16,QChar('0')).arg(address[5],2,16,QChar('0')).toLower();
+                }
+                if(it->type=="Other" && link->sdl_type==IFT_ETHER)
+                    it->type="Ethernet";
+            } else if(ifa->ifa_addr->sa_family==AF_INET && it->ipv4=="-") {
+                char address[INET_ADDRSTRLEN]{};
+                const auto *sin=reinterpret_cast<const sockaddr_in*>(ifa->ifa_addr);
+                if(inet_ntop(AF_INET,&sin->sin_addr,address,sizeof(address)))
+                    it->ipv4=QString::fromLatin1(address);
+            } else if(ifa->ifa_addr->sa_family==AF_INET6 && it->ipv6=="-") {
+                char address[INET6_ADDRSTRLEN]{};
+                const auto *sin6=reinterpret_cast<const sockaddr_in6*>(ifa->ifa_addr);
+                if(inet_ntop(AF_INET6,&sin6->sin6_addr,address,sizeof(address))) {
+                    it->ipv6=QString::fromLatin1(address);
+                    if(IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
+                        it->ipv6+=QString("%%")+name;
+                }
+            }
+        }
+        freeifaddrs(interfaces);
+        if(control>=0) close(control);
+
+        for(auto it=inventory.cbegin();it!=inventory.cend();++it) {
+            const QStringList values={it.key(),it->type,it->state,it->mac,it->ipv4,it->ipv6,it->mtu};
+            const int row=networkInterfacesTable->rowCount();
+            networkInterfacesTable->insertRow(row);
+            for(int col=0;col<values.size();++col) {
+                auto *item=new QTableWidgetItem(values.at(col));
+                if(col==0 || col==3 || col==4 || col==5)
+                    item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==2)
+                    item->setForeground(it->state.contains("RUNNING")?
+                        QColor("#15803d"):QColor("#64748b"));
+                networkInterfacesTable->setItem(row,col,item);
+            }
+        }
+        networkInterfacesTable->setUpdatesEnabled(true);
+        networkInterfacesStatus->setText(
+            QString("%1 interfaces detectadas · consulta nativa de FreeBSD · solo lectura.")
+                .arg(inventory.size()));
     }
 
     void refreshNetworkLan() {
