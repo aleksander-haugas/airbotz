@@ -67,8 +67,9 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
     QLabel *daemonBadge{}, *daemonStateLabel{};
-    QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{};
-    QLabel *networkConnectionsStatus{};
+    QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
+    QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
+    bool networkInterfacesQueryActive=false;
     bool networkConnectionsQueryActive=false;
     QDialog *networkHistoryDialog{};
     QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
@@ -657,6 +658,12 @@ class AirBotzDashboard final : public QMainWindow {
                 background:#f8fafc;
             }
         )");
+        auto *summaryTab=new QWidget(networkTabs);
+        auto *summaryLayout=new QVBoxLayout(summaryTab);
+        summaryLayout->setContentsMargins(0,8,0,0); summaryLayout->setSpacing(8);
+        auto *interfacesTab=new QWidget(networkTabs);
+        auto *interfacesLayout=new QVBoxLayout(interfacesTab);
+        interfacesLayout->setContentsMargins(0,8,0,0); interfacesLayout->setSpacing(8);
         auto *arpTab=new QWidget(networkTabs);
         auto *arpLayout=new QVBoxLayout(arpTab);
         arpLayout->setContentsMargins(0,8,0,0); arpLayout->setSpacing(8);
@@ -677,12 +684,12 @@ class AirBotzDashboard final : public QMainWindow {
         addMetric(r1,"RED ASOCIADA",&networkContextValue,"SSID y BSSID del punto de acceso local.");
         addMetric(r1,"GATEWAY PREDETERMINADO",&networkGatewayValue,"Estado y dirección de la puerta de enlace.");
         addMetric(r1,"PAQUETES OBSERVADOS",&networkPacketsValue,"Contador acumulado de captura pasiva.");
-        arpLayout->addLayout(r1);
+        summaryLayout->addLayout(r1);
         auto *r2=new QHBoxLayout; r2->setSpacing(8);
         addMetric(r2,"DISPOSITIVOS ONLINE",&networkOnlineValue,"Observados durante los últimos cinco minutos.");
         addMetric(r2,"DISPOSITIVOS OFFLINE",&networkOfflineValue,"Sin observaciones recientes.");
         addMetric(r2,"REGISTROS IP PERSISTENTES",&networkIpRecordsValue,"Histórico de IP asociadas a las MAC.");
-        arpLayout->addLayout(r2);
+        summaryLayout->addLayout(r2);
         auto *lan=panel(); auto *lb=new QVBoxLayout(lan);
         lb->setContentsMargins(12,9,12,9); lb->setSpacing(6);
         auto *head=new QHBoxLayout;
@@ -796,11 +803,43 @@ class AirBotzDashboard final : public QMainWindow {
         addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
         addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
         addMetric(health,"ERRORES DE CAPTURA",&networkReadErrorsValue,"Errores al leer las interfaces.");
-        arpLayout->addLayout(health);
+        summaryLayout->addLayout(health);
+        auto *summaryNote=label("Telemetría pasiva y métricas del daemon. La vista no realiza sondeos activos ni modifica la configuración de red.","font-size:10px;color:#64748b;");
+        summaryNote->setWordWrap(true); summaryLayout->addWidget(summaryNote);
         auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. AirBotz no realiza sondeos activos.","font-size:10px;color:#64748b;");
         note->setWordWrap(true); arpLayout->addWidget(note);
-        networkTabs->addTab(arpTab,"ARP");
+        auto *interfacesPanel=panel();
+        auto *interfacesPanelLayout=new QVBoxLayout(interfacesPanel);
+        interfacesPanelLayout->setContentsMargins(12,10,12,10);
+        interfacesPanelLayout->setSpacing(7);
+        interfacesPanelLayout->addWidget(label("Interfaces de red detectadas en FreeBSD","font-size:14px;font-weight:750;color:#172338;"));
+        networkInterfacesStatus=label("Consultando interfaces del sistema…","font-size:10px;color:#64748b;");
+        networkInterfacesStatus->setWordWrap(true);
+        interfacesPanelLayout->addWidget(networkInterfacesStatus);
+        networkInterfacesTable=new QTableWidget(0,7);
+        networkInterfacesTable->setHorizontalHeaderLabels({"INTERFAZ","TIPO","ESTADO","MAC","IPv4","IPv6","MTU"});
+        networkInterfacesTable->verticalHeader()->hide();
+        networkInterfacesTable->setShowGrid(false);
+        networkInterfacesTable->setAlternatingRowColors(true);
+        networkInterfacesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkInterfacesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkInterfacesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        networkInterfacesTable->horizontalHeader()->setStretchLastSection(true);
+        networkInterfacesTable->verticalHeader()->setDefaultSectionSize(30);
+        networkInterfacesTable->setMinimumHeight(300);
+        networkInterfacesTable->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        interfacesPanelLayout->addWidget(networkInterfacesTable,1);
+        auto *interfacesNote=label("Inventario dinámico mediante APIs de FreeBSD. Incluye interfaces físicas, virtuales, Wi-Fi, bridges, VLAN, túneles y loopback cuando el sistema las expone. Solo lectura.","font-size:10px;color:#64748b;");
+        interfacesNote->setWordWrap(true);
+        interfacesPanelLayout->addWidget(interfacesNote);
+        interfacesLayout->addWidget(interfacesPanel,1);
+
+        networkTabs->addTab(summaryTab,"Resumen");
+        networkTabs->addTab(interfacesTab,"Interfaces");
+        networkTabs->addTab(arpTab,"LAN / ARP");
         networkTabs->addTab(connectionsTab,"Conexiones");
+        networkTabs->addTab(firewallPage(),"Firewall");
+        networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
             if(networkLanOffset>=25) { networkLanOffset-=25; refreshNetworkLan(); }
@@ -943,8 +982,55 @@ class AirBotzDashboard final : public QMainWindow {
             networkKernelValue->setText(x.value("network_kernel_dropped","—"));
             networkReadErrorsValue->setText(x.value("network_read_errors","—"));
         });
+        refreshNetworkInterfaces();
         refreshNetworkLan();
         refreshNetworkConnections();
+    }
+
+    void refreshNetworkInterfaces() {
+        if(networkInterfacesQueryActive || !networkInterfacesTable) return;
+        networkInterfacesQueryActive=true;
+        requestIpc("INTERFACES_PAGE",[this](const QByteArray &line) {
+            networkInterfacesQueryActive=false;
+            networkInterfacesTable->clearContents();
+            networkInterfacesTable->setRowCount(0);
+            if(!line.startsWith("OK schema=1")) {
+                networkInterfacesStatus->setText("Inventario de interfaces no disponible: "+QString::fromUtf8(line).trimmed());
+                return;
+            }
+            const auto fields=ipcFields(line);
+            bool totalOk=false;
+            const qulonglong total=fields.value("interfaces_total").toULongLong(&totalOk);
+            const QByteArray decoded=QByteArray::fromBase64(fields.value("interfaces_b64").toLatin1());
+            if(!totalOk || total>128 || decoded.size()>32768) {
+                networkInterfacesStatus->setText("Respuesta de interfaces no válida; datos descartados.");
+                return;
+            }
+            const QList<QByteArray> records=decoded.split('\\n');
+            int row=0;
+            for(const QByteArray &record:records) {
+                if(record.isEmpty()) continue;
+                const QList<QByteArray> cells=record.split('@');
+                if(cells.size()!=7 || row>=128) continue;
+                QStringList values;
+                for(const QByteArray &cell:cells) values.append(QString::fromLocal8Bit(cell));
+                if(values.at(0).isEmpty() || values.at(0).contains(QRegularExpression("[\\r\\n@]"))) continue;
+                const int targetRow=networkInterfacesTable->rowCount();
+                networkInterfacesTable->insertRow(targetRow);
+                for(int col=0;col<values.size();++col) {
+                    const QString value=values.at(col).isEmpty()?"—":values.at(col);
+                    auto *item=new QTableWidgetItem(value);
+                    if(col==0 || col==3 || col==4 || col==5)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    if(col==2)
+                        item->setForeground(value.startsWith("UP")?QColor("#15803d"):QColor("#64748b"));
+                    networkInterfacesTable->setItem(targetRow,col,item);
+                }
+                ++row;
+            }
+            networkInterfacesStatus->setText(QString("%1 interfaces detectadas · datos reales del sistema · consulta de solo lectura.")
+                .arg(total));
+        },65536);
     }
 
     void refreshNetworkLan() {
@@ -2680,7 +2766,7 @@ class AirBotzDashboard final : public QMainWindow {
         pageTitle->setText(titles[pageIndex]);
         if(pageIndex==PageHome) refreshDashboardSummary();
         if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
-        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==1) refreshFirewallPage();
+        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==4) refreshFirewallPage();
         if(pageIndex==PageServices) {
             refreshServicesPage();
             if(servicesRefreshTimer) servicesRefreshTimer->start();
@@ -2791,15 +2877,7 @@ public:
         pages = new QStackedWidget; pages->setObjectName("pages");
         pages->addWidget(dashboardPage());
 
-        auto *networkFirewallPage=new QWidget;
-        auto *networkFirewallLayout=new QVBoxLayout(networkFirewallPage);
-        networkFirewallLayout->setContentsMargins(0,0,0,0);
-        networkFirewallTabs=new QTabWidget(networkFirewallPage);
-        networkFirewallTabs->setDocumentMode(true);
-        networkFirewallTabs->addTab(networkPage(),"Red");
-        networkFirewallTabs->addTab(firewallPage(),"Firewall");
-        networkFirewallLayout->addWidget(networkFirewallTabs);
-        pages->addWidget(networkFirewallPage);
+        pages->addWidget(networkPage());
 
         auto *securityPage=new QWidget;
         auto *securityLayout=new QVBoxLayout(securityPage);
@@ -2843,7 +2921,7 @@ public:
             navigateToPage(i);
         });
         QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
-            if(pages && pages->currentIndex()==PageNetworkFirewall && index==1) refreshFirewallPage();
+            if(pages && pages->currentIndex()==PageNetworkFirewall && index==4) refreshFirewallPage();
         });
         QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
