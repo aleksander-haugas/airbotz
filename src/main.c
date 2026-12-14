@@ -1620,6 +1620,8 @@ inventory_ipv6_valid(const char *value)
         strcmp(value, canonical) == 0;
 }
 
+static int run_provider_credentials_cli(int argc, char **argv);
+
 static int
 run_client(int argc, char **argv, const char *config_path)
 {
@@ -2028,7 +2030,7 @@ provider_secret_wipe(char *value, size_t length)
 {
     volatile char *p = (volatile char *)value;
     while (length--)
-        *p++ = '\\0';
+        *p++ = '\0';
 }
 
 static int
@@ -2041,7 +2043,7 @@ provider_secret_prompt(const char *label, char *buffer, size_t capacity)
 
     if (!buffer || capacity < 2 || !isatty(tty) ||
         tcgetattr(tty, &original) != 0) {
-        fprintf(stderr, "Credential input requires an interactive terminal.\\n");
+        fprintf(stderr, "Credential input requires an interactive terminal.\n");
         return -1;
     }
     hidden = original;
@@ -2056,7 +2058,7 @@ provider_secret_prompt(const char *label, char *buffer, size_t capacity)
             continue;
         if (count != 1)
             break;
-        if (ch == '\\n' || ch == '\\r') {
+        if (ch == '\n' || ch == '\r') {
             rc = 0;
             break;
         }
@@ -2073,9 +2075,9 @@ provider_secret_prompt(const char *label, char *buffer, size_t capacity)
     }
     if (tcsetattr(tty, TCSAFLUSH, &original) != 0)
         rc = -1;
-    fputc('\\n', stderr);
+    fputc('\n', stderr);
     if (rc == 0)
-        buffer[used] = '\\0';
+        buffer[used] = '\0';
     else
         provider_secret_wipe(buffer, capacity);
     return rc;
@@ -2092,29 +2094,29 @@ run_provider_credentials_cli(int argc, char **argv)
     int loaded, saved, rc = 1;
 
     if (getuid() != 0 || geteuid() != 0) {
-        fprintf(stderr, "Provider credential management requires root. Use sudo.\\n");
+        fprintf(stderr, "Provider credential management requires root. Use sudo.\n");
         return 1;
     }
     if (argc < 4 || strcmp(argv[1], "provider") != 0 ||
         strcmp(argv[2], "credentials") != 0) {
-        fprintf(stderr, "Usage: airbotz provider credentials status|set|clear [abuseipdb|spamhaus-dqs]\\n");
+        fprintf(stderr, "Usage: airbotz provider credentials status|set|clear [abuseipdb|spamhaus-dqs]\n");
         return 2;
     }
     loaded = provider_secrets_load(AIRBOTZ_PROVIDER_SECRETS_PATH, &secrets);
     if (loaded < 0) {
-        fprintf(stderr, "Credential store is missing trust requirements or is invalid; no changes made.\\n");
+        fprintf(stderr, "Credential store is missing trust requirements or is invalid; no changes made.\n");
         return 1;
     }
     if (strcmp(argv[3], "status") == 0 && argc == 4) {
-        printf("AbuseIPDB: %s\\n", secrets.abuseipdb[0] ? "configured" : "not configured");
-        printf("Spamhaus DQS: %s\\n", secrets.spamhaus_dqs[0] ? "configured" : "not configured");
+        printf("AbuseIPDB: %s\n", secrets.abuseipdb[0] ? "configured" : "not configured");
+        printf("Spamhaus DQS: %s\n", secrets.spamhaus_dqs[0] ? "configured" : "not configured");
         rc = 0;
         goto out;
     }
     if (argc != 5 ||
         (strcmp(argv[4], "abuseipdb") != 0 &&
          strcmp(argv[4], "spamhaus-dqs") != 0)) {
-        fprintf(stderr, "Select abuseipdb or spamhaus-dqs.\\n");
+        fprintf(stderr, "Select abuseipdb or spamhaus-dqs.\n");
         rc = 2;
         goto out;
     }
@@ -2127,39 +2129,39 @@ run_provider_credentials_cli(int argc, char **argv)
             &secrets, strcmp(provider, "spamhaus-dqs") == 0 ?
             "spamhaus" : "abuseipdb");
         if (saved == 0) {
-            printf("%s credential cleared.\\n", provider);
+            printf("%s credential cleared.\n", provider);
             rc = 0;
         } else if (saved == -2) {
-            fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\\n");
+            fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\n");
         } else {
-            fprintf(stderr, "Could not safely update credential store.\\n");
+            fprintf(stderr, "Could not safely update credential store.\n");
         }
         goto out;
     }
     if (strcmp(argv[3], "set") != 0) {
-        fprintf(stderr, "Expected status, set or clear.\\n");
+        fprintf(stderr, "Expected status, set or clear.\n");
         rc = 2;
         goto out;
     }
     if (provider_secret_prompt("API key", first, sizeof(first)) != 0 ||
         first[0] == '\0' || !provider_secrets_validate_value(first)) {
-        fprintf(stderr, "Invalid or empty API key; no changes made.\\n");
+        fprintf(stderr, "Invalid or empty API key; no changes made.\n");
         goto out;
     }
     if (provider_secret_prompt("Confirm API key", second, sizeof(second)) != 0 ||
         strcmp(first, second) != 0) {
-        fprintf(stderr, "API key confirmation did not match; no changes made.\\n");
+        fprintf(stderr, "API key confirmation did not match; no changes made.\n");
         goto out;
     }
     snprintf(destination, PROVIDER_SECRET_MAX + 1, "%s", first);
     saved = provider_secrets_save(AIRBOTZ_PROVIDER_SECRETS_PATH, &secrets);
     if (saved == 0) {
-        printf("%s credential stored securely.\\n", provider);
+        printf("%s credential stored securely.\n", provider);
         rc = 0;
     } else if (saved == -2) {
-        fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\\n");
+        fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\n");
     } else {
-        fprintf(stderr, "Could not safely write credential store.\\n");
+        fprintf(stderr, "Could not safely write credential store.\n");
     }
 out:
     provider_secret_wipe(first, sizeof(first));
