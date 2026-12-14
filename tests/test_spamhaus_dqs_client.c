@@ -14,7 +14,7 @@ main(void)
     CHECK(!spamhaus_dqs_key_valid("0123456789abcdefghijklm!"), "invalid DNS label rejected");
     CHECK(spamhaus_dqs_build_query(key, "8.8.4.4", query, sizeof(query)) == 0,
           "IPv4 query built");
-    CHECK(strcmp(query, "4.4.8.8.0123456789abcdefghijklmnop.zen.dq.spamhaus.net") == 0,
+    CHECK(strcmp(query, "4.4.8.8.0123456789abcdefghijklmnop.zen.dq.spamhaus.net.") == 0,
           "IPv4 octets reversed and DQS zone formatted");
     CHECK(spamhaus_dqs_build_query(key, "2001:4860:4860::8888",
                                    query, sizeof(query)) == 0,
