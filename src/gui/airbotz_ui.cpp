@@ -1455,7 +1455,7 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupAbuseIpdb->setText("AbuseIPDB: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
             return;
         }
-        requestIpc("IP_REPUTATION_STATUS "+ip,[this,ip,generation,attempt](const QByteArray &line) {
+        requestIpc(QByteArray("IP_REPUTATION_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
             if(!line.startsWith("OK provider=abuseipdb ")) {
                 ipLookupAbuseIpdb->setText("AbuseIPDB: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
@@ -1515,7 +1515,7 @@ class AirBotzDashboard final : public QMainWindow {
     void startAbuseIpdbLookup(const QString &ip,quint64 generation) {
         if(!ipLookupAbuseIpdb) return;
         ipLookupAbuseIpdb->setText("AbuseIPDB: enviando consulta segura al daemon…");
-        requestIpc("IP_REPUTATION_CHECK "+ip,[this,ip,generation](const QByteArray &line) {
+        requestIpc(QByteArray("IP_REPUTATION_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
             if(!line.startsWith("OK provider=abuseipdb")) {
                 ipLookupAbuseIpdb->setText("AbuseIPDB: no se pudo iniciar la consulta ("+
