@@ -1179,7 +1179,7 @@ class AirBotzDashboard final : public QMainWindow {
         const qulonglong online=x.value("lan_online").toULongLong(&onOk);
         const qulonglong offline=x.value("lan_offline").toULongLong(&offOk);
         if(!offsetOk||!totalOk||!allOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||allTotal>4096||total>allTotal||ips>4096||
-           online>total||offline>total||online+offline!=total) {
+           online>allTotal||offline>allTotal||online+offline!=allTotal) {
             networkLanHint->setText("Metadatos de inventario no válidos; respuesta descartada."); return;
         }
         networkLanOffset=static_cast<size_t>(offset); networkLanTotal=static_cast<size_t>(total);
