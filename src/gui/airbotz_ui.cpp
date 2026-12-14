@@ -1197,6 +1197,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString errors=QString::fromLocal8Bit(whois->readAllStandardError()).simplified();
                 whois->deleteLater();
                 if(generation!=ipLookupGeneration) return;
+                ipLookupButton->setEnabled(true);
                 if(status!=QProcess::NormalExit || exitCode!=0 || output.isEmpty()) {
                     ipLookupWhois->setText("WHOIS clásico: no disponible"+(errors.isEmpty()?QString():(" · "+errors.left(100))));
                     return;
@@ -1216,7 +1217,6 @@ class AirBotzDashboard final : public QMainWindow {
                     if(selected.size()>=4) break;
                 }
                 ipLookupWhois->setText("WHOIS clásico: "+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
-                ipLookupButton->setEnabled(true);
             });
             QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
                 if(generation!=ipLookupGeneration) return;
