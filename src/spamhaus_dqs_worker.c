@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "spamhaus_dqs_worker.h"
 #include "provider_secrets.h"
+#include "abuseipdb_client.h"
 
 #include <pthread.h>
 #include <arpa/inet.h>
@@ -180,7 +181,7 @@ spamhaus_dqs_worker_request(const char *address)
 {
     struct worker_record *record;
     size_t tail;
-    if (!address || !*address)
+    if (!abuseipdb_public_ip_valid(address))
         return -1;
     pthread_mutex_lock(&worker_mutex);
     if (!worker_initialized || worker_stopping ||
