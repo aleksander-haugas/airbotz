@@ -156,7 +156,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -1126,7 +1126,8 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
         ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
         ipLookupAbuseIpdb=label("AbuseIPDB: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb}) {
+        ipLookupSpamhaus=label("Spamhaus DQS: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1134,7 +1135,6 @@ class AirBotzDashboard final : public QMainWindow {
         detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
             "font-size:10px;font-weight:800;color:#334155;"));
         const QString checks[]={
-            "Spamhaus / DNSBL: no consultado",
             "Tor / I2P: pendiente de integración",
             "Riesgo global: sin evaluación"
         };
@@ -1187,6 +1187,8 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupWhois->setText("WHOIS clásico: consultando…");
             ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
             startAbuseIpdbLookup(value,generation);
+            ipLookupSpamhaus->setText("Spamhaus DQS: preparando consulta…");
+            startSpamhausLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
             reputationPeerData[value][1]="Consultando…";
@@ -1523,6 +1525,75 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             pollAbuseIpdb(ip,generation,0);
+        });
+    }
+
+    void pollSpamhaus(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+        if(attempt>=25) {
+            ipLookupSpamhaus->setText("Spamhaus DQS: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("SPAMHAUS_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+            if(!line.startsWith("OK provider=spamhaus_dqs ")) {
+                ipLookupSpamhaus->setText("Spamhaus DQS: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING" || state=="NOT_FOUND") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollSpamhaus(ip,generation,attempt+1);
+                });
+                return;
+            }
+            if(state=="NO_CREDENTIALS") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: credencial DQS no configurada en el daemon.");
+                return;
+            }
+            if(state=="NOT_LISTED") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: IP no listada en Spamhaus ZEN.");
+                updateReputationPeerField(ip,3,"No listada (Spamhaus ZEN)");
+                return;
+            }
+            if(state!="LISTED") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                updateReputationPeerField(ip,3,"No concluyente ("+state+")");
+                return;
+            }
+            const QStringList codes=fields.value("codes").split(',',Qt::SkipEmptyParts);
+            QStringList names;
+            for(const QString &code:codes) {
+                QString name;
+                if(code=="127.0.0.2") name="SBL";
+                else if(code=="127.0.0.3") name="CSS";
+                else if(code=="127.0.0.4") name="XBL/CBL";
+                else if(code=="127.0.0.9") name="DROP";
+                else if(code=="127.0.0.10") name="PBL (política ISP";
+                else if(code=="127.0.0.11") name="PBL (política Spamhaus";
+                else name=code;
+                if(!names.contains(name)) names<<name;
+            }
+            const QString summary=names.isEmpty()?"códigos recibidos":names.join(", ");
+            ipLookupSpamhaus->setText("Spamhaus DQS: listada en ZEN · "+summary+
+                ". PBL indica política de asignación de red, no demuestra actividad maliciosa.");
+            updateReputationPeerField(ip,3,"Listada: "+summary);
+        });
+    }
+
+    void startSpamhausLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupSpamhaus) return;
+        ipLookupSpamhaus->setText("Spamhaus DQS: enviando consulta segura al daemon…");
+        requestIpc(QByteArray("SPAMHAUS_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+            if(!line.startsWith("OK provider=spamhaus_dqs")) {
+                ipLookupSpamhaus->setText("Spamhaus DQS: no se pudo iniciar la consulta ("+
+                    QString::fromUtf8(line).left(100)+").");
+                return;
+            }
+            pollSpamhaus(ip,generation,0);
         });
     }
 
