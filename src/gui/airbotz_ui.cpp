@@ -2884,6 +2884,34 @@ public:
         securityLayout->setContentsMargins(0,0,0,0);
         securityTabs=new QTabWidget(securityPage);
         securityTabs->setDocumentMode(true);
+        securityTabs->setAutoFillBackground(true);
+        securityTabs->setStyleSheet(R"(
+            QTabWidget::pane {
+                background:#f4f6fa;
+                border:0;
+                top:-1px;
+            }
+            QTabBar::tab {
+                background:#e9eef5;
+                color:#536176;
+                border:1px solid #dfe6ef;
+                border-bottom:0;
+                border-top-left-radius:7px;
+                border-top-right-radius:7px;
+                padding:8px 18px;
+                margin-right:4px;
+                font-size:11px;
+                font-weight:650;
+            }
+            QTabBar::tab:selected {
+                background:#ffffff;
+                color:#1d4ed8;
+                border-color:#dfe6ef;
+            }
+            QTabBar::tab:hover:!selected {
+                background:#f8fafc;
+            }
+        )");
         securityTabs->addTab(auditPage(),"Auditoría");
         securityTabs->addTab(vulnerabilityPage(),"Vulnerabilidades");
         securityTabs->addTab(integrityPage(),"Integridad");
@@ -2930,6 +2958,8 @@ public:
             QMainWindow { background:#f4f6fa; }
             #sidebar { background:#111c2e; }
             #workspace { background:#f4f6fa; }
+            #workspace QStackedWidget { background:#f4f6fa; }
+            #workspace QTabWidget::pane { background:#f4f6fa; }
             #panel { background:#ffffff; border:1px solid #e6ebf2; border-radius:11px; }
             #areaTile { background:#f8fafc; border:1px solid #edf1f5; border-radius:8px; }
             QPushButton#filterChip { background:#f8fafc; color:#64748b; border:1px solid #e5eaf1; border-radius:6px; padding:6px 9px; font-size:10px; }
