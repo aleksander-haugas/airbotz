@@ -225,8 +225,6 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_abuseipdb_worker
 	./tests/test_spamhaus_dqs_client
 	./tests/test_spamhaus_dqs_worker
-	./tests/test_spamhaus_dqs_client
-	./tests/test_spamhaus_dqs_worker
 	./tests/test_ipc
 	./tests/test_config
 	./tests/test_logger
