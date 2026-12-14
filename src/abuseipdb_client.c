@@ -100,7 +100,7 @@ abuseipdb_check(const char *api_key, const char *address, long max_age_days,
     if (!escaped)
         goto done;
     if (snprintf(url, sizeof(url),
-        "https://api.abuseipdb.com/api/v2/check?ipAddress=%s&maxAgeInDays=%ld&verbose",
+        "https://api.abuseipdb.com/api/v2/check?ipAddress=%s&maxAgeInDays=%ld",
         escaped, max_age_days) >= (int)sizeof(url))
         goto done;
     if (snprintf(key_header, sizeof(key_header), "Key: %s", api_key) >=
