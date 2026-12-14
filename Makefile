@@ -53,6 +53,10 @@ test-integrity-audit-signature: airbotz-integrity-sign tests/test_integrity_audi
 airbotz: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) -lcrypto -lutil -lkvm `pkg-config --libs libcurl`
 
+# libcurl headers are supplied by pkg-config on FreeBSD.
+src/abuseipdb_client.o: src/abuseipdb_client.c include/abuseipdb_client.h include/provider_secrets.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/abuseipdb_client.d -MT $@ -c $< -o $@
+
 .c.o:
 	$(CC) $(CFLAGS) -MMD -MP -MF ${.TARGET:R}.d -MT ${.TARGET} -c $< -o $@
 
