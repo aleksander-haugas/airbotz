@@ -156,7 +156,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -1125,7 +1125,8 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupRdap=label("RDAP / WHOIS: pendiente","font-size:10px;color:#536176;");
         ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
         ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
-        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois}) {
+        ipLookupAbuseIpdb=label("AbuseIPDB: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1134,9 +1135,8 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:10px;font-weight:800;color:#334155;"));
         const QString checks[]={
             "Spamhaus / DNSBL: no consultado",
-            "AbuseIPDB: no consultado",
             "Tor / I2P: pendiente de integración",
-            "Riesgo: sin evaluación"
+            "Riesgo global: sin evaluación"
         };
         for(const QString &entry:checks) {
             auto *line=label(entry,"font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
@@ -1185,6 +1185,8 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupRdap->setText("RDAP: consultando…");
             ipLookupPtr->setText("DNS inverso: consultando…");
             ipLookupWhois->setText("WHOIS clásico: consultando…");
+            ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
+            startAbuseIpdbLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
             reputationPeerData[value][1]="Consultando…";
@@ -1445,6 +1447,83 @@ class AirBotzDashboard final : public QMainWindow {
             reputationPeerLastSeen.insert(ip,last.isValid()?last.toUTC():reputationPeerFirstSeen.value(ip));
         }
         rebuildReputationPeerTable();
+    }
+
+    void pollAbuseIpdb(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+        if(attempt>=25) {
+            ipLookupAbuseIpdb->setText("AbuseIPDB: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc("IP_REPUTATION_STATUS "+ip,[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+            if(!line.startsWith("OK provider=abuseipdb ")) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING") {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollAbuseIpdb(ip,generation,attempt+1);
+                });
+                return;
+            }
+            if(state=="NO_CREDENTIALS") {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: credencial no configurada en el daemon.");
+                return;
+            }
+            if(state!="COMPLETE") {
+                const QString http=fields.value("http_status");
+                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta fallida ("+state+
+                    (http.isEmpty()?QString():QString(" · HTTP %1").arg(http))+"). No equivale a IP limpia.");
+                return;
+            }
+            const QByteArray body=QByteArray::fromBase64(fields.value("body_b64").toLatin1());
+            QJsonParseError parseError;
+            const QJsonDocument document=QJsonDocument::fromJson(body,&parseError);
+            if(parseError.error!=QJsonParseError::NoError || !document.isObject()) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta JSON no válida.");
+                return;
+            }
+            const QJsonObject data=document.object().value("data").toObject();
+            if(data.isEmpty()) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta sin datos de reputación.");
+                return;
+            }
+            const int score=data.value("abuseConfidenceScore").toInt(-1);
+            const int reports=data.value("totalReports").toInt(-1);
+            const QString country=data.value("countryCode").toString();
+            const QString usage=data.value("usageType").toString();
+            const QString isp=data.value("isp").toString();
+            const QString last=data.value("lastReportedAt").toString();
+            QStringList summary;
+            if(score>=0) summary<<QString("confianza de abuso %1/100").arg(score);
+            if(reports>=0) summary<<QString("%1 informes").arg(reports);
+            if(!country.isEmpty()) summary<<country;
+            if(!usage.isEmpty()) summary<<usage;
+            if(!isp.isEmpty()) summary<<isp;
+            if(!last.isEmpty()) summary<<QString("último informe %1").arg(last);
+            ipLookupAbuseIpdb->setText("AbuseIPDB: "+(summary.isEmpty()?QString("datos recibidos"):summary.join(" · ")));
+            if(score>=0 && reports>=0)
+                updateReputationPeerField(ip,5,
+                    QString("AbuseIPDB %1/100 · %2 informes").arg(score).arg(reports));
+        });
+    }
+
+    void startAbuseIpdbLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupAbuseIpdb) return;
+        ipLookupAbuseIpdb->setText("AbuseIPDB: enviando consulta segura al daemon…");
+        requestIpc("IP_REPUTATION_CHECK "+ip,[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+            if(!line.startsWith("OK provider=abuseipdb")) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: no se pudo iniciar la consulta ("+
+                    QString::fromUtf8(line).left(100)+").");
+                return;
+            }
+            pollAbuseIpdb(ip,generation,0);
+        });
     }
 
     void updateReputationPeerField(const QString &ip,int column,const QString &value) {
