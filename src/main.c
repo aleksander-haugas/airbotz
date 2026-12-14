@@ -9,6 +9,7 @@
 #include "logger.h"
 #include "path_security.h"
 #include "vulnerability_inventory.h"
+#include "provider_secrets.h"
 
 
 #include <sys/socket.h>
@@ -30,6 +31,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <arpa/inet.h>
+#include <termios.h>
 
 #if defined(__FreeBSD__)
 static int
@@ -1671,6 +1673,8 @@ run_client(int argc, char **argv, const char *config_path)
     argc -= first - 1;
     argv += first - 1;
 
+    if (argc >= 2 && strcmp(argv[1], "provider") == 0)
+        return run_provider_credentials_cli(argc, argv);
     if (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
         strcmp(argv[2], "inventory") == 0) {
         return run_vulnerability_inventory(config_path);
@@ -2014,6 +2018,154 @@ argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             return audit_report_exit_code(response);
         return strncmp(response, "OK", 2) == 0 ? 0 : 1;
     }
+}
+
+
+#define AIRBOTZ_PROVIDER_SECRETS_PATH "/usr/local/etc/airbotz/provider-secrets.conf"
+
+static void
+provider_secret_wipe(char *value, size_t length)
+{
+    volatile char *p = (volatile char *)value;
+    while (length--)
+        *p++ = '\\0';
+}
+
+static int
+provider_secret_prompt(const char *label, char *buffer, size_t capacity)
+{
+    struct termios original, hidden;
+    size_t used = 0;
+    int tty = STDIN_FILENO, rc = -1;
+    unsigned char ch;
+
+    if (!buffer || capacity < 2 || !isatty(tty) ||
+        tcgetattr(tty, &original) != 0) {
+        fprintf(stderr, "Credential input requires an interactive terminal.\\n");
+        return -1;
+    }
+    hidden = original;
+    hidden.c_lflag &= (tcflag_t)~ECHO;
+    fprintf(stderr, "%s: ", label);
+    fflush(stderr);
+    if (tcsetattr(tty, TCSAFLUSH, &hidden) != 0)
+        return -1;
+    for (;;) {
+        ssize_t count = read(tty, &ch, 1);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count != 1)
+            break;
+        if (ch == '\\n' || ch == '\\r') {
+            rc = 0;
+            break;
+        }
+        if (ch == 0x7f || ch == 0x08) {
+            if (used > 0)
+                used--;
+            continue;
+        }
+        if (ch < 0x21 || ch > 0x7e || used + 1 >= capacity) {
+            rc = -1;
+            break;
+        }
+        buffer[used++] = (char)ch;
+    }
+    if (tcsetattr(tty, TCSAFLUSH, &original) != 0)
+        rc = -1;
+    fputc('\\n', stderr);
+    if (rc == 0)
+        buffer[used] = '\\0';
+    else
+        provider_secret_wipe(buffer, capacity);
+    return rc;
+}
+
+static int
+run_provider_credentials_cli(int argc, char **argv)
+{
+    struct provider_secrets secrets;
+    char first[PROVIDER_SECRET_MAX + 1] = {0};
+    char second[PROVIDER_SECRET_MAX + 1] = {0};
+    const char *provider;
+    char *destination;
+    int loaded, saved, rc = 1;
+
+    if (getuid() != 0 || geteuid() != 0) {
+        fprintf(stderr, "Provider credential management requires root. Use sudo.\\n");
+        return 1;
+    }
+    if (argc < 4 || strcmp(argv[1], "provider") != 0 ||
+        strcmp(argv[2], "credentials") != 0) {
+        fprintf(stderr, "Usage: airbotz provider credentials status|set|clear [abuseipdb|spamhaus-dqs]\\n");
+        return 2;
+    }
+    loaded = provider_secrets_load(AIRBOTZ_PROVIDER_SECRETS_PATH, &secrets);
+    if (loaded < 0) {
+        fprintf(stderr, "Credential store is missing trust requirements or is invalid; no changes made.\\n");
+        return 1;
+    }
+    if (strcmp(argv[3], "status") == 0 && argc == 4) {
+        printf("AbuseIPDB: %s\\n", secrets.abuseipdb[0] ? "configured" : "not configured");
+        printf("Spamhaus DQS: %s\\n", secrets.spamhaus_dqs[0] ? "configured" : "not configured");
+        rc = 0;
+        goto out;
+    }
+    if (argc != 5 ||
+        (strcmp(argv[4], "abuseipdb") != 0 &&
+         strcmp(argv[4], "spamhaus-dqs") != 0)) {
+        fprintf(stderr, "Select abuseipdb or spamhaus-dqs.\\n");
+        rc = 2;
+        goto out;
+    }
+    provider = argv[4];
+    destination = strcmp(provider, "abuseipdb") == 0 ?
+        secrets.abuseipdb : secrets.spamhaus_dqs;
+
+    if (strcmp(argv[3], "clear") == 0) {
+        saved = provider_secrets_clear(AIRBOTZ_PROVIDER_SECRETS_PATH,
+            &secrets, strcmp(provider, "spamhaus-dqs") == 0 ?
+            "spamhaus" : "abuseipdb");
+        if (saved == 0) {
+            printf("%s credential cleared.\\n", provider);
+            rc = 0;
+        } else if (saved == -2) {
+            fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\\n");
+        } else {
+            fprintf(stderr, "Could not safely update credential store.\\n");
+        }
+        goto out;
+    }
+    if (strcmp(argv[3], "set") != 0) {
+        fprintf(stderr, "Expected status, set or clear.\\n");
+        rc = 2;
+        goto out;
+    }
+    if (provider_secret_prompt("API key", first, sizeof(first)) != 0 ||
+        !provider_secrets_validate_value(first)) {
+        fprintf(stderr, "Invalid or empty API key; no changes made.\\n");
+        goto out;
+    }
+    if (provider_secret_prompt("Confirm API key", second, sizeof(second)) != 0 ||
+        strcmp(first, second) != 0) {
+        fprintf(stderr, "API key confirmation did not match; no changes made.\\n");
+        goto out;
+    }
+    snprintf(destination, PROVIDER_SECRET_MAX + 1, "%s", first);
+    saved = provider_secrets_save(AIRBOTZ_PROVIDER_SECRETS_PATH, &secrets);
+    if (saved == 0) {
+        printf("%s credential stored securely.\\n", provider);
+        rc = 0;
+    } else if (saved == -2) {
+        fprintf(stderr, "Credential file replaced, but directory durability could not be confirmed.\\n");
+    } else {
+        fprintf(stderr, "Could not safely write credential store.\\n");
+    }
+out:
+    provider_secret_wipe(first, sizeof(first));
+    provider_secret_wipe(second, sizeof(second));
+    provider_secret_wipe((char *)&secrets, sizeof(secrets));
+    return rc;
 }
 
 int
