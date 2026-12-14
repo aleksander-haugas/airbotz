@@ -1,0 +1,272 @@
+# AirBotz — UI reorganization and implementation roadmap
+
+## 1. Purpose
+
+This document is the working inventory and checklist for reorganizing the AirBotz Qt 6 graphical interface. The objective is to reduce the number of top-level navigation entries, group related capabilities into tabs, preserve existing behavior, and add new areas incrementally.
+
+This is a navigation and UI work plan. It does not authorize changes to daemon behavior, system configuration, services, PF, SSH, files, or other runtime state.
+
+## 2. Baseline: current navigation
+
+The current implementation in `src/gui/airbotz_ui.cpp` creates eight top-level navigation entries in this order:
+
+| # | Current entry | Current page/content | Current implementation status |
+|---:|---|---|---|
+| 1 | Resumen | Dashboard metrics, attention items, daemon/IPC and subsystem status, quick links | Implemented; read-only |
+| 2 | Red | Two tabs: ARP/LAN inventory and local connections | Implemented; read-only |
+| 3 | Auditoría | Saved audit report, filters, pagination and selected-control details | Implemented; reads saved report |
+| 4 | Vulnerabilidades | Saved package/CVE correlation, KEV/EPSS context, filters and details | Implemented; reads saved report |
+| 5 | Integridad | Baseline summary and last saved verification report | Implemented; read-only |
+| 6 | Firewall | PF state, managed-address counts and paginated active rules/counters | Implemented; read-only |
+| 7 | Servicios | Four tabs: Resumen, Inventario, Actividad and Dependencias | Implemented read-only; Dependencias is a placeholder |
+| 8 | Antivirus | Generic demonstration page with fabricated engine, scan, detection and quarantine data | Demo only; no real antivirus engine |
+
+### 2.1 Current tab inventory
+
+- **Red**
+  - ARP: observer context, gateway, observed devices and retained LAN history.
+  - Conexiones: bounded local socket snapshot.
+- **Servicios**
+  - Resumen: service counts, state/startup distribution and resource snapshot.
+  - Inventario: rc.d service inventory, state, startup configuration, origin and search/filters.
+  - Actividad: observed service and jail transitions, with locally retained history.
+  - Dependencias: placeholder; verified rc.d dependency relationships are not implemented.
+- **Other current pages**
+  - Resumen, Auditoría, Vulnerabilidades, Integridad, Firewall and Antivirus currently have no internal navigation tabs.
+
+### 2.2 Existing implementation boundaries
+
+- The GUI is an optional Qt 6 client using a dedicated UID-restricted, read-only IPC socket.
+- The GUI currently reads saved audit, vulnerability and integrity results; refreshing a page does not run those engines.
+- Red, Firewall and Servicios display read-only snapshots and do not perform administrative actions.
+- Antivirus is explicitly marked as demo data. It does not scan, detect, quarantine or delete files.
+- There is no central system-log viewer in the current navigation.
+- A proposed destination or tab in this roadmap is not evidence that the feature already exists.
+
+## 3. Target navigation
+
+The proposed target is six top-level sections:
+
+| Order | Target section | Responsibility |
+|---:|---|---|
+| 1 | Inicio | Consolidated status, attention items and shortcuts |
+| 2 | Red y Firewall | LAN visibility, local connections and PF observation |
+| 3 | Seguridad | Host audit, vulnerabilities and filesystem integrity |
+| 4 | Protección | Antivirus capabilities, browser checks, downloads, applications, threat analysis and controlled cleanup |
+| 5 | Servicios | Service inventory, activity, resources and dependencies |
+| 6 | Registros | Central read-only viewer for system, boot, security, network and application logs |
+
+The target is a grouping proposal. Existing features must be moved without losing their current behavior or data contracts.
+
+## 4. Destination map: current item to target location
+
+| Current location/item | Target location | Target tab/view | Work |
+|---|---|---|---|
+| Resumen | Inicio | Resumen | Rename/reposition; preserve metrics and quick links |
+| Red / ARP | Red y Firewall | LAN / ARP | Move existing view |
+| Red / Conexiones | Red y Firewall | Conexiones | Move existing view |
+| Firewall | Red y Firewall | PF / Firewall | Move existing PF view |
+| Auditoría | Seguridad | Auditoría | Move existing report view |
+| Vulnerabilidades | Seguridad | Vulnerabilidades | Move existing report view |
+| Integridad | Seguridad | Integridad | Move existing baseline/result view |
+| Antivirus demo | Protección | Estado / overview | Replace demo presentation only when real data exists; never present sample values as real |
+| New browser inventory | Protección | Navegador | New feature; not implemented |
+| New malware/file scan | Protección | Análisis / Amenazas | New feature; requires a real, identified scanning engine |
+| New download inspection | Protección | Descargas | New feature; define safe inspection and reputation sources |
+| New application review | Protección | Aplicaciones | New feature; package inventory and security assessment |
+| New quarantine | Protección | Cuarentena | New feature; requires safe isolation, recovery and authorization design |
+| New cleanup | Protección | Limpieza | New feature; preview and explicit confirmation required |
+| Servicios / Resumen | Servicios | Resumen | Keep |
+| Servicios / Inventario | Servicios | Inventario | Keep |
+| Servicios / Actividad | Servicios | Actividad | Keep |
+| Servicios / Dependencias | Servicios | Dependencias | Keep placeholder clearly identified until implemented |
+| New log discovery/viewer | Registros | Todos los registros and category views | New feature; not implemented |
+
+## 5. Proposed tab structure
+
+### 5.1 Inicio
+
+- Resumen general.
+- Alertas y elementos para revisar.
+- Estado de los módulos and source availability.
+- Accesos rápidos to Red y Firewall, Seguridad, Protección, Servicios and Registros.
+
+### 5.2 Red y Firewall
+
+- LAN / ARP.
+- Conexiones locales.
+- PF / Firewall.
+- Actividad de red (future, only if a distinct useful view is implemented; do not duplicate existing capture counters without added value).
+
+### 5.3 Seguridad
+
+- Auditoría.
+- Vulnerabilidades.
+- Integridad.
+
+Do not create a second audit-history interface until its data source and purpose are defined. Existing saved reports and audit history documentation are not automatically a GUI history feature.
+
+### 5.4 Protección
+
+Suggested tabs, to be implemented incrementally:
+
+- Estado: protection summary and source/engine availability.
+- Análisis: scan options supported by a real engine.
+- Amenazas: confirmed detections and clearly separated heuristic findings.
+- Navegador: browser/profile inventory, extension state, versions, permissions and official extension links.
+- Descargas: downloaded-file inspection and hash/reputation information.
+- Aplicaciones: installed application/package review.
+- Cuarentena: isolated items, details and controlled restoration.
+- Limpieza: preview and user-approved cleanup of supported caches/temporary files.
+- Historial: actual completed scans and actions only.
+- Configuración: engine/source status, policy and exclusions.
+
+Do not add fictitious scan results, protection states, detection counts or quarantine entries. Do not treat optional utilities such as download managers as mandatory security extensions. Do not automatically install extensions or modify browser profiles.
+
+### 5.5 Servicios
+
+Keep the existing four tabs:
+
+- Resumen.
+- Inventario.
+- Actividad.
+- Dependencias.
+
+The dependency tab remains explicitly incomplete until verified dependency relationships are available. Do not invoke custom rc.d status hooks if they can cause side effects. Do not start, stop, enable, disable or restart services as part of UI reorganization.
+
+### 5.6 Registros
+
+Proposed views:
+
+- Todos los registros.
+- Arranque y apagado.
+- Kernel y sistema.
+- Seguridad y autenticación.
+- Red y Firewall.
+- Servicios.
+- Aplicaciones.
+
+Required viewer capabilities, subject to implementation and security review:
+
+- Discover available log sources; do not assume every conventional path exists.
+- Read original log content without modifying it.
+- Search text and filter by time, source and severity when those fields can be parsed reliably.
+- Paginate large files and bound memory/IPC responses.
+- Handle rotated and compressed logs where supported.
+- Clearly distinguish unavailable, unreadable, empty, unsupported and partially parsed sources.
+- Optionally follow new entries with bounded polling.
+- Export selected results without altering source logs.
+
+Potential sources include files under `/var/log`, rotated files, boot messages such as `/var/run/dmesg.boot` when present, and the current kernel message buffer. Actual sources depend on FreeBSD configuration, syslog routing, services and permissions. Binary accounting/session databases must not be treated as ordinary text logs.
+
+The viewer must use a strict allow-list or a safe discovered-source registry, enforce path and symlink protections, limit file size and read ranges, and remain read-only. It must not expose arbitrary root file reads, log deletion, truncation or editing.
+
+## 6. Work checklist and acceptance gates
+
+Use these checkboxes as the single source of progress. A task is complete only after its code change is reviewed, the relevant build/tests pass, and the behavior is checked in the GUI. Documentation-only completion must not be confused with implementation completion.
+
+### Phase 0 — Baseline and safeguards
+
+- [x] Record the eight current top-level navigation entries from the implementation.
+- [x] Record existing Red tabs.
+- [x] Record existing Servicios tabs and the Dependencies placeholder.
+- [x] Record Antivirus as demo-only.
+- [x] Define the six-section target navigation.
+- [ ] Capture a baseline build/test result before changing GUI code.
+- [ ] Record current screenshots or equivalent UI review notes, if available.
+- [ ] Identify page constructors, navigation indices, refresh timers and IPC requests affected by each move.
+
+### Phase 1 — Navigation skeleton
+
+- [ ] Add the six target top-level entries: Inicio, Red y Firewall, Seguridad, Protección, Servicios and Registros.
+- [ ] Introduce the required internal tab containers without changing underlying page data or IPC behavior.
+- [ ] Preserve the current visual design, sizing, styling and interaction conventions.
+- [ ] Update navigation titles, page titles, selected-state handling and quick links.
+- [ ] Update page indices and refresh-timer conditions safely.
+- [ ] Build the GUI and verify every top-level entry opens the intended page.
+
+### Phase 2 — Move existing pages, one at a time
+
+- [ ] Move Red / ARP into Red y Firewall / LAN.
+- [ ] Verify LAN data, pagination and device history.
+- [ ] Move Red / Conexiones into Red y Firewall / Conexiones.
+- [ ] Verify local socket display and limits.
+- [ ] Move Firewall into Red y Firewall / PF.
+- [ ] Verify PF state, rules, counters, pagination and refresh behavior.
+- [ ] Move Auditoría into Seguridad / Auditoría.
+- [ ] Verify saved report, filters, pagination and detail panel.
+- [ ] Move Vulnerabilidades into Seguridad / Vulnerabilidades.
+- [ ] Verify saved correlation, KEV/EPSS fields, filters and details.
+- [ ] Move Integridad into Seguridad / Integridad.
+- [ ] Verify baseline and saved verification report states.
+- [ ] Move the existing Antivirus demo page into Protección / Estado as a clearly labelled demo or empty capability state.
+- [ ] Verify Servicios remains unchanged with all four tabs.
+- [ ] Verify Inicio summary and quick links after all navigation indices change.
+
+### Phase 3 — Registros
+
+- [ ] Define the log-source registry and exact allow-list.
+- [ ] Review privilege boundaries, symlinks, path traversal and file ownership.
+- [ ] Implement bounded, read-only source discovery.
+- [ ] Implement paginated text reading for supported files.
+- [ ] Add search and reliable severity/time filters.
+- [ ] Add rotated/compressed log support where safe.
+- [ ] Add boot/kernel sources with clear availability semantics.
+- [ ] Add optional live-follow with bounded polling.
+- [ ] Add export of selected results.
+- [ ] Test unreadable, missing, empty, oversized, rotated and malformed sources.
+- [ ] Verify no GUI operation can edit, delete or truncate logs.
+
+### Phase 4 — Protección
+
+- [ ] Define supported browser/profile discovery and extension identity rules.
+- [ ] Implement read-only browser and extension inventory.
+- [ ] Add official-source links only after validating the extension identity and publisher.
+- [ ] Define download inspection and hash/reputation provider boundaries.
+- [ ] Define application/package security inventory.
+- [ ] Select and integrate a real scanning engine before exposing antivirus scan actions.
+- [ ] Define detection confidence and separate signature detections from heuristic findings.
+- [ ] Design quarantine storage, access control, integrity and recovery before implementation.
+- [ ] Design cleanup preview, exclusions and explicit confirmation.
+- [ ] Add history and configuration only when backed by real operations and data.
+- [ ] Ensure unavailable engines/sources are never shown as healthy protection.
+
+### Phase 5 — Integration and final validation
+
+- [ ] Check all top-level navigation and tab order.
+- [ ] Check page titles, active navigation state and keyboard focus.
+- [ ] Check timers start/stop only for the relevant active page.
+- [ ] Check IPC remains read-only and rejects malformed/oversized responses.
+- [ ] Check unavailable or missing data is never represented as PASS or clean.
+- [ ] Check no duplicate feature views or conflicting refresh loops remain.
+- [ ] Run relevant GUI activity tests and the full project test target.
+- [ ] Build the optional GUI.
+- [ ] Perform a manual GUI review at supported window sizes.
+- [ ] Update GUI documentation and project status to reflect only completed work.
+
+## 7. Recommended implementation order
+
+1. Baseline build/test and map the current page constructors, indices and timers.
+2. Create the six-section navigation skeleton.
+3. Move existing pages into their target tabs, one at a time, without feature rewrites.
+4. Implement Registros as a read-only capability with a carefully bounded source registry.
+5. Implement Protección features in small independent increments, beginning with browser inventory.
+6. Finish integration testing and update the GUI/operator documentation.
+
+## 8. Change control
+
+- Work on the existing `rebuild/minimal-pf-ssh` branch.
+- Make one focused change per commit.
+- After each commit, pull locally, build and run the relevant tests before starting the next change.
+- Do not change the visual design unless explicitly requested.
+- Do not remove existing functionality, tests, fixtures, scripts, corpora or benchmarks as part of navigation work.
+- Do not modify daemon/runtime configuration or perform privileged system actions for a GUI-only task.
+- Do not enable, disable, start, stop or restart system services.
+- Do not add a GUI control until its backend operation, authorization model, error handling and read-only/mutating classification are defined.
+- Keep the GUI's read-only IPC boundary intact unless a separately reviewed and explicitly authorized architecture change is approved.
+
+## 9. Current progress
+
+The inventory and target structure are documented. No GUI navigation code has been changed by this plan.
+
+**Current roadmap status:** Phase 0 inventory recorded; baseline build/test and implementation mapping remain pending.
