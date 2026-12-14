@@ -11419,6 +11419,10 @@ handle_readonly_status(const char *request, char *response,
             const char *classification = group->reappearances > 0 ? "REAPPEARED" :
                 (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" :
                  (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" : "KNOWN"));
+            if (strcmp(state, "ONLINE") == 0)
+                online_count++;
+            else
+                offline_count++;
             int state_match = strcmp(state_filter, "ALL") == 0 ||
                 strcmp(state_filter, state) == 0;
             int text_match = search_length == 0 ||
