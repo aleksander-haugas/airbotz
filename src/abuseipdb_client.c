@@ -4,6 +4,7 @@
 
 #include <curl/curl.h>
 #include <arpa/inet.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <stdint.h>
 #include <string.h>
