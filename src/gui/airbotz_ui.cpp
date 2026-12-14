@@ -92,6 +92,9 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
     QLabel *daemonBadge{}, *daemonStateLabel{};
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
+    QLineEdit *networkLanSearch{};
+    QComboBox *networkLanStateFilter{};
+    QTimer *networkLanFilterTimer{};
     QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
     bool networkConnectionsQueryActive=false;
     QDialog *networkHistoryDialog{};
@@ -731,6 +734,31 @@ class AirBotzDashboard final : public QMainWindow {
         networkLanSummary=label("Esperando datos del daemon…","font-size:11px;font-weight:650;color:#536176;");
         networkLanHint=label("Consulta de solo lectura al inventario persistente.","font-size:9px;color:#8491a5;");
         networkLanHint->setWordWrap(true); lb->addWidget(networkLanSummary); lb->addWidget(networkLanHint);
+        auto *filterRow=new QHBoxLayout;
+        networkLanSearch=new QLineEdit;
+        networkLanSearch->setPlaceholderText("Buscar MAC, IP, estado o clasificación en todos los dispositivos...");
+        networkLanSearch->setClearButtonEnabled(true);
+        networkLanStateFilter=new QComboBox;
+        networkLanStateFilter->addItem("Todos los estados","ALL");
+        networkLanStateFilter->addItem("Solo online","ONLINE");
+        networkLanStateFilter->addItem("Solo offline","OFFLINE");
+        filterRow->addWidget(networkLanSearch,1);
+        filterRow->addWidget(networkLanStateFilter);
+        lb->addLayout(filterRow);
+        networkLanFilterTimer=new QTimer(this);
+        networkLanFilterTimer->setSingleShot(true);
+        networkLanFilterTimer->setInterval(300);
+        QObject::connect(networkLanFilterTimer,&QTimer::timeout,this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
+        QObject::connect(networkLanSearch,&QLineEdit::textChanged,this,[this] {
+            networkLanFilterTimer->start();
+        });
+        QObject::connect(networkLanStateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
         networkLanTable=new QTableWidget(25,7);
         networkLanTable->setHorizontalHeaderLabels({"MAC","ESTADO","CLASIFICACIÓN","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
         networkLanTable->verticalHeader()->hide(); networkLanTable->setShowGrid(false);
@@ -1128,7 +1156,9 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void refreshNetworkLan() {
-        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset),
+        const QByteArray search=networkLanSearch?networkLanSearch->text().trimmed().toUtf8().toHex():QByteArray();
+        const QByteArray state=networkLanStateFilter?networkLanStateFilter->currentData().toString().toLatin1():QByteArray("ALL");
+        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset)+QByteArray(" ")+state+QByteArray(" ")+(search.isEmpty()?QByteArray("-"):search),
             [this](const QByteArray &line) { applyNetworkLanPage(line); });
     }
 
@@ -1141,21 +1171,23 @@ class AirBotzDashboard final : public QMainWindow {
             return;
         }
         const auto x=ipcFields(line);
-        bool offsetOk=false,totalOk=false,ipsOk=false,onOk=false,offOk=false;
+        bool offsetOk=false,totalOk=false,allOk=false,ipsOk=false,onOk=false,offOk=false;
         const qulonglong offset=x.value("lan_offset").toULongLong(&offsetOk);
         const qulonglong total=x.value("lan_matched").toULongLong(&totalOk);
+        const qulonglong allTotal=x.value("lan_total").toULongLong(&allOk);
         const qulonglong ips=x.value("lan_ip_records").toULongLong(&ipsOk);
         const qulonglong online=x.value("lan_online").toULongLong(&onOk);
         const qulonglong offline=x.value("lan_offline").toULongLong(&offOk);
-        if(!offsetOk||!totalOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||ips>4096||
+        if(!offsetOk||!totalOk||!allOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||allTotal>4096||total>allTotal||ips>4096||
            online>total||offline>total||online+offline!=total) {
             networkLanHint->setText("Metadatos de inventario no válidos; respuesta descartada."); return;
         }
         networkLanOffset=static_cast<size_t>(offset); networkLanTotal=static_cast<size_t>(total);
         networkOnlineValue->setText(QString::number(online)); networkOfflineValue->setText(QString::number(offline));
         networkIpRecordsValue->setText(QString::number(ips));
-        networkLanSummary->setText(QStringLiteral("%1 MAC · %2 registros IP históricos").arg(QString::number(total),QString::number(ips)));
-        networkLanHint->setText("Inventario persistente agrupado por MAC · datos del daemon.");
+        networkLanSummary->setText(QStringLiteral("%1 coincidencias de %2 MAC · %3 registros IP históricos")
+            .arg(QString::number(total),QString::number(allTotal),QString::number(ips)));
+        networkLanHint->setText("Búsqueda global sobre el inventario persistente agrupado por MAC · filtros de solo lectura.");
         networkLanTable->clearContents(); networkLanTable->setRowCount(25);
         const QStringList records=x.value("lan_records").split(QLatin1Char(';'),Qt::SkipEmptyParts);
         int row=0;
@@ -1179,7 +1211,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 MAC · 25 por página")
+        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 coincidencias · 25 por página")
             .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         networkPrevious->setEnabled(networkLanOffset>0);
