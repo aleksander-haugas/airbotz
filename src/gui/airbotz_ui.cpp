@@ -94,6 +94,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
+    QComboBox *networkLanClassFilter{};
     QTimer *networkLanFilterTimer{};
     QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
     bool networkConnectionsQueryActive=false;
@@ -742,8 +743,15 @@ class AirBotzDashboard final : public QMainWindow {
         networkLanStateFilter->addItem("Todos los estados","ALL");
         networkLanStateFilter->addItem("Solo online","ONLINE");
         networkLanStateFilter->addItem("Solo offline","OFFLINE");
+        networkLanClassFilter=new QComboBox;
+        networkLanClassFilter->addItem("Todas las clasificaciones","ALL");
+        networkLanClassFilter->addItem("Nuevos","NEW");
+        networkLanClassFilter->addItem("Conocidos","KNOWN");
+        networkLanClassFilter->addItem("Recurrentes","RECURRENT");
+        networkLanClassFilter->addItem("Reaparecidos","REAPPEARED");
         filterRow->addWidget(networkLanSearch,1);
         filterRow->addWidget(networkLanStateFilter);
+        filterRow->addWidget(networkLanClassFilter);
         lb->addLayout(filterRow);
         networkLanFilterTimer=new QTimer(this);
         networkLanFilterTimer->setSingleShot(true);
@@ -756,6 +764,10 @@ class AirBotzDashboard final : public QMainWindow {
             networkLanFilterTimer->start();
         });
         QObject::connect(networkLanStateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
+        QObject::connect(networkLanClassFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
             networkLanOffset=0;
             refreshNetworkLan();
         });
@@ -1158,7 +1170,8 @@ class AirBotzDashboard final : public QMainWindow {
     void refreshNetworkLan() {
         const QByteArray search=networkLanSearch?networkLanSearch->text().trimmed().toUtf8().toHex():QByteArray();
         const QByteArray state=networkLanStateFilter?networkLanStateFilter->currentData().toString().toLatin1():QByteArray("ALL");
-        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset)+QByteArray(" ")+state+QByteArray(" ")+(search.isEmpty()?QByteArray("-"):search),
+        const QByteArray classification=networkLanClassFilter?networkLanClassFilter->currentData().toString().toLatin1():QByteArray("ALL");
+        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset)+QByteArray(" ")+state+QByteArray(" ")+classification+QByteArray(" ")+(search.isEmpty()?QByteArray("-"):search),
             [this](const QByteArray &line) { applyNetworkLanPage(line); });
     }
 
