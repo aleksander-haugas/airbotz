@@ -11256,20 +11256,67 @@ handle_readonly_status(const char *request, char *response,
             uint32_t reappearances;
             size_t ip_records, ip_count, network_count;
         } groups[NETWORK_DEVICE_INVENTORY_MAX];
-        char *end = NULL;
+        char *end = NULL, *cursor;
         unsigned long offset;
-        size_t group_count = 0, emitted = 0, j, k;
+        char state_filter[16] = "ALL";
+        char search[128] = "";
+        size_t search_length = 0;
+        size_t group_count = 0, all_count = 0, emitted = 0, j, k;
         size_t online_count = 0, offline_count = 0;
         time_t now = time(NULL);
 
         errno = 0;
         offset = strtoul(request + 9, &end, 10);
-        if (errno != 0 || !end || end == request + 9 || *end != '\0' ||
-            request[9] == '-' || offset > NETWORK_DEVICE_INVENTORY_MAX ||
-            now <= 0) {
+        if (errno != 0 || !end || end == request + 9 || request[9] == '-' ||
+            offset > NETWORK_DEVICE_INVENTORY_MAX || now <= 0 ||
+            (*end != '\0' && *end != ' ')) {
             (void)snprintf(response, response_size,
                 "ERROR invalid LAN page request or clock unavailable\n");
             return -1;
+        }
+        cursor = end;
+        while (*cursor == ' ') cursor++;
+        if (*cursor != '\0') {
+            size_t state_length;
+            end = cursor;
+            while (*end && *end != ' ') end++;
+            state_length = (size_t)(end - cursor);
+            if (state_length == 0 || state_length >= sizeof(state_filter))
+                return -1;
+            memcpy(state_filter, cursor, state_length);
+            state_filter[state_length] = '\0';
+            if (strcmp(state_filter, "ALL") != 0 &&
+                strcmp(state_filter, "ONLINE") != 0 &&
+                strcmp(state_filter, "OFFLINE") != 0)
+                return -1;
+            cursor = end;
+            while (*cursor == ' ') cursor++;
+            if (*cursor != '\0') {
+                size_t hex_length, i;
+                end = cursor;
+                while (*end && *end != ' ') end++;
+                hex_length = (size_t)(end - cursor);
+                if (*end != '\0' || hex_length == 0 ||
+                    (strcmp(cursor, "-") != 0 &&
+                     (hex_length % 2 != 0 || hex_length / 2 >= sizeof(search))))
+                    return -1;
+                if (strcmp(cursor, "-") != 0) {
+                    for (i = 0; i < hex_length; i += 2) {
+                        int high = isdigit((unsigned char)cursor[i]) ? cursor[i] - '0' :
+                            (tolower((unsigned char)cursor[i]) >= 'a' &&
+                             tolower((unsigned char)cursor[i]) <= 'f' ?
+                             tolower((unsigned char)cursor[i]) - 'a' + 10 : -1);
+                        int low = isdigit((unsigned char)cursor[i + 1]) ? cursor[i + 1] - '0' :
+                            (tolower((unsigned char)cursor[i + 1]) >= 'a' &&
+                             tolower((unsigned char)cursor[i + 1]) <= 'f' ?
+                             tolower((unsigned char)cursor[i + 1]) - 'a' + 10 : -1);
+                        if (high < 0 || low < 0 || (high == 0 && low == 0))
+                            return -1;
+                        search[search_length++] = (char)((high << 4) | low);
+                    }
+                    search[search_length] = '\0';
+                }
+            }
         }
 
         /*
@@ -11364,12 +11411,26 @@ handle_readonly_status(const char *request, char *response,
             }
             groups[k] = value;
         }
-        for (j = 0; j < group_count; j++) {
-            if (groups[j].last_seen <= now &&
-                now - groups[j].last_seen < 300)
-                online_count++;
-            else
-                offline_count++;
+        all_count = group_count;
+        for (j = 0; j < all_count; j++) {
+            const struct lan_device_group *group = &groups[j];
+            const char *state = group->last_seen <= now &&
+                now - group->last_seen < 300 ? "ONLINE" : "OFFLINE";
+            const char *classification = group->reappearances > 0 ? "REAPPEARED" :
+                (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" :
+                 (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" : "KNOWN"));
+            int state_match = strcmp(state_filter, "ALL") == 0 ||
+                strcmp(state_filter, state) == 0;
+            int text_match = search_length == 0 ||
+                strcasestr(group->mac, search) != NULL ||
+                strcasestr(group->latest_ipv4, search) != NULL ||
+                strcasestr(state, search) != NULL ||
+                strcasestr(classification, search) != NULL;
+            if (state_match && text_match) {
+                if (group_count != j)
+                    groups[group_count] = groups[j];
+                group_count++;
+            }
         }
         if ((size_t)offset > group_count) {
             (void)snprintf(response, response_size,
@@ -11379,8 +11440,8 @@ handle_readonly_status(const char *request, char *response,
         }
         {
             int n = snprintf(response, response_size,
-                "OK schema=4 lan_offset=%lu lan_matched=%zu lan_ip_records=%zu lan_online=%zu lan_offline=%zu lan_next=",
-                offset, group_count, network_device_inventory_count,
+                "OK schema=4 lan_offset=%lu lan_matched=%zu lan_total=%zu lan_ip_records=%zu lan_online=%zu lan_offline=%zu lan_next=",
+                offset, group_count, all_count, network_device_inventory_count,
                 online_count, offline_count);
             if (n < 0 || (size_t)n >= response_size) return -1;
             used = (size_t)n;
