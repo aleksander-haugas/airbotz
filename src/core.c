@@ -11089,6 +11089,10 @@ handle_readonly_status(const char *request, char *response,
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
+    /* LAN_PAGE is a strictly read-only inventory query handled by the
+     * existing command parser; expose only this exact command family here. */
+    if (request && strncmp(request, "LAN_PAGE ", 9) == 0)
+        return handle_ipc_request(request, response, response_size, context);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
@@ -11259,6 +11263,7 @@ handle_readonly_status(const char *request, char *response,
         char *end = NULL, *cursor;
         unsigned long offset;
         char state_filter[16] = "ALL";
+        char class_filter[16] = "ALL";
         char search[128] = "";
         size_t search_length = 0;
         size_t group_count = 0, all_count = 0, emitted = 0, j, k;
@@ -11291,6 +11296,24 @@ handle_readonly_status(const char *request, char *response,
                 return -1;
             cursor = end;
             while (*cursor == ' ') cursor++;
+            if (*cursor != '\0') {
+                size_t class_length;
+                end = cursor;
+                while (*end && *end != ' ') end++;
+                class_length = (size_t)(end - cursor);
+                if (class_length == 0 || class_length >= sizeof(class_filter))
+                    return -1;
+                memcpy(class_filter, cursor, class_length);
+                class_filter[class_length] = '\0';
+                if (strcmp(class_filter, "ALL") != 0 &&
+                    strcmp(class_filter, "NEW") != 0 &&
+                    strcmp(class_filter, "KNOWN") != 0 &&
+                    strcmp(class_filter, "RECURRENT") != 0 &&
+                    strcmp(class_filter, "REAPPEARED") != 0)
+                    return -1;
+                cursor = end;
+                while (*cursor == ' ') cursor++;
+            }
             if (*cursor != '\0') {
                 size_t hex_length, i;
                 end = cursor;
@@ -11417,21 +11440,23 @@ handle_readonly_status(const char *request, char *response,
             const struct lan_device_group *group = &groups[j];
             const char *state = group->last_seen <= now &&
                 now - group->last_seen < 300 ? "ONLINE" : "OFFLINE";
-            const char *classification = group->reappearances > 0 ? "REAPPEARED" :
-                (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" :
-                 (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" : "KNOWN"));
             if (strcmp(state, "ONLINE") == 0)
                 online_count++;
             else
                 offline_count++;
+            const char *classification = group->reappearances > 0 ? "REAPPEARED" :
+                (group->observations >= 10 || group->ip_count > 1 ? "RECURRENT" :
+                 (group->first_seen <= now && now - group->first_seen <= 86400 ? "NEW" : "KNOWN"));
             int state_match = strcmp(state_filter, "ALL") == 0 ||
                 strcmp(state_filter, state) == 0;
+            int class_match = strcmp(class_filter, "ALL") == 0 ||
+                strcmp(class_filter, classification) == 0;
             int text_match = search_length == 0 ||
                 strcasestr(group->mac, search) != NULL ||
                 strcasestr(group->latest_ipv4, search) != NULL ||
                 strcasestr(state, search) != NULL ||
                 strcasestr(classification, search) != NULL;
-            if (state_match && text_match) {
+            if (state_match && class_match && text_match) {
                 if (group_count != j)
                     groups[group_count] = groups[j];
                 group_count++;
