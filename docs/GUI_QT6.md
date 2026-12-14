@@ -48,7 +48,7 @@ Do not run the dashboard as root. The launcher rejects UID 0 and starts the inst
 
 ## 3. Main window and navigation
 
-The current window has a left navigation rail, a workspace header, a daemon/IPC connection indicator and a stacked page area. The initial window size is 1440 × 900 pixels, with a minimum size of 1100 × 720.
+The current window has a left navigation rail, a workspace header, a daemon/IPC connection indicator and a stacked page area. The initial window size is 1440 × 900, with a minimum size of 1100 × 720.
 
 The navigation currently contains eight entries:
 
@@ -298,6 +298,7 @@ Closing the dashboard does not stop the daemon, CLI or notification agent. The n
 
 Related documentation:
 
+- `docs/GUI_REORGANIZATION_PLAN.md` — current navigation inventory, destination map and step-by-step UI roadmap.
 - `docs/INTERFACES.md` — concise overview of process/interface separation and IPC boundaries.
 - `docs/COMMANDS.md` — CLI commands and explicit administrative workflows.
 - `docs/TESTING.md` — complete test catalog and validation requirements.
