@@ -172,9 +172,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 - [x] Record existing Servicios tabs and the Dependencies placeholder.
 - [x] Record Antivirus as demo-only.
 - [x] Define the six-section target navigation.
-- [ ] Capture a baseline build/test result before changing GUI code.
+- [x] Capture a baseline build/test result before changing GUI code.
 - [ ] Record current screenshots or equivalent UI review notes, if available.
-- [ ] Identify page constructors, navigation indices, refresh timers and IPC requests affected by each move.
+- [x] Identify page constructors, navigation indices, refresh timers and IPC requests affected by each move.
 
 ### Phase 1 — Navigation skeleton
 
@@ -270,3 +270,32 @@ Use these checkboxes as the single source of progress. A task is complete only a
 The inventory and target structure are documented. No GUI navigation code has been changed by this plan.
 
 **Current roadmap status:** Phase 0 inventory recorded; baseline build/test and implementation mapping remain pending.
+
+
+### 0.1 Baseline captured on 2026-12-14
+
+- Local branch synchronized with `origin/rebuild/minimal-pf-ssh`; baseline commit: `5d9d5d77`.
+- Working tree was clean before the baseline build.
+- `make gui`: completed successfully.
+- `make test`: completed successfully. Three privileged integration tests reported SKIP because the run was not root: `test_readonly_ipc`, `test_ipc`, and `test_status`.
+- Existing compiler warnings in `src/core.c`: overlength string literal (4227 bytes) and missing final newline. These are outside the GUI reorganization and are not changed here.
+- No GUI source code has been modified in this baseline step.
+
+### 0.2 GUI implementation map
+
+| Concern | Current implementation |
+|---|---|
+| Main page stack | `QStackedWidget *pages` in `AirBotzDashboard` |
+| Navigation | Eight checkable buttons stored in `nav`; button index is currently identical to page-stack index |
+| Page constructors | `dashboardPage()`, `networkPage()`, `auditPage()`, `vulnerabilityPage()`, `integrityPage()`, `firewallPage()`, `servicesDemoPage()`, and `demoIntegrationPage()` |
+| Current page order | 0 Resumen, 1 Red, 2 Auditoría, 3 Vulnerabilidades, 4 Integridad, 5 Firewall, 6 Servicios, 7 Antivirus |
+| Quick links | Dashboard uses labels Red/Auditoría/Vulnerabilidades/Integridad and hard-coded indices 1/2/3/4 |
+| Services refresh | 30-second timer; starts only while current top-level index is 6 |
+| Firewall refresh | 15-second timer; timer runs continuously but refreshes only while current top-level index is 5 |
+| Network refresh | 5-second timer; currently runs continuously |
+| Initial refresh | Network, audit, vulnerability, dashboard and firewall refreshes are requested during construction |
+| IPC data families | `STATUS`, `LAN_PAGE`, `CONNECTIONS_PAGE`, `AUDIT_PAGE`, `VULN_PAGE`, `INTEGRITY_SUMMARY`, `INTEGRITY_RESULT`, `PF_RULES_PAGE`, and `SERVICES_PAGE` |
+
+**Navigation risk:** moving pages changes the meaning of numeric indices. The first implementation change must centralize the new top-level and nested-tab mapping, then update quick links and timer guards together. It must not alter IPC command formats or backend behavior.
+
+**Visual baseline:** no screenshot was supplied. The source-level review above is the available baseline; visual comparison remains pending manual review after the first navigation build.
