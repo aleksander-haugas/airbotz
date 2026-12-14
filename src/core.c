@@ -11089,10 +11089,6 @@ handle_readonly_status(const char *request, char *response,
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
-    /* LAN_PAGE is a strictly read-only inventory query handled by the
-     * existing command parser; expose only this exact command family here. */
-    if (request && strncmp(request, "LAN_PAGE ", 9) == 0)
-        return handle_ipc_request(request, response, response_size, context);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
