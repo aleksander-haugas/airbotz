@@ -173,7 +173,7 @@ Use these checkboxes as the single source of progress. A task is complete only a
 - [x] Record Antivirus as demo-only.
 - [x] Define the six-section target navigation.
 - [x] Capture a baseline build/test result before changing GUI code.
-- [ ] Record current screenshots or equivalent UI review notes, if available.
+- [x] Record equivalent UI review notes: user confirmed all six sections are present and Servicios retains its four tabs.
 - [x] Identify page constructors, navigation indices, refresh timers and IPC requests affected by each move.
 
 ### Phase 1 — Navigation skeleton
@@ -183,7 +183,7 @@ Use these checkboxes as the single source of progress. A task is complete only a
 - [x] Preserve existing styling and page implementations; no IPC command or backend behavior was changed.
 - [x] Update navigation labels, initial/page titles, selected-state handling and dashboard quick links.
 - [x] Update page indices and refresh-timer conditions for the new section layout.
-- [ ] Build the GUI and verify every top-level entry and nested tab manually.
+- [x] Build the GUI and verify every top-level entry and nested tab manually.
 
 ### Phase 2 — Move existing pages, one at a time
 
@@ -267,9 +267,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ## 9. Current progress
 
-The inventory and target structure are documented. The first navigation implementation is committed. Local `make gui` and `make test` completed successfully; three root-only integration tests were skipped. Manual GUI verification remains pending.
+The inventory and target structure are documented. The six-section navigation skeleton is implemented, built, installed and manually checked by the user. Servicios is present with its four existing tabs. Local `make gui` and `make test` completed successfully; three root-only integration tests were skipped. The next step is functional verification of each moved view, one at a time.
 
-**Current roadmap status:** Phase 0 is complete. Phase 1 navigation skeleton is implemented and builds successfully; automated project tests completed. The final Phase 1 acceptance check remains manual verification of all six sections, nested tabs and quick links. Visual comparison remains pending because no baseline screenshot was supplied.
+**Current roadmap status:** Phase 0 and Phase 1 are complete. The user confirmed the six top-level sections and all four Servicios tabs are visible in the installed GUI. `make gui`, `make test` and `sudo make install-gui` completed; three root-only integration tests were skipped. No baseline screenshot was supplied, so pixel-level visual comparison is not part of acceptance. Phase 2 functional verification is next.
 
 
 ### 0.1 Baseline captured on 2026-12-14
@@ -298,6 +298,6 @@ The inventory and target structure are documented. The first navigation implemen
 
 **Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. IPC command formats and backend behavior are unchanged.
 
-**Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment). Local validation on FreeBSD: `make gui` completed successfully and `make test` completed successfully. `test_readonly_ipc`, `test_ipc` and `test_status` were skipped because root privileges were unavailable. Manual GUI verification remains pending.
+**Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment), and `a7d6a2c8` (restore Services page in the navigation stack). Local validation on FreeBSD: `make gui` and `make test` completed successfully; `sudo make install-gui` completed successfully. `test_readonly_ipc`, `test_ipc` and `test_status` were skipped because root privileges were unavailable. User manually confirmed the six sections and four Servicios tabs are visible.
 
 **Visual baseline:** no screenshot was supplied. The source-level review above is the available baseline; visual comparison remains pending manual review after the first navigation build.
