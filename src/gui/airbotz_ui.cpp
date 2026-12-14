@@ -46,6 +46,7 @@
 #include <QJsonArray>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QFile>
 #include <QHostInfo>
 #include <QHostAddress>
 #include <QDialog>
