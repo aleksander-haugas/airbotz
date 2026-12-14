@@ -1190,7 +1190,7 @@ class AirBotzDashboard final : public QMainWindow {
                         const QString org=connection.value("org").toString();
                         const QString isp=connection.value("isp").toString();
                         const QString type=obj.value("type").toString();
-                        ipLookupNetwork->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
+                        ipLookupNetworkInfo->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
                             .arg(asn.isEmpty()?"sin datos":asn,org.isEmpty()?"sin datos":org,
                                  isp.isEmpty()?"sin datos":isp,type.isEmpty()?"sin datos":type));
                         ipLookupResultsTable->item(0,1)->setText(location.isEmpty()?"Sin datos":location);
