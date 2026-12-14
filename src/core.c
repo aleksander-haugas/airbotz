@@ -24,6 +24,7 @@
 #include "integrity_db.h"
 #include "abuseipdb_worker.h"
 #include "spamhaus_dqs_worker.h"
+#include "spamcop_worker.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -70,6 +71,7 @@ static int ipc_ready;
 static int readonly_ipc_ready;
 static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
+static int spamcop_worker_ready;
 
 struct network_capture_slot {
     int descriptor;
@@ -11247,6 +11249,62 @@ readonly_spamhaus_dqs_request(const char *request, char *response,
     return 1;
 }
 
+static const char *
+spamcop_job_state_name(enum spamcop_job_state state)
+{
+    switch (state) {
+    case SPAMCOP_JOB_PENDING: return "PENDING";
+    case SPAMCOP_JOB_LISTED: return "LISTED";
+    case SPAMCOP_JOB_NOT_LISTED: return "NOT_LISTED";
+    case SPAMCOP_JOB_DNS_ERROR: return "DNS_ERROR";
+    case SPAMCOP_JOB_INVALID: return "INVALID";
+    case SPAMCOP_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case SPAMCOP_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_spamcop_request(const char *request, char *response,
+                         size_t response_size)
+{
+    const char *address;
+    struct spamcop_job_result result;
+
+    if (strncmp(request, "SPAMCOP_CHECK ", 14) == 0) {
+        address = request + 14;
+        if (!*address || strchr(address, ' ') ||
+            spamcop_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable SpamCop request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=spamcop_scbl state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "SPAMCOP_STATUS ", 15) == 0) {
+        address = request + 15;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid SpamCop status request\n");
+            return -1;
+        }
+        if (spamcop_worker_status(address, &result) != 0 &&
+            result.state != SPAMCOP_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR SpamCop status unavailable\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=spamcop_scbl state=%s code=%s\n",
+            spamcop_job_state_name(result.state),
+            result.listing_code[0] ? result.listing_code : "-");
+        return 0;
+    }
+    return 1;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
@@ -11263,6 +11321,9 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "SPAMHAUS_CHECK ", 15) == 0 ||
                     strncmp(request, "SPAMHAUS_STATUS ", 16) == 0))
         return readonly_spamhaus_dqs_request(request, response, response_size);
+    if (request && (strncmp(request, "SPAMCOP_CHECK ", 14) == 0 ||
+                    strncmp(request, "SPAMCOP_STATUS ", 15) == 0))
+        return readonly_spamcop_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
@@ -12346,6 +12407,12 @@ core_init(const char *path)
             return -1;
         }
         spamhaus_dqs_worker_ready = 1;
+        if (spamcop_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous SpamCop SCBL worker");
+            core_shutdown();
+            return -1;
+        }
+        spamcop_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -12447,6 +12514,10 @@ core_shutdown(void)
     if (spamhaus_dqs_worker_ready) {
         spamhaus_dqs_worker_shutdown();
         spamhaus_dqs_worker_ready = 0;
+    }
+    if (spamcop_worker_ready) {
+        spamcop_worker_shutdown();
+        spamcop_worker_ready = 0;
     }
     if (ipc_ready) {
         ipc_shutdown();
