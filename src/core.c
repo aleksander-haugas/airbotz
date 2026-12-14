@@ -11412,6 +11412,7 @@ handle_readonly_status(const char *request, char *response,
             groups[k] = value;
         }
         all_count = group_count;
+        group_count = 0;
         for (j = 0; j < all_count; j++) {
             const struct lan_device_group *group = &groups[j];
             const char *state = group->last_seen <= now &&
