@@ -39,6 +39,7 @@ provider_secrets_load(const char *path, struct provider_secrets *secrets)
     char line[PROVIDER_SECRET_FILE_LIMIT];
     FILE *stream;
     int fd, header_seen = 0, abuse_seen = 0, spamhaus_seen = 0;
+    int read_error, close_error;
     int line_count = 0;
 
     if (!path || !secrets) {
@@ -108,8 +109,9 @@ provider_secrets_load(const char *path, struct provider_secrets *secrets)
             return -1;
         }
     }
-    if (ferror(stream) || fclose(stream) != 0 ||
-        !header_seen || line_count > 3) {
+    read_error = ferror(stream);
+    close_error = fclose(stream);
+    if (read_error || close_error != 0 || !header_seen || line_count > 3) {
         memset(secrets, 0, sizeof(*secrets));
         errno = EINVAL;
         return -1;
@@ -139,7 +141,7 @@ provider_secrets_save(const char *path, const struct provider_secrets *secrets)
     char temporary[PATH_MAX], directory[PATH_MAX];
     char contents[PROVIDER_SECRET_FILE_LIMIT];
     const char *slash;
-    int fd = -1, dirfd = -1, rc = -1, length;
+    int fd = -1, dirfd = -1, rc = -1, length, renamed = 0;
     struct stat st;
 
     if (!path || !secrets ||
@@ -185,9 +187,12 @@ provider_secrets_save(const char *path, const struct provider_secrets *secrets)
     fd = -1;
     if (rename(temporary, path) != 0)
         goto out;
+    renamed = 1;
     dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dirfd < 0 || fsync(dirfd) != 0)
+    if (dirfd < 0 || fsync(dirfd) != 0) {
+        rc = -2;
         goto out;
+    }
     rc = 0;
 out:
     {
@@ -196,7 +201,7 @@ out:
             close(fd);
         if (dirfd >= 0)
             close(dirfd);
-        if (rc != 0)
+        if (rc == -1 && !renamed)
             unlink(temporary);
         errno = saved;
     }
