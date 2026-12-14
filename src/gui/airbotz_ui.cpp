@@ -106,9 +106,9 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetwork{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{};
     QTableWidget *ipLookupResultsTable{};
-    QNetworkAccessManager *ipLookupNetwork{};
+    QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
@@ -1035,11 +1035,11 @@ class AirBotzDashboard final : public QMainWindow {
         detailRule->setFrameShape(QFrame::HLine);
         detailRule->setStyleSheet("color:#e5eaf1;");
         detailLayout->addWidget(detailRule);
-        ipLookupNetwork=label("ASN / red: pendiente","font-size:10px;color:#536176;");
+        ipLookupNetworkInfo=label("ASN / red: pendiente","font-size:10px;color:#536176;");
         ipLookupRdap=label("RDAP / WHOIS: pendiente","font-size:10px;color:#536176;");
         ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
         ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
-        for(QLabel *field:{ipLookupNetwork,ipLookupRdap,ipLookupPtr,ipLookupWhois}) {
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1100,7 +1100,7 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupStatus->setText("Consultando GeoIP, RDAP, DNS inverso y WHOIS…");
             ipLookupAddress->setText(value);
             ipLookupGeo->setText("Geolocalización: consultando…");
-            ipLookupNetwork->setText("ASN / red: consultando…");
+            ipLookupNetworkInfo->setText("ASN / red: consultando…");
             ipLookupRdap->setText("RDAP: consultando…");
             ipLookupPtr->setText("DNS inverso: consultando…");
             ipLookupWhois->setText("WHOIS clásico: consultando…");
@@ -1110,11 +1110,11 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupResultsTable->setItem(0,col,new QTableWidgetItem(initial.at(col)));
             ipLookupResultsTable->item(0,0)->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
 
-            if(!ipLookupNetwork) ipLookupNetwork=new QNetworkAccessManager(this);
+            if(!ipLookupNetworkAccess) ipLookupNetworkAccess=new QNetworkAccessManager(this);
             auto requestJson=[this,generation,value](const QUrl &url,const QString &kind) {
                 QNetworkRequest request(url);
                 request.setHeader(QNetworkRequest::UserAgentHeader,"AirBotz/1.0");
-                auto *reply=ipLookupNetwork->get(request);
+                auto *reply=ipLookupNetworkAccess->get(request);
                 QObject::connect(reply,&QNetworkReply::finished,this,[this,reply,generation,value,kind] {
                     const QByteArray body=reply->readAll();
                     const auto error=reply->error();
