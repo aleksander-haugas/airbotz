@@ -37,6 +37,13 @@
 #include <cerrno>
 #include <cstring>
 #include <QMap>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QHostInfo>
+#include <QHostAddress>
 #include <QDialog>
 #include <QScrollArea>
 #include <QListWidget>
@@ -97,6 +104,12 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
     QLabel *daemonBadge{}, *daemonStateLabel{};
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
+    QLineEdit *ipLookupInput{};
+    QPushButton *ipLookupButton{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetwork{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{};
+    QTableWidget *ipLookupResultsTable{};
+    QNetworkAccessManager *ipLookupNetwork{};
+    quint64 ipLookupGeneration=0;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -968,20 +981,19 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:9px;font-weight:800;color:#64748b;"));
         lookupLayout->addLayout(lookupHeader);
         auto *lookupRow=new QHBoxLayout;
-        auto *lookupInput=new QLineEdit;
+        ipLookupInput=new QLineEdit;
+        auto *lookupInput=ipLookupInput;
         lookupInput->setPlaceholderText("Introduce una dirección IPv4 o IPv6 (ejemplo: 203.0.113.25)");
-        lookupInput->setText("185.220.101.42");
         lookupInput->setClearButtonEnabled(true);
-        auto *lookupButton=new QPushButton("Consultar ejemplo");
-        lookupButton->setEnabled(false);
-        lookupButton->setToolTip("Las consultas reales se integrarán en una fase posterior.");
+        ipLookupButton=new QPushButton("Consultar IP");
+        auto *lookupButton=ipLookupButton;
         lookupRow->addWidget(lookupInput,1);
         lookupRow->addWidget(lookupButton);
         lookupLayout->addLayout(lookupRow);
-        auto *lookupHint=label("La consulta externa estará desactivada hasta integrar proveedores, límites de uso y validación de resultados.",
+        ipLookupStatus=label("Introduce una IP pública. La consulta enviará esa dirección a servicios externos de GeoIP y RDAP.",
             "font-size:9px;color:#8491a5;");
-        lookupHint->setWordWrap(true);
-        lookupLayout->addWidget(lookupHint);
+        ipLookupStatus->setWordWrap(true);
+        lookupLayout->addWidget(ipLookupStatus);
         reputationLayout->addWidget(lookupPanel);
 
         auto *reputationBody=new QHBoxLayout;
@@ -990,9 +1002,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto *resultsLayout=new QVBoxLayout(resultsPanel);
         resultsLayout->setContentsMargins(11,10,11,10);
         resultsLayout->setSpacing(6);
-        resultsLayout->addWidget(label("DIRECCIONES EVALUADAS · DATOS FICTICIOS",
+        resultsLayout->addWidget(label("DIRECCIONES CONSULTADAS · RESULTADOS REALES",
             "font-size:10px;font-weight:800;color:#334155;"));
-        auto *reputationTable=new QTableWidget(5,6);
+        auto *reputationTable=new QTableWidget(0,6);
+        ipLookupResultsTable=reputationTable;
         reputationTable->setHorizontalHeaderLabels({"IP","PAÍS / REGIÓN","ASN / RED","DNSBL","TOR / I2P","RIESGO"});
         reputationTable->verticalHeader()->hide();
         reputationTable->setShowGrid(false);
@@ -1002,21 +1015,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationTable->setSelectionMode(QAbstractItemView::SingleSelection);
         reputationTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         reputationTable->verticalHeader()->setDefaultSectionSize(29);
-        const QStringList reputationRows[]={
-            {"185.220.101.42","Alemania · Hesse","AS12345 · Hosting","2 listas","Tor exit","ALTO"},
-            {"203.0.113.25","Países Bajos · Holanda Meridional","AS64500 · Residencial","Sin listas","Sin coincidencia","BAJO"},
-            {"198.51.100.77","Estados Unidos · Virginia","AS64510 · Datacenter","1 lista","Sin coincidencia","MEDIO"},
-            {"192.0.2.88","Francia · Île-de-France","AS64520 · VPN","Sin listas","I2P posible","MEDIO"},
-            {"203.0.113.90","España · Madrid","AS64530 · Empresarial","Sin listas","Sin coincidencia","BAJO"}
-        };
-        for(int row=0;row<5;++row) {
-            for(int col=0;col<6;++col) {
-                auto *item=new QTableWidgetItem(reputationRows[row].at(col));
-                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                reputationTable->setItem(row,col,item);
-            }
-        }
-        reputationTable->selectRow(0);
+        reputationTable->setPlaceholderText("Sin consultas realizadas. Introduce una IP pública para comenzar.");
         resultsLayout->addWidget(reputationTable,1);
         reputationBody->addWidget(resultsPanel,3);
 
@@ -1027,33 +1026,32 @@ class AirBotzDashboard final : public QMainWindow {
         detailLayout->setSpacing(7);
         detailLayout->addWidget(label("FICHA DE DIRECCIÓN",
             "font-size:10px;font-weight:800;color:#334155;"));
-        detailLayout->addWidget(label("185.220.101.42",
-            "font-size:18px;font-weight:800;color:#172338;"));
-        detailLayout->addWidget(label("ALEMANIA · HESSE",
-            "font-size:10px;font-weight:800;color:#64748b;"));
+        ipLookupAddress=label("Sin dirección seleccionada",
+            "font-size:18px;font-weight:800;color:#172338;");
+        detailLayout->addWidget(ipLookupAddress);
+        ipLookupGeo=label("Geolocalización: pendiente",
+            "font-size:10px;color:#64748b;");
+        detailLayout->addWidget(ipLookupGeo);
         auto *detailRule=new QFrame;
         detailRule->setFrameShape(QFrame::HLine);
         detailRule->setStyleSheet("color:#e5eaf1;");
         detailLayout->addWidget(detailRule);
-        const QString details[]={
-            "ASN: AS12345",
-            "Organización: Example Hosting GmbH",
-            "Tipo de red: Centro de datos",
-            "DNS inverso: node.example.invalid",
-            "RDAP: datos de demostración",
-            "Fuente geográfica: Demo GeoIP"
-        };
-        for(const QString &entry:details)
-            detailLayout->addWidget(label(entry,"font-size:10px;color:#536176;"));
+        ipLookupNetwork=label("ASN / red: pendiente","font-size:10px;color:#536176;");
+        ipLookupRdap=label("RDAP / WHOIS: pendiente","font-size:10px;color:#536176;");
+        ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
+        ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
+        for(QLabel *field:{ipLookupNetwork,ipLookupRdap,ipLookupPtr,ipLookupWhois}) {
+            field->setWordWrap(true);
+            detailLayout->addWidget(field);
+        }
         detailLayout->addSpacing(4);
         detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
             "font-size:10px;font-weight:800;color:#334155;"));
         const QString checks[]={
-            "Spamhaus ZEN: LISTADA · DEMO",
-            "DNSBL adicional: 1 coincidencia",
-            "AbuseIPDB: 87/100 · DEMO",
-            "Tor: Exit node · DEMO",
-            "I2P: Sin coincidencia"
+            "Spamhaus / DNSBL: no consultado",
+            "AbuseIPDB: no consultado",
+            "Tor / I2P: pendiente de integración",
+            "Riesgo: sin evaluación"
         };
         for(const QString &entry:checks) {
             auto *line=label(entry,"font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
@@ -1064,7 +1062,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBody->addWidget(detailPanel,1);
         reputationLayout->addLayout(reputationBody,1);
         auto *reputationNote=label(
-            "La geolocalización IP es aproximada. Una inclusión DNSBL, VPN, Tor o I2P no demuestra por sí sola actividad maliciosa. Cada resultado real deberá mostrar proveedor, fecha, evidencia y nivel de confianza.",
+            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. La reputación DNSBL, Tor e I2P se integrará en fases posteriores.",
             "font-size:9px;color:#64748b;");
         reputationNote->setWordWrap(true);
         reputationLayout->addWidget(reputationNote);
@@ -1072,6 +1070,157 @@ class AirBotzDashboard final : public QMainWindow {
         networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
         networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Reputación IP");
         networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
+        QObject::connect(ipLookupButton,&QPushButton::clicked,this,[this] {
+            const QString value=ipLookupInput?ipLookupInput->text().trimmed():QString();
+            QHostAddress address;
+            if(!address.setAddress(value)) {
+                ipLookupStatus->setText("Dirección no válida. Introduce una IPv4 o IPv6 literal.");
+                return;
+            }
+            if(address.isLoopback() || address.isMulticast() || address.isLinkLocal()) {
+                ipLookupStatus->setText("La consulta pública no admite loopback, multicast ni link-local.");
+                return;
+            }
+            if(address.protocol()==QAbstractSocket::IPv4Protocol) {
+                const quint32 ip=address.toIPv4Address();
+                if((ip>>24)==10 || (ip>>20)==0xac1 || (ip>>16)==0xc0a8 ||
+                   (ip>>24)==127 || (ip>>16)==0xa9fe || (ip>>24)==0 ||
+                   (ip>>24)>=224) {
+                    ipLookupStatus->setText("La dirección es privada, reservada o no enrutable; no se enviará a proveedores públicos.");
+                    return;
+                }
+            } else {
+                const Q_IPV6ADDR bytes=address.toIPv6Address();
+                if((bytes[0]&0xfe)==0xfc) {
+                    ipLookupStatus->setText("La dirección IPv6 es ULA privada; no se enviará a proveedores públicos.");
+                    return;
+                }
+            }
+            const quint64 generation=++ipLookupGeneration;
+            ipLookupButton->setEnabled(false);
+            ipLookupStatus->setText("Consultando GeoIP, RDAP, DNS inverso y WHOIS…");
+            ipLookupAddress->setText(value);
+            ipLookupGeo->setText("Geolocalización: consultando…");
+            ipLookupNetwork->setText("ASN / red: consultando…");
+            ipLookupRdap->setText("RDAP: consultando…");
+            ipLookupPtr->setText("DNS inverso: consultando…");
+            ipLookupWhois->setText("WHOIS clásico: consultando…");
+            ipLookupResultsTable->setRowCount(1);
+            const QStringList initial={value,"Consultando…","Consultando…","No consultado","Pendiente","—"};
+            for(int col=0;col<initial.size();++col)
+                ipLookupResultsTable->setItem(0,col,new QTableWidgetItem(initial.at(col)));
+            ipLookupResultsTable->item(0,0)->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+
+            if(!ipLookupNetwork) ipLookupNetwork=new QNetworkAccessManager(this);
+            auto requestJson=[this,generation,value](const QUrl &url,const QString &kind) {
+                QNetworkRequest request(url);
+                request.setHeader(QNetworkRequest::UserAgentHeader,"AirBotz/1.0");
+                auto *reply=ipLookupNetwork->get(request);
+                QObject::connect(reply,&QNetworkReply::finished,this,[this,reply,generation,value,kind] {
+                    const QByteArray body=reply->readAll();
+                    const auto error=reply->error();
+                    reply->deleteLater();
+                    if(generation!=ipLookupGeneration) return;
+                    if(error!=QNetworkReply::NoError) {
+                        if(kind=="geo") {
+                            ipLookupGeo->setText("GeoIP: no disponible ("+reply->errorString()+")");
+                        } else {
+                            ipLookupRdap->setText("RDAP: no disponible ("+reply->errorString()+")");
+                        }
+                        return;
+                    }
+                    QJsonParseError parseError;
+                    const QJsonDocument doc=QJsonDocument::fromJson(body,&parseError);
+                    if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) {
+                        if(kind=="geo") ipLookupGeo->setText("GeoIP: respuesta no válida");
+                        else ipLookupRdap->setText("RDAP: respuesta no válida");
+                        return;
+                    }
+                    const QJsonObject obj=doc.object();
+                    if(kind=="geo") {
+                        if(!obj.value("success").toBool(true)) {
+                            ipLookupGeo->setText("GeoIP: "+obj.value("message").toString("sin datos"));
+                            return;
+                        }
+                        const QString country=obj.value("country").toString();
+                        const QString region=obj.value("region").toString();
+                        const QString city=obj.value("city").toString();
+                        const QString location=QStringList{city,region,country}.filter([](const QString &v){return !v.isEmpty();}).join(" · ");
+                        ipLookupGeo->setText("Ubicación aproximada: "+(location.isEmpty()?QString("sin datos"):location));
+                        const QJsonObject connection=obj.value("connection").toObject();
+                        const QString asn=connection.value("asn").toVariant().toString();
+                        const QString org=connection.value("org").toString();
+                        const QString isp=connection.value("isp").toString();
+                        const QString type=obj.value("type").toString();
+                        ipLookupNetwork->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
+                            .arg(asn.isEmpty()?"sin datos":asn,org.isEmpty()?"sin datos":org,
+                                 isp.isEmpty()?"sin datos":isp,type.isEmpty()?"sin datos":type));
+                        ipLookupResultsTable->item(0,1)->setText(location.isEmpty()?"Sin datos":location);
+                        ipLookupResultsTable->item(0,2)->setText(asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
+                    } else {
+                        const QString name=obj.value("name").toString();
+                        const QString handle=obj.value("handle").toString();
+                        const QString country=obj.value("country").toString();
+                        const QString start=obj.value("startAddress").toString();
+                        const QString end=obj.value("endAddress").toString();
+                        QStringList parts;
+                        if(!name.isEmpty()) parts<<name;
+                        if(!handle.isEmpty()) parts<<handle;
+                        if(!country.isEmpty()) parts<<country;
+                        if(!start.isEmpty() || !end.isEmpty()) parts<<QString("%1 - %2").arg(start,end);
+                        ipLookupRdap->setText("RDAP: "+(parts.isEmpty()?QString("registro recibido"):parts.join(" · ")));
+                    }
+                });
+            };
+            requestJson(QUrl("https://ipwho.is/"+value),"geo");
+            requestJson(QUrl("https://rdap.org/ip/"+value),"rdap");
+            QHostInfo::lookupHost(value,this,[this,generation](const QHostInfo &info) {
+                if(generation!=ipLookupGeneration) return;
+                const QStringList names=info.hostName().isEmpty()?QStringList():QStringList{info.hostName()};
+                ipLookupPtr->setText(info.error()==QHostInfo::NoError && !names.isEmpty()
+                    ?"DNS inverso: "+names.first():"DNS inverso: sin registro PTR");
+            });
+            auto *whois=new QProcess(this);
+            whois->setProgram("whois");
+            whois->setArguments({value});
+            QObject::connect(whois,&QProcess::finished,this,[this,whois,generation](int exitCode,QProcess::ExitStatus status) {
+                const QString output=QString::fromLocal8Bit(whois->readAllStandardOutput()).simplified();
+                const QString errors=QString::fromLocal8Bit(whois->readAllStandardError()).simplified();
+                whois->deleteLater();
+                if(generation!=ipLookupGeneration) return;
+                if(status!=QProcess::NormalExit || exitCode!=0 || output.isEmpty()) {
+                    ipLookupWhois->setText("WHOIS clásico: no disponible"+(errors.isEmpty()?QString():(" · "+errors.left(100))));
+                    return;
+                }
+                QStringList selected;
+                const QStringList lines=output.split(' ');
+                Q_UNUSED(lines);
+                for(const QString &line:output.split(QRegularExpression("[\\r\\n]+"))) {
+                    const QString trimmed=line.trimmed();
+                    if(trimmed.startsWith("NetRange:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("CIDR:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("OrgName:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("Organization:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("Country:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("NetName:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("inetnum:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("descr:",Qt::CaseInsensitive))
+                        selected<<trimmed;
+                    if(selected.size()>=4) break;
+                }
+                ipLookupWhois->setText("WHOIS clásico: "+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
+            });
+            QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
+                if(generation!=ipLookupGeneration) return;
+                ipLookupWhois->setText("WHOIS clásico: comando whois no instalado o no ejecutable");
+                whois->deleteLater();
+            });
+            whois->start();
+            QTimer::singleShot(15000,whois,[whois] {
+                if(whois->state()!=QProcess::NotRunning) whois->kill();
+            });
+            ipLookupStatus->setText("Consulta en curso. La IP se ha enviado a ipwho.is y rdap.org; WHOIS y DNS se consultan desde este equipo.");
+        });
         networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
