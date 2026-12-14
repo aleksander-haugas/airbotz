@@ -57,7 +57,9 @@ static QPushButton *navButton(const QString &text, bool active = false) {
     return b;
 }
 class AirBotzDashboard final : public QMainWindow {
+    enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5 };
     QStackedWidget *pages{};
+    QTabWidget *networkFirewallTabs{}, *securityTabs{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
     QLabel *networkContextValue{}, *networkContextBody{}, *networkGatewayValue{};
@@ -260,15 +262,16 @@ class AirBotzDashboard final : public QMainWindow {
         qv->addWidget(label("ACCESO RÁPIDO","font-size:9px;font-weight:800;color:#68758a;"));
         qv->addStretch();
         const QString quickNames[]={"Red","Auditoría","Vulnerabilidades","Integridad"};
-        const int quickIndexes[]={1,2,3,4};
+        const int quickPages[]={PageNetworkFirewall,PageSecurity,PageSecurity,PageSecurity};
+        const int quickTabs[]={0,0,1,2};
         for(int i=0;i<4;i++) {
             auto *button=new QPushButton(quickNames[i]+"  →");
             button->setObjectName("quick");
             button->setCursor(Qt::PointingHandCursor);
             qv->addWidget(button);
-            const int targetIndex=quickIndexes[i];
-            QObject::connect(button,&QPushButton::clicked,this,[this,targetIndex] {
-                if(targetIndex>=0 && targetIndex<nav.size()) nav[targetIndex]->click();
+            const int targetPage=quickPages[i], targetTab=quickTabs[i];
+            QObject::connect(button,&QPushButton::clicked,this,[this,targetPage,targetTab] {
+                navigateToPage(targetPage,targetTab);
             });
         }
         v->addWidget(quick);
@@ -2665,6 +2668,27 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
 
+    void navigateToPage(int pageIndex,int tabIndex=-1) {
+        if(!pages || pageIndex<0 || pageIndex>=pages->count() || pageIndex>=nav.size()) return;
+        for(int i=0;i<nav.size();++i) nav[i]->setChecked(i==pageIndex);
+        pages->setCurrentIndex(pageIndex);
+        if(pageIndex==PageNetworkFirewall && tabIndex>=0 && networkFirewallTabs)
+            networkFirewallTabs->setCurrentIndex(tabIndex);
+        if(pageIndex==PageSecurity && tabIndex>=0 && securityTabs)
+            securityTabs->setCurrentIndex(tabIndex);
+        const QString titles[]={"Inicio","Red y Firewall","Seguridad","Protección","Servicios","Registros"};
+        pageTitle->setText(titles[pageIndex]);
+        if(pageIndex==PageHome) refreshDashboardSummary();
+        if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
+        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==1) refreshFirewallPage();
+        if(pageIndex==PageServices) {
+            refreshServicesPage();
+            if(servicesRefreshTimer) servicesRefreshTimer->start();
+        } else if(servicesRefreshTimer) {
+            servicesRefreshTimer->stop();
+        }
+    }
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -2747,8 +2771,8 @@ public:
         bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
         brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
         sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
-        const QString names[] = {"◫   Resumen","⌁   Red","▤   Auditoría","⬡   Vulnerabilidades","◈   Integridad","⛨   Firewall","⚙   Servicios","✚   Antivirus"};
-        for(int i=0;i<8;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
+        const QString names[] = {"◫   Inicio","⌁   Red y Firewall","▤   Seguridad","⬡   Protección","⚙   Servicios","▣   Registros"};
+        for(int i=0;i<6;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
         sv->addStretch();
         sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
         sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
@@ -2766,38 +2790,62 @@ public:
         auto *line = new QFrame; line->setFixedHeight(1); line->setStyleSheet("background:#e5eaf1;border:0;"); rv->addWidget(line);
         pages = new QStackedWidget; pages->setObjectName("pages");
         pages->addWidget(dashboardPage());
-        pages->addWidget(networkPage());
-        pages->addWidget(auditPage());
-        pages->addWidget(vulnerabilityPage());
-        pages->addWidget(integrityPage());
-        pages->addWidget(firewallPage());
-        pages->addWidget(servicesDemoPage());
-        pages->addWidget(demoIntegrationPage("Antivirus","Panel ilustrativo del motor de análisis y sus resultados.",
+
+        auto *networkFirewallPage=new QWidget;
+        auto *networkFirewallLayout=new QVBoxLayout(networkFirewallPage);
+        networkFirewallLayout->setContentsMargins(0,0,0,0);
+        networkFirewallTabs=new QTabWidget(networkFirewallPage);
+        networkFirewallTabs->setDocumentMode(true);
+        networkFirewallTabs->addTab(networkPage(),"Red");
+        networkFirewallTabs->addTab(firewallPage(),"Firewall");
+        networkFirewallLayout->addWidget(networkFirewallTabs);
+        pages->addWidget(networkFirewallPage);
+
+        auto *securityPage=new QWidget;
+        auto *securityLayout=new QVBoxLayout(securityPage);
+        securityLayout->setContentsMargins(0,0,0,0);
+        securityTabs=new QTabWidget(securityPage);
+        securityTabs->setDocumentMode(true);
+        securityTabs->addTab(auditPage(),"Auditoría");
+        securityTabs->addTab(vulnerabilityPage(),"Vulnerabilidades");
+        securityTabs->addTab(integrityPage(),"Integridad");
+        securityLayout->addWidget(securityTabs);
+        pages->addWidget(securityPage);
+
+        pages->addWidget(demoIntegrationPage("Protección","Panel ilustrativo del motor de análisis y sus resultados.",
             {"MOTOR|DEMO AV 1.0","PROTECCIÓN|SIMULADA","ÚLTIMO ANÁLISIS|12:40","DETECCIONES|2"},
             {"OBJETO","RESULTADO","SEVERIDAD","FECHA"},
             {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","12:39"},{"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","12:40"},{"system-file.txt","SIN AMENAZAS (DEMO)","—","12:40"}},
             "Motor, análisis, detecciones y cuarentena son datos ficticios. No existe un análisis antivirus real ni se ha accedido a archivos del sistema."));
+        auto *logsPage=new QWidget;
+        auto *logsLayout=new QVBoxLayout(logsPage);
+        logsLayout->setContentsMargins(0,0,0,0);
+        auto *logsPanel=panel();
+        auto *logsPanelLayout=new QVBoxLayout(logsPanel);
+        logsPanelLayout->setContentsMargins(16,14,16,14);
+        logsPanelLayout->setSpacing(8);
+        logsPanelLayout->addWidget(label("Visor de registros del sistema","font-size:15px;font-weight:750;color:#172338;"));
+        auto *logsNotice=label("Sección pendiente de implementación. Mostrará registros reales de arranque, kernel, autenticación, seguridad, red, firewall, servicios y aplicaciones. No se muestran datos ficticios ni se modifican archivos de registro.", "font-size:11px;color:#64748b;");
+        logsNotice->setWordWrap(true);
+        logsPanelLayout->addWidget(logsNotice);
+        logsLayout->addWidget(logsPanel);
+        logsLayout->addStretch();
+        pages->addWidget(logsPage);
         rv->addWidget(pages,1);
         servicesRefreshTimer=new QTimer(this);
         servicesRefreshTimer->setInterval(30000);
         QObject::connect(servicesRefreshTimer,&QTimer::timeout,this,[this] {
-            if(pages && pages->currentIndex()==6) refreshServicesPage();
+            if(pages && pages->currentIndex()==PageServices) refreshServicesPage();
         });
         outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
         for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
-            for(int j=0;j<nav.size();j++) nav[j]->setChecked(j==i);
-            pages->setCurrentIndex(i);
-            const QString titles[]={"Resumen general","Red","Auditoría","Vulnerabilidades","Integridad","Firewall","Servicios","Antivirus"};
-            pageTitle->setText(titles[i]);
-            if(i==0) refreshDashboardSummary();
-            if(i==4) refreshIntegrityPage();
-            if(i==5) refreshFirewallPage();
-            if(i==6) {
-                refreshServicesPage();
-                if(servicesRefreshTimer) servicesRefreshTimer->start();
-            } else if(servicesRefreshTimer) {
-                servicesRefreshTimer->stop();
-            }
+            navigateToPage(i);
+        });
+        QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
+            if(pages && pages->currentIndex()==PageNetworkFirewall && index==1) refreshFirewallPage();
+        });
+        QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
+            if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
         });
         setStyleSheet(R"(
             QMainWindow { background:#f4f6fa; }
@@ -2829,7 +2877,7 @@ public:
         firewallRefreshTimer=new QTimer(this);
         firewallRefreshTimer->setInterval(15000);
         QObject::connect(firewallRefreshTimer,&QTimer::timeout,this,[this] {
-            if(pages->currentIndex()==5) refreshFirewallPage();
+            if(pages->currentIndex()==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==1) refreshFirewallPage();
         });
         firewallRefreshTimer->start();
         networkRefreshTimer=new QTimer(this);
