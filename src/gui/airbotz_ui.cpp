@@ -1057,7 +1057,7 @@ class AirBotzDashboard final : public QMainWindow {
         lookupHeader->addWidget(label("CONSULTA DE REPUTACIÓN IP",
             "font-size:13px;font-weight:800;color:#172338;"));
         lookupHeader->addStretch();
-        lookupHeader->addWidget(label("CONSULTA MANUAL · FUTURA INTEGRACIÓN",
+        lookupHeader->addWidget(label("CONSULTA BAJO DEMANDA",
             "font-size:9px;font-weight:800;color:#64748b;"));
         lookupLayout->addLayout(lookupHeader);
         auto *lookupRow=new QHBoxLayout;
@@ -1082,7 +1082,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *resultsLayout=new QVBoxLayout(resultsPanel);
         resultsLayout->setContentsMargins(11,10,11,10);
         resultsLayout->setSpacing(6);
-        resultsLayout->addWidget(label("DIRECCIONES CONSULTADAS · RESULTADOS REALES",
+        resultsLayout->addWidget(label("IP REMOTAS DETECTADAS · CONSULTA BAJO DEMANDA",
             "font-size:10px;font-weight:800;color:#334155;"));
         auto *reputationTable=new QTableWidget(0,6);
         ipLookupResultsTable=reputationTable;
@@ -1404,7 +1404,7 @@ class AirBotzDashboard final : public QMainWindow {
             QSet<QString> currentRemoteIps;
             int row=0;
             for(const QByteArray &record:records) {
-                if(record.isEmpty() || row>=25) continue;
+                if(record.isEmpty()) continue;
                 const QList<QByteArray> cells=record.split('@');
                 if(cells.size()!=6) continue;
                 const QString protocol=QString::fromLocal8Bit(cells.at(3));
@@ -1412,6 +1412,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString remoteIp=reputationRemoteIp(remote);
                 if(!remoteIp.isEmpty() && reputationPublicIp(remoteIp))
                     currentRemoteIps.insert(remoteIp);
+                if(row>=25) continue;
                 QString state=QStringLiteral("—");
                 if(protocol.startsWith("tcp",Qt::CaseInsensitive))
                     state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
