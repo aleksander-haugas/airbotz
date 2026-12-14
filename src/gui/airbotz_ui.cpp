@@ -31,6 +31,8 @@
 #include <QFont>
 #include <QColor>
 #include <QStyle>
+#include <QPainter>
+#include <QPixmap>
 #include <QLocale>
 #include <QStringList>
 #include <memory>
@@ -42,6 +44,16 @@ static QLabel *label(const QString &s, const QString &style = QString()) {
     auto *w = new QLabel(s);
     if (!style.isEmpty()) w->setStyleSheet(style);
     return w;
+}
+static QIcon tabIcon(QStyle::StandardPixmap standardPixmap, const QColor &color) {
+    QPixmap pixmap(18,18);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    QApplication::style()->standardIcon(standardPixmap).paint(&painter,pixmap.rect());
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(pixmap.rect(),color);
+    painter.end();
+    return QIcon(pixmap);
 }
 static QFrame *panel() {
     auto *f = new QFrame;
@@ -844,11 +856,11 @@ class AirBotzDashboard final : public QMainWindow {
         interfacesPanelLayout->addWidget(interfacesNote);
         interfacesLayout->addWidget(interfacesPanel,1);
 
-        networkTabs->addTab(summaryTab,QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),"Resumen");
-        networkTabs->addTab(interfacesTab,QApplication::style()->standardIcon(QStyle::SP_DriveNetIcon),"Interfaces");
-        networkTabs->addTab(arpTab,QApplication::style()->standardIcon(QStyle::SP_FileDialogListView),"LAN / ARP");
-        networkTabs->addTab(connectionsTab,QApplication::style()->standardIcon(QStyle::SP_BrowserReload),"Conexiones");
-        networkTabs->addTab(firewallPage(),QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),"Firewall");
+        networkTabs->addTab(summaryTab,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
+        networkTabs->addTab(interfacesTab,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Interfaces");
+        networkTabs->addTab(arpTab,tabIcon(QStyle::SP_FileDialogListView,QColor("#15803d")),"LAN / ARP");
+        networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
+        networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
         networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
         QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
@@ -2248,7 +2260,7 @@ class AirBotzDashboard final : public QMainWindow {
         snText->setWordWrap(true); sn->addWidget(snText);
         sv->addWidget(summaryNote);
         sv->addStretch(1);
-        tabs->addTab(summary,QApplication::style()->standardIcon(QStyle::SP_ComputerIcon),"Resumen");
+        tabs->addTab(summary,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
 
         // INVENTARIO
         auto *inventory=new QWidget;
@@ -2298,7 +2310,7 @@ class AirBotzDashboard final : public QMainWindow {
         servicesInventoryNote=label("Los datos se consultan directamente a rc.d; una consulta no concluyente se mostrará como desconocida.",
             "font-size:9px;color:#94a3b8;");
         iv->addWidget(servicesInventoryNote);
-        tabs->addTab(inventory,QApplication::style()->standardIcon(QStyle::SP_FileIcon),"Inventario");
+        tabs->addTab(inventory,tabIcon(QStyle::SP_FileIcon,QColor("#0f766e")),"Inventario");
         QObject::connect(servicesSearch,&QLineEdit::textChanged,this,[this] {
             filterServicesInventory();
         });
@@ -2364,7 +2376,7 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:9px;color:#94a3b8;");
         servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
         loadServicesActivity();
-        tabs->addTab(activity,QApplication::style()->standardIcon(QStyle::SP_BrowserReload),"Actividad");
+        tabs->addTab(activity,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Actividad");
 
         // DEPENDENCIAS
         auto *dependencies=new QWidget;
@@ -2386,7 +2398,7 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:10px;color:#64748b;");
         depText->setWordWrap(true); dn->addWidget(depText);
         dv->addWidget(depNote);
-        tabs->addTab(dependencies,QApplication::style()->standardIcon(QStyle::SP_DirLinkIcon),"Dependencias");
+        tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),"Dependencias");
 
         root->addWidget(tabs,1);
         return page;
@@ -2931,9 +2943,9 @@ public:
                 background:#f8fafc;
             }
         )");
-        securityTabs->addTab(auditPage(),QApplication::style()->standardIcon(QStyle::SP_DialogApplyButton),"Auditoría");
-        securityTabs->addTab(vulnerabilityPage(),QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning),"Vulnerabilidades");
-        securityTabs->addTab(integrityPage(),QApplication::style()->standardIcon(QStyle::SP_FileDialogContentsView),"Integridad");
+        securityTabs->addTab(auditPage(),tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Auditoría");
+        securityTabs->addTab(vulnerabilityPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Vulnerabilidades");
+        securityTabs->addTab(integrityPage(),tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Integridad");
         securityLayout->addWidget(securityTabs);
         pages->addWidget(securityPage);
 
