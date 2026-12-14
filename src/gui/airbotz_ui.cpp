@@ -892,6 +892,35 @@ class AirBotzDashboard final : public QMainWindow {
         networkConnectionsTable->verticalHeader()->setDefaultSectionSize(27);
         networkConnectionsTable->setFixedHeight(25*27+58);
         cb->addWidget(networkConnectionsTable);
+        auto *connectionLookupHint=label("Selecciona una conexión y haz doble clic para investigar su IP remota en Reputación IP. Se consultan únicamente pares remotos con dirección IP; los sockets en escucha no tienen un par remoto.",
+            "font-size:9px;color:#64748b;");
+        connectionLookupHint->setWordWrap(true);
+        cb->addWidget(connectionLookupHint);
+        QObject::connect(networkConnectionsTable,&QTableWidget::cellDoubleClicked,this,
+            [this](int row,int) {
+                if(!networkConnectionsTable || !ipLookupInput || !ipLookupButton) return;
+                auto *remoteItem=networkConnectionsTable->item(row,5);
+                if(!remoteItem) return;
+                QString endpoint=remoteItem->text().trimmed();
+                if(endpoint.isEmpty() || endpoint=="*:*" || endpoint=="-") return;
+                QString host;
+                if(endpoint.startsWith('[')) {
+                    const int closing=endpoint.indexOf(']');
+                    if(closing>1) host=endpoint.mid(1,closing-1);
+                } else {
+                    const int colon=endpoint.lastIndexOf(':');
+                    host=colon>0?endpoint.left(colon):endpoint;
+                }
+                QHostAddress parsed;
+                if(!parsed.setAddress(host)) {
+                    networkConnectionsStatus->setText("No se pudo extraer una IP remota válida de "+endpoint);
+                    return;
+                }
+                ipLookupInput->setText(parsed.toString());
+                networkConnectionsStatus->setText("IP remota seleccionada para investigación: "+parsed.toString());
+                networkFirewallTabs->setCurrentIndex(4);
+                ipLookupButton->click();
+            });
         connectionsLayout->addWidget(connections,1);
 
         auto *health=new QHBoxLayout; health->setSpacing(8);
