@@ -10860,8 +10860,9 @@ readonly_connections_page(char *response, size_t response_size)
 {
     int pipefd[2], n, status = 0;
     pid_t pid;
-    char output[65536], payload[49152];
-    size_t output_used = 0, payload_used = 0, rows = 0, total = 0;
+    char output[65536], payload[49152], local_payload[16384];
+    size_t output_used = 0, payload_used = 0, local_payload_used = 0;
+    size_t rows = 0, remote_rows = 0, local_rows = 0, total = 0;
     struct pollfd pfd;
 
     if (!response || response_size < 128 || pipe(pipefd) != 0) return -1;
@@ -10912,17 +10913,37 @@ readonly_connections_page(char *response, size_t response_size)
                 (void)strtol(tokens[2], &end, 10);
                 if (end && *end == '\0') {
                     total++;
-                    if (rows < 25U) {
-                        int written = snprintf(payload + payload_used, sizeof(payload) - payload_used,
-                            "%s%s@%s@%s@%s@%s@%s", rows ? "\n" : "",
+                    if (strcmp(tokens[6], "*:*") != 0) {
+                        if (remote_rows < 25U) {
+                            int written = snprintf(payload + payload_used, sizeof(payload) - payload_used,
+                                "%s%s@%s@%s@%s@%s@%s", remote_rows ? "\n" : "",
+                                tokens[0], tokens[1], tokens[2], tokens[4], tokens[5], tokens[6]);
+                            if (written < 0 || (size_t)written >= sizeof(payload) - payload_used) return -1;
+                            payload_used += (size_t)written; remote_rows++;
+                        }
+                    } else if (local_rows < 25U) {
+                        int written = snprintf(local_payload + local_payload_used,
+                            sizeof(local_payload) - local_payload_used,
+                            "%s%s@%s@%s@%s@%s@%s", local_rows ? "\n" : "",
                             tokens[0], tokens[1], tokens[2], tokens[4], tokens[5], tokens[6]);
-                        if (written < 0 || (size_t)written >= sizeof(payload) - payload_used) return -1;
-                        payload_used += (size_t)written; rows++;
+                        if (written < 0 || (size_t)written >= sizeof(local_payload) - local_payload_used) return -1;
+                        local_payload_used += (size_t)written; local_rows++;
                     }
                 }
             }
             cursor = next ? next + 1 : NULL;
         }
+    }
+    rows = remote_rows;
+    if (rows < 25U && local_payload_used > 0) {
+        if (payload_used > 0) {
+            if (payload_used + 1U >= sizeof(payload)) return -1;
+            payload[payload_used++] = '\n';
+        }
+        if (local_payload_used > sizeof(payload) - payload_used) return -1;
+        memcpy(payload + payload_used, local_payload, local_payload_used);
+        payload_used += local_payload_used;
+        rows += local_rows;
     }
     n = snprintf(response, response_size, "OK schema=1 connections_total=%zu connections_count=%zu",
         total, rows);
