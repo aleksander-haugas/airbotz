@@ -1100,7 +1100,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(inet_ntop(AF_INET6,&sin6->sin6_addr,address,sizeof(address))) {
                     it->ipv6=QString::fromLatin1(address);
                     if(IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
-                        it->ipv6+=QString("%%")+name;
+                        it->ipv6+=QString("%")+name;
                 }
             }
         }
