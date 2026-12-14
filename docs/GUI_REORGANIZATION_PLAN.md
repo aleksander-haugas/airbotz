@@ -178,12 +178,12 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ### Phase 1 — Navigation skeleton
 
-- [ ] Add the six target top-level entries: Inicio, Red y Firewall, Seguridad, Protección, Servicios and Registros.
-- [ ] Introduce the required internal tab containers without changing underlying page data or IPC behavior.
-- [ ] Preserve the current visual design, sizing, styling and interaction conventions.
-- [ ] Update navigation titles, page titles, selected-state handling and quick links.
-- [ ] Update page indices and refresh-timer conditions safely.
-- [ ] Build the GUI and verify every top-level entry opens the intended page.
+- [x] Add the six target top-level entries: Inicio, Red y Firewall, Seguridad, Protección, Servicios and Registros.
+- [x] Introduce the internal tab containers: Red/Firewall and Auditoría/Vulnerabilidades/Integridad; preserve the existing ARP/Conexiones and Servicios tabs.
+- [x] Preserve existing styling and page implementations; no IPC command or backend behavior was changed.
+- [x] Update navigation labels, initial/page titles, selected-state handling and dashboard quick links.
+- [x] Update page indices and refresh-timer conditions for the new section layout.
+- [ ] Build the GUI and verify every top-level entry and nested tab manually.
 
 ### Phase 2 — Move existing pages, one at a time
 
@@ -267,9 +267,9 @@ Use these checkboxes as the single source of progress. A task is complete only a
 
 ## 9. Current progress
 
-The inventory and target structure are documented. No GUI navigation code has been changed by this plan.
+The inventory and target structure are documented. The first navigation implementation is committed; local compilation and manual GUI verification are pending.
 
-**Current roadmap status:** Phase 0 inventory, baseline build/test and implementation mapping recorded. Visual comparison remains pending because no baseline screenshot was supplied. No GUI navigation code has been changed yet.
+**Current roadmap status:** Phase 0 is complete. Phase 1 navigation skeleton is implemented in source, pending local build and manual verification. Visual comparison remains pending because no baseline screenshot was supplied.
 
 
 ### 0.1 Baseline captured on 2026-12-14
@@ -286,16 +286,18 @@ The inventory and target structure are documented. No GUI navigation code has be
 | Concern | Current implementation |
 |---|---|
 | Main page stack | `QStackedWidget *pages` in `AirBotzDashboard` |
-| Navigation | Eight checkable buttons stored in `nav`; button index is currently identical to page-stack index |
+| Navigation | Six checkable buttons stored in `nav`; named page indices map to Inicio, Red y Firewall, Seguridad, Protección, Servicios and Registros |
 | Page constructors | `dashboardPage()`, `networkPage()`, `auditPage()`, `vulnerabilityPage()`, `integrityPage()`, `firewallPage()`, `servicesDemoPage()`, and `demoIntegrationPage()` |
-| Current page order | 0 Resumen, 1 Red, 2 Auditoría, 3 Vulnerabilidades, 4 Integridad, 5 Firewall, 6 Servicios, 7 Antivirus |
-| Quick links | Dashboard uses labels Red/Auditoría/Vulnerabilidades/Integridad and hard-coded indices 1/2/3/4 |
-| Services refresh | 30-second timer; starts only while current top-level index is 6 |
-| Firewall refresh | 15-second timer; timer runs continuously but refreshes only while current top-level index is 5 |
+| Current page order | 0 Inicio, 1 Red y Firewall, 2 Seguridad, 3 Protección, 4 Servicios, 5 Registros |
+| Quick links | Dashboard shortcuts target the Red y Firewall section and the appropriate Seguridad tabs through named page/tab mappings |
+| Services refresh | 30-second timer; active only while the current top-level page is `PageServices` (4) |
+| Firewall refresh | 15-second timer; refreshes only while Red y Firewall is active and its Firewall tab is selected |
 | Network refresh | 5-second timer; currently runs continuously |
 | Initial refresh | Network, audit, vulnerability, dashboard and firewall refreshes are requested during construction |
 | IPC data families | `STATUS`, `LAN_PAGE`, `CONNECTIONS_PAGE`, `AUDIT_PAGE`, `VULN_PAGE`, `INTEGRITY_SUMMARY`, `INTEGRITY_RESULT`, `PF_RULES_PAGE`, and `SERVICES_PAGE` |
 
-**Navigation risk:** moving pages changes the meaning of numeric indices. The first implementation change must centralize the new top-level and nested-tab mapping, then update quick links and timer guards together. It must not alter IPC command formats or backend behavior.
+**Navigation implementation:** named top-level page constants and nested `QTabWidget` containers now group existing pages. Quick links select the corresponding nested tab. Service and PF refresh guards use the new navigation mapping. IPC command formats and backend behavior are unchanged.
+
+**Implementation commits:** `4647b3a7` (six-section navigation and grouping), `5b4686e4` (initial title alignment). Local build and manual GUI verification are still pending.
 
 **Visual baseline:** no screenshot was supplied. The source-level review above is the available baseline; visual comparison remains pending manual review after the first navigation build.
