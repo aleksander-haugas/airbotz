@@ -147,7 +147,7 @@ provider_secrets_save(const char *path, const struct provider_secrets *secrets)
     if (!path || !secrets ||
         !provider_secrets_validate_value(secrets->abuseipdb) ||
         !provider_secrets_validate_value(secrets->spamhaus_dqs) ||
-        !path_parent_is_trusted(path)) {
+        path_parent_is_trusted(path) != 0) {
         errno = EINVAL;
         return -1;
     }
