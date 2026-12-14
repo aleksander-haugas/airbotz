@@ -3066,7 +3066,7 @@ class AirBotzDashboard final : public QMainWindow {
         pageTitle->setText(titles[pageIndex]);
         if(pageIndex==PageHome) refreshDashboardSummary();
         if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
-        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==4) refreshFirewallPage();
+        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==5) refreshFirewallPage();
         if(pageIndex==PageServices) {
             refreshServicesPage();
             if(servicesRefreshTimer) servicesRefreshTimer->start();
@@ -3669,7 +3669,7 @@ public:
             navigateToPage(i);
         });
         QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
-            if(pages && pages->currentIndex()==PageNetworkFirewall && index==4) refreshFirewallPage();
+            if(pages && pages->currentIndex()==PageNetworkFirewall && index==5) refreshFirewallPage();
         });
         QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
@@ -3706,7 +3706,7 @@ public:
         firewallRefreshTimer=new QTimer(this);
         firewallRefreshTimer->setInterval(15000);
         QObject::connect(firewallRefreshTimer,&QTimer::timeout,this,[this] {
-            if(pages->currentIndex()==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==1) refreshFirewallPage();
+            if(pages->currentIndex()==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==5) refreshFirewallPage();
         });
         firewallRefreshTimer->start();
         networkRefreshTimer=new QTimer(this);
