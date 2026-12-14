@@ -10914,7 +10914,7 @@ readonly_connections_page(char *response, size_t response_size)
                 if (end && *end == '\0') {
                     total++;
                     if (strcmp(tokens[6], "*:*") != 0) {
-                        if (remote_rows < 25U) {
+                        if (remote_rows < 128U) {
                             int written = snprintf(payload + payload_used, sizeof(payload) - payload_used,
                                 "%s%s@%s@%s@%s@%s@%s", remote_rows ? "\n" : "",
                                 tokens[0], tokens[1], tokens[2], tokens[4], tokens[5], tokens[6]);
@@ -10935,7 +10935,7 @@ readonly_connections_page(char *response, size_t response_size)
         }
     }
     rows = remote_rows;
-    if (rows < 25U && local_payload_used > 0) {
+    if (rows < 128U && local_payload_used > 0) {
         if (payload_used > 0) {
             if (payload_used + 1U >= sizeof(payload)) return -1;
             payload[payload_used++] = '\n';
