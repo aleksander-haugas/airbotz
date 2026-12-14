@@ -3046,6 +3046,309 @@ class AirBotzDashboard final : public QMainWindow {
         return page;
     }
 
+    QWidget *protectionPage() {
+        auto *page=new QWidget;
+        auto *root=new QVBoxLayout(page);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(10);
+
+        auto *banner=panel();
+        auto *bannerLayout=new QHBoxLayout(banner);
+        bannerLayout->setContentsMargins(14,10,14,10);
+        auto *demo=label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bannerLayout->addWidget(demo);
+        auto *bannerText=label("Entorno ilustrativo. No se han analizado navegadores, archivos ni permisos de este equipo.",
+            "font-size:10px;color:#64748b;");
+        bannerLayout->addWidget(bannerText,1);
+        root->addWidget(banner);
+
+        auto *tabs=new QTabWidget(page);
+        tabs->setDocumentMode(true);
+        tabs->setAutoFillBackground(true);
+        tabs->setStyleSheet(R"(
+            QTabWidget { background:#f4f6fa; }
+            QTabWidget::pane { background:#f4f6fa; border:0; top:-1px; }
+            QTabBar, QTabBar::tab-bar { background:#f4f6fa; }
+            QTabBar::tab {
+                background:#e9eef5; color:#536176; border:1px solid #dfe6ef;
+                border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px;
+                padding:8px 15px; margin-right:4px; font-size:11px; font-weight:650;
+            }
+            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; border-color:#dfe6ef; }
+            QTabBar::tab:hover:!selected { background:#f8fafc; }
+        )");
+
+        auto makeCard=[](const QString &heading,const QString &value,const QString &hint,
+                         const QString &accent) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(14,11,14,11);
+            box->setSpacing(4);
+            box->addWidget(label(heading,
+                "font-size:9px;font-weight:800;letter-spacing:0.4px;color:#64748b;"));
+            auto *v=label(value,QString("font-size:22px;font-weight:800;color:%1;").arg(accent));
+            box->addWidget(v);
+            auto *h=label(hint,"font-size:10px;color:#8491a5;");
+            h->setWordWrap(true);
+            box->addWidget(h);
+            card->setMinimumHeight(88);
+            return card;
+        };
+        auto makeTable=[](const QStringList &headers,const QList<QStringList> &rows) {
+            auto *table=new QTableWidget(static_cast<int>(rows.size()),headers.size());
+            table->setHorizontalHeaderLabels(headers);
+            table->verticalHeader()->setVisible(false);
+            table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            table->setSelectionBehavior(QAbstractItemView::SelectRows);
+            table->setSelectionMode(QAbstractItemView::SingleSelection);
+            table->setAlternatingRowColors(true);
+            table->setShowGrid(false);
+            table->setMinimumHeight(190);
+            table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+            for(int r=0;r<rows.size();++r) {
+                for(int c=0;c<headers.size();++c) {
+                    auto *item=new QTableWidgetItem(rows.at(r).value(c));
+                    if(c==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    table->setItem(r,c,item);
+                }
+            }
+            return table;
+        };
+        auto makeTab=[](const QString &heading,const QString &description) {
+            auto *tab=new QWidget;
+            auto *layout=new QVBoxLayout(tab);
+            layout->setContentsMargins(12,13,12,12);
+            layout->setSpacing(10);
+            auto *intro=panel();
+            auto *introLayout=new QVBoxLayout(intro);
+            introLayout->setContentsMargins(14,11,14,11);
+            introLayout->setSpacing(3);
+            introLayout->addWidget(label(heading,"font-size:14px;font-weight:800;color:#172338;"));
+            auto *desc=label(description,"font-size:10px;color:#64748b;");
+            desc->setWordWrap(true);
+            introLayout->addWidget(desc);
+            layout->addWidget(intro);
+            return std::pair<QWidget*,QVBoxLayout*>(tab,layout);
+        };
+        auto addNote=[](QVBoxLayout *layout,const QString &text) {
+            auto *note=panel();
+            auto *box=new QVBoxLayout(note);
+            box->setContentsMargins(12,9,12,9);
+            auto *body=label(text,"font-size:10px;color:#64748b;");
+            body->setWordWrap(true);
+            box->addWidget(body);
+            layout->addWidget(note);
+        };
+
+        // RESUMEN
+        {
+            auto tab=makeTab("Estado de protección",
+                "Vista consolidada de navegadores, malware, limpieza y privacidad. Todos los valores son de ejemplo.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("NAVEGADORES","3","2 con revisión pendiente","#2563eb"),0,0);
+            metrics->addWidget(makeCard("EXTENSIONES","12","2 requieren revisión","#7c3aed"),0,1);
+            metrics->addWidget(makeCard("ELEMENTOS DE RIESGO","4","2 altos · 2 medios","#dc2626"),0,2);
+            metrics->addWidget(makeCard("ESPACIO RECUPERABLE","1.8 GB","Caché y temporales simulados","#0f766e"),0,3);
+            layout->addLayout(metrics);
+            auto *grid=new QGridLayout;
+            grid->setSpacing(9);
+            auto moduleCard=[&](const QString &name,const QString &state,const QString &detail,
+                                const QString &color) {
+                auto *card=panel();
+                auto *box=new QVBoxLayout(card);
+                box->setContentsMargins(14,12,14,12);
+                box->setSpacing(6);
+                auto *head=new QHBoxLayout;
+                head->addWidget(label(name,"font-size:12px;font-weight:800;color:#172338;"));
+                head->addStretch();
+                head->addWidget(label(state,QString("background:%1;color:#ffffff;border-radius:5px;padding:4px 7px;font-size:9px;font-weight:800;").arg(color)));
+                box->addLayout(head);
+                auto *text=label(detail,"font-size:10px;color:#64748b;");
+                text->setWordWrap(true);
+                box->addWidget(text);
+                return card;
+            };
+            grid->addWidget(moduleCard("Navegadores","REVISAR",
+                "Versiones, perfiles, extensiones y permisos. Se requiere inventario local.","#b45309"),0,0);
+            grid->addWidget(moduleCard("Antivirus y malware","DEMO",
+                "Motor de ejemplo sin escaneo real ni acceso a archivos del sistema.","#64748b"),0,1);
+            grid->addWidget(moduleCard("Limpieza","PENDIENTE",
+                "Cachés y temporales candidatos; cualquier limpieza futura requerirá confirmación.","#64748b"),1,0);
+            grid->addWidget(moduleCard("Privacidad","REVISAR",
+                "Permisos de sitios, rastreo, cámara, micrófono y notificaciones.","#b45309"),1,1);
+            layout->addLayout(grid);
+            auto *activity=panel();
+            auto *activityLayout=new QVBoxLayout(activity);
+            activityLayout->setContentsMargins(12,10,12,10);
+            activityLayout->setSpacing(7);
+            activityLayout->addWidget(label("EVENTOS RECIENTES · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            activityLayout->addWidget(makeTable(
+                {"HORA","MODULO","EVENTO","RESULTADO"},
+                {{"14:32","Navegadores","Extension con permisos amplios","REVISAR"},
+                 {"14:18","Privacidad","Notificaciones de sitio permitidas","INFORMACION"},
+                 {"13:55","Limpieza","Cache temporal identificada","PENDIENTE"}}));
+            layout->addWidget(activity,1);
+            addNote(layout,"Los indicadores y eventos son ficticios. AirBotz no afirma que el equipo esté protegido hasta disponer de comprobaciones reales.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Resumen");
+        }
+
+        // NAVEGADORES
+        {
+            auto tab=makeTab("Seguridad de navegadores",
+                "Inventario de aplicaciones, versiones, perfiles y extensiones. En la fase real se descubriran automaticamente.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("NAVEGADORES DETECTADOS","3","Ejemplo de inventario","#2563eb"),0,0);
+            metrics->addWidget(makeCard("PERFILES","5","Perfiles de usuario simulados","#0f766e"),0,1);
+            metrics->addWidget(makeCard("EXTENSIONES","12","Permisos por evaluar","#7c3aed"),0,2);
+            metrics->addWidget(makeCard("VERSIONES","1","Actualizacion pendiente","#b45309"),0,3);
+            layout->addLayout(metrics);
+            auto *browsers=panel();
+            auto *bv=new QVBoxLayout(browsers);
+            bv->setContentsMargins(12,10,12,10);
+            bv->setSpacing(7);
+            bv->addWidget(label("NAVEGADORES INSTALADOS · DATOS FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            bv->addWidget(makeTable({"NAVEGADOR","VERSION","ORIGEN","PERFILES","EVALUACION"},
+                {{"Firefox","145.0","Terceros","2","REVISION PENDIENTE"},
+                 {"Chromium","143.0","Terceros","2","ACTUALIZADO (DEMO)"},
+                 {"LibreWolf","140.2","Terceros","1","REVISION PENDIENTE"}}));
+            layout->addWidget(browsers,1);
+            auto *extensions=panel();
+            auto *ev=new QVBoxLayout(extensions);
+            ev->setContentsMargins(12,10,12,10);
+            ev->setSpacing(7);
+            ev->addWidget(label("EXTENSIONES Y PERMISOS · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            ev->addWidget(makeTable({"NOMBRE","NAVEGADOR","PERMISOS","ORIGEN","RIESGO"},
+                {{"Example Privacy Guard","Firefox","Leer datos de sitios","Tienda oficial","BAJO"},
+                 {"PDF Helper Pro","Chromium","Leer y modificar todos los sitios","Tienda oficial","ALTO"},
+                 {"Video Tools","LibreWolf","Historial y pestañas","Instalacion manual","MEDIO"}}));
+            layout->addWidget(extensions,1);
+            addNote(layout,"No se leen cookies, contraseñas, historial ni contenido de sesiones. La evaluación real se limitará a metadatos y permisos disponibles.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Navegadores");
+        }
+
+        // ANTIVIRUS
+        {
+            auto tab=makeTab("Antivirus y deteccion de malware",
+                "Espacio previsto para integrar un motor real, firmas, análisis bajo demanda y gestión de cuarentena.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("MOTOR","DEMO AV 1.0","No instalado · simulacion","#64748b"),0,0);
+            metrics->addWidget(makeCard("PROTECCION","SIMULADA","Sin proteccion en tiempo real","#64748b"),0,1);
+            metrics->addWidget(makeCard("ULTIMO ANALISIS","14:20","Ejecucion ficticia","#2563eb"),0,2);
+            metrics->addWidget(makeCard("DETECCIONES","2","Muestras de demostracion","#dc2626"),0,3);
+            layout->addLayout(metrics);
+            auto *results=panel();
+            auto *rv=new QVBoxLayout(results);
+            rv->setContentsMargins(12,10,12,10);
+            rv->setSpacing(7);
+            rv->addWidget(label("RESULTADOS DE ANALISIS · FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            rv->addWidget(makeTable({"OBJETO","RESULTADO","SEVERIDAD","ESTADO"},
+                {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","SIMULADO"},
+                 {"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","SIMULADO"},
+                 {"system-file.txt","SIN AMENAZAS (DEMO)","—","SIMULADO"}}));
+            layout->addWidget(results,1);
+            addNote(layout,"No existe un motor antivirus operativo en esta pantalla. No se escanea, bloquea, mueve ni elimina ningun archivo.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Antivirus");
+        }
+
+        // LIMPIEZA
+        {
+            auto tab=makeTab("Limpieza y mantenimiento",
+                "Identificacion de espacio temporal y residuos. La seleccion y eliminacion se implementaran despues con confirmacion explicita.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("ESPACIO CANDIDATO","1.8 GB","Estimacion ficticia","#0f766e"),0,0);
+            metrics->addWidget(makeCard("CATEGORIAS","4","Sin cambios en disco","#2563eb"),0,1);
+            metrics->addWidget(makeCard("ELEMENTOS","328","Conteo de ejemplo","#7c3aed"),0,2);
+            metrics->addWidget(makeCard("ACCIONES","0","No se ha eliminado nada","#64748b"),0,3);
+            layout->addLayout(metrics);
+            auto *items=panel();
+            auto *iv=new QVBoxLayout(items);
+            iv->setContentsMargins(12,10,12,10);
+            iv->setSpacing(7);
+            iv->addWidget(label("CANDIDATOS DE LIMPIEZA · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            iv->addWidget(makeTable({"CATEGORIA","UBICACION DE EJEMPLO","TAMANO","POLITICA"},
+                {{"Cache del navegador","Perfil de usuario","1.2 GB","Revisar antes de limpiar"},
+                 {"Archivos temporales","/tmp","420 MB","Excluir archivos en uso"},
+                 {"Miniaturas","Cache de usuario","96 MB","Limpieza selectiva"},
+                 {"Descargas duplicadas","Carpeta Descargas","82 MB","Nunca borrar automaticamente"}}));
+            layout->addWidget(items,1);
+            addNote(layout,"No se inspeccionan ni eliminan archivos en esta demostracion. Contraseñas, sesiones, documentos personales y descargas quedan fuera de la limpieza automatica.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Limpieza");
+        }
+
+        // PRIVACIDAD
+        {
+            auto tab=makeTab("Privacidad y permisos",
+                "Vista prevista de permisos concedidos a sitios web y controles de privacidad de los navegadores.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("PERMISOS CONCEDIDOS","8","Datos de ejemplo","#2563eb"),0,0);
+            metrics->addWidget(makeCard("PERMISOS SENSIBLES","3","Camara, microfono y ubicacion","#b45309"),0,1);
+            metrics->addWidget(makeCard("SITIOS CON AVISOS","2","Requieren revision","#dc2626"),0,2);
+            metrics->addWidget(makeCard("PROTECCION ANTIRASTREO","ALTA","Configuracion simulada","#0f766e"),0,3);
+            layout->addLayout(metrics);
+            auto *permissions=panel();
+            auto *pv=new QVBoxLayout(permissions);
+            pv->setContentsMargins(12,10,12,10);
+            pv->setSpacing(7);
+            pv->addWidget(label("PERMISOS POR SITIO · FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            pv->addWidget(makeTable({"SITIO","PERMISO","ESTADO","EVALUACION"},
+                {{"meet.example","Camara y microfono","PERMITIDO","REVISAR"},
+                 {"maps.example","Ubicacion","PREGUNTAR","CONTROLADO"},
+                 {"news.example","Notificaciones","PERMITIDO","REVISAR"},
+                 {"shop.example","Ventanas emergentes","BLOQUEADO","CORRECTO"}}));
+            layout->addWidget(permissions,1);
+            addNote(layout,"Los dominios son ficticios. No se han consultado perfiles ni se han cambiado permisos o preferencias.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Privacidad");
+        }
+
+        // HISTORIAL
+        {
+            auto tab=makeTab("Historial de proteccion",
+                "Registro cronologico de analisis, evaluaciones y acciones. En esta fase solo contiene eventos ficticios.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("EVENTOS","24","Historial de ejemplo","#2563eb"),0,0);
+            metrics->addWidget(makeCard("ALERTAS","4","2 altas · 2 medias","#dc2626"),0,1);
+            metrics->addWidget(makeCard("ACCIONES AUTOMATICAS","0","Deshabilitadas por diseno","#0f766e"),0,2);
+            metrics->addWidget(makeCard("RETENCION","30 dias","Politica propuesta","#64748b"),0,3);
+            layout->addLayout(metrics);
+            auto *history=panel();
+            auto *hv=new QVBoxLayout(history);
+            hv->setContentsMargins(12,10,12,10);
+            hv->setSpacing(7);
+            hv->addWidget(label("ACTIVIDAD RECIENTE · DATOS FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            hv->addWidget(makeTable({"FECHA","MODULO","ACCION","RESULTADO"},
+                {{"2026-12-14 14:32","Navegadores","Evaluacion de extension","REVISAR"},
+                 {"2026-12-14 14:18","Privacidad","Revision de permisos","AVISO"},
+                 {"2026-12-14 13:55","Limpieza","Deteccion de cache","PENDIENTE"},
+                 {"2026-12-14 12:40","Antivirus","Analisis de demostracion","SIMULADO"}}));
+            layout->addWidget(history,1);
+            addNote(layout,"El historial real se habilitara cuando existan modulos operativos. Los eventos simulados no se guardan ni representan actividad del sistema.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogDetailedView,QColor("#475569")),"Historial");
+        }
+
+        root->addWidget(tabs,1);
+        return page;
+    }
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -3198,11 +3501,7 @@ public:
         securityLayout->addWidget(securityTabs);
         pages->addWidget(securityPage);
 
-        pages->addWidget(demoIntegrationPage("Protección","Panel ilustrativo del motor de análisis y sus resultados.",
-            {"MOTOR|DEMO AV 1.0","PROTECCIÓN|SIMULADA","ÚLTIMO ANÁLISIS|12:40","DETECCIONES|2"},
-            {"OBJETO","RESULTADO","SEVERIDAD","FECHA"},
-            {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","12:39"},{"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","12:40"},{"system-file.txt","SIN AMENAZAS (DEMO)","—","12:40"}},
-            "Motor, análisis, detecciones y cuarentena son datos ficticios. No existe un análisis antivirus real ni se ha accedido a archivos del sistema."));
+        pages->addWidget(protectionPage());
         pages->addWidget(servicesDemoPage());
         pages->addWidget(logsPage());
         rv->addWidget(pages,1);
