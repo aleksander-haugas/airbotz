@@ -43,6 +43,9 @@
 #include <QNetworkRequest>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QSaveFile>
+#include <QStandardPaths>
 #include <QHostInfo>
 #include <QHostAddress>
 #include <QDialog>
@@ -159,6 +162,8 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *ipLookupCountValue{};
     int ipLookupCount=0;
     QMap<QString,QStringList> reputationPeerData;
+    QMap<QString,QDateTime> reputationPeerFirstSeen;
+    QMap<QString,QDateTime> reputationPeerLastSeen;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -1354,9 +1359,87 @@ class AirBotzDashboard final : public QMainWindow {
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
 
+    QString reputationStorePath() const {
+        const QString base=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        return base.isEmpty()?QString():base+QStringLiteral("/ip-reputation.json");
+    }
+
+    void saveReputationStore() {
+        const QString path=reputationStorePath();
+        if(path.isEmpty()) return;
+        const QFileInfo info(path);
+        QDir().mkpath(info.absolutePath());
+        QJsonArray records;
+        for(auto it=reputationPeerData.cbegin();it!=reputationPeerData.cend();++it) {
+            QJsonObject record;
+            record.insert("ip",it.key());
+            QJsonArray columns;
+            for(const QString &value:it.value()) columns.append(value);
+            record.insert("columns",columns);
+            record.insert("first_seen",reputationPeerFirstSeen.value(it.key()).toUTC().toString(Qt::ISODate));
+            record.insert("last_seen",reputationPeerLastSeen.value(it.key()).toUTC().toString(Qt::ISODate));
+            records.append(record);
+        }
+        QJsonObject root;
+        root.insert("schema",1);
+        root.insert("updated_at",QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        root.insert("records",records);
+        QSaveFile file(path);
+        if(!file.open(QIODevice::WriteOnly)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo abrir el registro local de reputación: "+file.errorString());
+            return;
+        }
+        const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Compact);
+        if(file.write(data)!=data.size() || !file.commit()) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo guardar el registro local de reputación: "+file.errorString());
+        }
+    }
+
+    void loadReputationStore() {
+        const QString path=reputationStorePath();
+        if(path.isEmpty()) return;
+        QFile file(path);
+        if(!file.exists()) return;
+        if(!file.open(QIODevice::ReadOnly)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo leer el registro local de reputación: "+file.errorString());
+            return;
+        }
+        if(file.size()>4*1024*1024) {
+            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación supera el límite de seguridad; no se ha cargado.");
+            return;
+        }
+        QJsonParseError error;
+        const QJsonDocument doc=QJsonDocument::fromJson(file.readAll(),&error);
+        if(error.error!=QJsonParseError::NoError || !doc.isObject() ||
+           doc.object().value("schema").toInt()!=1 ||
+           !doc.object().value("records").isArray()) {
+            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación no tiene un formato válido; se conserva sin sobrescribir.");
+            return;
+        }
+        const QJsonArray records=doc.object().value("records").toArray();
+        for(const QJsonValue &entry:records) {
+            if(!entry.isObject() || reputationPeerData.size()>=4096) continue;
+            const QJsonObject record=entry.toObject();
+            const QString ip=record.value("ip").toString();
+            if(!reputationPublicIp(ip) || reputationPeerData.contains(ip)) continue;
+            const QJsonArray columns=record.value("columns").toArray();
+            if(columns.size()!=6) continue;
+            QStringList values;
+            for(const QJsonValue &column:columns) values<<column.toString();
+            if(values.first()!=ip) continue;
+            reputationPeerData.insert(ip,values);
+            const QDateTime first=QDateTime::fromString(record.value("first_seen").toString(),Qt::ISODate);
+            const QDateTime last=QDateTime::fromString(record.value("last_seen").toString(),Qt::ISODate);
+            reputationPeerFirstSeen.insert(ip,first.isValid()?first.toUTC():QDateTime::currentDateTimeUtc());
+            reputationPeerLastSeen.insert(ip,last.isValid()?last.toUTC():reputationPeerFirstSeen.value(ip));
+        }
+        rebuildReputationPeerTable();
+    }
+
     void updateReputationPeerField(const QString &ip,int column,const QString &value) {
         if(!reputationPeerData.contains(ip) || column<0 || column>=6) return;
         reputationPeerData[ip][column]=value;
+        saveReputationStore();
         rebuildReputationPeerTable();
     }
 
@@ -1436,12 +1519,32 @@ class AirBotzDashboard final : public QMainWindow {
                 }
                 ++row;
             }
-            QMap<QString,QStringList> refreshedPeers;
+            const QDateTime observedAt=QDateTime::currentDateTimeUtc();
             for(const QString &ip:currentRemoteIps) {
-                refreshedPeers.insert(ip,reputationPeerData.value(ip,
-                    QStringList{ip,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"}));
+                if(!reputationPeerData.contains(ip)) {
+                    reputationPeerData.insert(ip,
+                        QStringList{ip,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
+                    reputationPeerFirstSeen.insert(ip,observedAt);
+                }
+                reputationPeerLastSeen.insert(ip,observedAt);
             }
-            reputationPeerData=refreshedPeers;
+            if(reputationPeerData.size()>4096) {
+                while(reputationPeerData.size()>4096) {
+                    QString oldestIp;
+                    QDateTime oldestTime;
+                    for(auto it=reputationPeerLastSeen.cbegin();it!=reputationPeerLastSeen.cend();++it) {
+                        if(oldestIp.isEmpty() || it.value()<oldestTime) {
+                            oldestIp=it.key();
+                            oldestTime=it.value();
+                        }
+                    }
+                    if(oldestIp.isEmpty()) break;
+                    reputationPeerData.remove(oldestIp);
+                    reputationPeerFirstSeen.remove(oldestIp);
+                    reputationPeerLastSeen.remove(oldestIp);
+                }
+            }
+            saveReputationStore();
             rebuildReputationPeerTable();
             networkConnectionsStatus->setText(
                 QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
@@ -3967,6 +4070,7 @@ public:
             QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
         )");
+        loadReputationStore();
         refreshNetworkData();
         refreshAuditPage();
         refreshVulnerabilityPage();
