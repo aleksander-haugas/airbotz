@@ -110,6 +110,8 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
+    QLabel *ipLookupCountValue{};
+    int ipLookupCount=0;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -941,7 +943,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBannerLayout->addWidget(label("CONSULTA REAL · FASE 1",
             "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
         auto *reputationBannerText=label(
-            "Ejemplo visual: no se han realizado consultas a servicios externos ni comprobaciones de reputación.",
+            "GeoIP, RDAP, DNS inverso y WHOIS clásico. DNSBL, Tor e I2P aún están pendientes de integración.",
             "font-size:10px;color:#64748b;");
         reputationBannerText->setWordWrap(true);
         reputationBannerLayout->addWidget(reputationBannerText,1);
@@ -956,7 +958,9 @@ class AirBotzDashboard final : public QMainWindow {
             box->setContentsMargins(12,9,12,9);
             box->setSpacing(3);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#64748b;"));
-            box->addWidget(label(value,QString("font-size:20px;font-weight:800;color:%1;").arg(color)));
+            auto *metricValue=label(value,QString("font-size:20px;font-weight:800;color:%1;").arg(color));
+            if(column==0) ipLookupCountValue=metricValue;
+            box->addWidget(metricValue);
             auto *detail=label(hint,"font-size:9px;color:#8491a5;");
             detail->setWordWrap(true);
             box->addWidget(detail);
@@ -1096,6 +1100,8 @@ class AirBotzDashboard final : public QMainWindow {
                 }
             }
             const quint64 generation=++ipLookupGeneration;
+            ++ipLookupCount;
+            if(ipLookupCountValue) ipLookupCountValue->setText(QString::number(ipLookupCount));
             ipLookupButton->setEnabled(false);
             ipLookupStatus->setText("Consultando GeoIP, RDAP, DNS inverso y WHOIS…");
             ipLookupAddress->setText(value);
