@@ -1558,6 +1558,11 @@ class AirBotzDashboard final : public QMainWindow {
                 updateReputationPeerField(ip,3,"No listada (Spamhaus ZEN)");
                 return;
             }
+            if(state=="INVALID") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: la credencial guardada no tiene formato DQS. El token de Submission Portal (submit.spamhaus.org/api) no permite consultar ZEN. Se necesita una clave DQS independiente.");
+                updateReputationPeerField(ip,3,"No concluyente (credencial no DQS)");
+                return;
+            }
             if(state!="LISTED") {
                 ipLookupSpamhaus->setText("Spamhaus DQS: consulta no concluyente ("+state+"). No equivale a IP limpia.");
                 updateReputationPeerField(ip,3,"No concluyente ("+state+")");
