@@ -29,6 +29,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <net/if_types.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -92,7 +93,6 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *daemonBadge{}, *daemonStateLabel{};
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
-    bool networkInterfacesQueryActive=false;
     bool networkConnectionsQueryActive=false;
     QDialog *networkHistoryDialog{};
     QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
@@ -1105,7 +1105,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
         }
         freeifaddrs(interfaces);
-        if(control>=0) close(control);
+        if(control>=0) ::close(control);
 
         for(auto it=inventory.cbegin();it!=inventory.cend();++it) {
             const QStringList values={it.key(),it->type,it->state,it->mac,it->ipv4,it->ipv6,it->mtu};
