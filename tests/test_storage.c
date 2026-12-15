@@ -226,6 +226,27 @@ int main(void)
         assert(loaded_history[1].checked_at > loaded_history[0].checked_at);
         assert(strcmp(loaded_history[2].ip, "2001:4860:4860::8888") == 0);
         assert(strcmp(loaded_history[2].status, "ERROR") == 0);
+        memset(&history[2], 0, sizeof(history[2]));
+        snprintf(history[2].ip, sizeof(history[2].ip), "2001:4860:4860::8888");
+        snprintf(history[2].source_id, sizeof(history[2].source_id), "abuseipdb");
+        snprintf(history[2].status, sizeof(history[2].status), "ASSESSED");
+        history[2].checked_at = 1795824000;
+        history[2].fresh_until = 1798416000;
+        history[2].abuse_metrics_present = 1;
+        history[2].abuse_confidence_score = 87;
+        history[2].abuse_total_reports = 123;
+        snprintf(history[2].abuse_last_reported_at,
+            sizeof(history[2].abuse_last_reported_at), "2026-12-14T12:34:56Z");
+        assert(storage_save_ip_reputation_history(history, 3) == 0);
+        memset(loaded_history, 0, sizeof(loaded_history));
+        assert(storage_load_ip_reputation_history(loaded_history, 3,
+            &history_count) == 0 && history_count == 3);
+        assert(!loaded_history[0].abuse_metrics_present);
+        assert(loaded_history[2].abuse_metrics_present);
+        assert(loaded_history[2].abuse_confidence_score == 87);
+        assert(loaded_history[2].abuse_total_reports == 123);
+        assert(strcmp(loaded_history[2].abuse_last_reported_at,
+            "2026-12-14T12:34:56Z") == 0);
         snprintf(path, sizeof(path), "%s/ip_reputation_history.list", dir);
         assert(stat(path, &history_stat) == 0);
         assert((history_stat.st_mode & 0777) == 0600);
