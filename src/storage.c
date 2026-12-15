@@ -1767,7 +1767,8 @@ valid_ip_reputation_observation(
         strcmp(entry->status, "ERROR") != 0 &&
         strcmp(entry->status, "STALE") != 0 &&
         strcmp(entry->status, "UNAVAILABLE") != 0 &&
-        strcmp(entry->status, "UNSUPPORTED") != 0)
+        strcmp(entry->status, "UNSUPPORTED") != 0 &&
+        strcmp(entry->status, "DISCOVERED") != 0)
         return 0;
     if (entry->checked_at <= 0 || entry->fresh_until < 0 ||
         (entry->fresh_until > 0 && entry->fresh_until < entry->checked_at))
@@ -1805,7 +1806,7 @@ parse_ip_reputation_status(const char *text, char status[STORAGE_IP_REPUTATION_S
 {
     static const char *const values[] = {
         "UNKNOWN", "ASSESSED", "LISTED", "NOT_LISTED", "ERROR", "STALE",
-        "UNAVAILABLE", "UNSUPPORTED"
+        "UNAVAILABLE", "UNSUPPORTED", "DISCOVERED"
     };
     size_t i;
 
