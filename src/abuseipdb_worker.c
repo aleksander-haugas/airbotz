@@ -118,6 +118,10 @@ worker_main(void *unused)
             check_result = abuseipdb_check(secrets.abuseipdb, address,
                                             90, &response);
             result.http_status = response.http_status;
+            result.rate_limit_limit = response.rate_limit_limit;
+            result.rate_limit_remaining = response.rate_limit_remaining;
+            result.rate_limit_reset = response.rate_limit_reset;
+            result.rate_limit_present = response.rate_limit_present;
             result.body_length = response.body_length;
             if (response.body_length > 0)
                 memcpy(result.body, response.body, response.body_length + 1U);
