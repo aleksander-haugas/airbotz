@@ -25,10 +25,46 @@ test_sockstat_parser(void)
     assert(strcmp(ips[2], "2001:4860:4860::8844") == 0);
 }
 
+
+static void
+test_sockstat_rejects_incomplete_batches(void)
+{
+    const char truncated[] =
+        "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
+        "root app 100 4 tcp4 192.0.2.10:22 8.8.8.8:443\n"
+        "root app 101 5 tcp4 192.0.2.10:22 1.1.1.1:44";
+    const char invalid_pid[] =
+        "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
+        "root app -1 4 tcp4 192.0.2.10:22 8.8.8.8:443\n";
+    const char invalid_endpoint[] =
+        "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
+        "root app 100 4 tcp4 192.0.2.10:22 not-an-ip:443\n";
+    const char valid[] =
+        "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
+        "root app 100 4 tcp4 192.0.2.10:22 8.8.8.8:443\n"
+        "root app 101 5 tcp4 192.0.2.10:22 1.1.1.1:443\n";
+    char ips[2][IP_REP_DISCOVERY_IP_LEN];
+    size_t count = 99;
+
+    assert(ip_rep_discovery_parse_sockstat(truncated, ips, 2, &count) == -1);
+    assert(count == 0);
+    count = 99;
+    assert(ip_rep_discovery_parse_sockstat(invalid_pid, ips, 2, &count) == -1);
+    assert(count == 0);
+    count = 99;
+    assert(ip_rep_discovery_parse_sockstat(invalid_endpoint, ips, 2,
+        &count) == -1);
+    assert(count == 0);
+    count = 99;
+    assert(ip_rep_discovery_parse_sockstat(valid, ips, 1, &count) == -1);
+    assert(count == 0);
+}
+
 int
 main(void)
 {
     test_sockstat_parser();
+    test_sockstat_rejects_incomplete_batches();
     char ip[64];
 
     assert(ip_rep_discovery_parse_endpoint("8.8.8.8:443", ip,
