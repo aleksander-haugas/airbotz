@@ -148,7 +148,7 @@ ip_rep_discovery_parse_sockstat(const char *output,
             free(copy);
             return -1;
         }
-        {
+        if (strcmp(tokens[2], "??") != 0) {
             unsigned long pid;
             size_t pid_digit;
             for (pid_digit = 0; tokens[2][pid_digit]; pid_digit++) {
