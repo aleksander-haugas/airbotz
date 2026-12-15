@@ -183,6 +183,14 @@ ip_rep_history_record(const char *ip, const char *source_id,
 int
 ip_rep_history_record_discovered(const char *ip, time_t discovered_at)
 {
+    struct storage_ip_reputation_observation existing;
+    int rc = ip_rep_history_latest(ip, "local_discovery", &existing);
+
+    /* Discovery is a membership snapshot, not a per-minute event log. */
+    if (rc == 0 && strcmp(existing.status, "DISCOVERED") == 0)
+        return 0;
+    if (rc < 0)
+        return -1;
     return history_record_internal(ip, "local_discovery", "DISCOVERED",
         discovered_at, NULL);
 }
