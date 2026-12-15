@@ -21,7 +21,7 @@ main(void)
     assert(ip_rep_history_record("8.8.8.8", "spamcop_scbl",
         "LISTED", 1000) == 0);
     assert(ip_rep_history_record("1.1.1.1", "spamcop_scbl",
-        "NOT_LISTED", 1001) == 0);
+        "NOT_LISTED", 1000) == 0);
     assert(ip_rep_history_record_abuseipdb("8.8.8.8", 10, 2,
         "-", 1000) == 0);
 
