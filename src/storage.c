@@ -1824,8 +1824,8 @@ storage_load_ip_reputation_history(
 {
     char line[256], ip[STORAGE_IP_LEN], source[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
     char status[STORAGE_IP_REPUTATION_STATUS_LEN], checked_text[32], fresh_text[32];
-    char last_reported[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN], extra;
-    unsigned score, reports;
+    char last_reported[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN];
+    char score_text[32], reports_text[32], extra;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1849,12 +1849,12 @@ storage_load_ip_reputation_history(
     }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ip_reputation_observation candidate;
-        uint64_t checked_value, fresh_value;
+        uint64_t checked_value, fresh_value, score_value, reports_value;
         int fields;
 
-        fields = sscanf(line, "%45s %31s %15s %31s %31s %u %u %39s %c",
-            ip, source, status, checked_text, fresh_text, &score, &reports,
-            last_reported, &extra);
+        fields = sscanf(line, "%45s %31s %15s %31s %31s %31s %31s %39s %c",
+            ip, source, status, checked_text, fresh_text, score_text,
+            reports_text, last_reported, &extra);
         if ((fields != 5 && fields != 8) || used >= capacity ||
             !storage_parse_u64_decimal(checked_text, &checked_value) ||
             checked_value == 0 || checked_value > (uint64_t)LLONG_MAX ||
@@ -1881,9 +1881,17 @@ storage_load_ip_reputation_history(
             return -1;
         }
         if (fields == 8) {
+            if (!storage_parse_u64_decimal(score_text, &score_value) ||
+                score_value > 100 ||
+                !storage_parse_u64_decimal(reports_text, &reports_value) ||
+                reports_value > UINT32_MAX) {
+                errno = EINVAL;
+                storage_cleanup_stream(f);
+                return -1;
+            }
             candidate.abuse_metrics_present = 1;
-            candidate.abuse_confidence_score = score;
-            candidate.abuse_total_reports = reports;
+            candidate.abuse_confidence_score = (uint32_t)score_value;
+            candidate.abuse_total_reports = (uint32_t)reports_value;
             snprintf(candidate.abuse_last_reported_at,
                 sizeof(candidate.abuse_last_reported_at), "%s", last_reported);
         }
