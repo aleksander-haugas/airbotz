@@ -83,6 +83,10 @@ static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
+static long ip_rep_abuseipdb_quota_limit;
+static long ip_rep_abuseipdb_quota_remaining;
+static time_t ip_rep_abuseipdb_quota_reset;
+static unsigned ip_rep_abuseipdb_quota_headers;
 static time_t ip_rep_discovery_last_run;
 
 struct network_capture_slot {
@@ -12297,6 +12301,24 @@ ip_reputation_scheduler_poll_pending(void)
                 i++;
                 continue;
             }
+            if ((result.rate_limit_present &
+                    (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
+                     ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
+                     ABUSEIPDB_RATE_LIMIT_HEADER_RESET)) ==
+                    (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
+                     ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
+                     ABUSEIPDB_RATE_LIMIT_HEADER_RESET) &&
+                result.rate_limit_limit > 0 &&
+                result.rate_limit_remaining >= 0 &&
+                result.rate_limit_remaining <= result.rate_limit_limit &&
+                result.rate_limit_reset > 0) {
+                ip_rep_abuseipdb_quota_limit = result.rate_limit_limit;
+                ip_rep_abuseipdb_quota_remaining =
+                    result.rate_limit_remaining;
+                ip_rep_abuseipdb_quota_reset =
+                    (time_t)result.rate_limit_reset;
+                ip_rep_abuseipdb_quota_headers = result.rate_limit_present;
+            }
             if (result.state == ABUSEIPDB_JOB_NOT_FOUND) {
                 time_t missing_at = time(NULL);
                 terminal = 1;
@@ -12359,6 +12381,13 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         !ip_rep_scheduler_can_dispatch(*last_dispatch, now,
             min_interval_seconds) ||
         ip_rep_pending_count(&ip_rep_pending_jobs) >= IP_REP_PENDING_MAX)
+        return;
+    if (strcmp(source_id, "abuseipdb") == 0 &&
+        !ip_rep_scheduler_quota_allows_dispatch(
+            ip_rep_abuseipdb_quota_headers,
+            ip_rep_abuseipdb_quota_limit,
+            ip_rep_abuseipdb_quota_remaining,
+            ip_rep_abuseipdb_quota_reset, now))
         return;
     if (ip_rep_scheduler_plan(source_id, now,
             cursor[0] ? cursor : NULL, 1, &batch) != 0) {
@@ -12580,6 +12609,10 @@ core_init(const char *path)
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
+    ip_rep_abuseipdb_quota_limit = 0;
+    ip_rep_abuseipdb_quota_remaining = 0;
+    ip_rep_abuseipdb_quota_reset = 0;
+    ip_rep_abuseipdb_quota_headers = 0;
     ip_rep_discovery_last_run = 0;
     pf_ready = 0;
     ssh_ready = 0;
