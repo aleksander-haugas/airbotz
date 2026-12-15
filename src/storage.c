@@ -1852,14 +1852,36 @@ storage_load_ip_reputation_history(
     }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ip_reputation_observation candidate;
-        uint64_t checked_value, fresh_value, seen_value, score_value, reports_value;
-        int fields;
+        uint64_t checked_value, fresh_value, seen_value = 0;
+        uint64_t score_value, reports_value;
+        char token_copy[sizeof(line)], *saveptr = NULL, *token;
+        size_t token_count = 0;
+        int fields, has_seen, has_metrics;
 
-        fields = sscanf(line, "%45s %31s %15s %31s %31s %31s %31s %31s %31s %39s %c",
-            ip, source, status, checked_text, fresh_text, seen_text,
-            score_text, reports_text, last_reported, &extra);
-        if ((fields != 5 && fields != 6 && fields != 8 && fields != 9) ||
-            used >= capacity ||
+        snprintf(token_copy, sizeof(token_copy), "%s", line);
+        for (token = strtok_r(token_copy, " \t", &saveptr); token;
+             token = strtok_r(NULL, " \t", &saveptr))
+            token_count++;
+        has_seen = token_count == 6 || token_count == 9;
+        has_metrics = token_count == 8 || token_count == 9;
+        if ((token_count != 5 && token_count != 6 &&
+             token_count != 8 && token_count != 9) || used >= capacity) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        if (has_seen) {
+            fields = sscanf(line,
+                "%45s %31s %15s %31s %31s %31s %31s %31s %39s %c",
+                ip, source, status, checked_text, fresh_text, seen_text,
+                score_text, reports_text, last_reported, &extra);
+        } else {
+            fields = sscanf(line,
+                "%45s %31s %15s %31s %31s %31s %31s %39s %c",
+                ip, source, status, checked_text, fresh_text, score_text,
+                reports_text, last_reported, &extra);
+        }
+        if (fields != (int)token_count ||
             !storage_parse_u64_decimal(checked_text, &checked_value) ||
             checked_value == 0 || checked_value > (uint64_t)LLONG_MAX ||
             !storage_parse_u64_decimal(fresh_text, &fresh_value) ||
@@ -1878,7 +1900,7 @@ storage_load_ip_reputation_history(
         }
         candidate.checked_at = (time_t)checked_value;
         candidate.fresh_until = (time_t)fresh_value;
-        if (fields == 6 || fields == 9) {
+        if (has_seen) {
             if (!storage_parse_u64_decimal(seen_text, &seen_value) ||
                 seen_value < checked_value || seen_value > (uint64_t)LLONG_MAX) {
                 errno = EINVAL;
@@ -1891,15 +1913,17 @@ storage_load_ip_reputation_history(
         }
         if ((uint64_t)candidate.checked_at != checked_value ||
             (uint64_t)candidate.fresh_until != fresh_value ||
-            (uint64_t)candidate.last_seen != seen_value && (fields == 6 || fields == 9)) {
+            (has_seen && (uint64_t)candidate.last_seen != seen_value)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
         }
-        if (fields == 8 || fields == 9) {
-            if (!storage_parse_u64_decimal(score_text, &score_value) ||
+        if (has_metrics) {
+            const char *metric_score = has_seen ? score_text : score_text;
+            const char *metric_reports = reports_text;
+            if (!storage_parse_u64_decimal(metric_score, &score_value) ||
                 score_value > 100 ||
-                !storage_parse_u64_decimal(reports_text, &reports_value) ||
+                !storage_parse_u64_decimal(metric_reports, &reports_value) ||
                 reports_value > UINT32_MAX) {
                 errno = EINVAL;
                 storage_cleanup_stream(f);
