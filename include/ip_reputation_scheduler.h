@@ -1,0 +1,30 @@
+#ifndef AIRBOTZ_IP_REPUTATION_SCHEDULER_H
+#define AIRBOTZ_IP_REPUTATION_SCHEDULER_H
+
+#include "ip_reputation.h"
+#include "storage.h"
+
+#include <stddef.h>
+#include <time.h>
+
+#define IP_REP_SCHEDULER_BATCH_MAX 16U
+
+struct ip_rep_schedule_batch {
+    char source_id[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
+    char ips[IP_REP_SCHEDULER_BATCH_MAX][STORAGE_IP_LEN];
+    size_t count;
+    char next_cursor[STORAGE_IP_LEN];
+    int has_more;
+    unsigned refresh_interval_seconds;
+};
+
+/*
+ * Build one bounded, deterministic batch of due public IPs for an enabled
+ * provider. The caller owns cursor progression and submits jobs separately.
+ * This planner performs no network access and changes no persistent state.
+ */
+int ip_rep_scheduler_plan(const char *source_id, time_t now,
+                          const char *after_ip, size_t capacity,
+                          struct ip_rep_schedule_batch *batch);
+
+#endif
