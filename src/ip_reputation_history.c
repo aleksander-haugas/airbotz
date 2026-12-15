@@ -58,7 +58,8 @@ status_valid(const char *status, int has_abuse_metrics)
          strcmp(status, "ERROR") == 0 ||
          strcmp(status, "UNAVAILABLE") == 0 ||
          strcmp(status, "UNSUPPORTED") == 0 ||
-         (has_abuse_metrics && strcmp(status, "ASSESSED") == 0));
+         (has_abuse_metrics && strcmp(status, "ASSESSED") == 0) ||
+         strcmp(status, "DISCOVERED") == 0);
 }
 
 static int
@@ -76,8 +77,13 @@ history_record_internal(const char *ip, const char *source_id,
         !status_valid(status, abuse_report != NULL) || checked_at <= 0)
         return -1;
     source = ip_rep_source_find(source_id);
-    if (!source || !source->enabled ||
-        strlen(ip) >= STORAGE_IP_LEN ||
+    if (strcmp(source_id, "local_discovery") == 0) {
+        if (strcmp(status, "DISCOVERED") != 0 || abuse_report != NULL)
+            return -1;
+    } else if (!source || !source->enabled) {
+        return -1;
+    }
+    if (strlen(ip) >= STORAGE_IP_LEN ||
         strlen(source_id) >= STORAGE_IP_REPUTATION_SOURCE_ID_LEN)
         return -1;
     if (abuse_report &&
@@ -106,7 +112,9 @@ history_record_internal(const char *ip, const char *source_id,
     }
 
     fresh_until = checked_at;
-    if (strcmp(status, "LISTED") == 0 ||
+    if (strcmp(status, "DISCOVERED") == 0) {
+        fresh_until = checked_at;
+    } else if (strcmp(status, "LISTED") == 0 ||
         strcmp(status, "NOT_LISTED") == 0 ||
         strcmp(status, "ASSESSED") == 0) {
         if (checked_at <=
@@ -169,6 +177,15 @@ ip_rep_history_record(const char *ip, const char *source_id,
                       const char *status, time_t checked_at)
 {
     return history_record_internal(ip, source_id, status, checked_at, NULL);
+}
+
+int
+ip_rep_history_record_discovered(const char *ip, time_t discovered_at)
+{
+    if (!abuseipdb_public_ip_valid(ip))
+        return -1;
+    return history_record_internal(ip, "local_discovery", "DISCOVERED",
+        discovered_at, NULL);
 }
 
 int
