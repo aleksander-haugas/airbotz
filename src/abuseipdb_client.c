@@ -10,6 +10,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <strings.h>
+#include <ctype.h>
+#include <errno.h>
 
 struct response_sink {
     struct abuseipdb_response *response;
@@ -49,6 +52,82 @@ abuseipdb_public_ip_valid(const char *address)
         return abuseipdb_public_ip_valid(inet_ntoa(mapped));
     }
     return 1;
+}
+
+
+static int
+parse_header_number(const char *value, long *number)
+{
+    char *end;
+    long parsed;
+
+    while (*value && isspace((unsigned char)*value))
+        value++;
+    if (*value == '\\0' || *value == '-' || *value == '+')
+        return -1;
+    errno = 0;
+    parsed = strtol(value, &end, 10);
+    if (errno != 0 || end == value || parsed < 0)
+        return -1;
+    while (*end && isspace((unsigned char)*end))
+        end++;
+    if (*end != '\\0')
+        return -1;
+    *number = parsed;
+    return 0;
+}
+
+int
+abuseipdb_parse_rate_limit_header(const char *line,
+                                  struct abuseipdb_response *response)
+{
+    static const char *names[] = {
+        "X-RateLimit-Limit:",
+        "X-RateLimit-Remaining:",
+        "X-RateLimit-Reset:"
+    };
+    long value;
+    size_t i, name_length;
+
+    if (!line || !response)
+        return -1;
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        name_length = strlen(names[i]);
+        if (strncasecmp(line, names[i], name_length) != 0)
+            continue;
+        if (parse_header_number(line + name_length, &value) != 0)
+            return -1;
+        if (i == 0) {
+            response->rate_limit_limit = value;
+            response->rate_limit_present |= ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT;
+        } else if (i == 1) {
+            response->rate_limit_remaining = value;
+            response->rate_limit_present |= ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING;
+        } else {
+            response->rate_limit_reset = value;
+            response->rate_limit_present |= ABUSEIPDB_RATE_LIMIT_HEADER_RESET;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static size_t
+receive_header(char *data, size_t size, size_t count, void *userdata)
+{
+    struct response_sink *sink = userdata;
+    size_t length;
+
+    if (size != 0 && count > SIZE_MAX / size)
+        return 0;
+    length = size * count;
+    if (length <= 256U) {
+        char line[257];
+        memcpy(line, data, length);
+        line[length] = '\\0';
+        (void)abuseipdb_parse_rate_limit_header(line, sink->response);
+    }
+    return length;
 }
 
 static size_t
@@ -114,6 +193,8 @@ abuseipdb_check(const char *api_key, const char *address, long max_age_days,
     sink.overflow = 0;
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, receive_header);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &sink);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_body);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
