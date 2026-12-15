@@ -26,6 +26,12 @@ main(void)
         sizeof(ip)) == 1);
     assert(ip_rep_discovery_parse_endpoint("198.51.100.10:443", ip,
         sizeof(ip)) == 1);
+    assert(ip_rep_discovery_parse_endpoint("192.2.0.2:443", ip,
+        sizeof(ip)) == 0);
+    assert(strcmp(ip, "192.2.0.2") == 0);
+    assert(ip_rep_discovery_parse_endpoint("198.51.99.1:443", ip,
+        sizeof(ip)) == 0);
+    assert(strcmp(ip, "198.51.99.1") == 0);
     assert(ip_rep_discovery_parse_endpoint("[fe80::1]:443", ip,
         sizeof(ip)) == 1);
     assert(ip_rep_discovery_parse_endpoint("[fd00::1]:443", ip,
