@@ -139,6 +139,7 @@ worker_main(void *unused)
                 break;
             }
         }
+        result.completed_at = time(NULL);
         worker_wipe(&secrets, sizeof(secrets));
         worker_set_result(address, &result);
         worker_wipe(&result, sizeof(result));
