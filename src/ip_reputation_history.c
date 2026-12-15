@@ -1,5 +1,6 @@
 #include "ip_reputation_history.h"
 #include "ip_reputation.h"
+#include "abuseipdb_parse.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -48,32 +49,21 @@ valid_public_address(const char *ip)
 }
 
 static int
-status_valid(const char *status)
+status_valid(const char *status, int has_abuse_metrics)
 {
     return status &&
         (strcmp(status, "LISTED") == 0 ||
          strcmp(status, "NOT_LISTED") == 0 ||
          strcmp(status, "ERROR") == 0 ||
          strcmp(status, "UNAVAILABLE") == 0 ||
-         strcmp(status, "UNSUPPORTED") == 0);
+         strcmp(status, "UNSUPPORTED") == 0 ||
+         (has_abuse_metrics && strcmp(status, "ASSESSED") == 0));
 }
 
-int
-ip_rep_history_init(void)
-{
-    if (history_ready)
-        return -1;
-    history_count = 0;
-    if (storage_load_ip_reputation_history(history,
-            STORAGE_IP_REPUTATION_HISTORY_MAX, &history_count) != 0)
-        return -1;
-    history_ready = 1;
-    return 0;
-}
-
-int
-ip_rep_history_record(const char *ip, const char *source_id,
-                      const char *status, time_t checked_at)
+static int
+history_record_internal(const char *ip, const char *source_id,
+                        const char *status, time_t checked_at,
+                        const struct abuseipdb_report *abuse_report)
 {
     const struct ip_rep_source *source;
     struct storage_ip_reputation_observation *entry;
@@ -81,13 +71,19 @@ ip_rep_history_record(const char *ip, const char *source_id,
     size_t i;
     int rc;
 
-    if (!history_ready || !valid_public_address(ip) ||
-        !source_id || !status_valid(status) || checked_at <= 0)
+    if (!history_ready || !valid_public_address(ip) || !source_id ||
+        !status_valid(status, abuse_report != NULL) || checked_at <= 0)
         return -1;
     source = ip_rep_source_find(source_id);
     if (!source || !source->enabled ||
         strlen(ip) >= STORAGE_IP_LEN ||
         strlen(source_id) >= STORAGE_IP_REPUTATION_SOURCE_ID_LEN)
+        return -1;
+    if (abuse_report &&
+        (strcmp(source_id, "abuseipdb") != 0 ||
+         abuse_report->confidence_score > 100 ||
+         !memchr(abuse_report->last_reported_at, '\\0',
+             sizeof(abuse_report->last_reported_at))))
         return -1;
 
     /* Repeated status polling must not create duplicate history entries. */
@@ -96,7 +92,13 @@ ip_rep_history_record(const char *ip, const char *source_id,
         if (strcmp(entry->ip, ip) == 0 &&
             strcmp(entry->source_id, source_id) == 0) {
             if (entry->checked_at == checked_at &&
-                strcmp(entry->status, status) == 0)
+                strcmp(entry->status, status) == 0 &&
+                ((!abuse_report && !entry->abuse_metrics_present) ||
+                 (abuse_report && entry->abuse_metrics_present &&
+                  entry->abuse_confidence_score == abuse_report->confidence_score &&
+                  entry->abuse_total_reports == abuse_report->total_reports &&
+                  strcmp(entry->abuse_last_reported_at,
+                      abuse_report->last_reported_at) == 0)))
                 return 0;
             break;
         }
@@ -104,7 +106,8 @@ ip_rep_history_record(const char *ip, const char *source_id,
 
     fresh_until = checked_at;
     if (strcmp(status, "LISTED") == 0 ||
-        strcmp(status, "NOT_LISTED") == 0) {
+        strcmp(status, "NOT_LISTED") == 0 ||
+        strcmp(status, "ASSESSED") == 0) {
         if (checked_at <=
             (time_t)(INT64_MAX - source->refresh_interval_seconds))
             fresh_until = checked_at + (time_t)source->refresh_interval_seconds;
@@ -129,6 +132,14 @@ ip_rep_history_record(const char *ip, const char *source_id,
     snprintf(entry->status, sizeof(entry->status), "%s", status);
     entry->checked_at = checked_at;
     entry->fresh_until = fresh_until;
+    if (abuse_report) {
+        entry->abuse_metrics_present = 1;
+        entry->abuse_confidence_score = abuse_report->confidence_score;
+        entry->abuse_total_reports = abuse_report->total_reports;
+        snprintf(entry->abuse_last_reported_at,
+            sizeof(entry->abuse_last_reported_at), "%s",
+            abuse_report->last_reported_at);
+    }
     history_count++;
     rc = storage_save_ip_reputation_history(history, history_count);
     if (rc != 0) {
@@ -137,6 +148,46 @@ ip_rep_history_record(const char *ip, const char *source_id,
         return rc;
     }
     return 0;
+}
+
+int
+ip_rep_history_init(void)
+{
+    if (history_ready)
+        return -1;
+    history_count = 0;
+    if (storage_load_ip_reputation_history(history,
+            STORAGE_IP_REPUTATION_HISTORY_MAX, &history_count) != 0)
+        return -1;
+    history_ready = 1;
+    return 0;
+}
+
+int
+ip_rep_history_record(const char *ip, const char *source_id,
+                      const char *status, time_t checked_at)
+{
+    return history_record_internal(ip, source_id, status, checked_at, NULL);
+}
+
+int
+ip_rep_history_record_abuseipdb(const char *ip, unsigned confidence_score,
+                                unsigned total_reports,
+                                const char *last_reported_at,
+                                time_t checked_at)
+{
+    struct abuseipdb_report report;
+    if (!last_reported_at ||
+        strlen(last_reported_at) >= sizeof(report.last_reported_at))
+        return -1;
+    memset(&report, 0, sizeof(report));
+    report.confidence_score = confidence_score;
+    report.total_reports = total_reports;
+    snprintf(report.last_reported_at, sizeof(report.last_reported_at),
+        "%s", last_reported_at);
+    report.last_reported_at_present = strcmp(last_reported_at, "-") != 0;
+    return history_record_internal(ip, "abuseipdb", "ASSESSED",
+        checked_at, &report);
 }
 
 int
