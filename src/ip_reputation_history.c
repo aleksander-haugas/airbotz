@@ -80,7 +80,8 @@ history_record_internal(const char *ip, const char *source_id,
     if (strcmp(source_id, "local_discovery") == 0) {
         if (strcmp(status, "DISCOVERED") != 0 || abuse_report != NULL)
             return -1;
-    } else if (!source || !source->enabled) {
+    } else if (!source || !source->enabled ||
+               strcmp(status, "DISCOVERED") == 0) {
         return -1;
     }
     if (strlen(ip) >= STORAGE_IP_LEN ||
