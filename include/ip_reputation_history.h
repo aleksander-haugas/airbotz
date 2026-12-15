@@ -10,6 +10,8 @@
 int ip_rep_history_init(void);
 int ip_rep_history_record(const char *ip, const char *source_id,
                           const char *status, time_t checked_at);
+/* Records local discovery only; it is not a provider reputation result. */
+int ip_rep_history_record_discovered(const char *ip, time_t discovered_at);
 int ip_rep_history_record_abuseipdb(const char *ip, unsigned confidence_score,
                                     unsigned total_reports,
                                     const char *last_reported_at,
