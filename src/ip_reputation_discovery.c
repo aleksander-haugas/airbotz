@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/socket.h>
 #include <stdlib.h>
@@ -131,11 +132,37 @@ ip_rep_discovery_parse_sockstat(const char *output,
             tokens[fields++] = token;
             token = strtok_r(NULL, " \t", &save_token);
         }
-        if (fields == 7U && strcmp(tokens[0], "USER") != 0) {
-            (void)strtoul(tokens[2], &pid_end, 10);
-            if (pid_end && *pid_end == '\0' && pid_end != tokens[2] &&
-                ip_rep_discovery_parse_endpoint(tokens[6], address,
-                    sizeof(address)) == 0) {
+        if (fields == 0U) {
+            line = strtok_r(NULL, "\\n", &save_line);
+            continue;
+        }
+        if (strcmp(tokens[0], "USER") == 0) {
+            if (fields != 7U) {
+                free(copy);
+                return -1;
+            }
+            line = strtok_r(NULL, "\\n", &save_line);
+            continue;
+        }
+        if (fields != 7U) {
+            free(copy);
+            return -1;
+        }
+        errno = 0;
+        (void)strtoul(tokens[2], &pid_end, 10);
+        if (errno == ERANGE || !pid_end || *pid_end != '\\0' ||
+            pid_end == tokens[2] || strtoul(tokens[2], NULL, 10) == 0) {
+            free(copy);
+            return -1;
+        }
+        if (strcmp(tokens[6], "*:*") != 0) {
+            int endpoint_rc = ip_rep_discovery_parse_endpoint(tokens[6],
+                address, sizeof(address));
+            if (endpoint_rc < 0) {
+                free(copy);
+                return -1;
+            }
+            if (endpoint_rc == 0) {
                 for (i = 0; i < used; i++)
                     if (strcmp(ips[i], address) == 0)
                         break;
