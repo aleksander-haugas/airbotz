@@ -12256,6 +12256,7 @@ ip_reputation_scheduler_poll_pending(void)
             }
             if (result.state == SPAMCOP_JOB_NOT_FOUND) {
                 terminal = 1;
+                persisted = 1;
             } else if (result.completed_at > 0) {
                 const char *status = NULL;
                 switch (result.state) {
@@ -12268,6 +12269,9 @@ ip_reputation_scheduler_poll_pending(void)
                 terminal = 1;
                 persisted = ip_rep_history_record(address, source_id,
                     status, result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
             }
         } else if (strcmp(source_id, "abuseipdb") == 0 &&
                    abuseipdb_worker_ready) {
@@ -12279,6 +12283,7 @@ ip_reputation_scheduler_poll_pending(void)
             }
             if (result.state == ABUSEIPDB_JOB_NOT_FOUND) {
                 terminal = 1;
+                persisted = 1;
             } else if (result.completed_at > 0) {
                 terminal = 1;
                 if (result.state == ABUSEIPDB_JOB_COMPLETE &&
@@ -12294,6 +12299,9 @@ ip_reputation_scheduler_poll_pending(void)
                     persisted = ip_rep_history_record(address, source_id,
                         "ERROR", result.completed_at) == 0;
                 }
+            } else {
+                terminal = 1;
+                persisted = 1;
             }
         } else {
             terminal = 1;
