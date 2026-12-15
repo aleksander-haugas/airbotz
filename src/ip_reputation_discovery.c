@@ -125,8 +125,6 @@ ip_rep_discovery_parse_sockstat(const char *output,
         char *tokens[8], *save_token = NULL, *token;
         size_t fields = 0, i;
         char *pid_end = NULL;
-        unsigned long pid;
-        size_t pid_digit;
         char address[IP_REP_DISCOVERY_IP_LEN];
 
         token = strtok_r(line, " \t", &save_token);
@@ -139,7 +137,7 @@ ip_rep_discovery_parse_sockstat(const char *output,
             continue;
         }
         if (strcmp(tokens[0], "USER") == 0) {
-            if (fields != 7U) {
+            if (fields != 8U) {
                 free(copy);
                 return -1;
             }
