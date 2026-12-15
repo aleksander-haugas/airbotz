@@ -19,6 +19,7 @@ struct storage_ip_reputation_observation {
     char status[STORAGE_IP_REPUTATION_STATUS_LEN];
     time_t checked_at;
     time_t fresh_until;
+    time_t last_seen;
     uint32_t abuse_confidence_score;
     uint32_t abuse_total_reports;
     char abuse_last_reported_at[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN];
