@@ -207,15 +207,18 @@ int main(void)
         snprintf(history[0].status, sizeof(history[0].status), "LISTED");
         history[0].checked_at = 1795737600;
         history[0].fresh_until = 1795738500;
+        history[0].last_seen = history[0].checked_at;
         history[1] = history[0];
         snprintf(history[1].status, sizeof(history[1].status), "NOT_LISTED");
         history[1].checked_at = 1795824000;
         history[1].fresh_until = 1795824900;
+        history[1].last_seen = history[1].checked_at;
         snprintf(history[2].ip, sizeof(history[2].ip), "2001:4860:4860::8888");
         snprintf(history[2].source_id, sizeof(history[2].source_id), "abuseipdb");
         snprintf(history[2].status, sizeof(history[2].status), "ERROR");
         history[2].checked_at = 1795824000;
         history[2].fresh_until = 0;
+        history[2].last_seen = history[2].checked_at;
 
         assert(storage_save_ip_reputation_history(history, 3) == 0);
         assert(storage_load_ip_reputation_history(loaded_history, 3,
@@ -232,6 +235,7 @@ int main(void)
         snprintf(history[2].status, sizeof(history[2].status), "ASSESSED");
         history[2].checked_at = 1795824000;
         history[2].fresh_until = 1798416000;
+        history[2].last_seen = history[2].checked_at;
         history[2].abuse_metrics_present = 1;
         history[2].abuse_confidence_score = 87;
         history[2].abuse_total_reports = 123;
