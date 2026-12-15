@@ -26,6 +26,7 @@
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
 #include "ip_reputation_history.h"
+#include "abuseipdb_parse.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -11158,6 +11159,22 @@ readonly_abuseipdb_request(const char *request, char *response,
             (void)snprintf(response, response_size,
                 "ERROR IP reputation status unavailable\n");
             return -1;
+        }
+        if (ip_rep_history_ready &&
+            result.state == ABUSEIPDB_JOB_COMPLETE &&
+            result.completed_at > 0 && result.body_length > 0) {
+            struct abuseipdb_report report;
+            if (abuseipdb_parse_report(result.body, result.body_length,
+                    &report) == 0) {
+                if (ip_rep_history_record_abuseipdb(address,
+                        report.confidence_score, report.total_reports,
+                        report.last_reported_at, result.completed_at) != 0)
+                    logger_log("WARN",
+                        "Cannot persist AbuseIPDB assessment for %s", address);
+            } else {
+                logger_log("WARN",
+                    "Cannot parse completed AbuseIPDB assessment for %s", address);
+            }
         }
         n = snprintf(response, response_size,
             "OK provider=abuseipdb state=%s http_status=%ld body_length=%zu",
