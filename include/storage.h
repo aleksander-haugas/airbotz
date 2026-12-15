@@ -8,6 +8,17 @@
 
 #define STORAGE_IP_LEN 46
 #define STORAGE_MAX_ENTRIES 4096
+#define STORAGE_IP_REPUTATION_HISTORY_MAX 16384
+#define STORAGE_IP_REPUTATION_SOURCE_ID_LEN 32
+#define STORAGE_IP_REPUTATION_STATUS_LEN 16
+
+struct storage_ip_reputation_observation {
+    char ip[STORAGE_IP_LEN];
+    char source_id[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
+    char status[STORAGE_IP_REPUTATION_STATUS_LEN];
+    time_t checked_at;
+    time_t fresh_until;
+};
 
 struct storage_temporary {
     char ip[STORAGE_IP_LEN];
@@ -129,6 +140,12 @@ int storage_save_permanent(const char ips[][STORAGE_IP_LEN], size_t count);
 int storage_save_temporary(const struct storage_temporary *entries, size_t count);
 int storage_save_blocking_state(const struct storage_blocking_state *entries,
                                 size_t count);
+/* Bounded, append-history snapshot; repeated IP/source pairs are intentional. */
+int storage_load_ip_reputation_history(
+    struct storage_ip_reputation_observation *entries,
+    size_t capacity, size_t *count);
+int storage_save_ip_reputation_history(
+    const struct storage_ip_reputation_observation *entries, size_t count);
 /* ARP gateway baseline: load returns 1 when no baseline exists. */
 int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);

@@ -192,6 +192,69 @@ int main(void)
         assert(unlink(path) == 0);
     }
 
+
+    /* IP reputation history preserves repeated checks and validates every
+     * source/status/timestamp before committing an atomic snapshot. */
+    {
+        struct storage_ip_reputation_observation history[3], loaded_history[3];
+        char path[512];
+        size_t history_count = 0;
+        struct stat history_stat;
+
+        memset(history, 0, sizeof(history));
+        snprintf(history[0].ip, sizeof(history[0].ip), "8.8.8.8");
+        snprintf(history[0].source_id, sizeof(history[0].source_id), "spamcop_scbl");
+        snprintf(history[0].status, sizeof(history[0].status), "LISTED");
+        history[0].checked_at = 1795737600;
+        history[0].fresh_until = 1795738500;
+        history[1] = history[0];
+        snprintf(history[1].status, sizeof(history[1].status), "NOT_LISTED");
+        history[1].checked_at = 1795824000;
+        history[1].fresh_until = 1795824900;
+        snprintf(history[2].ip, sizeof(history[2].ip), "2001:4860:4860::8888");
+        snprintf(history[2].source_id, sizeof(history[2].source_id), "abuseipdb");
+        snprintf(history[2].status, sizeof(history[2].status), "ERROR");
+        history[2].checked_at = 1795824000;
+        history[2].fresh_until = 0;
+
+        assert(storage_save_ip_reputation_history(history, 3) == 0);
+        assert(storage_load_ip_reputation_history(loaded_history, 3,
+            &history_count) == 0 && history_count == 3);
+        assert(strcmp(loaded_history[0].ip, "8.8.8.8") == 0);
+        assert(strcmp(loaded_history[0].status, "LISTED") == 0);
+        assert(strcmp(loaded_history[1].status, "NOT_LISTED") == 0);
+        assert(loaded_history[1].checked_at > loaded_history[0].checked_at);
+        assert(strcmp(loaded_history[2].ip, "2001:4860:4860::8888") == 0);
+        assert(strcmp(loaded_history[2].status, "ERROR") == 0);
+        snprintf(path, sizeof(path), "%s/ip_reputation_history.list", dir);
+        assert(stat(path, &history_stat) == 0);
+        assert((history_stat.st_mode & 0777) == 0600);
+
+        history[0].status[0] = 'X';
+        assert(storage_save_ip_reputation_history(history, 3) == -1);
+        history[0].status[0] = 'L';
+        snprintf(history[0].source_id, sizeof(history[0].source_id), "../bad");
+        assert(storage_save_ip_reputation_history(history, 3) == -1);
+        snprintf(history[0].source_id, sizeof(history[0].source_id), "spamcop_scbl");
+        snprintf(history[0].ip, sizeof(history[0].ip), "08.8.8.8");
+        assert(storage_save_ip_reputation_history(history, 3) == -1);
+        snprintf(history[0].ip, sizeof(history[0].ip), "8.8.8.8");
+        history[0].fresh_until = history[0].checked_at - 1;
+        assert(storage_save_ip_reputation_history(history, 3) == -1);
+        assert(storage_load_ip_reputation_history(loaded_history, 3,
+            &history_count) == 0 && history_count == 3);
+
+        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\\n",
+            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\\n") - 1);
+        assert(storage_load_ip_reputation_history(loaded_history, 3,
+            &history_count) == -1);
+        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\\n",
+            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\\n") - 1);
+        assert(storage_load_ip_reputation_history(loaded_history, 2,
+            &history_count) == -1);
+        assert(unlink(path) == 0);
+    }
+
     snprintf(ips[0], sizeof(ips[0]), "192.0.2.10");
     snprintf(ips[1], sizeof(ips[1]), "2001:db8::10");
     assert(storage_save_permanent((const char (*)[STORAGE_IP_LEN])ips, 2) == 0);

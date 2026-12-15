@@ -1723,3 +1723,180 @@ storage_save_ipv6_trusted_routers(const struct storage_ipv6_trusted_router *entr
     return atomic_writer("ipv6_trusted_routers.list",
                          write_ipv6_trusted_routers, &snapshot);
 }
+
+
+/* IP reputation observations are stored as an append-history snapshot.
+ * Each line is tokenized and validated before it is exposed to callers. */
+static int
+valid_ip_reputation_observation(
+    const struct storage_ip_reputation_observation *entry)
+{
+    unsigned char address[16];
+    char canonical[STORAGE_IP_LEN];
+    int family = 0;
+    size_t i, source_length;
+
+    if (!entry ||
+        !memchr(entry->ip, '\0', sizeof(entry->ip)) ||
+        !memchr(entry->source_id, '\0', sizeof(entry->source_id)) ||
+        !memchr(entry->status, '\0', sizeof(entry->status)))
+        return 0;
+    if (inet_pton(AF_INET, entry->ip, address) == 1)
+        family = AF_INET;
+    else if (inet_pton(AF_INET6, entry->ip, address) == 1)
+        family = AF_INET6;
+    if (!family || !inet_ntop(family, address, canonical, sizeof(canonical)) ||
+        strcmp(canonical, entry->ip) != 0)
+        return 0;
+
+    source_length = strlen(entry->source_id);
+    if (source_length == 0 || source_length >= sizeof(entry->source_id))
+        return 0;
+    for (i = 0; i < source_length; i++) {
+        unsigned char ch = (unsigned char)entry->source_id[i];
+        if (!((ch >= 'a' && ch <= 'z') ||
+              (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+    }
+
+    if (strcmp(entry->status, "UNKNOWN") != 0 &&
+        strcmp(entry->status, "LISTED") != 0 &&
+        strcmp(entry->status, "NOT_LISTED") != 0 &&
+        strcmp(entry->status, "ERROR") != 0 &&
+        strcmp(entry->status, "STALE") != 0 &&
+        strcmp(entry->status, "UNAVAILABLE") != 0 &&
+        strcmp(entry->status, "UNSUPPORTED") != 0)
+        return 0;
+    if (entry->checked_at <= 0 || entry->fresh_until < 0 ||
+        (entry->fresh_until > 0 && entry->fresh_until < entry->checked_at))
+        return 0;
+    return 1;
+}
+
+static int
+parse_ip_reputation_status(const char *text, char status[STORAGE_IP_REPUTATION_STATUS_LEN])
+{
+    static const char *const values[] = {
+        "UNKNOWN", "LISTED", "NOT_LISTED", "ERROR", "STALE",
+        "UNAVAILABLE", "UNSUPPORTED"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        if (strcmp(text, values[i]) == 0) {
+            snprintf(status, STORAGE_IP_REPUTATION_STATUS_LEN, "%s", text);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int
+storage_load_ip_reputation_history(
+    struct storage_ip_reputation_observation *entries,
+    size_t capacity, size_t *count)
+{
+    char line[160], ip[STORAGE_IP_LEN], source[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
+    char status[STORAGE_IP_REPUTATION_STATUS_LEN], checked_text[32], fresh_text[32], extra;
+    FILE *f;
+    size_t used = 0;
+    int fd, line_rc;
+
+    if (!count || (!entries && capacity) ||
+        capacity > STORAGE_IP_REPUTATION_HISTORY_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+    fd = secure_file("ip_reputation_history.list", 0);
+    if (fd < 0 && errno == ENOENT) {
+        *count = 0;
+        return 0;
+    }
+    if (fd < 0)
+        return -1;
+    f = fdopen(fd, "r");
+    if (!f) {
+        storage_cleanup_fd(fd);
+        return -1;
+    }
+    while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
+        struct storage_ip_reputation_observation candidate;
+        uint64_t checked_value, fresh_value;
+
+        if (sscanf(line, "%45s %31s %15s %31s %31s %c",
+                   ip, source, status, checked_text, fresh_text, &extra) != 5 ||
+            used >= capacity ||
+            !storage_parse_u64_decimal(checked_text, &checked_value) ||
+            checked_value == 0 || checked_value > (uint64_t)LLONG_MAX ||
+            !storage_parse_u64_decimal(fresh_text, &fresh_value) ||
+            fresh_value > (uint64_t)LLONG_MAX) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        memset(&candidate, 0, sizeof(candidate));
+        snprintf(candidate.ip, sizeof(candidate.ip), "%s", ip);
+        snprintf(candidate.source_id, sizeof(candidate.source_id), "%s", source);
+        if (!parse_ip_reputation_status(status, candidate.status)) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        candidate.checked_at = (time_t)checked_value;
+        candidate.fresh_until = (time_t)fresh_value;
+        if ((uint64_t)candidate.checked_at != checked_value ||
+            (uint64_t)candidate.fresh_until != fresh_value ||
+            !valid_ip_reputation_observation(&candidate)) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        entries[used++] = candidate;
+    }
+    if (line_rc < 0) {
+        storage_cleanup_stream(f);
+        return -1;
+    }
+    if (storage_close_stream(f, STORAGE_TEST_FAIL_READ_CLOSE) != 0)
+        return -1;
+    *count = used;
+    return 0;
+}
+
+struct ip_reputation_history_data {
+    const struct storage_ip_reputation_observation *entries;
+    size_t count;
+};
+
+static int
+write_ip_reputation_history(FILE *f, const void *data)
+{
+    const struct ip_reputation_history_data *snapshot = data;
+    size_t i;
+
+    for (i = 0; i < snapshot->count; i++) {
+        const struct storage_ip_reputation_observation *entry =
+            &snapshot->entries[i];
+        if (!valid_ip_reputation_observation(entry) ||
+            fprintf(f, "%s %s %s %lld %lld\n", entry->ip, entry->source_id,
+                    entry->status, (long long)entry->checked_at,
+                    (long long)entry->fresh_until) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+int
+storage_save_ip_reputation_history(
+    const struct storage_ip_reputation_observation *entries, size_t count)
+{
+    struct ip_reputation_history_data snapshot;
+
+    if ((!entries && count) || count > STORAGE_IP_REPUTATION_HISTORY_MAX)
+        return -1;
+    snapshot.entries = entries;
+    snapshot.count = count;
+    return atomic_writer("ip_reputation_history.list",
+                         write_ip_reputation_history, &snapshot);
+}
