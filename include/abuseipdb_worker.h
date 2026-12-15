@@ -20,6 +20,10 @@ struct abuseipdb_job_result {
     enum abuseipdb_job_state state;
     time_t completed_at;
     long http_status;
+    long rate_limit_limit;
+    long rate_limit_remaining;
+    long rate_limit_reset;
+    unsigned rate_limit_present;
     size_t body_length;
     char body[ABUSEIPDB_RESPONSE_MAX + 1];
 };
