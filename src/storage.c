@@ -1921,13 +1921,13 @@ write_ip_reputation_history(FILE *f, const void *data)
         if (!valid_ip_reputation_observation(entry))
             return -1;
         if (entry->abuse_metrics_present) {
-            if (fprintf(f, "%s %s %s %lld %lld %u %u %s\\n",
+            if (fprintf(f, "%s %s %s %lld %lld %u %u %s\n",
                     entry->ip, entry->source_id, entry->status,
                     (long long)entry->checked_at, (long long)entry->fresh_until,
                     entry->abuse_confidence_score, entry->abuse_total_reports,
                     entry->abuse_last_reported_at) < 0)
                 return -1;
-        } else if (fprintf(f, "%s %s %s %lld %lld\\n", entry->ip,
+        } else if (fprintf(f, "%s %s %s %lld %lld\n", entry->ip,
                     entry->source_id, entry->status,
                     (long long)entry->checked_at,
                     (long long)entry->fresh_until) < 0) {
