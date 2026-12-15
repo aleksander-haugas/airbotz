@@ -12483,8 +12483,36 @@ ip_reputation_discovery_tick(void)
         logger_log("WARN", "Automatic IP discovery failed or exceeded its limits");
         return;
     }
-    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status) ||
-        WEXITSTATUS(status) != 0 || output_used == 0) {
+    for (;;) {
+        pid_t waited = waitpid(pid, &status, WNOHANG);
+        long elapsed_ms;
+
+        if (waited == pid)
+            break;
+        if (waited < 0 && errno != EINTR) {
+            logger_log("WARN", "Automatic IP discovery: cannot collect sockstat process");
+            return;
+        }
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+            (void)kill(pid, SIGKILL);
+            (void)waitpid(pid, &status, 0);
+            return;
+        }
+        elapsed_ms = (long)(now.tv_sec - started.tv_sec) * 1000L +
+            (long)(now.tv_nsec - started.tv_nsec) / 1000000L;
+        if (elapsed_ms >= 2000L) {
+            (void)kill(pid, SIGKILL);
+            (void)waitpid(pid, &status, 0);
+            logger_log("WARN", "Automatic IP discovery: sockstat process timed out");
+            return;
+        }
+        {
+            struct timespec pause = { 0, 10000000L };
+            (void)nanosleep(&pause, NULL);
+        }
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+        output_used == 0) {
         logger_log("WARN", "Automatic IP discovery: sockstat did not complete successfully");
         return;
     }
