@@ -11324,7 +11324,7 @@ readonly_spamcop_request(const char *request, char *response,
                     address);
         }
         (void)snprintf(response, response_size,
-            "OK provider=spamcop_scbl state=%s code=%s\\n",
+            "OK provider=spamcop_scbl state=%s code=%s\n",
             spamcop_job_state_name(result.state),
             result.listing_code[0] ? result.listing_code : "-");
         return 0;
