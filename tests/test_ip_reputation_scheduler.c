@@ -13,6 +13,14 @@ main(void)
     char dir[] = "/tmp/airbotz-iprep-scheduler.XXXXXX";
     struct ip_rep_schedule_batch batch;
 
+    assert(ip_rep_scheduler_can_dispatch(0, 1000, 15) == 1);
+    assert(ip_rep_scheduler_can_dispatch(1000, 1014, 15) == 0);
+    assert(ip_rep_scheduler_can_dispatch(1000, 1015, 15) == 1);
+    assert(ip_rep_scheduler_can_dispatch(1000, 1300, 300) == 1);
+    assert(ip_rep_scheduler_can_dispatch(1000, 1299, 300) == 0);
+    assert(ip_rep_scheduler_can_dispatch(1000, 999, 15) == 0);
+    assert(ip_rep_scheduler_can_dispatch(0, 1000, 0) == 0);
+
     assert(mkdtemp(dir) != NULL);
     assert(rmdir(dir) == 0);
     assert(storage_init(dir) == 0);
@@ -68,6 +76,6 @@ main(void)
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
-    puts("PASS: IP reputation scheduler planning, provider intervals, bounded batches and cursor paging");
+    puts("PASS: IP reputation scheduler planning, provider pacing, freshness intervals, bounded batches and cursor paging");
     return 0;
 }
