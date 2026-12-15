@@ -119,21 +119,21 @@ ip_rep_discovery_parse_sockstat(const char *output,
         return -1;
     memcpy(copy, output, strlen(output) + 1U);
 
-    line = strtok_r(copy, "\\n", &save_line);
+    line = strtok_r(copy, "\n", &save_line);
     while (line) {
         char *tokens[8], *save_token = NULL, *token;
         size_t fields = 0, i;
         char *pid_end = NULL;
         char address[IP_REP_DISCOVERY_IP_LEN];
 
-        token = strtok_r(line, " \\t", &save_token);
+        token = strtok_r(line, " \t", &save_token);
         while (token && fields < sizeof(tokens) / sizeof(tokens[0])) {
             tokens[fields++] = token;
-            token = strtok_r(NULL, " \\t", &save_token);
+            token = strtok_r(NULL, " \t", &save_token);
         }
         if (fields == 7U && strcmp(tokens[0], "USER") != 0) {
             (void)strtoul(tokens[2], &pid_end, 10);
-            if (pid_end && *pid_end == '\\0' && pid_end != tokens[2] &&
+            if (pid_end && *pid_end == '\0' && pid_end != tokens[2] &&
                 ip_rep_discovery_parse_endpoint(tokens[6], address,
                     sizeof(address)) == 0) {
                 for (i = 0; i < used; i++)
@@ -151,7 +151,7 @@ ip_rep_discovery_parse_sockstat(const char *output,
                 }
             }
         }
-        line = strtok_r(NULL, "\\n", &save_line);
+        line = strtok_r(NULL, "\n", &save_line);
     }
     free(copy);
     *count = used;
