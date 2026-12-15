@@ -82,7 +82,7 @@ history_record_internal(const char *ip, const char *source_id,
     if (abuse_report &&
         (strcmp(source_id, "abuseipdb") != 0 ||
          abuse_report->confidence_score > 100 ||
-         !memchr(abuse_report->last_reported_at, '\\0',
+         !memchr(abuse_report->last_reported_at, '\0',
              sizeof(abuse_report->last_reported_at))))
         return -1;
 
