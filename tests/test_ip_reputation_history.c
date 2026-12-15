@@ -101,6 +101,8 @@ main(void)
     /* Local discovery is persisted but never represented as a provider result. */
     assert(ip_rep_history_record_discovered("4.4.4.4", 4000) == 0);
     assert(ip_rep_history_record_discovered("4.4.4.4", 4000) == 0);
+    /* Repeated periodic discovery must not append a new history event. */
+    assert(ip_rep_history_record_discovered("4.4.4.4", 4060) == 0);
     assert(ip_rep_history_latest("4.4.4.4", "local_discovery",
         &observation) == 0);
     assert(strcmp(observation.status, "DISCOVERED") == 0);
