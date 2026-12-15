@@ -27,4 +27,8 @@ int ip_rep_scheduler_plan(const char *source_id, time_t now,
                           const char *after_ip, size_t capacity,
                           struct ip_rep_schedule_batch *batch);
 
+/* Conservative provider pacing; separate from per-IP freshness intervals. */
+int ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
+                                  unsigned min_interval_seconds);
+
 #endif
