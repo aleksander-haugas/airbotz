@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -207,6 +208,33 @@ ip_rep_history_latest(const char *ip, const char *source_id,
     return 1;
 }
 
+struct history_sort_entry {
+    const char *ip;
+    const char *source_id;
+    size_t index;
+};
+
+static struct history_sort_entry history_sort[
+    STORAGE_IP_REPUTATION_HISTORY_MAX];
+
+static int
+history_sort_compare(const void *left, const void *right)
+{
+    const struct history_sort_entry *a = left;
+    const struct history_sort_entry *b = right;
+    int order = strcmp(a->ip, b->ip);
+    if (order != 0)
+        return order;
+    order = strcmp(a->source_id, b->source_id);
+    if (order != 0)
+        return order;
+    if (a->index > b->index)
+        return -1;
+    if (a->index < b->index)
+        return 1;
+    return 0;
+}
+
 int
 ip_rep_history_due(const char *source_id, time_t now, const char *after_ip,
                    char (*ips)[STORAGE_IP_LEN], size_t capacity,
@@ -214,90 +242,69 @@ ip_rep_history_due(const char *source_id, time_t now, const char *after_ip,
                    int *has_more)
 {
     const struct ip_rep_source *source;
-    size_t used = 0;
-    char cursor[STORAGE_IP_LEN];
+    size_t used = 0, i;
 
     if (!history_ready || !source_id || !ips || !count || capacity == 0 ||
         !next_cursor || cursor_size < STORAGE_IP_LEN || !has_more || now <= 0 ||
-        (after_ip && strlen(after_ip) >= sizeof(cursor)))
+        (after_ip && strlen(after_ip) >= STORAGE_IP_LEN))
         return -1;
     source = ip_rep_source_find(source_id);
     if (!source || !source->enabled)
         return -1;
 
-    cursor[0] = '\0';
-    if (after_ip)
-        snprintf(cursor, sizeof(cursor), "%s", after_ip);
     *has_more = 0;
     *count = 0;
     next_cursor[0] = '\0';
 
     /*
-     * Select due addresses in lexical order. The cursor makes each bounded
-     * page independent of insertion order, so large histories cannot starve
-     * later addresses when the worker queue is smaller than the history.
+     * Build a deterministic IP/source index. For every known IP, the first
+     * matching source entry is its latest observation because index sorts
+     * newest-first. IPs known through another provider are eligible too:
+     * a new provider must be able to assess the existing address inventory.
      */
-    while (used < capacity) {
-        const struct storage_ip_reputation_observation *best = NULL;
-        size_t i;
-        for (i = 0; i < history_count; i++) {
-            const struct storage_ip_reputation_observation *candidate =
-                &history[i];
-            size_t j;
-            int newer = 0;
-            if (strcmp(candidate->source_id, source_id) != 0 ||
-                strcmp(candidate->ip, cursor) <= 0 ||
-                candidate->fresh_until > now ||
-                strcmp(candidate->status, "UNSUPPORTED") == 0)
-                continue;
-            for (j = i + 1U; j < history_count; j++) {
-                if (strcmp(history[j].ip, candidate->ip) == 0 &&
-                    strcmp(history[j].source_id, source_id) == 0) {
-                    newer = 1;
-                    break;
-                }
-            }
-            if (newer)
-                continue;
-            if (!best || strcmp(candidate->ip, best->ip) < 0)
-                best = candidate;
-        }
-        if (!best)
-            break;
-        snprintf(ips[used], STORAGE_IP_LEN, "%s", best->ip);
-        snprintf(cursor, sizeof(cursor), "%s", best->ip);
-        used++;
+    for (i = 0; i < history_count; i++) {
+        history_sort[i].ip = history[i].ip;
+        history_sort[i].source_id = history[i].source_id;
+        history_sort[i].index = i;
     }
+    qsort(history_sort, history_count, sizeof(history_sort[0]),
+        history_sort_compare);
 
-    /* Tell the caller whether another page exists after this one. */
-    {
-        size_t i;
-        for (i = 0; i < history_count; i++) {
-            const struct storage_ip_reputation_observation *candidate =
-                &history[i];
+    i = 0;
+    while (i < history_count) {
+        size_t group_end = i + 1U;
+        const struct storage_ip_reputation_observation *latest = NULL;
+        int due;
+        while (group_end < history_count &&
+            strcmp(history_sort[group_end].ip, history_sort[i].ip) == 0)
+            group_end++;
+
+        {
             size_t j;
-            int newer = 0;
-            if (strcmp(candidate->source_id, source_id) != 0 ||
-                strcmp(candidate->ip, cursor) <= 0 ||
-                candidate->fresh_until > now ||
-                strcmp(candidate->status, "UNSUPPORTED") == 0)
-                continue;
-            for (j = i + 1U; j < history_count; j++) {
-                if (strcmp(history[j].ip, candidate->ip) == 0 &&
-                    strcmp(history[j].source_id, source_id) == 0) {
-                    newer = 1;
+            for (j = i; j < group_end; j++) {
+                if (strcmp(history_sort[j].source_id, source_id) == 0) {
+                    latest = &history[history_sort[j].index];
                     break;
                 }
             }
-            if (!newer) {
+        }
+        due = !latest ||
+            (latest->fresh_until <= now &&
+             strcmp(latest->status, "UNSUPPORTED") != 0);
+        if (due && (!after_ip ||
+                strcmp(history_sort[i].ip, after_ip) > 0)) {
+            if (used == capacity) {
                 *has_more = 1;
                 break;
             }
+            snprintf(ips[used], STORAGE_IP_LEN, "%s", history_sort[i].ip);
+            snprintf(next_cursor, cursor_size, "%s", history_sort[i].ip);
+            used++;
         }
+        i = group_end;
     }
+
     *count = used;
-    if (used > 0)
-        snprintf(next_cursor, cursor_size, "%s", cursor);
     return 0;
 }
 
