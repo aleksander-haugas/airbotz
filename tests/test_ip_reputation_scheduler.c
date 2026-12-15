@@ -20,6 +20,13 @@ main(void)
     assert(ip_rep_scheduler_can_dispatch(1000, 1299, 300) == 0);
     assert(ip_rep_scheduler_can_dispatch(1000, 999, 15) == 0);
     assert(ip_rep_scheduler_can_dispatch(0, 1000, 0) == 0);
+    assert(ip_rep_scheduler_quota_allows_dispatch(0, 0, 0, 0, 1000) == 1);
+    assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, 1, 2000, 1000) == 1);
+    assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, 0, 2000, 1000) == 0);
+    assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, 0, 900, 1000) == 1);
+    assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, 1001, 2000, 1000) == 0);
+    assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, -1, 2000, 1000) == 0);
+    assert(ip_rep_scheduler_quota_allows_dispatch(3, 1000, 0, 2000, 1000) == 1);
 
     assert(mkdtemp(dir) != NULL);
     assert(rmdir(dir) == 0);
