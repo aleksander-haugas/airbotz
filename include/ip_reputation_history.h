@@ -18,8 +18,10 @@ int ip_rep_history_latest(const char *ip, const char *source_id,
                           struct storage_ip_reputation_observation *out);
 /* Returns unique IPs whose latest source observation is absent or expired. */
 int ip_rep_history_due(const char *source_id, time_t now,
+                       const char *after_ip,
                        char (*ips)[STORAGE_IP_LEN], size_t capacity,
-                       size_t *count);
+                       size_t *count, char *next_cursor,
+                       size_t cursor_size, int *has_more);
 void ip_rep_history_shutdown(void);
 
 #endif
