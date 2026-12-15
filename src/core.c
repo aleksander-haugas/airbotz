@@ -25,6 +25,7 @@
 #include "abuseipdb_worker.h"
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
+#include "ip_reputation_history.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -65,6 +66,7 @@ static int notification_test_last_publish_result = -99;
 #endif
 static int logger_ready;
 static int storage_ready;
+static int ip_rep_history_ready;
 static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
@@ -12200,6 +12202,7 @@ core_init(const char *path)
     stopping = 0;
     logger_ready = 0;
     storage_ready = 0;
+    ip_rep_history_ready = 0;
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
@@ -12294,6 +12297,12 @@ core_init(const char *path)
         return -1;
     }
     storage_ready = 1;
+    if (ip_rep_history_init() != 0) {
+        logger_log("ERROR", "Cannot restore IP reputation history");
+        core_shutdown();
+        return -1;
+    }
+    ip_rep_history_ready = 1;
     if (network_device_inventory_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent network device inventory");
         core_shutdown();
@@ -12530,6 +12539,10 @@ core_shutdown(void)
     if (pf_ready) {
         pf_shutdown();
         pf_ready = 0;
+    }
+    if (ip_rep_history_ready) {
+        ip_rep_history_shutdown();
+        ip_rep_history_ready = 0;
     }
     if (storage_shutdown() != 0 && logger_ready)
         logger_log("ERROR", "Could not close persistence directory descriptor");
