@@ -11,6 +11,7 @@
 #define STORAGE_IP_REPUTATION_HISTORY_MAX 16384
 #define STORAGE_IP_REPUTATION_SOURCE_ID_LEN 32
 #define STORAGE_IP_REPUTATION_STATUS_LEN 16
+#define STORAGE_IP_REPUTATION_LAST_REPORTED_LEN 40
 
 struct storage_ip_reputation_observation {
     char ip[STORAGE_IP_LEN];
@@ -18,6 +19,10 @@ struct storage_ip_reputation_observation {
     char status[STORAGE_IP_REPUTATION_STATUS_LEN];
     time_t checked_at;
     time_t fresh_until;
+    uint32_t abuse_confidence_score;
+    uint32_t abuse_total_reports;
+    char abuse_last_reported_at[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN];
+    int abuse_metrics_present;
 };
 
 struct storage_temporary {
