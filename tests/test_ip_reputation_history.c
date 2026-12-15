@@ -107,6 +107,7 @@ main(void)
         &observation) == 0);
     assert(strcmp(observation.status, "DISCOVERED") == 0);
     assert(observation.checked_at == 4000);
+    assert(observation.last_seen == 4060);
     assert(observation.fresh_until == 4000);
     assert(ip_rep_history_record_discovered("192.168.1.1", 4000) == -1);
     assert(ip_rep_history_due("spamcop_scbl", 4000, NULL, due, 8,
@@ -135,6 +136,8 @@ main(void)
     assert(ip_rep_history_latest("4.4.4.4", "local_discovery",
         &observation) == 0);
     assert(strcmp(observation.status, "DISCOVERED") == 0);
+    assert(observation.checked_at == 4000);
+    assert(observation.last_seen == 4060);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
