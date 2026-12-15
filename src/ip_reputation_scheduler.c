@@ -1,0 +1,35 @@
+#include "ip_reputation_scheduler.h"
+#include "ip_reputation_history.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int
+ip_rep_scheduler_plan(const char *source_id, time_t now,
+                      const char *after_ip, size_t capacity,
+                      struct ip_rep_schedule_batch *batch)
+{
+    const struct ip_rep_source *source;
+
+    if (!source_id || !batch || now <= 0 || capacity == 0 ||
+        capacity > IP_REP_SCHEDULER_BATCH_MAX ||
+        (after_ip && strlen(after_ip) >= STORAGE_IP_LEN))
+        return -1;
+
+    source = ip_rep_source_find(source_id);
+    if (!source || !source->enabled ||
+        strlen(source->id) >= sizeof(batch->source_id))
+        return -1;
+
+    memset(batch, 0, sizeof(*batch));
+    snprintf(batch->source_id, sizeof(batch->source_id), "%s", source->id);
+    batch->refresh_interval_seconds = source->refresh_interval_seconds;
+
+    if (ip_rep_history_due(source->id, now, after_ip, batch->ips,
+            capacity, &batch->count, batch->next_cursor,
+            sizeof(batch->next_cursor), &batch->has_more) != 0) {
+        memset(batch, 0, sizeof(*batch));
+        return -1;
+    }
+    return 0;
+}
