@@ -20,7 +20,7 @@ main(void)
     CHECK(spamcop_worker_request("192.168.1.1") == -1,
         "reject private target before queueing");
     CHECK(spamcop_worker_status("8.8.8.8", &result) == 1 &&
-        result.state == SPAMCOP_JOB_NOT_FOUND,
+        result.state == SPAMCOP_JOB_NOT_FOUND && result.completed_at == 0,
         "unknown address has explicit not-found state");
     spamcop_worker_shutdown();
     puts("PASS: SpamCop asynchronous worker lifecycle and input validation");
