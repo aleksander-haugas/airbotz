@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define SPAMCOP_WORKER_RECORDS 32U
 #define SPAMCOP_WORKER_QUEUE 16U
@@ -116,6 +117,7 @@ worker_main(void *unused)
             result.state = SPAMCOP_JOB_DNS_ERROR;
             break;
         }
+        result.completed_at = time(NULL);
         worker_set_result(address, &result);
     }
     return NULL;
