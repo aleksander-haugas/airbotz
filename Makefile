@@ -7,7 +7,7 @@ CXX?=c++
 CXXFLAGS?=-O2 -pipe
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/ip_reputation.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/ip_reputation.c src/ip_reputation_history.c
 OBJ=$(SRC:.c=.o)
 
 # Shared daemon sources for lifecycle and STATUS integration tests.
@@ -120,6 +120,9 @@ tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src
 
 eval-ssh-detection: tests/eval_ssh_detection
 	./tests/eval_ssh_detection
+
+tests/test_ip_reputation_history: tests/test_ip_reputation_history.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_history.h
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_history.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 tests/test_storage: tests/test_storage.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_storage.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c

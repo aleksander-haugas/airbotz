@@ -1,0 +1,21 @@
+#ifndef AIRBOTZ_IP_REPUTATION_HISTORY_H
+#define AIRBOTZ_IP_REPUTATION_HISTORY_H
+
+#include "storage.h"
+
+#include <stddef.h>
+#include <time.h>
+
+/* Daemon-thread-only manager for the durable IP/provider observation log. */
+int ip_rep_history_init(void);
+int ip_rep_history_record(const char *ip, const char *source_id,
+                          const char *status, time_t checked_at);
+int ip_rep_history_latest(const char *ip, const char *source_id,
+                          struct storage_ip_reputation_observation *out);
+/* Returns unique IPs whose latest source observation is absent or expired. */
+int ip_rep_history_due(const char *source_id, time_t now,
+                       char (*ips)[STORAGE_IP_LEN], size_t capacity,
+                       size_t *count);
+void ip_rep_history_shutdown(void);
+
+#endif
