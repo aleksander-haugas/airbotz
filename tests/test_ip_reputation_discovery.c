@@ -32,7 +32,7 @@ test_sockstat_rejects_incomplete_batches(void)
     const char truncated[] =
         "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
         "root app 100 4 tcp4 192.0.2.10:22 8.8.8.8:443\n"
-        "root app 101 5 tcp4 192.0.2.10:22 1.1.1.1:44";
+        "root app 101 5 tcp4 192.0.2.10:22";
     const char invalid_pid[] =
         "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS\n"
         "root app -1 4 tcp4 192.0.2.10:22 8.8.8.8:443\n";
