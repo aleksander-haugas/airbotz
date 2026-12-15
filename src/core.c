@@ -26,6 +26,8 @@
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
 #include "ip_reputation_history.h"
+#include "ip_reputation_scheduler.h"
+#include "ip_reputation_pending.h"
 #include "abuseipdb_parse.h"
 
 #include <sys/types.h>
@@ -75,6 +77,9 @@ static int readonly_ipc_ready;
 static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
+static struct ip_rep_pending ip_rep_pending_jobs;
+static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
+static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 
 struct network_capture_slot {
     int descriptor;
@@ -12231,6 +12236,137 @@ handle_ssh_event(const struct ssh_event *event, void *context)
         event->is_repetition_summary, event->repetition_count);
 }
 
+static void
+ip_reputation_scheduler_poll_pending(void)
+{
+    size_t i = 0;
+
+    while (i < ip_rep_pending_jobs.count) {
+        const char *source_id = ip_rep_pending_jobs.entries[i].source_id;
+        const char *address = ip_rep_pending_jobs.entries[i].ip;
+        int terminal = 0;
+        int persisted = 0;
+
+        if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
+            struct spamcop_job_result result;
+            if (spamcop_worker_status(address, &result) != 0 ||
+                result.state == SPAMCOP_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == SPAMCOP_JOB_NOT_FOUND) {
+                terminal = 1;
+            } else if (result.completed_at > 0) {
+                const char *status = NULL;
+                switch (result.state) {
+                case SPAMCOP_JOB_LISTED: status = "LISTED"; break;
+                case SPAMCOP_JOB_NOT_LISTED: status = "NOT_LISTED"; break;
+                case SPAMCOP_JOB_DNS_ERROR: status = "ERROR"; break;
+                case SPAMCOP_JOB_UNSUPPORTED_IP: status = "UNSUPPORTED"; break;
+                default: status = "ERROR"; break;
+                }
+                terminal = 1;
+                persisted = ip_rep_history_record(address, source_id,
+                    status, result.completed_at) == 0;
+            }
+        } else if (strcmp(source_id, "abuseipdb") == 0 &&
+                   abuseipdb_worker_ready) {
+            struct abuseipdb_job_result result;
+            if (abuseipdb_worker_status(address, &result) != 0 ||
+                result.state == ABUSEIPDB_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == ABUSEIPDB_JOB_NOT_FOUND) {
+                terminal = 1;
+            } else if (result.completed_at > 0) {
+                terminal = 1;
+                if (result.state == ABUSEIPDB_JOB_COMPLETE &&
+                    result.body_length > 0) {
+                    struct abuseipdb_report report;
+                    if (abuseipdb_parse_report(result.body,
+                            result.body_length, &report) == 0) {
+                        persisted = ip_rep_history_record_abuseipdb(address,
+                            report.confidence_score, report.total_reports,
+                            report.last_reported_at, result.completed_at) == 0;
+                    }
+                } else {
+                    persisted = ip_rep_history_record(address, source_id,
+                        "ERROR", result.completed_at) == 0;
+                }
+            }
+        } else {
+            terminal = 1;
+        }
+
+        if (terminal && persisted) {
+            (void)ip_rep_pending_remove(&ip_rep_pending_jobs, source_id, address);
+            continue;
+        }
+        if (terminal && !persisted) {
+            logger_log("WARN",
+                "Cannot persist scheduled IP reputation result for %s (%s)",
+                address, source_id);
+        }
+        i++;
+    }
+}
+
+static void
+ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
+                                 size_t cursor_size, int provider_ready)
+{
+    struct ip_rep_schedule_batch batch;
+    int request_rc, pending_rc;
+
+    if (!provider_ready || ip_rep_pending_count(&ip_rep_pending_jobs) >=
+            IP_REP_PENDING_MAX)
+        return;
+    if (ip_rep_scheduler_plan(source_id, time(NULL),
+            cursor[0] ? cursor : NULL, 1, &batch) != 0) {
+        logger_log("WARN", "Cannot plan scheduled IP reputation checks for %s",
+            source_id);
+        return;
+    }
+    if (batch.count == 0) {
+        cursor[0] = '\0';
+        return;
+    }
+    pending_rc = ip_rep_pending_add(&ip_rep_pending_jobs, source_id,
+        batch.ips[0]);
+    if (pending_rc < 0)
+        return;
+    if (pending_rc == 1) {
+        (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
+        return;
+    }
+    if (strcmp(source_id, "spamcop_scbl") == 0)
+        request_rc = spamcop_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "abuseipdb") == 0)
+        request_rc = abuseipdb_worker_request(batch.ips[0]);
+    else
+        request_rc = -1;
+
+    if (request_rc < 0) {
+        (void)ip_rep_pending_remove(&ip_rep_pending_jobs, source_id,
+            batch.ips[0]);
+        return;
+    }
+    (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
+}
+
+static void
+ip_reputation_scheduler_tick(void)
+{
+    ip_reputation_scheduler_poll_pending();
+    ip_reputation_scheduler_dispatch("spamcop_scbl",
+        ip_rep_spamcop_cursor, sizeof(ip_rep_spamcop_cursor),
+        spamcop_worker_ready);
+    ip_reputation_scheduler_dispatch("abuseipdb",
+        ip_rep_abuseipdb_cursor, sizeof(ip_rep_abuseipdb_cursor),
+        abuseipdb_worker_ready);
+}
+
 int
 core_init(const char *path)
 {
@@ -12245,6 +12381,9 @@ core_init(const char *path)
     logger_ready = 0;
     storage_ready = 0;
     ip_rep_history_ready = 0;
+    ip_rep_pending_init(&ip_rep_pending_jobs);
+    ip_rep_spamcop_cursor[0] = '\0';
+    ip_rep_abuseipdb_cursor[0] = '\0';
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
@@ -12509,6 +12648,8 @@ core_run(void)
         if (readonly_ipc_ready && readonly_ipc_process() != 0)
             logger_log("ERROR", "Dashboard read-only socket processing failed");
         audit_worker_launch_pending();
+        if (ip_rep_history_ready)
+            ip_reputation_scheduler_tick();
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
             if (expire_rc == -3)
