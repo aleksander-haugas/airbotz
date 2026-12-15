@@ -43,9 +43,13 @@ main(void)
     assert(ip_rep_history_latest("8.8.8.8", "spamcop_scbl",
         &observation) == 0);
     assert(strcmp(observation.status, "ERROR") == 0);
-    assert(ip_rep_history_due("spamcop_scbl", 9000, due, 8,
+    assert(observation.fresh_until == 2300);
+    assert(ip_rep_history_due("spamcop_scbl", 2299, due, 8,
         &count) == 0);
     assert(count == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 8,
+        &count) == 0);
+    assert(count == 1);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
