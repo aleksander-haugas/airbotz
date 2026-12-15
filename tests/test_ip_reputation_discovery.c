@@ -14,15 +14,17 @@ test_sockstat_parser(void)
         "root app 101 5 tcp4 192.0.2.10:22 8.8.8.8:443\n"
         "root app 102 6 tcp4 192.0.2.10:22 192.168.1.1:80\n"
         "root app 103 7 tcp6 [2001:db8::1]:22 [2001:4860:4860::8888]:443\n"
-        "root app 104 8 tcp6 [2001:db8::1]:22 [2001:4860:4860::8844]:443\n";
+        "root app 104 8 tcp6 [2001:db8::1]:22 [2001:4860:4860::8844]:443\n"
+        "?? ?? ?? ?? tcp4 10.26.48.78:41677 163.237.247.16:80\n";
     char ips[4][IP_REP_DISCOVERY_IP_LEN];
     size_t count = 0;
 
     assert(ip_rep_discovery_parse_sockstat(output, ips, 4, &count) == 0);
-    assert(count == 3);
+    assert(count == 4);
     assert(strcmp(ips[0], "8.8.8.8") == 0);
     assert(strcmp(ips[1], "2001:4860:4860::8888") == 0);
     assert(strcmp(ips[2], "2001:4860:4860::8844") == 0);
+    assert(strcmp(ips[3], "163.237.247.16") == 0);
 }
 
 
