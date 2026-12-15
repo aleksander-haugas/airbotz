@@ -80,6 +80,8 @@ static int spamcop_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
+static time_t ip_rep_spamcop_last_dispatch;
+static time_t ip_rep_abuseipdb_last_dispatch;
 
 struct network_capture_slot {
     int descriptor;
@@ -12325,15 +12327,20 @@ ip_reputation_scheduler_poll_pending(void)
 
 static void
 ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
-                                 size_t cursor_size, int provider_ready)
+                                 size_t cursor_size, int provider_ready,
+                                 time_t *last_dispatch,
+                                 unsigned min_interval_seconds)
 {
     struct ip_rep_schedule_batch batch;
+    time_t now = time(NULL);
     int request_rc, pending_rc;
 
-    if (!provider_ready || ip_rep_pending_count(&ip_rep_pending_jobs) >=
-            IP_REP_PENDING_MAX)
+    if (!provider_ready || !last_dispatch ||
+        !ip_rep_scheduler_can_dispatch(*last_dispatch, now,
+            min_interval_seconds) ||
+        ip_rep_pending_count(&ip_rep_pending_jobs) >= IP_REP_PENDING_MAX)
         return;
-    if (ip_rep_scheduler_plan(source_id, time(NULL),
+    if (ip_rep_scheduler_plan(source_id, now,
             cursor[0] ? cursor : NULL, 1, &batch) != 0) {
         logger_log("WARN", "Cannot plan scheduled IP reputation checks for %s",
             source_id);
@@ -12364,6 +12371,8 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         return;
     }
     (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
+    if (request_rc == 0)
+        *last_dispatch = now;
 }
 
 static void
@@ -12372,10 +12381,10 @@ ip_reputation_scheduler_tick(void)
     ip_reputation_scheduler_poll_pending();
     ip_reputation_scheduler_dispatch("spamcop_scbl",
         ip_rep_spamcop_cursor, sizeof(ip_rep_spamcop_cursor),
-        spamcop_worker_ready);
+        spamcop_worker_ready, &ip_rep_spamcop_last_dispatch, 15U);
     ip_reputation_scheduler_dispatch("abuseipdb",
         ip_rep_abuseipdb_cursor, sizeof(ip_rep_abuseipdb_cursor),
-        abuseipdb_worker_ready);
+        abuseipdb_worker_ready, &ip_rep_abuseipdb_last_dispatch, 300U);
 }
 
 int
@@ -12395,6 +12404,8 @@ core_init(const char *path)
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
+    ip_rep_spamcop_last_dispatch = 0;
+    ip_rep_abuseipdb_last_dispatch = 0;
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
