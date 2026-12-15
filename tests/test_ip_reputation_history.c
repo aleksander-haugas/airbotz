@@ -74,6 +74,14 @@ main(void)
         &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 1);
 
+    /* An IP registered with one provider is eligible for another provider. */
+    assert(ip_rep_history_record("9.9.9.9", "spamcop_scbl",
+        "NOT_LISTED", 1000) == 0);
+    assert(ip_rep_history_due("abuseipdb", 3001, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
+    assert(count == 1);
+    assert(strcmp(due[0], "9.9.9.9") == 0);
+
     /* A bounded scheduler batch must return a partial result, not fail. */
     assert(ip_rep_history_record("1.1.1.1", "spamcop_scbl",
         "NOT_LISTED", 1001) == 0);
