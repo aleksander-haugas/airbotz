@@ -94,8 +94,9 @@ main(void)
         "NOT_LISTED", 1000) == 0);
     assert(ip_rep_history_due("abuseipdb", 3001, NULL, due, 8,
         &count, cursor, sizeof(cursor), &has_more) == 0);
-    assert(count == 1);
-    assert(strcmp(due[0], "9.9.9.9") == 0);
+    assert(count == 2);
+    assert(strcmp(due[0], "1.1.1.1") == 0);
+    assert(strcmp(due[1], "9.9.9.9") == 0);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
