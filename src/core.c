@@ -28,6 +28,7 @@
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
+#include "ip_reputation_discovery.h"
 #include "abuseipdb_parse.h"
 
 #include <sys/types.h>
@@ -82,6 +83,7 @@ static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
+static time_t ip_rep_discovery_last_run;
 
 struct network_capture_slot {
     int descriptor;
@@ -12375,6 +12377,130 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         *last_dispatch = now;
 }
 
+#define IP_REP_DISCOVERY_INTERVAL_SECONDS 60U
+#define IP_REP_DISCOVERY_OUTPUT_MAX 65535U
+#define IP_REP_DISCOVERY_IP_MAX 128U
+
+/*
+ * Discover public remote peers independently of dashboard requests. The
+ * command is read-only, bounded by a two-second deadline and a 64 KB cap.
+ * Nothing is persisted unless sockstat exits successfully and the complete
+ * output parses successfully.
+ */
+static void
+ip_reputation_discovery_tick(void)
+{
+    int pipefd[2], status = 0, flags, failed = 0, eof = 0;
+    pid_t pid;
+    char output[IP_REP_DISCOVERY_OUTPUT_MAX + 1U];
+    char ips[IP_REP_DISCOVERY_IP_MAX][IP_REP_DISCOVERY_IP_LEN];
+    size_t output_used = 0, ip_count = 0, i;
+    struct timespec started, now;
+    time_t wall_now = time(NULL);
+
+    if (!ip_rep_history_ready ||
+        (ip_rep_discovery_last_run != 0 &&
+         wall_now >= ip_rep_discovery_last_run &&
+         (unsigned long)(wall_now - ip_rep_discovery_last_run) <
+             IP_REP_DISCOVERY_INTERVAL_SECONDS))
+        return;
+    ip_rep_discovery_last_run = wall_now;
+
+    if (pipe(pipefd) != 0)
+        return;
+    pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return;
+    }
+    if (pid == 0) {
+        int nullfd;
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+            _exit(127);
+        close(pipefd[1]);
+        nullfd = open("/dev/null", O_WRONLY);
+        if (nullfd >= 0) {
+            (void)dup2(nullfd, STDERR_FILENO);
+            close(nullfd);
+        }
+        execl("/usr/bin/sockstat", "sockstat", "-46", (char *)NULL);
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+    flags = fcntl(pipefd[0], F_GETFL, 0);
+    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0 ||
+        clock_gettime(CLOCK_MONOTONIC, &started) != 0)
+        failed = 1;
+
+    while (!failed && !eof) {
+        struct pollfd pfd;
+        long elapsed_ms, remaining_ms;
+        int poll_rc;
+        ssize_t got;
+
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+            failed = 1;
+            break;
+        }
+        elapsed_ms = (long)(now.tv_sec - started.tv_sec) * 1000L +
+            (long)(now.tv_nsec - started.tv_nsec) / 1000000L;
+        remaining_ms = 2000L - elapsed_ms;
+        if (remaining_ms <= 0) {
+            failed = 1;
+            break;
+        }
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        pfd.revents = 0;
+        poll_rc = poll(&pfd, 1, (int)remaining_ms);
+        if (poll_rc < 0 && errno == EINTR)
+            continue;
+        if (poll_rc <= 0) {
+            failed = 1;
+            break;
+        }
+        got = read(pipefd[0], output + output_used,
+            IP_REP_DISCOVERY_OUTPUT_MAX - output_used);
+        if (got > 0) {
+            output_used += (size_t)got;
+            if (output_used == IP_REP_DISCOVERY_OUTPUT_MAX)
+                failed = 1;
+        } else if (got == 0) {
+            eof = 1;
+        } else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                   errno != EINTR) {
+            failed = 1;
+        }
+    }
+    close(pipefd[0]);
+
+    if (failed) {
+        (void)kill(pid, SIGKILL);
+        (void)waitpid(pid, &status, 0);
+        logger_log("WARN", "Automatic IP discovery failed or exceeded its limits");
+        return;
+    }
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0 || output_used == 0) {
+        logger_log("WARN", "Automatic IP discovery: sockstat did not complete successfully");
+        return;
+    }
+
+    output[output_used] = '\0';
+    if (ip_rep_discovery_parse_sockstat(output, ips,
+            IP_REP_DISCOVERY_IP_MAX, &ip_count) != 0) {
+        logger_log("WARN", "Automatic IP discovery: invalid or oversized sockstat output");
+        return;
+    }
+    for (i = 0; i < ip_count; i++) {
+        if (ip_rep_history_record_discovered(ips[i], wall_now) != 0)
+            logger_log("WARN", "Cannot persist discovered remote IP %s", ips[i]);
+    }
+}
+
 static void
 ip_reputation_scheduler_tick(void)
 {
@@ -12408,6 +12534,7 @@ core_init(const char *path)
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
+    ip_rep_discovery_last_run = 0;
     pf_ready = 0;
     ssh_ready = 0;
     ipc_ready = 0;
@@ -12672,8 +12799,10 @@ core_run(void)
         if (readonly_ipc_ready && readonly_ipc_process() != 0)
             logger_log("ERROR", "Dashboard read-only socket processing failed");
         audit_worker_launch_pending();
-        if (ip_rep_history_ready)
+        if (ip_rep_history_ready) {
+            ip_reputation_discovery_tick();
             ip_reputation_scheduler_tick();
+        }
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
             if (expire_rc == -3)
