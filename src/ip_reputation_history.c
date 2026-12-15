@@ -183,8 +183,6 @@ ip_rep_history_record(const char *ip, const char *source_id,
 int
 ip_rep_history_record_discovered(const char *ip, time_t discovered_at)
 {
-    if (!abuseipdb_public_ip_valid(ip))
-        return -1;
     return history_record_internal(ip, "local_discovery", "DISCOVERED",
         discovered_at, NULL);
 }
