@@ -54,3 +54,20 @@ ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
     return (uintmax_t)(now - last_dispatch) >=
         (uintmax_t)min_interval_seconds;
 }
+
+int
+ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
+                                      long limit, long remaining,
+                                      time_t reset_at, time_t now)
+{
+    const unsigned required = 1U | 2U | 4U;
+
+    if ((headers_present & required) != required)
+        return 1;
+    if (limit <= 0 || remaining < 0 || remaining > limit ||
+        reset_at <= 0 || now <= 0)
+        return 0;
+    if (remaining == 0 && reset_at > now)
+        return 0;
+    return 1;
+}
