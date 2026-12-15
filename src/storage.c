@@ -1761,6 +1761,7 @@ valid_ip_reputation_observation(
     }
 
     if (strcmp(entry->status, "UNKNOWN") != 0 &&
+        strcmp(entry->status, "ASSESSED") != 0 &&
         strcmp(entry->status, "LISTED") != 0 &&
         strcmp(entry->status, "NOT_LISTED") != 0 &&
         strcmp(entry->status, "ERROR") != 0 &&
