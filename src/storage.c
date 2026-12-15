@@ -1771,6 +1771,7 @@ valid_ip_reputation_observation(
         strcmp(entry->status, "DISCOVERED") != 0)
         return 0;
     if (entry->checked_at <= 0 || entry->fresh_until < 0 ||
+        entry->last_seen < entry->checked_at ||
         (entry->fresh_until > 0 && entry->fresh_until < entry->checked_at))
         return 0;
     if (entry->abuse_metrics_present) {
@@ -1826,7 +1827,7 @@ storage_load_ip_reputation_history(
 {
     char line[256], ip[STORAGE_IP_LEN], source[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
     char status[STORAGE_IP_REPUTATION_STATUS_LEN], checked_text[32], fresh_text[32];
-    char last_reported[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN];
+    char seen_text[32], last_reported[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN];
     char score_text[32], reports_text[32], extra;
     FILE *f;
     size_t used = 0;
@@ -1851,13 +1852,14 @@ storage_load_ip_reputation_history(
     }
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ip_reputation_observation candidate;
-        uint64_t checked_value, fresh_value, score_value, reports_value;
+        uint64_t checked_value, fresh_value, seen_value, score_value, reports_value;
         int fields;
 
-        fields = sscanf(line, "%45s %31s %15s %31s %31s %31s %31s %39s %c",
-            ip, source, status, checked_text, fresh_text, score_text,
-            reports_text, last_reported, &extra);
-        if ((fields != 5 && fields != 8) || used >= capacity ||
+        fields = sscanf(line, "%45s %31s %15s %31s %31s %31s %31s %31s %31s %39s %c",
+            ip, source, status, checked_text, fresh_text, seen_text,
+            score_text, reports_text, last_reported, &extra);
+        if ((fields != 5 && fields != 6 && fields != 8 && fields != 9) ||
+            used >= capacity ||
             !storage_parse_u64_decimal(checked_text, &checked_value) ||
             checked_value == 0 || checked_value > (uint64_t)LLONG_MAX ||
             !storage_parse_u64_decimal(fresh_text, &fresh_value) ||
@@ -1876,13 +1878,25 @@ storage_load_ip_reputation_history(
         }
         candidate.checked_at = (time_t)checked_value;
         candidate.fresh_until = (time_t)fresh_value;
+        if (fields == 6 || fields == 9) {
+            if (!storage_parse_u64_decimal(seen_text, &seen_value) ||
+                seen_value < checked_value || seen_value > (uint64_t)LLONG_MAX) {
+                errno = EINVAL;
+                storage_cleanup_stream(f);
+                return -1;
+            }
+            candidate.last_seen = (time_t)seen_value;
+        } else {
+            candidate.last_seen = candidate.checked_at;
+        }
         if ((uint64_t)candidate.checked_at != checked_value ||
-            (uint64_t)candidate.fresh_until != fresh_value) {
+            (uint64_t)candidate.fresh_until != fresh_value ||
+            (uint64_t)candidate.last_seen != seen_value && (fields == 6 || fields == 9)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
         }
-        if (fields == 8) {
+        if (fields == 8 || fields == 9) {
             if (!storage_parse_u64_decimal(score_text, &score_value) ||
                 score_value > 100 ||
                 !storage_parse_u64_decimal(reports_text, &reports_value) ||
@@ -1931,16 +1945,17 @@ write_ip_reputation_history(FILE *f, const void *data)
         if (!valid_ip_reputation_observation(entry))
             return -1;
         if (entry->abuse_metrics_present) {
-            if (fprintf(f, "%s %s %s %lld %lld %u %u %s\n",
+            if (fprintf(f, "%s %s %s %lld %lld %lld %u %u %s\n",
                     entry->ip, entry->source_id, entry->status,
                     (long long)entry->checked_at, (long long)entry->fresh_until,
-                    entry->abuse_confidence_score, entry->abuse_total_reports,
-                    entry->abuse_last_reported_at) < 0)
+                    (long long)entry->last_seen, entry->abuse_confidence_score,
+                    entry->abuse_total_reports, entry->abuse_last_reported_at) < 0)
                 return -1;
-        } else if (fprintf(f, "%s %s %s %lld %lld\n", entry->ip,
+        } else if (fprintf(f, "%s %s %s %lld %lld %lld\n", entry->ip,
                     entry->source_id, entry->status,
                     (long long)entry->checked_at,
-                    (long long)entry->fresh_until) < 0) {
+                    (long long)entry->fresh_until,
+                    (long long)entry->last_seen) < 0) {
             return -1;
         }
     }
