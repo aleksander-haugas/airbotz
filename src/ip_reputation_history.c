@@ -142,6 +142,7 @@ history_record_internal(const char *ip, const char *source_id,
     snprintf(entry->status, sizeof(entry->status), "%s", status);
     entry->checked_at = checked_at;
     entry->fresh_until = fresh_until;
+    entry->last_seen = checked_at;
     if (abuse_report) {
         entry->abuse_metrics_present = 1;
         entry->abuse_confidence_score = abuse_report->confidence_score;
@@ -186,9 +187,26 @@ ip_rep_history_record_discovered(const char *ip, time_t discovered_at)
     struct storage_ip_reputation_observation existing;
     int rc = ip_rep_history_latest(ip, "local_discovery", &existing);
 
-    /* Discovery is a membership snapshot, not a per-minute event log. */
-    if (rc == 0 && strcmp(existing.status, "DISCOVERED") == 0)
-        return 0;
+    /* Discovery is a membership snapshot: preserve first_seen and advance
+     * last_seen without appending one event per polling interval. */
+    if (rc == 0 && strcmp(existing.status, "DISCOVERED") == 0) {
+        size_t i;
+        struct storage_ip_reputation_observation previous;
+        for (i = history_count; i > 0; i--) {
+            if (strcmp(history[i - 1U].ip, ip) == 0 &&
+                strcmp(history[i - 1U].source_id, "local_discovery") == 0) {
+                if (discovered_at <= history[i - 1U].last_seen)
+                    return 0;
+                previous = history[i - 1U];
+                history[i - 1U].last_seen = discovered_at;
+                rc = storage_save_ip_reputation_history(history, history_count);
+                if (rc != 0)
+                    history[i - 1U] = previous;
+                return rc;
+            }
+        }
+        return -1;
+    }
     if (rc < 0)
         return -1;
     return history_record_internal(ip, "local_discovery", "DISCOVERED",
