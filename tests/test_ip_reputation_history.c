@@ -12,6 +12,8 @@ main(void)
     char dir[] = "/tmp/airbotz-iprep-history.XXXXXX";
     char due[8][STORAGE_IP_LEN];
     size_t count = 0;
+    char cursor[STORAGE_IP_LEN];
+    int has_more = 0;
     struct storage_ip_reputation_observation observation;
 
     assert(mkdtemp(dir) != NULL);
@@ -29,11 +31,11 @@ main(void)
     assert(observation.fresh_until == 1900);
     assert(strcmp(observation.status, "LISTED") == 0);
 
-    assert(ip_rep_history_due("spamcop_scbl", 1500, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 1500, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 0);
-    assert(ip_rep_history_due("spamcop_scbl", 1900, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 1900, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 1);
     assert(strcmp(due[0], "8.8.8.8") == 0);
 
@@ -44,11 +46,11 @@ main(void)
         &observation) == 0);
     assert(strcmp(observation.status, "ERROR") == 0);
     assert(observation.fresh_until == 2300);
-    assert(ip_rep_history_due("spamcop_scbl", 2299, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 2299, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 0);
-    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 2300, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 1);
 
     /* AbuseIPDB is stored as a reputation assessment, not a DNSBL listing. */
@@ -65,22 +67,27 @@ main(void)
     assert(strcmp(observation.abuse_last_reported_at,
         "2026-12-14T12:34:56Z") == 0);
     assert(observation.fresh_until == 2595000);
-    assert(ip_rep_history_due("abuseipdb", 2594999, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("abuseipdb", 2594999, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 0);
-    assert(ip_rep_history_due("abuseipdb", 2595000, due, 8,
-        &count) == 0);
+    assert(ip_rep_history_due("abuseipdb", 2595000, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 1);
 
     /* A bounded scheduler batch must return a partial result, not fail. */
     assert(ip_rep_history_record("1.1.1.1", "spamcop_scbl",
         "NOT_LISTED", 1001) == 0);
-    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 1,
-        &count) == 0);
+    assert(ip_rep_history_due("spamcop_scbl", 2300, NULL, due, 1,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
     assert(count == 1);
-    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 8,
-        &count) == 0);
-    assert(count == 2);
+    assert(strcmp(due[0], "1.1.1.1") == 0);
+    assert(strcmp(cursor, "1.1.1.1") == 0);
+    assert(has_more == 1);
+    assert(ip_rep_history_due("spamcop_scbl", 2300, cursor, due, 1,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
+    assert(count == 1);
+    assert(strcmp(due[0], "8.8.8.8") == 0);
+    assert(has_more == 0);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
