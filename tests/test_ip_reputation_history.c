@@ -98,6 +98,25 @@ main(void)
     assert(strcmp(due[0], "1.1.1.1") == 0);
     assert(strcmp(due[1], "9.9.9.9") == 0);
 
+    /* Local discovery is persisted but never represented as a provider result. */
+    assert(ip_rep_history_record_discovered("4.4.4.4", 4000) == 0);
+    assert(ip_rep_history_record_discovered("4.4.4.4", 4000) == 0);
+    assert(ip_rep_history_latest("4.4.4.4", "local_discovery",
+        &observation) == 0);
+    assert(strcmp(observation.status, "DISCOVERED") == 0);
+    assert(observation.checked_at == 4000);
+    assert(observation.fresh_until == 4000);
+    assert(ip_rep_history_record_discovered("192.168.1.1", 4000) == -1);
+    assert(ip_rep_history_due("spamcop_scbl", 4000, NULL, due, 8,
+        &count, cursor, sizeof(cursor), &has_more) == 0);
+    {
+        size_t i;
+        int found = 0;
+        for (i = 0; i < count; i++)
+            if (strcmp(due[i], "4.4.4.4") == 0) found = 1;
+        assert(found);
+    }
+
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
     assert(storage_init(dir) == 0);
@@ -111,6 +130,9 @@ main(void)
     assert(observation.abuse_metrics_present);
     assert(observation.abuse_confidence_score == 87);
     assert(observation.abuse_total_reports == 123);
+    assert(ip_rep_history_latest("4.4.4.4", "local_discovery",
+        &observation) == 0);
+    assert(strcmp(observation.status, "DISCOVERED") == 0);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
