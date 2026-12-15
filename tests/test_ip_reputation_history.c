@@ -51,6 +51,27 @@ main(void)
         &count) == 0);
     assert(count == 1);
 
+    /* AbuseIPDB is stored as a reputation assessment, not a DNSBL listing. */
+    assert(ip_rep_history_record_abuseipdb("8.8.8.8", 87, 123,
+        "2026-12-14T12:34:56Z", 3000) == 0);
+    assert(ip_rep_history_record_abuseipdb("8.8.8.8", 87, 123,
+        "2026-12-14T12:34:56Z", 3000) == 0);
+    assert(ip_rep_history_latest("8.8.8.8", "abuseipdb",
+        &observation) == 0);
+    assert(strcmp(observation.status, "ASSESSED") == 0);
+    assert(observation.abuse_metrics_present);
+    assert(observation.abuse_confidence_score == 87);
+    assert(observation.abuse_total_reports == 123);
+    assert(strcmp(observation.abuse_last_reported_at,
+        "2026-12-14T12:34:56Z") == 0);
+    assert(observation.fresh_until == 2595000);
+    assert(ip_rep_history_due("abuseipdb", 2594999, due, 8,
+        &count) == 0);
+    assert(count == 0);
+    assert(ip_rep_history_due("abuseipdb", 2595000, due, 8,
+        &count) == 0);
+    assert(count == 1);
+
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
     assert(storage_init(dir) == 0);
@@ -58,6 +79,12 @@ main(void)
     assert(ip_rep_history_latest("8.8.8.8", "spamcop_scbl",
         &observation) == 0);
     assert(strcmp(observation.status, "ERROR") == 0);
+    assert(ip_rep_history_latest("8.8.8.8", "abuseipdb",
+        &observation) == 0);
+    assert(strcmp(observation.status, "ASSESSED") == 0);
+    assert(observation.abuse_metrics_present);
+    assert(observation.abuse_confidence_score == 87);
+    assert(observation.abuse_total_reports == 123);
 
     ip_rep_history_shutdown();
     assert(storage_shutdown() == 0);
