@@ -208,45 +208,96 @@ ip_rep_history_latest(const char *ip, const char *source_id,
 }
 
 int
-ip_rep_history_due(const char *source_id, time_t now,
+ip_rep_history_due(const char *source_id, time_t now, const char *after_ip,
                    char (*ips)[STORAGE_IP_LEN], size_t capacity,
-                   size_t *count)
+                   size_t *count, char *next_cursor, size_t cursor_size,
+                   int *has_more)
 {
     const struct ip_rep_source *source;
-    size_t i, used = 0;
+    size_t used = 0;
+    char cursor[STORAGE_IP_LEN];
+
     if (!history_ready || !source_id || !ips || !count || capacity == 0 ||
-        now <= 0)
+        !next_cursor || cursor_size < STORAGE_IP_LEN || !has_more || now <= 0 ||
+        (after_ip && strlen(after_ip) >= sizeof(cursor)))
         return -1;
     source = ip_rep_source_find(source_id);
     if (!source || !source->enabled)
         return -1;
 
-    for (i = 0; i < history_count; i++) {
-        struct storage_ip_reputation_observation *candidate = &history[i];
-        struct storage_ip_reputation_observation latest;
-        size_t j;
-        int seen = 0;
-        if (strcmp(candidate->source_id, source_id) != 0)
-            continue;
-        for (j = i + 1U; j < history_count; j++) {
-            if (strcmp(history[j].ip, candidate->ip) == 0 &&
-                strcmp(history[j].source_id, source_id) == 0) {
-                seen = 1;
+    cursor[0] = '\0';
+    if (after_ip)
+        snprintf(cursor, sizeof(cursor), "%s", after_ip);
+    *has_more = 0;
+    *count = 0;
+    next_cursor[0] = '\0';
+
+    /*
+     * Select due addresses in lexical order. The cursor makes each bounded
+     * page independent of insertion order, so large histories cannot starve
+     * later addresses when the worker queue is smaller than the history.
+     */
+    while (used < capacity) {
+        const struct storage_ip_reputation_observation *best = NULL;
+        size_t i;
+        for (i = 0; i < history_count; i++) {
+            const struct storage_ip_reputation_observation *candidate =
+                &history[i];
+            size_t j;
+            int newer = 0;
+            if (strcmp(candidate->source_id, source_id) != 0 ||
+                strcmp(candidate->ip, cursor) <= 0 ||
+                candidate->fresh_until > now ||
+                strcmp(candidate->status, "UNSUPPORTED") == 0)
+                continue;
+            for (j = i + 1U; j < history_count; j++) {
+                if (strcmp(history[j].ip, candidate->ip) == 0 &&
+                    strcmp(history[j].source_id, source_id) == 0) {
+                    newer = 1;
+                    break;
+                }
+            }
+            if (newer)
+                continue;
+            if (!best || strcmp(candidate->ip, best->ip) < 0)
+                best = candidate;
+        }
+        if (!best)
+            break;
+        snprintf(ips[used], STORAGE_IP_LEN, "%s", best->ip);
+        snprintf(cursor, sizeof(cursor), "%s", best->ip);
+        used++;
+    }
+
+    /* Tell the caller whether another page exists after this one. */
+    {
+        size_t i;
+        for (i = 0; i < history_count; i++) {
+            const struct storage_ip_reputation_observation *candidate =
+                &history[i];
+            size_t j;
+            int newer = 0;
+            if (strcmp(candidate->source_id, source_id) != 0 ||
+                strcmp(candidate->ip, cursor) <= 0 ||
+                candidate->fresh_until > now ||
+                strcmp(candidate->status, "UNSUPPORTED") == 0)
+                continue;
+            for (j = i + 1U; j < history_count; j++) {
+                if (strcmp(history[j].ip, candidate->ip) == 0 &&
+                    strcmp(history[j].source_id, source_id) == 0) {
+                    newer = 1;
+                    break;
+                }
+            }
+            if (!newer) {
+                *has_more = 1;
                 break;
             }
         }
-        if (seen)
-            continue;
-        latest = *candidate;
-        if (latest.fresh_until > now ||
-            strcmp(latest.status, "UNSUPPORTED") == 0)
-            continue;
-        if (used >= capacity)
-            break;
-        snprintf(ips[used], STORAGE_IP_LEN, "%s", latest.ip);
-        used++;
     }
     *count = used;
+    if (used > 0)
+        snprintf(next_cursor, cursor_size, "%s", cursor);
     return 0;
 }
 
