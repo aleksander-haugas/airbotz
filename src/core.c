@@ -12318,6 +12318,11 @@ ip_reputation_scheduler_poll_pending(void)
                 ip_rep_abuseipdb_quota_reset =
                     (time_t)result.rate_limit_reset;
                 ip_rep_abuseipdb_quota_headers = result.rate_limit_present;
+                logger_log("INFO",
+                    "AbuseIPDB quota snapshot limit=%ld remaining=%ld reset_epoch=%ld",
+                    ip_rep_abuseipdb_quota_limit,
+                    ip_rep_abuseipdb_quota_remaining,
+                    (long)ip_rep_abuseipdb_quota_reset);
             }
             if (result.state == ABUSEIPDB_JOB_NOT_FOUND) {
                 time_t missing_at = time(NULL);
