@@ -46,8 +46,10 @@ main(void)
     CHECK(status == 0, "worker completes missing-credential job");
     CHECK(result.state == ABUSEIPDB_JOB_NO_CREDENTIALS,
         "missing credential is reported distinctly");
+    CHECK(result.completed_at > 0,
+        "completed worker result carries its completion timestamp");
     CHECK(abuseipdb_worker_status("1.1.1.1", &result) == 1 &&
-        result.state == ABUSEIPDB_JOB_NOT_FOUND,
+        result.state == ABUSEIPDB_JOB_NOT_FOUND && result.completed_at == 0,
         "unknown address has explicit not-found state");
     abuseipdb_worker_shutdown();
     puts("PASS: asynchronous AbuseIPDB queue, deduplication, address validation and missing-credential state");
