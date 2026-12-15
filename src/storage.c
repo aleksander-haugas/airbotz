@@ -1771,6 +1771,31 @@ valid_ip_reputation_observation(
     if (entry->checked_at <= 0 || entry->fresh_until < 0 ||
         (entry->fresh_until > 0 && entry->fresh_until < entry->checked_at))
         return 0;
+    if (entry->abuse_metrics_present) {
+        size_t n, j;
+        if (strcmp(entry->source_id, "abuseipdb") != 0 ||
+            strcmp(entry->status, "ASSESSED") != 0 ||
+            entry->abuse_confidence_score > 100 ||
+            !memchr(entry->abuse_last_reported_at, '\0',
+                sizeof(entry->abuse_last_reported_at)))
+            return 0;
+        n = strlen(entry->abuse_last_reported_at);
+        if (strcmp(entry->abuse_last_reported_at, "-") != 0) {
+            if (n < 20 || n >= sizeof(entry->abuse_last_reported_at))
+                return 0;
+            for (j = 0; j < n; j++) {
+                unsigned char ch = (unsigned char)entry->abuse_last_reported_at[j];
+                if (!((ch >= '0' && ch <= '9') || ch == '-' ||
+                      ch == 'T' || ch == ':' || ch == '.' ||
+                      ch == 'Z' || ch == '+'))
+                    return 0;
+            }
+        }
+    } else if (entry->abuse_confidence_score != 0 ||
+               entry->abuse_total_reports != 0 ||
+               entry->abuse_last_reported_at[0] != '\0') {
+        return 0;
+    }
     return 1;
 }
 
@@ -1778,7 +1803,7 @@ static int
 parse_ip_reputation_status(const char *text, char status[STORAGE_IP_REPUTATION_STATUS_LEN])
 {
     static const char *const values[] = {
-        "UNKNOWN", "LISTED", "NOT_LISTED", "ERROR", "STALE",
+        "UNKNOWN", "ASSESSED", "LISTED", "NOT_LISTED", "ERROR", "STALE",
         "UNAVAILABLE", "UNSUPPORTED"
     };
     size_t i;
@@ -1797,8 +1822,10 @@ storage_load_ip_reputation_history(
     struct storage_ip_reputation_observation *entries,
     size_t capacity, size_t *count)
 {
-    char line[160], ip[STORAGE_IP_LEN], source[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
-    char status[STORAGE_IP_REPUTATION_STATUS_LEN], checked_text[32], fresh_text[32], extra;
+    char line[256], ip[STORAGE_IP_LEN], source[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
+    char status[STORAGE_IP_REPUTATION_STATUS_LEN], checked_text[32], fresh_text[32];
+    char last_reported[STORAGE_IP_REPUTATION_LAST_REPORTED_LEN], extra;
+    unsigned score, reports;
     FILE *f;
     size_t used = 0;
     int fd, line_rc;
@@ -1823,10 +1850,12 @@ storage_load_ip_reputation_history(
     while ((line_rc = read_record(f, line, sizeof(line))) == 1) {
         struct storage_ip_reputation_observation candidate;
         uint64_t checked_value, fresh_value;
+        int fields;
 
-        if (sscanf(line, "%45s %31s %15s %31s %31s %c",
-                   ip, source, status, checked_text, fresh_text, &extra) != 5 ||
-            used >= capacity ||
+        fields = sscanf(line, "%45s %31s %15s %31s %31s %u %u %39s %c",
+            ip, source, status, checked_text, fresh_text, &score, &reports,
+            last_reported, &extra);
+        if ((fields != 5 && fields != 8) || used >= capacity ||
             !storage_parse_u64_decimal(checked_text, &checked_value) ||
             checked_value == 0 || checked_value > (uint64_t)LLONG_MAX ||
             !storage_parse_u64_decimal(fresh_text, &fresh_value) ||
@@ -1846,8 +1875,19 @@ storage_load_ip_reputation_history(
         candidate.checked_at = (time_t)checked_value;
         candidate.fresh_until = (time_t)fresh_value;
         if ((uint64_t)candidate.checked_at != checked_value ||
-            (uint64_t)candidate.fresh_until != fresh_value ||
-            !valid_ip_reputation_observation(&candidate)) {
+            (uint64_t)candidate.fresh_until != fresh_value) {
+            errno = EINVAL;
+            storage_cleanup_stream(f);
+            return -1;
+        }
+        if (fields == 8) {
+            candidate.abuse_metrics_present = 1;
+            candidate.abuse_confidence_score = score;
+            candidate.abuse_total_reports = reports;
+            snprintf(candidate.abuse_last_reported_at,
+                sizeof(candidate.abuse_last_reported_at), "%s", last_reported);
+        }
+        if (!valid_ip_reputation_observation(&candidate)) {
             errno = EINVAL;
             storage_cleanup_stream(f);
             return -1;
@@ -1878,11 +1918,21 @@ write_ip_reputation_history(FILE *f, const void *data)
     for (i = 0; i < snapshot->count; i++) {
         const struct storage_ip_reputation_observation *entry =
             &snapshot->entries[i];
-        if (!valid_ip_reputation_observation(entry) ||
-            fprintf(f, "%s %s %s %lld %lld\n", entry->ip, entry->source_id,
-                    entry->status, (long long)entry->checked_at,
-                    (long long)entry->fresh_until) < 0)
+        if (!valid_ip_reputation_observation(entry))
             return -1;
+        if (entry->abuse_metrics_present) {
+            if (fprintf(f, "%s %s %s %lld %lld %u %u %s\\n",
+                    entry->ip, entry->source_id, entry->status,
+                    (long long)entry->checked_at, (long long)entry->fresh_until,
+                    entry->abuse_confidence_score, entry->abuse_total_reports,
+                    entry->abuse_last_reported_at) < 0)
+                return -1;
+        } else if (fprintf(f, "%s %s %s %lld %lld\\n", entry->ip,
+                    entry->source_id, entry->status,
+                    (long long)entry->checked_at,
+                    (long long)entry->fresh_until) < 0) {
+            return -1;
+        }
     }
     return 0;
 }
