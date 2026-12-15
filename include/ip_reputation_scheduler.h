@@ -33,4 +33,9 @@ int ip_rep_scheduler_plan(const char *source_id, time_t now,
 int ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
                                   unsigned min_interval_seconds);
 
+/* Refuse dispatch while a complete, valid provider quota snapshot is exhausted. */
+int ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
+                                           long limit, long remaining,
+                                           time_t reset_at, time_t now);
+
 #endif
