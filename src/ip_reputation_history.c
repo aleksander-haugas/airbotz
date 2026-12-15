@@ -242,7 +242,7 @@ ip_rep_history_due(const char *source_id, time_t now,
             strcmp(latest.status, "UNSUPPORTED") == 0)
             continue;
         if (used >= capacity)
-            return -1;
+            break;
         snprintf(ips[used], STORAGE_IP_LEN, "%s", latest.ip);
         used++;
     }
