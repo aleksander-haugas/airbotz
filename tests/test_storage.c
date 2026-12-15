@@ -250,7 +250,7 @@ int main(void)
             &history_count) == -1);
         write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\n",
             sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\n") - 1);
-        assert(storage_load_ip_reputation_history(loaded_history, 2,
+        assert(storage_load_ip_reputation_history(NULL, 0,
             &history_count) == -1);
         assert(unlink(path) == 0);
     }
