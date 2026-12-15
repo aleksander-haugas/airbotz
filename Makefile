@@ -121,7 +121,7 @@ tests/eval_ssh_detection: tests/eval_ssh_detection.c src/ssh/ssh_detection.c src
 eval-ssh-detection: tests/eval_ssh_detection
 	./tests/eval_ssh_detection
 
-tests/test_ip_reputation_history: tests/test_ip_reputation_history.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_history.h
+tests/test_ip_reputation_history: tests/test_ip_reputation_history.c src/ip_reputation_history.c src/ip_reputation.c src/abuseipdb_parse.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_history.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_history.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
 tests/test_ip_reputation_discovery: tests/test_ip_reputation_discovery.c src/ip_reputation_discovery.c include/ip_reputation_discovery.h
