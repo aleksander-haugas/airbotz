@@ -11298,8 +11298,33 @@ readonly_spamcop_request(const char *request, char *response,
                 "ERROR SpamCop status unavailable\n");
             return -1;
         }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            const char *history_status = NULL;
+            switch (result.state) {
+            case SPAMCOP_JOB_LISTED:
+                history_status = "LISTED";
+                break;
+            case SPAMCOP_JOB_NOT_LISTED:
+                history_status = "NOT_LISTED";
+                break;
+            case SPAMCOP_JOB_DNS_ERROR:
+                history_status = "ERROR";
+                break;
+            case SPAMCOP_JOB_UNSUPPORTED_IP:
+                history_status = "UNSUPPORTED";
+                break;
+            default:
+                break;
+            }
+            if (history_status &&
+                ip_rep_history_record(address, "spamcop_scbl",
+                    history_status, result.completed_at) != 0)
+                logger_log("WARN",
+                    "Cannot persist SpamCop reputation observation for %s",
+                    address);
+        }
         (void)snprintf(response, response_size,
-            "OK provider=spamcop_scbl state=%s code=%s\n",
+            "OK provider=spamcop_scbl state=%s code=%s\\n",
             spamcop_job_state_name(result.state),
             result.listing_code[0] ? result.listing_code : "-");
         return 0;
