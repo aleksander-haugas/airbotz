@@ -1,0 +1,59 @@
+#include "ip_reputation.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(condition, message) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "FAIL: %s\n", message); \
+        return 1; \
+    } \
+} while (0)
+
+int
+main(void)
+{
+    const struct ip_rep_source *source;
+    struct ip_rep_observation observations[] = {
+        { "spamcop_scbl", IP_REP_STATUS_LISTED, 100, 1000 },
+        { "abuseipdb", IP_REP_STATUS_NOT_LISTED, 100, 5000 }
+    };
+    struct ip_rep_summary summary;
+
+    CHECK(ip_rep_source_count() == 2, "catalogue contains implemented sources");
+    source = ip_rep_source_find("spamcop_scbl");
+    CHECK(source != NULL, "find SpamCop by stable ID");
+    CHECK(source->kind == IP_REP_SOURCE_DNSBL, "SpamCop source kind");
+    CHECK(ip_rep_source_find("unknown") == NULL, "unknown source is not invented");
+    CHECK(ip_rep_source_at(IP_REPUTATION_SOURCE_MAX) == NULL,
+        "out-of-range catalogue access");
+
+    CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
+        200, &summary) == 0, "aggregate malicious observations");
+    CHECK(summary.listed_sources == 1, "listed source numerator");
+    CHECK(summary.evaluated_sources == 1, "only matching category denominator");
+    CHECK(summary.error_sources == 0, "no errors in fresh sample");
+
+    observations[0].status = IP_REP_STATUS_ERROR;
+    CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
+        200, &summary) == 0, "aggregate provider error");
+    CHECK(summary.listed_sources == 0, "provider error is never a listing");
+    CHECK(summary.evaluated_sources == 0, "provider error is not a clean result");
+    CHECK(summary.error_sources == 1, "provider error remains visible");
+
+    observations[0].status = IP_REP_STATUS_LISTED;
+    observations[0].fresh_until = 150;
+    CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
+        200, &summary) == 0, "aggregate expired observation");
+    CHECK(summary.stale_sources == 1, "expired result is stale, not clean");
+    CHECK(summary.evaluated_sources == 0, "stale result excluded from denominator");
+
+    observations[0].fresh_until = 1000;
+    CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
+        200, NULL) == -1, "reject null summary");
+    CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, NULL, 1,
+        200, &summary) == -1, "reject null observations");
+
+    puts("PASS: IP reputation source catalogue and multi-source aggregation");
+    return 0;
+}
