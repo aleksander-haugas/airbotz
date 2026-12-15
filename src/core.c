@@ -12254,7 +12254,8 @@ ip_reputation_scheduler_poll_pending(void)
         if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
             struct spamcop_job_result result;
             int status_rc = spamcop_worker_status(address, &result);
-            if ((status_rc != 0 &&
+            if (status_rc < 0 ||
+                (status_rc > 0 &&
                     result.state != SPAMCOP_JOB_NOT_FOUND) ||
                 result.state == SPAMCOP_JOB_PENDING) {
                 i++;
@@ -12289,7 +12290,8 @@ ip_reputation_scheduler_poll_pending(void)
                    abuseipdb_worker_ready) {
             struct abuseipdb_job_result result;
             int status_rc = abuseipdb_worker_status(address, &result);
-            if ((status_rc != 0 &&
+            if (status_rc < 0 ||
+                (status_rc > 0 &&
                     result.state != ABUSEIPDB_JOB_NOT_FOUND) ||
                 result.state == ABUSEIPDB_JOB_PENDING) {
                 i++;
