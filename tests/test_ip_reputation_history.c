@@ -75,10 +75,10 @@ main(void)
     /* A bounded scheduler batch must return a partial result, not fail. */
     assert(ip_rep_history_record("1.1.1.1", "spamcop_scbl",
         "NOT_LISTED", 1001) == 0);
-    assert(ip_rep_history_due("spamcop_scbl", 2000, due, 1,
+    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 1,
         &count) == 0);
     assert(count == 1);
-    assert(ip_rep_history_due("spamcop_scbl", 2000, due, 8,
+    assert(ip_rep_history_due("spamcop_scbl", 2300, due, 8,
         &count) == 0);
     assert(count == 2);
 
