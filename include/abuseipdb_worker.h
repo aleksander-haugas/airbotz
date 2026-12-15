@@ -3,6 +3,8 @@
 
 #include "abuseipdb_client.h"
 
+#include <time.h>
+
 enum abuseipdb_job_state {
     ABUSEIPDB_JOB_NOT_FOUND = 0,
     ABUSEIPDB_JOB_PENDING,
@@ -16,6 +18,7 @@ enum abuseipdb_job_state {
 
 struct abuseipdb_job_result {
     enum abuseipdb_job_state state;
+    time_t completed_at;
     long http_status;
     size_t body_length;
     char body[ABUSEIPDB_RESPONSE_MAX + 1];
