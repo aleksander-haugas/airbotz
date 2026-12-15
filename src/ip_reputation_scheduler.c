@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 
 int
 ip_rep_scheduler_plan(const char *source_id, time_t now,
@@ -37,4 +38,19 @@ ip_rep_scheduler_plan(const char *source_id, time_t now,
         return -1;
     }
     return 0;
+}
+
+
+int
+ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
+                              unsigned min_interval_seconds)
+{
+    if (now <= 0 || min_interval_seconds == 0)
+        return 0;
+    if (last_dispatch <= 0)
+        return 1;
+    if (now < last_dispatch)
+        return 0;
+    return (uintmax_t)(now - last_dispatch) >=
+        (uintmax_t)min_interval_seconds;
 }
