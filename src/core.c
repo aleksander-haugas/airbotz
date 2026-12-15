@@ -12253,14 +12253,22 @@ ip_reputation_scheduler_poll_pending(void)
 
         if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
             struct spamcop_job_result result;
-            if (spamcop_worker_status(address, &result) != 0 ||
+            int status_rc = spamcop_worker_status(address, &result);
+            if ((status_rc != 0 &&
+                    result.state != SPAMCOP_JOB_NOT_FOUND) ||
                 result.state == SPAMCOP_JOB_PENDING) {
                 i++;
                 continue;
             }
             if (result.state == SPAMCOP_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
                 terminal = 1;
-                persisted = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+                logger_log("WARN",
+                    "Scheduled SpamCop result missing for %s; retry deferred",
+                    address);
             } else if (result.completed_at > 0) {
                 const char *status = NULL;
                 switch (result.state) {
@@ -12280,14 +12288,22 @@ ip_reputation_scheduler_poll_pending(void)
         } else if (strcmp(source_id, "abuseipdb") == 0 &&
                    abuseipdb_worker_ready) {
             struct abuseipdb_job_result result;
-            if (abuseipdb_worker_status(address, &result) != 0 ||
+            int status_rc = abuseipdb_worker_status(address, &result);
+            if ((status_rc != 0 &&
+                    result.state != ABUSEIPDB_JOB_NOT_FOUND) ||
                 result.state == ABUSEIPDB_JOB_PENDING) {
                 i++;
                 continue;
             }
             if (result.state == ABUSEIPDB_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
                 terminal = 1;
-                persisted = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+                logger_log("WARN",
+                    "Scheduled AbuseIPDB result missing for %s; retry deferred",
+                    address);
             } else if (result.completed_at > 0) {
                 terminal = 1;
                 if (result.state == ABUSEIPDB_JOB_COMPLETE &&
