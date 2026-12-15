@@ -12294,6 +12294,9 @@ ip_reputation_scheduler_poll_pending(void)
                         persisted = ip_rep_history_record_abuseipdb(address,
                             report.confidence_score, report.total_reports,
                             report.last_reported_at, result.completed_at) == 0;
+                    } else {
+                        persisted = ip_rep_history_record(address, source_id,
+                            "ERROR", result.completed_at) == 0;
                     }
                 } else {
                     persisted = ip_rep_history_record(address, source_id,
