@@ -135,7 +135,7 @@ ip_rep_discovery_parse_sockstat(const char *output,
             token = strtok_r(NULL, " \t", &save_token);
         }
         if (fields == 0U) {
-            line = strtok_r(NULL, "\\n", &save_line);
+            line = strtok_r(NULL, "\n", &save_line);
             continue;
         }
         if (strcmp(tokens[0], "USER") == 0) {
@@ -143,19 +143,29 @@ ip_rep_discovery_parse_sockstat(const char *output,
                 free(copy);
                 return -1;
             }
-            line = strtok_r(NULL, "\\n", &save_line);
+            line = strtok_r(NULL, "\n", &save_line);
             continue;
         }
         if (fields != 7U) {
             free(copy);
             return -1;
         }
-        errno = 0;
-        (void)strtoul(tokens[2], &pid_end, 10);
-        if (errno == ERANGE || !pid_end || *pid_end != '\\0' ||
-            pid_end == tokens[2] || strtoul(tokens[2], NULL, 10) == 0) {
-            free(copy);
-            return -1;
+        {
+            unsigned long pid;
+            size_t pid_digit;
+            for (pid_digit = 0; tokens[2][pid_digit]; pid_digit++) {
+                if (!isdigit((unsigned char)tokens[2][pid_digit])) {
+                    free(copy);
+                    return -1;
+                }
+            }
+            errno = 0;
+            pid = strtoul(tokens[2], &pid_end, 10);
+            if (errno == ERANGE || !pid_end || *pid_end != '\0' ||
+                pid_end == tokens[2] || pid == 0) {
+                free(copy);
+                return -1;
+            }
         }
         if (strcmp(tokens[6], "*:*") != 0) {
             int endpoint_rc = ip_rep_discovery_parse_endpoint(tokens[6],
