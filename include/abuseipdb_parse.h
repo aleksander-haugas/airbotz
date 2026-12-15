@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define ABUSEIPDB_LAST_REPORTED_MAX 32
+#define ABUSEIPDB_LAST_REPORTED_MAX 40
 
 struct abuseipdb_report {
     unsigned confidence_score;
