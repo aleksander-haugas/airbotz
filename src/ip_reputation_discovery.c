@@ -100,3 +100,60 @@ ip_rep_discovery_parse_endpoint(const char *endpoint, char *ip,
     }
     return 0;
 }
+
+
+int
+ip_rep_discovery_parse_sockstat(const char *output,
+    char (*ips)[IP_REP_DISCOVERY_IP_LEN], size_t capacity, size_t *count)
+{
+    char *copy, *line, *save_line = NULL;
+    size_t used = 0;
+
+    if (!output || (!ips && capacity != 0) || !count || capacity == 0)
+        return -1;
+    *count = 0;
+    if (strlen(output) > 65535U)
+        return -1;
+    copy = malloc(strlen(output) + 1U);
+    if (!copy)
+        return -1;
+    memcpy(copy, output, strlen(output) + 1U);
+
+    line = strtok_r(copy, "\\n", &save_line);
+    while (line) {
+        char *tokens[8], *save_token = NULL, *token;
+        size_t fields = 0, i;
+        char *pid_end = NULL;
+        char address[IP_REP_DISCOVERY_IP_LEN];
+
+        token = strtok_r(line, " \\t", &save_token);
+        while (token && fields < sizeof(tokens) / sizeof(tokens[0])) {
+            tokens[fields++] = token;
+            token = strtok_r(NULL, " \\t", &save_token);
+        }
+        if (fields == 7U && strcmp(tokens[0], "USER") != 0) {
+            (void)strtoul(tokens[2], &pid_end, 10);
+            if (pid_end && *pid_end == '\\0' && pid_end != tokens[2] &&
+                ip_rep_discovery_parse_endpoint(tokens[6], address,
+                    sizeof(address)) == 0) {
+                for (i = 0; i < used; i++)
+                    if (strcmp(ips[i], address) == 0)
+                        break;
+                if (i == used) {
+                    if (used == capacity) {
+                        free(copy);
+                        *count = 0;
+                        return -1;
+                    }
+                    (void)snprintf(ips[used], IP_REP_DISCOVERY_IP_LEN,
+                        "%s", address);
+                    used++;
+                }
+            }
+        }
+        line = strtok_r(NULL, "\\n", &save_line);
+    }
+    free(copy);
+    *count = used;
+    return 0;
+}
