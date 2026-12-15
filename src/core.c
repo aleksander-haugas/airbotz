@@ -12381,10 +12381,12 @@ ip_reputation_scheduler_tick(void)
     ip_reputation_scheduler_poll_pending();
     ip_reputation_scheduler_dispatch("spamcop_scbl",
         ip_rep_spamcop_cursor, sizeof(ip_rep_spamcop_cursor),
-        spamcop_worker_ready, &ip_rep_spamcop_last_dispatch, 15U);
+        spamcop_worker_ready, &ip_rep_spamcop_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
     ip_reputation_scheduler_dispatch("abuseipdb",
         ip_rep_abuseipdb_cursor, sizeof(ip_rep_abuseipdb_cursor),
-        abuseipdb_worker_ready, &ip_rep_abuseipdb_last_dispatch, 300U);
+        abuseipdb_worker_ready, &ip_rep_abuseipdb_last_dispatch,
+        IP_REP_SCHEDULER_ABUSEIPDB_MIN_INTERVAL_SECONDS);
 }
 
 int
