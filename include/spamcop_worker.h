@@ -3,6 +3,8 @@
 
 #include "spamcop_client.h"
 
+#include <time.h>
+
 enum spamcop_job_state {
     SPAMCOP_JOB_NOT_FOUND = 0,
     SPAMCOP_JOB_PENDING,
@@ -15,6 +17,7 @@ enum spamcop_job_state {
 
 struct spamcop_job_result {
     enum spamcop_job_state state;
+    time_t completed_at;
     char listing_code[16];
 };
 
