@@ -63,7 +63,7 @@ parse_header_number(const char *value, long *number)
 
     while (*value && isspace((unsigned char)*value))
         value++;
-    if (*value == '\\0' || *value == '-' || *value == '+')
+    if (*value == '\0' || *value == '-' || *value == '+')
         return -1;
     errno = 0;
     parsed = strtol(value, &end, 10);
@@ -71,7 +71,7 @@ parse_header_number(const char *value, long *number)
         return -1;
     while (*end && isspace((unsigned char)*end))
         end++;
-    if (*end != '\\0')
+    if (*end != '\0')
         return -1;
     *number = parsed;
     return 0;
@@ -124,7 +124,7 @@ receive_header(char *data, size_t size, size_t count, void *userdata)
     if (length <= 256U) {
         char line[257];
         memcpy(line, data, length);
-        line[length] = '\\0';
+        line[length] = '\0';
         (void)abuseipdb_parse_rate_limit_header(line, sink->response);
     }
     return length;
