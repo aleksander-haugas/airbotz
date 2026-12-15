@@ -10,6 +10,10 @@
 int ip_rep_history_init(void);
 int ip_rep_history_record(const char *ip, const char *source_id,
                           const char *status, time_t checked_at);
+int ip_rep_history_record_abuseipdb(const char *ip, unsigned confidence_score,
+                                    unsigned total_reports,
+                                    const char *last_reported_at,
+                                    time_t checked_at);
 int ip_rep_history_latest(const char *ip, const char *source_id,
                           struct storage_ip_reputation_observation *out);
 /* Returns unique IPs whose latest source observation is absent or expired. */
