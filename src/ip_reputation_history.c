@@ -242,12 +242,15 @@ ip_rep_history_due(const char *source_id, time_t now, const char *after_ip,
                    int *has_more)
 {
     const struct ip_rep_source *source;
+    char cursor_copy[STORAGE_IP_LEN] = "";
     size_t used = 0, i;
 
     if (!history_ready || !source_id || !ips || !count || capacity == 0 ||
         !next_cursor || cursor_size < STORAGE_IP_LEN || !has_more || now <= 0 ||
         (after_ip && strlen(after_ip) >= STORAGE_IP_LEN))
         return -1;
+    if (after_ip)
+        snprintf(cursor_copy, sizeof(cursor_copy), "%s", after_ip);
     source = ip_rep_source_find(source_id);
     if (!source || !source->enabled)
         return -1;
@@ -291,8 +294,8 @@ ip_rep_history_due(const char *source_id, time_t now, const char *after_ip,
         due = !latest ||
             (latest->fresh_until <= now &&
              strcmp(latest->status, "UNSUPPORTED") != 0);
-        if (due && (!after_ip ||
-                strcmp(history_sort[i].ip, after_ip) > 0)) {
+        if (due && (!cursor_copy[0] ||
+                strcmp(history_sort[i].ip, cursor_copy) > 0)) {
             if (used == capacity) {
                 *has_more = 1;
                 break;
