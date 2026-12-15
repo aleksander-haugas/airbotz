@@ -244,12 +244,12 @@ int main(void)
         assert(storage_load_ip_reputation_history(loaded_history, 3,
             &history_count) == 0 && history_count == 3);
 
-        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\\n",
-            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\\n") - 1);
+        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\n",
+            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500 extra\n") - 1);
         assert(storage_load_ip_reputation_history(loaded_history, 3,
             &history_count) == -1);
-        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\\n",
-            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\\n") - 1);
+        write_bytes(path, "8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\n",
+            sizeof("8.8.8.8 spamcop_scbl LISTED 1795737600 1795738500\n") - 1);
         assert(storage_load_ip_reputation_history(loaded_history, 2,
             &history_count) == -1);
         assert(unlink(path) == 0);
@@ -496,7 +496,7 @@ int main(void)
         for (i = 0; i < sizeof(bad_macs) / sizeof(bad_macs[0]); i++) {
             char record[256];
             assert(snprintf(record, sizeof(record),
-                "1700000000 em0 192.0.2.20 %s rule low low\\n",
+                "1700000000 em0 192.0.2.20 %s rule low low\n",
                 bad_macs[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             assert(storage_load_network_findings(finding, 1, &loaded_count) == -1);
@@ -509,7 +509,7 @@ int main(void)
         for (i = 0; i < sizeof(bad_macs) / sizeof(bad_macs[0]); i++) {
             char record[256];
             assert(snprintf(record, sizeof(record),
-                "1700000000 em0 2001:db8::20 %s rule low low\\n",
+                "1700000000 em0 2001:db8::20 %s rule low low\n",
                 bad_macs[i]) < (int)sizeof(record));
             write_bytes(path, record, strlen(record));
             assert(storage_load_ipv6_network_findings(finding6, 1, &loaded_count) == -1);
