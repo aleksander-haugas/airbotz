@@ -1,4 +1,4 @@
-#define _BSD_SOURCE
+#define _BSD_VISIBLE 1
 #define _POSIX_C_SOURCE 200809L
 #include "spamcop_client.h"
 #include "abuseipdb_client.h"
