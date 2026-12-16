@@ -64,6 +64,9 @@ main(void)
         "persist second feed with shared provenance");
 
     ip_rep_feed_store_init(&store);
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
+        &groups) == 0 && groups == 0,
+        "empty store returns a valid no-match result");
     CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == -1,
         "download approval alone must not load a reputation feed");
     CHECK(ip_rep_feed_store_source_count(&store) == 0 &&
