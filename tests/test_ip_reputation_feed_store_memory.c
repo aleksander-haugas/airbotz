@@ -108,10 +108,10 @@ main(void)
     approval.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
     CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == 0,
         "reload approved source before expiry checks");
-    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 87450,
-        &matches) == 0 && matches == 0,
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77",
+        metadata.expires_at, &matches) == 0 && matches == 0,
         "expired feed is ignored during lookup");
-    CHECK(ip_rep_feed_store_expire(&store, 87450) == 1 &&
+    CHECK(ip_rep_feed_store_expire(&store, metadata.expires_at) == 1 &&
         ip_rep_feed_store_source_count(&store) == 0 &&
         ip_rep_feed_store_prefix_count(&store) == 0,
         "expiry releases source and prefix memory");
