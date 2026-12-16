@@ -68,6 +68,7 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
     struct in_addr listed_address;
     unsigned char answer[4096];
     char query[128];
+    char record_address[INET_ADDRSTRLEN];
     int answer_length, answer_count, i;
     int listed = 0, unexpected = 0;
 
@@ -118,7 +119,12 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
         }
         memcpy(&listed_address.s_addr, ns_rr_rdata(record),
             sizeof(listed_address.s_addr));
-        record_result = spamcop_classify_a_record(inet_ntoa(listed_address));
+        if (!inet_ntop(AF_INET, &listed_address, record_address,
+            sizeof(record_address))) {
+            unexpected = 1;
+            continue;
+        }
+        record_result = spamcop_classify_a_record(record_address);
         if (record_result == SPAMCOP_LISTED) {
             listed = 1;
             if (listing_code && code_size)
