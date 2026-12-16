@@ -66,7 +66,7 @@ ip_rep_scheduler_quota_state(unsigned headers_present, long limit,
         return IP_REP_QUOTA_UNKNOWN;
     if (limit <= 0 || remaining < 0 || remaining > limit ||
         reset_at <= 0 || now <= 0)
-        return IP_REP_QUOTA_UNKNOWN;
+        return IP_REP_QUOTA_INVALID;
     if (remaining == 0 && reset_at > now)
         return IP_REP_QUOTA_EXHAUSTED;
     if (reset_at > now && remaining == 1)
