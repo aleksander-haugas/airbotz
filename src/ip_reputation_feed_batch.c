@@ -17,7 +17,8 @@ ip_rep_feed_scheduler_plan_batch(
         entry_count > IP_REP_FEED_BATCH_MAX_SOURCES ||
         now <= 0 || max_dispatch == 0 ||
         max_dispatch > IP_REP_FEED_BATCH_MAX_DISPATCH ||
-        !selected_indexes || selected_capacity < max_dispatch)
+        !selected_indexes || selected_capacity < max_dispatch ||
+        selected_capacity > IP_REP_FEED_BATCH_MAX_SOURCES)
         return -1;
     memset(selected_indexes, 0, selected_capacity * sizeof(*selected_indexes));
 
@@ -30,15 +31,15 @@ ip_rep_feed_scheduler_plan_batch(
             entries[i].refresh_interval_seconds == 0 ||
             entries[i].retry_after < 0)
             goto invalid;
+        if (ip_rep_feed_scheduler_plan(entries[i].approval,
+            entries[i].metadata, entries[i].snapshot_present, now,
+            entries[i].refresh_interval_seconds, &plan) != 0)
+            goto invalid;
         for (j = 0; j < i; j++) {
             if (strcmp(entries[i].approval->source_id,
                 entries[j].approval->source_id) == 0)
                 goto invalid;
         }
-        if (ip_rep_feed_scheduler_plan(entries[i].approval,
-            entries[i].metadata, entries[i].snapshot_present, now,
-            entries[i].refresh_interval_seconds, &plan) != 0)
-            goto invalid;
         if (!plan.eligible || !plan.due ||
             (entries[i].retry_after > now))
             continue;
