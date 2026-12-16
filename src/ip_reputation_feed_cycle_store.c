@@ -2,6 +2,7 @@
 #include "storage.h"
 
 #include <string.h>
+#include <stdio.h>
 
 #define CYCLE_STORE_KEY "cycle_state"
 
@@ -45,5 +46,80 @@ ip_rep_feed_cycle_store_load(
         return -1;
     memcpy(entries, decoded, decoded_count * sizeof(decoded[0]));
     *count = decoded_count;
+    return 0;
+}
+
+static int
+store_entries_valid(const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t count)
+{
+    size_t i, j;
+
+    if (!entries || !states || !count ||
+        count > IP_REP_FEED_CYCLE_STATE_MAX_SOURCES)
+        return 0;
+    for (i = 0; i < count; i++) {
+        if (!entries[i].approval ||
+            !entries[i].approval->source_id[0])
+            return 0;
+        for (j = 0; j < i; j++)
+            if (!strcmp(entries[i].approval->source_id,
+                entries[j].approval->source_id))
+                return 0;
+    }
+    return 1;
+}
+
+int
+ip_rep_feed_cycle_store_save_for_entries(
+    const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t entry_count)
+{
+    struct ip_rep_feed_cycle_persisted_state persisted[
+        IP_REP_FEED_CYCLE_STATE_MAX_SOURCES];
+    size_t i;
+
+    if (!store_entries_valid(entries, states, entry_count))
+        return -1;
+    memset(persisted, 0, sizeof(persisted));
+    for (i = 0; i < entry_count; i++) {
+        if (snprintf(persisted[i].source_id,
+                sizeof(persisted[i].source_id), "%s",
+                entries[i].approval->source_id) >=
+                (int)sizeof(persisted[i].source_id))
+            return -1;
+        persisted[i].state = states[i];
+    }
+    return ip_rep_feed_cycle_store_save(persisted, entry_count);
+}
+
+int
+ip_rep_feed_cycle_store_restore(
+    const struct ip_rep_feed_batch_entry *entries,
+    struct ip_rep_feed_cycle_state *states, size_t entry_count)
+{
+    struct ip_rep_feed_cycle_persisted_state persisted[
+        IP_REP_FEED_CYCLE_STATE_MAX_SOURCES];
+    struct ip_rep_feed_cycle_state restored[
+        IP_REP_FEED_CYCLE_STATE_MAX_SOURCES];
+    size_t persisted_count = 0, i, j;
+
+    if (!store_entries_valid(entries, states, entry_count))
+        return -1;
+    if (ip_rep_feed_cycle_store_load(persisted,
+            IP_REP_FEED_CYCLE_STATE_MAX_SOURCES,
+            &persisted_count) != 0)
+        return -1;
+    memset(restored, 0, sizeof(restored));
+    for (i = 0; i < entry_count; i++) {
+        for (j = 0; j < persisted_count; j++) {
+            if (!strcmp(entries[i].approval->source_id,
+                    persisted[j].source_id)) {
+                restored[i] = persisted[j].state;
+                break;
+            }
+        }
+    }
+    memcpy(states, restored, entry_count * sizeof(restored[0]));
     return 0;
 }
