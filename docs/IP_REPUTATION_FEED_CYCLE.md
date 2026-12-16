@@ -1,0 +1,161 @@
+# IP reputation feed refresh cycle contract
+
+## Status and scope
+
+This document defines the boundary between the implemented feed components and
+any future daemon integration. The cycle planner, executor callback, state
+codec, and atomic state store exist and have dedicated tests. They are not
+currently connected to the daemon maintenance loop.
+
+The built-in candidate catalogue remains inert. Every candidate has download
+and reputation activation disabled. This document does not approve any source,
+endpoint, license, download, or reputation contribution.
+
+## Components and responsibilities
+
+| Component | Responsibility | Side effects |
+|---|---|---|
+| Candidate catalogue | Reference-only source identity and candidate type | None |
+| Approval record | Reviewed endpoint, provenance, limits, review expiry and separate activation decisions | None during validation |
+| Refresh scheduler | Decide whether an approved snapshot is due or expired | None |
+| Batch planner | Select a bounded, fair set of due sources | None |
+| Cycle coordinator | Record SUCCESS, RETRY, BLOCKED or INVALID; calculate bounded retry | In-memory state only |
+| Cycle state codec/store | Encode/decode and atomically persist state by stable source ID | Private storage only |
+| Downloader/acquirer | Fetch an explicitly download-approved endpoint and validate/persist a snapshot | Bounded HTTPS and snapshot storage |
+| Prefix restore/store | Restore only valid snapshots for reputation-approved sources | In-memory reputation data only |
+| Aggregator | Count independent, fresh, reputation-approved sources | In-memory result only |
+
+No component in this list changes PF, firewall rules, service state, or host
+configuration.
+
+## Preconditions for any future execution
+
+A source may be considered for a refresh only when all of the following hold:
+
+1. Its source ID exists in the immutable candidate catalogue and its type is
+   eligible for feed download.
+2. A separately stored operator-reviewed approval record exists and passes
+   `ip_rep_feed_approval_valid()` at the current time.
+3. Its state is exactly `DOWNLOAD_APPROVED` or
+   `REPUTATION_APPROVED`, with `download_approved=1`.
+4. The endpoint, independence group, license, attribution, evidence URL,
+   resource caps, TTL and review deadline are present and valid.
+5. The refresh scheduler says the source is due, and the cycle retry deadline
+   has elapsed.
+6. The batch planner selects it within the configured per-tick dispatch bound.
+
+Download approval does not imply reputation approval. A successfully acquired
+snapshot from a download-only source must never enter the reputation store or
+aggregation denominator.
+
+A `REVIEWED`, `UNREVIEWED`, `SUSPENDED`, unknown, expired or malformed
+approval must not reach the downloader. A candidate catalogue flag is not an
+approval record.
+
+## Startup and recovery contract
+
+The future daemon integration must follow this order:
+
+1. Initialize the existing private storage layer.
+2. Load the explicit operator approval policy. Do not synthesize approvals
+   from the candidate catalogue.
+3. Validate each approval against the catalogue and current time. Reject
+   duplicate source IDs and invalid policy as a complete configuration error.
+4. Restore cycle state by source ID, not array position. Newly approved source
+   IDs begin with zero state; removed or unknown stored IDs are ignored.
+5. Distinguish a genuinely absent first-run state file from corrupt, unreadable,
+   truncated, or permission-invalid state. Only the absent first-run case may
+   initialize an empty state. Corruption must not silently reset retry or
+   terminal state and must not trigger downloads.
+6. Restore snapshots independently, and only through the approval-gated
+   snapshot recovery API. A cycle state record is never evidence that a
+   snapshot is valid or fresh.
+7. Restore reputation prefixes only for currently reputation-approved sources.
+   Expired, suspended, download-only, malformed or tampered snapshots do not
+   contribute.
+
+The current cycle store exposes a fail-closed restore API, but the daemon does
+not yet have an approval-policy store or an explicit absent-versus-corrupt
+state result. Those are prerequisites, not reasons to weaken the restore API.
+
+## Per-tick execution and persistence
+
+A future maintenance tick must:
+
+- Use a monotonic bounded work budget and a small maximum dispatch count.
+- Plan from validated approvals and current snapshot metadata.
+- Execute selected sources sequentially or through a separately bounded worker
+  pool; never create unbounded threads or queues.
+- Recheck approval immediately before network access.
+- Call only the approved HTTPS acquisition path.
+- Record the result as SUCCESS, RETRY, BLOCKED or INVALID.
+- Persist the updated cycle snapshot atomically before dispatching another
+  source. If persistence fails, stop the batch and do not dispatch further
+  sources in that tick.
+- Preserve the last known-good feed snapshot on every download, validation,
+  provenance, expiry or storage failure.
+- Keep diagnostic output bounded and omit credentials, tokens and sensitive
+  response bodies.
+
+The cycle executor callback is explicit and sequential, but the current
+`ip_rep_feed_cycle_run_batch()` updates in-memory state for the whole selected
+batch and does not persist between callbacks. A daemon adapter must therefore
+not treat that helper as a durable transaction boundary. It must persist each
+outcome before continuing, or introduce a separately tested per-source
+execution API.
+
+A crash after a feed snapshot is atomically saved but before cycle state is
+saved must be safe: on restart, the refresh scheduler must inspect the valid
+snapshot timestamp and avoid an unnecessary immediate duplicate fetch. A crash
+before a snapshot is saved must leave the previous snapshot intact.
+
+## Result classification
+
+- `SUCCESS`: acquisition and snapshot persistence completed, and metadata
+  passed validation. Clear retry failures and update last-success time.
+- `RETRY`: transient network, HTTP, DNS, timeout or temporary storage failure.
+  Apply bounded exponential backoff.
+- `BLOCKED`: policy currently prevents execution, such as missing download
+  approval or expired review. Do not retry automatically until policy changes.
+- `INVALID`: invalid endpoint/approval, provenance mismatch, parser rejection,
+  digest mismatch or other deterministic content/policy failure. Do not retry
+  automatically until an explicit review or policy change.
+
+Do not convert an unknown error into SUCCESS. Do not promote approval state
+because a download succeeded.
+
+## Resource, privacy and quota limits
+
+- Respect per-source byte, prefix and TTL limits and global batch limits.
+- HTTPS only, certificate and hostname verification, no redirects, bounded
+  connect/total timeout and bounded response buffers.
+- No execution of downloaded scripts, workflows, packages or binaries.
+- Do not submit observed IP addresses to feed hosts. Download feeds by source;
+  compare addresses locally.
+- Preserve upstream license and attribution, and count mirrors/aggregators only
+  once per independence group.
+- Respect provider-specific quotas separately from feed refresh limits.
+- Keep manual reputation lookups reserved where a provider has a quota policy.
+- On clock failure, invalid timestamps, corrupt state or storage failure, fail
+  closed and do not dispatch new downloads.
+
+## Explicit non-goals
+
+This cycle does not enable sources, rewrite approval policy, alter PF, block
+addresses, modify service configuration, or restart the daemon. Download
+approval, reputation approval, and any later enforcement action are separate
+operator decisions.
+
+## Implementation gates remaining
+
+1. Define and test an explicit, private approval-policy storage/configuration
+   format with source-ID uniqueness and atomic replacement.
+2. Add a storage result that distinguishes absent first-run state from corrupt
+   or inaccessible state without exposing partial output.
+3. Add a per-source durable executor adapter that persists each outcome before
+   proceeding to the next source.
+4. Test restart recovery, crash windows, approval withdrawal, review expiry,
+   duplicate IDs, corrupt state, storage failures and no-network behavior.
+5. Only after those gates pass, propose a separate daemon integration change.
+   That change must keep every catalogue candidate inactive unless an operator
+   explicitly configures both required approval decisions.
