@@ -266,6 +266,40 @@ ip_rep_feed_snapshot_save(const struct ip_rep_feed_metadata *metadata,
 }
 
 int
+ip_rep_feed_snapshot_save_approved(
+    const struct ip_rep_feed_approval *approval,
+    const struct ip_rep_feed_metadata *metadata, const void *feed,
+    size_t feed_length, time_t now)
+{
+    const struct ip_rep_feed_candidate *candidate;
+
+    if (!approval || !metadata || !feed || now <= 0 ||
+        !ip_rep_feed_approval_valid(approval, now) ||
+        approval->download_approved != 1 ||
+        approval->state != IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED &&
+            approval->state != IP_REP_FEED_APPROVAL_REPUTATION_APPROVED ||
+        !ip_rep_feed_metadata_valid(metadata))
+        return -1;
+
+    candidate = ip_rep_feed_catalog_find(approval->source_id);
+    if (!candidate || strcmp(metadata->source_id, approval->source_id) != 0 ||
+        strcmp(metadata->source_name, candidate->name) != 0 ||
+        strcmp(metadata->source_url, approval->endpoint) != 0 ||
+        strcmp(metadata->license, approval->license) != 0 ||
+        strcmp(metadata->attribution, approval->attribution) != 0 ||
+        feed_length == 0 || feed_length > approval->max_bytes ||
+        metadata->prefix_count > approval->max_prefixes ||
+        metadata->fetched_at < approval->reviewed_at ||
+        metadata->fetched_at > now || metadata->validated_at > now ||
+        metadata->expires_at <= now ||
+        metadata->expires_at - metadata->validated_at >
+            (time_t)approval->ttl_seconds)
+        return -1;
+
+    return ip_rep_feed_snapshot_save(metadata, feed, feed_length);
+}
+
+int
 ip_rep_feed_snapshot_load(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length)
