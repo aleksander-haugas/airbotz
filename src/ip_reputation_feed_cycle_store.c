@@ -54,7 +54,7 @@ store_source_id_valid(const char *id, size_t capacity)
 {
     size_t i, length;
 
-    if (!id || !memchr(id, '\\0', capacity))
+    if (!id || !memchr(id, '\0', capacity))
         return 0;
     length = strlen(id);
     if (!length || length > IP_REP_FEED_CYCLE_STATE_SOURCE_ID_LEN)
