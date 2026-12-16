@@ -55,9 +55,7 @@ ip_rep_feed_approval_valid(const struct ip_rep_feed_approval *approval,
 
     candidate = ip_rep_feed_catalog_find(approval->source_id);
     if (!candidate ||
-        candidate->kind == IP_REP_FEED_CANDIDATE_ENRICHMENT ||
-        candidate->kind == IP_REP_FEED_CANDIDATE_DNSBL_DIRECTORY ||
-        candidate->kind == IP_REP_FEED_CANDIDATE_MANUAL_REFERENCE)
+        candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
         return 0;
 
     if (strcmp(approval->independence_group, "unreviewed") == 0 ||
