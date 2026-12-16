@@ -128,8 +128,8 @@ main(void)
         states[1].last_result == IP_REP_FEED_CYCLE_RETRY &&
         states[2].last_result == IP_REP_FEED_CYCLE_BLOCKED,
         "executor runs selected sources once and records each outcome");
-    CHECK(ip_rep_feed_cycle_run_batch(entries, states, 4, 2001, 3,
-        next_cursor, fake_executor, &executor, 60, 3600, &executed,
+    CHECK(ip_rep_feed_cycle_run_batch(entries, states, 4, 2001, 1,
+        1, fake_executor, &executor, 60, 3600, &executed,
         &next_cursor) == 0 && executed == 1 &&
         executor.calls[3] == 3 &&
         states[3].last_result == IP_REP_FEED_CYCLE_SUCCESS,
