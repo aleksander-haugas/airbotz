@@ -6,7 +6,7 @@
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\\n", message); \
+        fprintf(stderr, "FAIL: %s\n", message); \
         return 1; \
     } \
 } while (0)
@@ -78,26 +78,26 @@ run_https_integration(void)
         return 0;
     if (reject_tls && strcmp(reject_tls, "1") == 0) {
         if (run_https_case(&approval, base, "/ok", 4096, 0) != 0) {
-            fprintf(stderr, "FAIL: reject untrusted HTTPS certificate\\n");
+            fprintf(stderr, "FAIL: reject untrusted HTTPS certificate\n");
             return 1;
         }
         puts("PASS: HTTPS rejects an untrusted certificate");
         return 0;
     }
     if (run_https_case(&approval, base, "/ok", 4096, 1) != 0) {
-        fprintf(stderr, "FAIL: trusted local HTTPS response\\n");
+        fprintf(stderr, "FAIL: trusted local HTTPS response\n");
         return 1;
     }
     if (run_https_case(&approval, base, "/notfound", 4096, 0) != 0) {
-        fprintf(stderr, "FAIL: reject HTTP 404\\n");
+        fprintf(stderr, "FAIL: reject HTTP 404\n");
         return 1;
     }
     if (run_https_case(&approval, base, "/redirect", 4096, 0) != 0) {
-        fprintf(stderr, "FAIL: reject HTTP redirect\\n");
+        fprintf(stderr, "FAIL: reject HTTP redirect\n");
         return 1;
     }
     if (run_https_case(&approval, base, "/large", 64, 0) != 0) {
-        fprintf(stderr, "FAIL: reject response above approved byte limit\\n");
+        fprintf(stderr, "FAIL: reject response above approved byte limit\n");
         return 1;
     }
     puts("PASS: local HTTPS 200, HTTP status, redirect and response-size enforcement");
