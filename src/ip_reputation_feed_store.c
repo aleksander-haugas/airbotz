@@ -208,13 +208,14 @@ ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
     const char *address, time_t now, size_t *source_matches)
 {
     unsigned char binary[16];
-    size_t i, j, matches = 0;
+    const char *matched_groups[IP_REP_FEED_STORE_MAX_SOURCES];
+    size_t i, j, group_count = 0;
     int family;
     size_t address_length;
 
-    if (source_matches)
-        *source_matches = 0;
-    if (!store || !address || !source_matches || now <= 0)
+    if (independent_groups)
+        *independent_groups = 0;
+    if (!store || !address || !independent_groups || now <= 0)
         return -1;
 
     if (inet_pton(AF_INET, address, binary) == 1) {
@@ -237,13 +238,24 @@ ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
 
             if (prefix->family == family &&
                 address_matches_prefix(binary, prefix, address_length)) {
-                matches++;
+                size_t k;
+                int already_counted = 0;
+
+                for (k = 0; k < group_count; k++) {
+                    if (strcmp(matched_groups[k],
+                               entry->independence_group) == 0) {
+                        already_counted = 1;
+                        break;
+                    }
+                }
+                if (!already_counted)
+                    matched_groups[group_count++] = entry->independence_group;
                 break;
             }
         }
     }
 
-    *source_matches = matches;
+    *independent_groups = group_count;
     return 0;
 }
 
