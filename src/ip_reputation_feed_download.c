@@ -12,6 +12,20 @@ struct download_sink {
     int overflow;
 };
 
+int
+ip_rep_feed_download_append(void *output, size_t capacity,
+    size_t *current_length, const void *chunk, size_t chunk_length)
+{
+    if (!output || !current_length || (!chunk && chunk_length != 0) ||
+        *current_length > capacity ||
+        chunk_length > capacity - *current_length)
+        return -1;
+    if (chunk_length != 0)
+        memcpy((unsigned char *)output + *current_length, chunk, chunk_length);
+    *current_length += chunk_length;
+    return 0;
+}
+
 static size_t
 receive_feed(char *data, size_t size, size_t count, void *userdata)
 {
@@ -21,13 +35,11 @@ receive_feed(char *data, size_t size, size_t count, void *userdata)
     if (size != 0 && count > SIZE_MAX / size)
         return 0;
     length = size * count;
-    if (sink->length > sink->capacity ||
-        length > sink->capacity - sink->length) {
+    if (ip_rep_feed_download_append(sink->output, sink->capacity,
+            &sink->length, data, length) != 0) {
         sink->overflow = 1;
         return 0;
     }
-    memcpy(sink->output + sink->length, data, length);
-    sink->length += length;
     return length;
 }
 
