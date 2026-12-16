@@ -67,12 +67,16 @@ ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
     int result = -1;
 
     if (!store || !approval || now <= 0 ||
-        !source_id_valid(approval->source_id) ||
-        !ip_rep_feed_approval_valid(approval, now) ||
+        !source_id_valid(approval->source_id))
+        return -1;
+    if (!ip_rep_feed_approval_valid(approval, now) ||
         approval->state != IP_REP_FEED_APPROVAL_REPUTATION_APPROVED ||
         approval->download_approved != 1 ||
-        approval->reputation_approved != 1 ||
-        approval->max_prefixes == 0 ||
+        approval->reputation_approved != 1) {
+        (void)ip_rep_feed_store_remove(store, approval->source_id);
+        return -1;
+    }
+    if (approval->max_prefixes == 0 ||
         approval->max_prefixes > IP_REP_FEED_MAX_PREFIXES)
         return -1;
 
