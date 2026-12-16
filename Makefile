@@ -180,7 +180,7 @@ tests/test_ip_reputation_feed_approval: tests/test_ip_reputation_feed_approval.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c
 
 tests/test_ip_reputation_feed_download: tests/test_ip_reputation_feed_download.c src/ip_reputation_feed_download.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_download.h
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_download.c src/ip_reputation_feed_download.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c `pkg-config --libs libcurl`
+	$(CC) $(CFLAGS) -DAIRBOTZ_FEED_DOWNLOAD_TESTING `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_download.c src/ip_reputation_feed_download.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c `pkg-config --libs libcurl`
 
 tests/test_ip_reputation_feed_snapshot_store: tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
