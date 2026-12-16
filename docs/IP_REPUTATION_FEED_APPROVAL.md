@@ -95,6 +95,36 @@ success must never promote a source automatically.
 
 The future scheduling, recovery and per-source persistence boundary is defined in [IP_REPUTATION_FEED_CYCLE.md](IP_REPUTATION_FEED_CYCLE.md). In particular, a daemon adapter must distinguish a missing first-run cycle-state file from corrupt or inaccessible state, restore by source ID, and persist each execution result before dispatching another source. The existing cycle executor is not itself a durable transaction boundary.
 
+## Durable approval-state contract
+
+The future approval store is a separate, versioned record set; it is not the
+candidate catalogue and must not infer approval from catalogue metadata.
+
+- Persist records keyed by stable `source_id`, never by catalogue array index.
+- Reject duplicate IDs, unknown IDs, unsupported candidate kinds, malformed
+  records, and records whose endpoint or independence group no longer matches
+  the reviewed contract.
+- Persist download permission and reputation permission as separate booleans.
+  Reputation permission is valid only when download permission is also valid.
+- A missing store is a first-run condition: every source remains inactive.
+  A corrupt, inaccessible, or incompatible store is an error and must not be
+  treated as an empty approval set.
+- Restore into temporary memory and publish the complete set only after every
+  record has passed validation. A failed restore must leave caller state
+  unchanged.
+- Match restored records by source ID. Newly introduced catalogue entries
+  remain unapproved; removed or unknown IDs cannot grant permissions.
+- Review expiry is fail-closed: expired records cannot authorize downloads or
+  reputation use. Expiry must not silently renew the review date.
+- Writes replace the complete record set atomically. A failed write must retain
+  the previous durable set.
+- No approval-store operation performs network access, downloads a feed,
+  activates a source, changes PF, or modifies daemon runtime configuration.
+
+The first implementation should provide a bounded versioned codec and isolated
+storage tests. Daemon integration and any operator-facing approval command are
+separate later steps and require their own review.
+
 ## Current implementation boundary
 
 The current catalogue is inert. All candidate entries have
