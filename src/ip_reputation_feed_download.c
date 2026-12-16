@@ -126,7 +126,7 @@ ip_rep_feed_download_https(
     code = curl_easy_perform(curl);
 #ifdef AIRBOTZ_FEED_DOWNLOAD_TESTING
     if (code != CURLE_OK)
-        fprintf(stderr, "feed downloader test diagnostic: %s\\n",
+        fprintf(stderr, "feed downloader test diagnostic: %s\n",
             curl_easy_strerror(code));
 #endif
     if (sink.overflow || code != CURLE_OK)
