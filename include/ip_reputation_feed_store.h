@@ -3,6 +3,7 @@
 
 #include "ip_reputation_feed.h"
 #include "ip_reputation_feed_approval.h"
+#include "ip_reputation_feed_trie.h"
 
 #include <stddef.h>
 #include <time.h>
@@ -22,6 +23,7 @@ struct ip_rep_feed_store_entry {
 struct ip_rep_feed_store {
     struct ip_rep_feed_store_entry entries[IP_REP_FEED_STORE_MAX_SOURCES];
     size_t total_prefixes;
+    struct ip_rep_feed_trie *index;
 };
 
 /*
