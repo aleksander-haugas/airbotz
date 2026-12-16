@@ -48,6 +48,18 @@ spamcop_classify_resolver_error(int resolver_error)
 }
 
 enum spamcop_result
+spamcop_classify_a_record(const char *address)
+{
+    struct in_addr parsed;
+
+    if (!address || inet_pton(AF_INET, address, &parsed) != 1)
+        return SPAMCOP_DNS_ERROR;
+    if (parsed.s_addr == htonl(0x7f000002U))
+        return SPAMCOP_LISTED;
+    return SPAMCOP_DNS_ERROR;
+}
+
+enum spamcop_result
 spamcop_check(const char *address, char *listing_code, unsigned long code_size)
 {
     struct __res_state resolver_state;
@@ -92,6 +104,8 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
 
     answer_count = ns_msg_count(message, ns_s_an);
     for (i = 0; i < answer_count; i++) {
+        enum spamcop_result record_result;
+
         if (ns_parserr(&message, ns_s_an, i, &record) < 0) {
             unexpected = 1;
             break;
@@ -104,11 +118,12 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
         }
         memcpy(&listed_address.s_addr, ns_rr_rdata(record),
             sizeof(listed_address.s_addr));
-        if (listed_address.s_addr == htonl(0x7f000002U)) {
+        record_result = spamcop_classify_a_record(inet_ntoa(listed_address));
+        if (record_result == SPAMCOP_LISTED) {
             listed = 1;
             if (listing_code && code_size)
                 (void)snprintf(listing_code, (size_t)code_size, "127.0.0.2");
-        } else if ((ntohl(listed_address.s_addr) >> 24) != 127U) {
+        } else {
             unexpected = 1;
         }
     }
