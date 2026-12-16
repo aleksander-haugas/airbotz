@@ -5,6 +5,10 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <string.h>
+#ifdef AIRBOTZ_FEED_DOWNLOAD_TESTING
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 struct download_sink {
     unsigned char *output;
@@ -101,6 +105,16 @@ ip_rep_feed_download_https(
     SETOPT(CURLOPT_NOSIGNAL, 1L);
     SETOPT(CURLOPT_SSL_VERIFYPEER, 1L);
     SETOPT(CURLOPT_SSL_VERIFYHOST, 2L);
+#ifdef AIRBOTZ_FEED_DOWNLOAD_TESTING
+    {
+        const char *test_cainfo = getenv("AIRBOTZ_TEST_CAINFO");
+        if (test_cainfo && test_cainfo[0] != '\0') {
+            if (curl_easy_setopt(curl, CURLOPT_CAINFO, test_cainfo) !=
+                CURLE_OK)
+                goto done;
+        }
+    }
+#endif
     SETOPT(CURLOPT_PROTOCOLS_STR, "https");
     SETOPT(CURLOPT_REDIR_PROTOCOLS_STR, "https");
     SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
@@ -110,6 +124,11 @@ ip_rep_feed_download_https(
 #undef SETOPT
 
     code = curl_easy_perform(curl);
+#ifdef AIRBOTZ_FEED_DOWNLOAD_TESTING
+    if (code != CURLE_OK)
+        fprintf(stderr, "feed downloader test diagnostic: %s\\n",
+            curl_easy_strerror(code));
+#endif
     if (sink.overflow || code != CURLE_OK)
         goto done;
     if (curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status) != CURLE_OK ||
