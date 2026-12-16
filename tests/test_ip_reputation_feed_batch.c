@@ -93,6 +93,8 @@ main(void)
 
     approvals[1].download_approved = 1;
     approvals[1].state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    entries[1].retry_after = 0;
+    entries[2].retry_after = 0;
     entries[3].retry_after = 0;
     {
         size_t next_cursor = 99;
