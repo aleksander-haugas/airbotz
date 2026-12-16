@@ -12380,11 +12380,26 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
 {
     struct ip_rep_schedule_batch batch;
     time_t now = time(NULL);
+    unsigned effective_interval = min_interval_seconds;
     int request_rc, pending_rc;
+
+    if (strcmp(source_id, "abuseipdb") == 0 &&
+        (ip_rep_abuseipdb_quota_headers &
+            (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
+             ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
+             ABUSEIPDB_RATE_LIMIT_HEADER_RESET)) ==
+            (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
+             ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
+             ABUSEIPDB_RATE_LIMIT_HEADER_RESET)) {
+        effective_interval = ip_rep_scheduler_quota_interval(
+            ip_rep_abuseipdb_quota_limit,
+            ip_rep_abuseipdb_quota_remaining,
+            ip_rep_abuseipdb_quota_reset, now, min_interval_seconds);
+    }
 
     if (!provider_ready || !last_dispatch ||
         !ip_rep_scheduler_can_dispatch(*last_dispatch, now,
-            min_interval_seconds) ||
+            effective_interval) ||
         ip_rep_pending_count(&ip_rep_pending_jobs) >= IP_REP_PENDING_MAX)
         return;
     if (strcmp(source_id, "abuseipdb") == 0 &&
