@@ -28,4 +28,15 @@ int ip_rep_feed_scheduler_plan_batch(
     time_t now, size_t max_dispatch, size_t *selected_indexes,
     size_t selected_capacity, size_t *selected_count);
 
+/*
+ * Round-robin variant. start_cursor identifies the first source examined;
+ * next_cursor advances to the position after the last selected source.
+ * If nothing is selected, next_cursor remains start_cursor.
+ */
+int ip_rep_feed_scheduler_plan_batch_cursor(
+    const struct ip_rep_feed_batch_entry *entries, size_t entry_count,
+    time_t now, size_t max_dispatch, size_t start_cursor,
+    size_t *selected_indexes, size_t selected_capacity,
+    size_t *selected_count, size_t *next_cursor);
+
 #endif
