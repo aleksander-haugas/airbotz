@@ -13,6 +13,7 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-cycle-store.XXXXXX";
+    char snapshot_path[256];
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
     struct ip_rep_feed_approval approvals[3];
@@ -35,6 +36,9 @@ main(void)
     CHECK(mkdtemp(directory) != NULL, "create temporary directory");
     CHECK(rmdir(directory) == 0, "prepare private storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
+    CHECK(snprintf(snapshot_path, sizeof(snapshot_path),
+        "%s/ip_feed_cycle_state.snapshot", directory) <
+        (int)sizeof(snapshot_path), "build cycle snapshot path");
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "missing state rejected without partial output");
     CHECK(ip_rep_feed_cycle_store_save(input, 2) == 0, "save cycle state");
@@ -85,6 +89,13 @@ main(void)
         states[2].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         states[2].last_success_at == 1300,
         "source-keyed state round trip");
+
+    CHECK(unlink(snapshot_path) == 0, "remove cycle state for first-run test");
+    memset(states, 0x5A, sizeof(states));
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == 1 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_NONE &&
+        states[1].retry_after == 0 && states[2].last_success_at == 0,
+        "missing cycle state initializes clean first-run state");
 
     memcpy(states_before, states, sizeof(states));
     strcpy(approvals[1].source_id, "evil_feed01");
