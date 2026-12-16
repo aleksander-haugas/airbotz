@@ -57,6 +57,9 @@ airbotz: $(OBJ)
 src/abuseipdb_client.o: src/abuseipdb_client.c include/abuseipdb_client.h include/provider_secrets.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/abuseipdb_client.d -MT $@ -c $< -o $@
 
+src/ip_reputation_feed_download.o: src/ip_reputation_feed_download.c include/ip_reputation_feed_download.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/ip_reputation_feed_download.d -MT $@ -c $< -o $@
+
 .c.o:
 	$(CC) $(CFLAGS) -MMD -MP -MF ${.TARGET:R}.d -MT ${.TARGET} -c $< -o $@
 
