@@ -2,6 +2,7 @@
 #include "ip_reputation_feed_download.h"
 
 #include <curl/curl.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -11,6 +12,15 @@ struct download_sink {
     size_t length;
     int overflow;
 };
+
+static pthread_once_t curl_global_once = PTHREAD_ONCE_INIT;
+static CURLcode curl_global_result = CURLE_FAILED_INIT;
+
+static void
+initialize_curl_global(void)
+{
+    curl_global_result = curl_global_init(CURL_GLOBAL_DEFAULT);
+}
 
 int
 ip_rep_feed_download_append(void *output, size_t capacity,
@@ -65,7 +75,8 @@ ip_rep_feed_download_https(
         output_capacity > approval->max_bytes)
         return -1;
 
-    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+    if (pthread_once(&curl_global_once, initialize_curl_global) != 0 ||
+        curl_global_result != CURLE_OK)
         return -1;
     curl = curl_easy_init();
     if (!curl)
@@ -111,7 +122,6 @@ ip_rep_feed_download_https(
 done:
     if (curl)
         curl_easy_cleanup(curl);
-    curl_global_cleanup();
     if (result != 0)
         memset(output, 0, output_capacity);
     return result;
