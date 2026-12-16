@@ -56,6 +56,24 @@ ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
         (uintmax_t)min_interval_seconds;
 }
 
+enum ip_rep_quota_state
+ip_rep_scheduler_quota_state(unsigned headers_present, long limit,
+                             long remaining, time_t reset_at, time_t now)
+{
+    const unsigned required = 1U | 2U | 4U;
+
+    if ((headers_present & required) != required)
+        return IP_REP_QUOTA_UNKNOWN;
+    if (limit <= 0 || remaining < 0 || remaining > limit ||
+        reset_at <= 0 || now <= 0)
+        return IP_REP_QUOTA_UNKNOWN;
+    if (remaining == 0 && reset_at > now)
+        return IP_REP_QUOTA_EXHAUSTED;
+    if (reset_at > now && remaining == 1)
+        return IP_REP_QUOTA_MANUAL_RESERVE;
+    return IP_REP_QUOTA_AVAILABLE;
+}
+
 int
 ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
                                       long limit, long remaining,
