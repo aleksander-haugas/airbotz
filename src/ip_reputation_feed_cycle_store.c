@@ -3,7 +3,6 @@
 
 #include <string.h>
 #include <stdio.h>
-#include <ctype.h>
 
 #define CYCLE_STORE_KEY "cycle_state"
 
