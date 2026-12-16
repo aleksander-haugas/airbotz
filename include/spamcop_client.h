@@ -12,7 +12,10 @@ enum spamcop_result {
 /* Builds the SpamCop SCBL A-query name for a public IPv4 address. */
 int spamcop_build_query(const char *address, char *query, unsigned long query_size);
 
-/* Performs a DNS A lookup. This is read-only and never blocks an address. */
+/* Maps resolver errors without treating transient failures as clean results. */
+enum spamcop_result spamcop_classify_resolver_error(int resolver_error);
+
+/* Performs a bounded DNS A lookup. This is read-only and never blocks an address. */
 enum spamcop_result spamcop_check(const char *address, char *listing_code,
                                   unsigned long code_size);
 
