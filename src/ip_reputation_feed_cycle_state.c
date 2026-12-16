@@ -6,9 +6,10 @@
 
 static int source_id_valid(const char *id)
 {
-    size_t i, n;
+    size_t i, n = 0;
     if (!id) return 0;
-    n = strlen(id);
+    while (n <= IP_REP_FEED_CYCLE_STATE_SOURCE_ID_LEN && id[n] != '\0')
+        n++;
     if (n == 0 || n > IP_REP_FEED_CYCLE_STATE_SOURCE_ID_LEN) return 0;
     for (i = 0; i < n; i++) {
         unsigned char c = (unsigned char)id[i];
