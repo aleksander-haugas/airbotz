@@ -30,8 +30,8 @@ main(void)
     struct ip_rep_feed_approval approval;
     unsigned char digest[SHA256_DIGEST_LENGTH];
     unsigned char *raw;
-    char restored[128];
-    size_t raw_length = 0, restored_length = 0;
+    char restored[128], approved_restored[128];
+    size_t raw_length = 0, restored_length = 0, approved_length = 0;
 
     memset(&metadata, 0, sizeof(metadata));
     snprintf(metadata.source_id, sizeof(metadata.source_id), "stamparm_ipsum");
@@ -98,6 +98,23 @@ main(void)
     CHECK(strcmp(loaded.source_id, metadata.source_id) == 0 &&
         strcmp(loaded.sha256, metadata.sha256) == 0 &&
         loaded.prefix_count == metadata.prefix_count, "restored metadata");
+    CHECK(ip_rep_feed_snapshot_load_approved(&approval, 1100, &loaded,
+        approved_restored, sizeof(approved_restored), &approved_length) == 0,
+        "restore snapshot with current matching approval");
+    CHECK(approved_length == sizeof(feed) - 1U &&
+        memcmp(approved_restored, feed, approved_length) == 0 &&
+        strcmp(loaded.source_url, approval.endpoint) == 0,
+        "approved recovery returns validated bytes and provenance");
+    snprintf(approval.endpoint, sizeof(approval.endpoint),
+        "https://example.net/feeds/other.txt");
+    CHECK(ip_rep_feed_snapshot_load_approved(&approval, 1100, &loaded,
+        approved_restored, sizeof(approved_restored), &approved_length) == -1 &&
+        approved_length == 0, "reject recovery after endpoint approval changes");
+    snprintf(approval.endpoint, sizeof(approval.endpoint),
+        "https://example.net/feeds/ipsum.txt");
+    CHECK(ip_rep_feed_snapshot_load_approved(&approval, 2000, &loaded,
+        approved_restored, sizeof(approved_restored), &approved_length) == -1 &&
+        approved_length == 0, "reject recovery after approval expires");
 
     raw = malloc(IP_REP_FEED_SNAPSHOT_MAX_BYTES);
     CHECK(raw != NULL, "allocate raw snapshot buffer");
@@ -120,6 +137,6 @@ main(void)
 
     free(raw);
     CHECK(storage_shutdown() == 0, "shutdown storage");
-    puts("PASS: validated feed snapshot persistence, source binding and tamper rejection");
+    puts("PASS: feed snapshot persistence, approval-gated recovery, provenance, expiry and tamper rejection");
     return 0;
 }
