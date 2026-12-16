@@ -60,8 +60,8 @@ https_url_valid(const char *value)
 {
     const char *authority, *path, *host_end, *p, *port_start;
     unsigned int port = 443;
-    size_t host_length;
-    int has_host_character = 0, has_dot = 0;
+    size_t host_length, label_length = 0;
+    int has_dot = 0;
 
     if (!bounded_string(value, IP_REP_FEED_URL_LEN) ||
         strncmp(value, "https://", 8) != 0)
@@ -104,43 +104,27 @@ https_url_valid(const char *value)
     for (p = authority; p < host_end; p++) {
         unsigned char ch = (unsigned char)*p;
         if (ch == '.') {
+            if (label_length == 0 || label_length > 63U || p[-1] == '-')
+                return 0;
             has_dot = 1;
-        } else if (!((ch >= 'a' && ch <= 'z') ||
-                     (ch >= 'A' && ch <= 'Z') ||
-                     (ch >= '0' && ch <= '9') || ch == '-')) {
-            return 0;
+            label_length = 0;
+            continue;
         }
-        has_host_character = 1;
-    }
-    if (!has_host_character || !has_dot || authority[0] == '-' ||
-        host_end[-1] == '-' || host_end[-1] == '.')
-        return 0;
-    for (p = authority; p < host_end; p++) {
-        if (*p == '.' && (p == authority || p[-1] == '.' || p[-1] == '-'))
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '-') ||
+            (label_length == 0 && ch == '-'))
             return 0;
+        label_length++;
     }
+    if (label_length == 0 || label_length > 63U || host_end[-1] == '-' ||
+        !has_dot)
+        return 0;
+
     for (p = path; *p; p++) {
         unsigned char ch = (unsigned char)*p;
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
               (ch >= '0' && ch <= '9') || ch == '/' || ch == '.' ||
               ch == '_' || ch == '-' || ch == '~' || ch == '%'))
-            return 0;
-    }
-    return 1;
-}
-
-static int
-sha256_valid(const char *value)
-{
-    size_t i;
-
-    if (!value || strnlen(value, IP_REP_FEED_SHA256_LEN) != 64U)
-        return 0;
-    for (i = 0; i < 64U; i++) {
-        unsigned char ch = (unsigned char)value[i];
-        if (!((ch >= '0' && ch <= '9') ||
-              (ch >= 'a' && ch <= 'f') ||
-              (ch >= 'A' && ch <= 'F')))
             return 0;
     }
     return 1;
