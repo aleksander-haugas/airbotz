@@ -3,6 +3,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <ctype.h>
 
 #define CYCLE_STORE_KEY "cycle_state"
 
@@ -50,6 +51,24 @@ ip_rep_feed_cycle_store_load(
 }
 
 static int
+store_source_id_valid(const char *id, size_t capacity)
+{
+    size_t i, length;
+
+    if (!id || !memchr(id, '\\0', capacity))
+        return 0;
+    length = strlen(id);
+    if (!length || length > IP_REP_FEED_CYCLE_STATE_SOURCE_ID_LEN)
+        return 0;
+    for (i = 0; i < length; i++)
+        if (!((id[i] >= 'a' && id[i] <= 'z') ||
+              (id[i] >= '0' && id[i] <= '9') ||
+              id[i] == '_' || id[i] == '-'))
+            return 0;
+    return 1;
+}
+
+static int
 store_entries_valid(const struct ip_rep_feed_batch_entry *entries,
     const struct ip_rep_feed_cycle_state *states, size_t count)
 {
@@ -60,7 +79,8 @@ store_entries_valid(const struct ip_rep_feed_batch_entry *entries,
         return 0;
     for (i = 0; i < count; i++) {
         if (!entries[i].approval ||
-            !entries[i].approval->source_id[0])
+            !store_source_id_valid(entries[i].approval->source_id,
+                sizeof(entries[i].approval->source_id)))
             return 0;
         for (j = 0; j < i; j++)
             if (!strcmp(entries[i].approval->source_id,
