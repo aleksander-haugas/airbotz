@@ -17,7 +17,7 @@ main(void)
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
     struct ip_rep_feed_approval approvals[3];
     struct ip_rep_feed_batch_entry entries[3];
-    struct ip_rep_feed_cycle_state states[3];
+    struct ip_rep_feed_cycle_state states[3], states_before[3];
     size_t count = 0;
 
     memset(input, 0, sizeof(input));
@@ -86,8 +86,19 @@ main(void)
         states[2].last_success_at == 1300,
         "source-keyed state round trip");
 
+    memcpy(states_before, states, sizeof(states));
+    strcpy(approvals[1].source_id, "evil_feed01");
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) != 0 &&
+        memcmp(states, states_before, sizeof(states)) == 0,
+        "duplicate catalogue IDs rejected without modifying caller state");
+    strcpy(approvals[1].source_id, "ipsum_daily");
+
     CHECK(storage_save_ip_reputation_feed_snapshot("cycle_state",
         malformed, sizeof(malformed) - 1U) == 0, "write malformed stored state");
+    memcpy(states_before, states, sizeof(states));
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) != 0 &&
+        memcmp(states, states_before, sizeof(states)) == 0,
+        "corrupt snapshot rejected without modifying caller state");
     memset(output, 0xA5, sizeof(output));
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "corrupt state rejected");
