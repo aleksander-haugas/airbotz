@@ -154,12 +154,10 @@ operator decisions.
 
 1. Define and test an explicit, private approval-policy storage/configuration
    format with source-ID uniqueness and atomic replacement.
-2. Add a storage result that distinguishes absent first-run state from corrupt
-   or inaccessible state without exposing partial output.
-3. Add a per-source durable executor adapter that persists each outcome before
+2. Add a per-source durable executor adapter that persists each outcome before
    proceeding to the next source.
-4. Test restart recovery, crash windows, approval withdrawal, review expiry,
+3. Test restart recovery, crash windows, approval withdrawal, review expiry,
    duplicate IDs, corrupt state, storage failures and no-network behavior.
-5. Only after those gates pass, propose a separate daemon integration change.
+4. Only after those gates pass, propose a separate daemon integration change.
    That change must keep every catalogue candidate inactive unless an operator
    explicitly configures both required approval decisions.
