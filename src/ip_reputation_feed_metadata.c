@@ -58,28 +58,67 @@ version_valid(const char *value)
 static int
 https_url_valid(const char *value)
 {
-    const char *host, *path, *p;
+    const char *authority, *path, *host_end, *p, *port_start;
+    unsigned int port = 443;
+    size_t host_length;
     int has_host_character = 0, has_dot = 0;
 
     if (!bounded_string(value, IP_REP_FEED_URL_LEN) ||
         strncmp(value, "https://", 8) != 0)
         return 0;
-    host = value + 8;
-    path = strpbrk(host, "/");
-    if (!path || path == host)
+    authority = value + 8;
+    path = strpbrk(authority, "/");
+    if (!path || path == authority)
         return 0;
-    for (p = host; p < path; p++) {
-        unsigned char ch = (unsigned char)*p;
-        if (ch == '.' )
-            has_dot = 1;
-        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-            (ch >= '0' && ch <= '9') || ch == '.' || ch == '-')
-            has_host_character = 1;
-        else
+
+    host_end = path;
+    port_start = NULL;
+    for (p = authority; p < path; p++) {
+        if (*p == ':') {
+            if (port_start != NULL)
+                return 0;
+            host_end = p;
+            port_start = p + 1;
+        }
+    }
+    if (port_start != NULL) {
+        if (port_start == path)
+            return 0;
+        port = 0;
+        for (p = port_start; p < path; p++) {
+            unsigned int digit;
+            if (*p < '0' || *p > '9')
+                return 0;
+            digit = (unsigned int)(*p - '0');
+            if (port > (65535U - digit) / 10U)
+                return 0;
+            port = port * 10U + digit;
+        }
+        if (port == 0)
             return 0;
     }
-    if (!has_host_character || !has_dot)
+
+    host_length = (size_t)(host_end - authority);
+    if (host_length == 0 || host_length > 253U)
         return 0;
+    for (p = authority; p < host_end; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch == '.') {
+            has_dot = 1;
+        } else if (!((ch >= 'a' && ch <= 'z') ||
+                     (ch >= 'A' && ch <= 'Z') ||
+                     (ch >= '0' && ch <= '9') || ch == '-')) {
+            return 0;
+        }
+        has_host_character = 1;
+    }
+    if (!has_host_character || !has_dot || authority[0] == '-' ||
+        host_end[-1] == '-' || host_end[-1] == '.')
+        return 0;
+    for (p = authority; p < host_end; p++) {
+        if (*p == '.' && (p == authority || p[-1] == '.' || p[-1] == '-'))
+            return 0;
+    }
     for (p = path; *p; p++) {
         unsigned char ch = (unsigned char)*p;
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
