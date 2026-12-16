@@ -103,6 +103,26 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
         return SPAMCOP_DNS_ERROR;
     }
 
+    /*
+     * Do not interpret an unrelated, truncated, or malformed DNS packet as
+     * a clean DNSBL result. Require one matching IN/A question and NOERROR.
+     */
+    if (ns_msg_getflag(message, ns_f_qr) != 1 ||
+        ns_msg_getflag(message, ns_f_opcode) != ns_o_query ||
+        ns_msg_getflag(message, ns_f_tc) != 0 ||
+        ns_msg_getflag(message, ns_f_rcode) != ns_r_noerror ||
+        ns_msg_count(message, ns_s_qd) != 1) {
+        res_ndestroy(&resolver_state);
+        return SPAMCOP_DNS_ERROR;
+    }
+    if (ns_parserr(&message, ns_s_qd, 0, &record) < 0 ||
+        ns_rr_type(record) != ns_t_a ||
+        ns_rr_class(record) != ns_c_in ||
+        strcasecmp(ns_rr_name(record), query) != 0) {
+        res_ndestroy(&resolver_state);
+        return SPAMCOP_DNS_ERROR;
+    }
+
     answer_count = ns_msg_count(message, ns_s_an);
     for (i = 0; i < answer_count; i++) {
         enum spamcop_result record_result;
@@ -111,8 +131,12 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
             unexpected = 1;
             break;
         }
-        if (ns_rr_type(record) != ns_t_a)
+        if (ns_rr_type(record) != ns_t_a ||
+            ns_rr_class(record) != ns_c_in ||
+            strcasecmp(ns_rr_name(record), query) != 0) {
+            unexpected = 1;
             continue;
+        }
         if (ns_rr_rdlen(record) != sizeof(listed_address)) {
             unexpected = 1;
             continue;
