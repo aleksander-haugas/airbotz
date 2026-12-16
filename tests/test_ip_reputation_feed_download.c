@@ -62,6 +62,7 @@ main(void)
     CHECK(ip_rep_feed_download_append(NULL, 0, &length, "x", 1) != 0,
         "reject NULL output");
 
+    approval.max_bytes = 4;
     length = 99;
     CHECK(ip_rep_feed_download_https(&approval, 1500, output,
         sizeof(output), &length) != 0,
