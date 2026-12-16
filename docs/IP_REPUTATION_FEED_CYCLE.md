@@ -64,9 +64,11 @@ The future daemon integration must follow this order:
 4. Restore cycle state by source ID, not array position. Newly approved source
    IDs begin with zero state; removed or unknown stored IDs are ignored.
 5. Distinguish a genuinely absent first-run state file from corrupt, unreadable,
-   truncated, or permission-invalid state. Only the absent first-run case may
-   initialize an empty state. Corruption must not silently reset retry or
-   terminal state and must not trigger downloads.
+   truncated, or permission-invalid state. The cycle-store restore API returns
+   1 only for absence and initializes zero state in that case; it returns -1
+   for corruption or access errors without changing caller state. Only the
+   absent first-run case may initialize an empty state. Corruption must not
+   silently reset retry or terminal state and must not trigger downloads.
 6. Restore snapshots independently, and only through the approval-gated
    snapshot recovery API. A cycle state record is never evidence that a
    snapshot is valid or fresh.
