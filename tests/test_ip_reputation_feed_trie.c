@@ -90,6 +90,59 @@ main(void)
         mask == 0,
         "reject lookup against absent index");
 
+
+    memset(items, 0, sizeof(items));
+    CHECK(make_prefix(&items[0].prefix, AF_INET, "0.0.0.0", 0) == 0,
+        "create IPv4 default route");
+    items[0].source_index = 15;
+    CHECK(make_prefix(&items[1].prefix, AF_INET, "203.0.113.9", 32) == 0,
+        "create IPv4 host route");
+    items[1].source_index = 14;
+    CHECK(make_prefix(&items[2].prefix, AF_INET6, "::", 0) == 0,
+        "create IPv6 default route");
+    items[2].source_index = 13;
+    CHECK(make_prefix(&items[3].prefix, AF_INET6,
+        "2001:db8::1", 128) == 0, "create IPv6 host route");
+    items[3].source_index = 12;
+    CHECK(ip_rep_feed_trie_build(items, 4, &trie) == 0 && trie != NULL,
+        "build default and host route boundaries");
+    CHECK(inet_pton(AF_INET, "198.51.100.77", address) == 1,
+        "parse IPv4 default route lookup");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET, address, &mask) == 0 &&
+        mask == (uint16_t)(1U << 15),
+        "IPv4 /0 matches and highest source bit is preserved");
+    CHECK(inet_pton(AF_INET, "203.0.113.9", address) == 1,
+        "parse exact IPv4 host route");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET, address, &mask) == 0 &&
+        mask == (uint16_t)((1U << 15) | (1U << 14)),
+        "IPv4 /32 adds only the exact host source");
+    CHECK(inet_pton(AF_INET, "203.0.113.10", address) == 1,
+        "parse adjacent IPv4 host");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET, address, &mask) == 0 &&
+        mask == (uint16_t)(1U << 15),
+        "IPv4 /32 does not match an adjacent host");
+    CHECK(inet_pton(AF_INET6, "2001:db8::1", address) == 1,
+        "parse exact IPv6 host route");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET6, address, &mask) == 0 &&
+        mask == (uint16_t)((1U << 13) | (1U << 12)),
+        "IPv6 /0 and /128 both match the exact host");
+    CHECK(inet_pton(AF_INET6, "2001:db8::2", address) == 1,
+        "parse adjacent IPv6 host");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET6, address, &mask) == 0 &&
+        mask == (uint16_t)(1U << 13),
+        "IPv6 /128 does not match an adjacent host");
+    ip_rep_feed_trie_destroy(trie);
+    trie = NULL;
+
+    CHECK(ip_rep_feed_trie_build(NULL, 0, &trie) == 0 && trie != NULL,
+        "allow a valid empty trie");
+    CHECK(inet_pton(AF_INET, "192.0.2.1", address) == 1,
+        "parse lookup for empty trie");
+    CHECK(ip_rep_feed_trie_lookup(trie, AF_INET, address, &mask) == 0 &&
+        mask == 0, "empty trie returns no source matches");
+    ip_rep_feed_trie_destroy(trie);
+    trie = NULL;
+
     puts("PASS: bounded IPv4/IPv6 CIDR trie, overlapping-prefix source masks and invalid-input rejection");
     return 0;
 }
