@@ -91,6 +91,30 @@ main(void)
         selected, 3, &selected_count) == -1 && selected_count == 0,
         "source count above hard maximum is rejected");
 
-    puts("PASS: bounded feed refresh batches, approval filtering, retry cooldown and duplicate rejection");
+    approvals[1].download_approved = 1;
+    approvals[1].state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    entries[3].retry_after = 0;
+    {
+        size_t next_cursor = 99;
+
+        CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 1000, 2,
+            2, selected, 3, &selected_count, &next_cursor) == 0 &&
+            selected_count == 2 && selected[0] == 2 && selected[1] == 3 &&
+            next_cursor == 0,
+            "round-robin cursor starts at requested source and wraps");
+
+        CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 1000, 2,
+            next_cursor, selected, 3, &selected_count, &next_cursor) == 0 &&
+            selected_count == 2 && selected[0] == 0 && selected[1] == 1 &&
+            next_cursor == 2,
+            "successive batches rotate without starving later sources");
+
+        CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 1000, 2,
+            4, selected, 3, &selected_count, &next_cursor) == -1 &&
+            selected_count == 0 && next_cursor == 4,
+            "out-of-range cursor is rejected without changing cursor");
+    }
+
+    puts("PASS: fair bounded feed refresh batches, approval filtering, retry cooldown and duplicate rejection");
     return 0;
 }
