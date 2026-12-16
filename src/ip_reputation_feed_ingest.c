@@ -2,6 +2,7 @@
 
 #include "ip_reputation_feed.h"
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_download.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -46,5 +47,38 @@ ip_rep_feed_ingest_approved(
 
 done:
     free(prefixes);
+    return result;
+}
+
+int
+ip_rep_feed_acquire_approved(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, size_t *prefix_count)
+{
+    unsigned char *feed;
+    size_t feed_length = 0;
+    int result;
+
+    if (metadata)
+        memset(metadata, 0, sizeof(*metadata));
+    if (prefix_count)
+        *prefix_count = 0;
+    if (!approval || !metadata || !prefix_count || now <= 0 ||
+        approval->max_bytes == 0 ||
+        approval->max_bytes > IP_REP_FEED_APPROVAL_MAX_BYTES)
+        return -1;
+
+    feed = malloc(approval->max_bytes);
+    if (!feed)
+        return -1;
+
+    result = ip_rep_feed_download_https(approval, now, feed,
+        approval->max_bytes, &feed_length);
+    if (result == 0)
+        result = ip_rep_feed_ingest_approved(approval, now, now, feed,
+            feed_length, metadata, prefix_count);
+
+    memset(feed, 0, approval->max_bytes);
+    free(feed);
     return result;
 }
