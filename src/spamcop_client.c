@@ -17,6 +17,7 @@ typedef unsigned long u_long;
 #include <resolv.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 int
 spamcop_build_query(const char *address, char *query, unsigned long query_size)
