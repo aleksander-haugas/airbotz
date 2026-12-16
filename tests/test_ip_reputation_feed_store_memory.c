@@ -141,6 +141,9 @@ main(void)
         ip_rep_feed_store_source_count(&store) == 0 &&
         ip_rep_feed_store_prefix_count(&store) == 0,
         "expiry releases all source and prefix memory");
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77",
+        metadata.expires_at, &groups) == 0 && groups == 0,
+        "expired index no longer reports removed prefixes");
 
     CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == 0,
         "reload first current approved snapshot for removal test");
@@ -150,10 +153,16 @@ main(void)
         ip_rep_feed_store_source_count(&store) == 1 &&
         ip_rep_feed_store_prefix_count(&store) == 2,
         "explicit source removal releases only its memory");
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
+        &groups) == 0 && groups == 1,
+        "index retains matching prefixes from the remaining source");
     CHECK(ip_rep_feed_store_remove(&store, second_approval.source_id) == 0 &&
         ip_rep_feed_store_source_count(&store) == 0 &&
         ip_rep_feed_store_prefix_count(&store) == 0,
         "remove final source and release remaining memory");
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
+        &groups) == 0 && groups == 0,
+        "empty index no longer reports removed prefixes");
     CHECK(ip_rep_feed_store_remove(&store, approval.source_id) == -1,
         "removing absent source is reported");
 
