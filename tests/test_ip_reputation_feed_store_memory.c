@@ -104,6 +104,10 @@ main(void)
         ip_rep_feed_store_prefix_count(&store) == 0,
         "withdrawn reputation approval immediately removes active source");
 
+    approval.reputation_approved = 1;
+    approval.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
+    CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == 0,
+        "reload approved source before expiry checks");
     CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 87450,
         &matches) == 0 && matches == 0,
         "expired feed is ignored during lookup");
