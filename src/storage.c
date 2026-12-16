@@ -2126,6 +2126,7 @@ storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
 
     if (length)
         *length = 0;
+    errno = 0;
     rc = storage_load_ip_reputation_feed_snapshot(source_id, data,
         capacity, length);
     if (rc == 0)
