@@ -2116,3 +2116,21 @@ storage_load_ip_reputation_feed_snapshot(const char *source_id, void *data,
     *length = used;
     return 0;
 }
+
+int
+storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
+                                         void *data, size_t capacity,
+                                         size_t *length)
+{
+    int rc;
+
+    if (length)
+        *length = 0;
+    rc = storage_load_ip_reputation_feed_snapshot(source_id, data,
+        capacity, length);
+    if (rc == 0)
+        return 0;
+    if (errno == ENOENT)
+        return 1;
+    return -1;
+}
