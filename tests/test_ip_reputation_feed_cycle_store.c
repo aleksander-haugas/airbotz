@@ -1,5 +1,6 @@
 #include "ip_reputation_feed_cycle_store.h"
 #include "storage.h"
+#include "ip_reputation_feed_approval.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,9 @@ main(void)
     char directory[] = "/tmp/airbotz-feed-cycle-store.XXXXXX";
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
+    struct ip_rep_feed_approval approvals[3];
+    struct ip_rep_feed_batch_entry entries[3];
+    struct ip_rep_feed_cycle_state states[3];
     size_t count = 0;
 
     memset(input, 0, sizeof(input));
@@ -59,6 +63,35 @@ main(void)
     memset(output, 0xA5, sizeof(output));
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "corrupt state rejected");
+
+    memset(approvals, 0, sizeof(approvals));
+    strcpy(approvals[0].source_id, "evil_feed01");
+    strcpy(approvals[1].source_id, "ipsum_daily");
+    strcpy(approvals[2].source_id, "new_feed001");
+    memset(entries, 0, sizeof(entries));
+    entries[0].approval = &approvals[0];
+    entries[1].approval = &approvals[1];
+    entries[2].approval = &approvals[2];
+    memset(states, 0x5A, sizeof(states));
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == 0,
+        "restore source-keyed state after catalogue reorder");
+    CHECK(states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        states[0].last_success_at == 1200 &&
+        states[1].last_result == IP_REP_FEED_CYCLE_RETRY &&
+        states[1].retry_after == 1600 &&
+        states[2].last_result == IP_REP_FEED_CYCLE_NONE &&
+        states[2].last_attempt_at == 0,
+        "match existing sources by ID and initialize new source");
+    states[2].last_result = IP_REP_FEED_CYCLE_SUCCESS;
+    states[2].last_attempt_at = 1300;
+    states[2].last_success_at = 1300;
+    CHECK(ip_rep_feed_cycle_store_save_for_entries(entries, states, 3) == 0,
+        "save states associated with current source IDs");
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == 0 &&
+        states[2].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        states[2].last_success_at == 1300,
+        "source-keyed state round trip");
+
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
     return 0;
