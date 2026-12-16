@@ -47,12 +47,13 @@ int ip_rep_feed_store_remove(struct ip_rep_feed_store *store,
 size_t ip_rep_feed_store_expire(struct ip_rep_feed_store *store, time_t now);
 
 /*
- * Count distinct loaded sources containing an IPv4 or IPv6 address.
- * Returns 0 on a valid query (including no matches), -1 on invalid input.
- * Expired entries are ignored even before an explicit expire() call.
+ * Count distinct independence groups containing an IPv4 or IPv6 address.
+ * Multiple feeds sharing one provenance group count once. Returns 0 on a
+ * valid query (including no matches), -1 on invalid input. Expired entries
+ * are ignored even before an explicit expire() call.
  */
 int ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
-    const char *address, time_t now, size_t *source_matches);
+    const char *address, time_t now, size_t *independent_groups);
 
 size_t ip_rep_feed_store_source_count(const struct ip_rep_feed_store *store);
 size_t ip_rep_feed_store_prefix_count(const struct ip_rep_feed_store *store);
