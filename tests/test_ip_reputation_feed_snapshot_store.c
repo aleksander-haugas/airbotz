@@ -77,6 +77,16 @@ main(void)
         sizeof(feed) - 1U, 1100) == -1, "reject unapproved source");
     approval.download_approved = 1;
     approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    snprintf(approval.endpoint, sizeof(approval.endpoint),
+        "https://example.net/feeds/other.txt");
+    CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
+        sizeof(feed) - 1U, 1100) == -1, "reject endpoint mismatch");
+    snprintf(approval.endpoint, sizeof(approval.endpoint),
+        "https://example.net/feeds/ipsum.txt");
+    approval.max_bytes = 1;
+    CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
+        sizeof(feed) - 1U, 1100) == -1, "enforce approved byte limit");
+    approval.max_bytes = 4096;
     CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
         sizeof(feed) - 1U, 1100) == 0, "save explicitly approved snapshot");
     CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
