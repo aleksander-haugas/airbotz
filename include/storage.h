@@ -160,6 +160,10 @@ int storage_save_ip_reputation_feed_snapshot(const char *source_id,
 int storage_load_ip_reputation_feed_snapshot(const char *source_id,
                                              void *data, size_t capacity,
                                              size_t *length);
+/* Optional variant: 0 loaded, 1 absent (ENOENT), -1 invalid/corrupt/I/O error. */
+int storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
+                                             void *data, size_t capacity,
+                                             size_t *length);
 /* ARP gateway baseline: load returns 1 when no baseline exists. */
 int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
