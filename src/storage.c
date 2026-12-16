@@ -1999,3 +1999,120 @@ storage_save_ip_reputation_history(
     return atomic_writer("ip_reputation_history.list",
                          write_ip_reputation_history, &snapshot);
 }
+
+
+struct ip_reputation_feed_snapshot_data {
+    const void *bytes;
+    size_t length;
+};
+
+static int
+ip_reputation_feed_source_id_valid(const char *source_id)
+{
+    size_t i, length;
+
+    if (!source_id)
+        return 0;
+    length = strnlen(source_id, STORAGE_IP_REPUTATION_FEED_ID_LEN);
+    if (length == 0 || length == STORAGE_IP_REPUTATION_FEED_ID_LEN)
+        return 0;
+    for (i = 0; i < length; i++) {
+        unsigned char ch = (unsigned char)source_id[i];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
+              ch == '_' || ch == '-'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
+write_ip_reputation_feed_snapshot(FILE *f, const void *data)
+{
+    const struct ip_reputation_feed_snapshot_data *snapshot = data;
+
+    if (!f || !snapshot || !snapshot->bytes || snapshot->length == 0 ||
+        snapshot->length > STORAGE_IP_REPUTATION_FEED_MAX_BYTES)
+        return -1;
+    return fwrite(snapshot->bytes, 1, snapshot->length, f) ==
+           snapshot->length ? 0 : -1;
+}
+
+int
+storage_save_ip_reputation_feed_snapshot(const char *source_id,
+                                         const void *data, size_t length)
+{
+    char name[STORAGE_IP_REPUTATION_FEED_ID_LEN + 16];
+    struct ip_reputation_feed_snapshot_data snapshot;
+
+    if (!ip_reputation_feed_source_id_valid(source_id) || !data ||
+        length == 0 || length > STORAGE_IP_REPUTATION_FEED_MAX_BYTES) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (snprintf(name, sizeof(name), "ip_feed_%s.snapshot", source_id) >=
+        (int)sizeof(name)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    snapshot.bytes = data;
+    snapshot.length = length;
+    return atomic_writer(name, write_ip_reputation_feed_snapshot, &snapshot);
+}
+
+int
+storage_load_ip_reputation_feed_snapshot(const char *source_id, void *data,
+                                         size_t capacity, size_t *length)
+{
+    char name[STORAGE_IP_REPUTATION_FEED_ID_LEN + 16];
+    struct stat st;
+    unsigned char extra;
+    size_t used;
+    int fd, saved;
+
+    if (!ip_reputation_feed_source_id_valid(source_id) || !data ||
+        capacity == 0 || !length) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (snprintf(name, sizeof(name), "ip_feed_%s.snapshot", source_id) >=
+        (int)sizeof(name)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    fd = secure_file(name, 0);
+    if (fd < 0)
+        return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size <= 0 ||
+        (uintmax_t)st.st_size > STORAGE_IP_REPUTATION_FEED_MAX_BYTES ||
+        (uintmax_t)st.st_size > capacity) {
+        saved = errno ? errno : EINVAL;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    used = 0;
+    while (used < (size_t)st.st_size) {
+        ssize_t got = read(fd, (unsigned char *)data + used,
+                           (size_t)st.st_size - used);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0) {
+            saved = got == 0 ? EIO : errno;
+            (void)close(fd);
+            errno = saved;
+            return -1;
+        }
+        used += (size_t)got;
+    }
+    if (read(fd, &extra, 1) != 0) {
+        saved = errno ? errno : EIO;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    if (close(fd) != 0)
+        return -1;
+    *length = used;
+    return 0;
+}
