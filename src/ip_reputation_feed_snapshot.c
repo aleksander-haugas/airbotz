@@ -1,6 +1,7 @@
 #include "ip_reputation_feed_snapshot.h"
 
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <openssl/sha.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -97,7 +98,12 @@ static int digest_matches(const char *expected, const void *data, size_t length)
         hex[i * 2U + 1U] = digits[digest[i] & 15U];
     }
     hex[64] = '\0';
-    return strcmp(expected, hex) == 0;
+    for (i = 0; i < 64U; i++) {
+        if ((unsigned char)tolower((unsigned char)expected[i]) !=
+            (unsigned char)hex[i])
+            return 0;
+    }
+    return expected[64] == '\\0';
 }
 
 static int prefix_count_matches(const void *feed, size_t length, size_t expected)
