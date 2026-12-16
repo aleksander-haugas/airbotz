@@ -2,6 +2,7 @@
 #define AIRBOTZ_IP_REPUTATION_FEED_SNAPSHOT_H
 
 #include "ip_reputation_feed_metadata.h"
+#include "ip_reputation_feed_approval.h"
 
 #include "storage.h"
 
@@ -13,8 +14,18 @@ int ip_rep_feed_snapshot_encode(const struct ip_rep_feed_metadata *metadata,
 int ip_rep_feed_snapshot_decode(const void *snapshot, size_t snapshot_length,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length);
+
+/*
+ * Low-level persistence primitive for already validated internal callers.
+ * External acquisition paths must use save_approved() so the source review,
+ * endpoint, provenance, resource limits and expiry are checked first.
+ */
 int ip_rep_feed_snapshot_save(const struct ip_rep_feed_metadata *metadata,
     const void *feed, size_t feed_length);
+int ip_rep_feed_snapshot_save_approved(
+    const struct ip_rep_feed_approval *approval,
+    const struct ip_rep_feed_metadata *metadata, const void *feed,
+    size_t feed_length, time_t now);
 int ip_rep_feed_snapshot_load(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length);
