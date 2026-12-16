@@ -16,21 +16,78 @@ bounded_nonempty(const char *value, size_t capacity)
 static int
 safe_https_url(const char *url, size_t capacity)
 {
-    size_t i, length;
+    const char *authority, *authority_end, *host_end, *p;
+    size_t length, host_length, label_length;
+    unsigned long port = 443;
+    int has_dot = 0;
 
     if (!bounded_nonempty(url, capacity) ||
         strncmp(url, "https://", 8) != 0)
         return 0;
     length = strlen(url);
-    if (length <= 8 || url[8] == '/' || url[8] == '.' ||
-        url[length - 1] == '/' || url[length - 1] == '.')
+    if (length <= 8 || url[length - 1] == '/' ||
+        url[length - 1] == '.')
         return 0;
-    for (i = 8; i < length; i++) {
-        unsigned char ch = (unsigned char)url[i];
-        if (ch <= 0x20 || ch == 0x7f || ch == '@' ||
-            ch == '?' || ch == '#')
+
+    authority = url + 8;
+    authority_end = authority + strcspn(authority, "/");
+    if (authority_end == authority)
+        return 0;
+    for (p = authority; p < url + length; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch <= 0x20 || ch >= 0x7f || ch == '@' ||
+            ch == '?' || ch == '#' || ch == '\\\\')
             return 0;
     }
+
+    host_end = authority_end;
+    for (p = authority; p < authority_end; p++) {
+        if (*p == ':') {
+            const char *digit;
+            if (host_end != authority_end)
+                return 0;
+            host_end = p;
+            if (p + 1 == authority_end)
+                return 0;
+            port = 0;
+            for (digit = p + 1; digit < authority_end; digit++) {
+                if (*digit < '0' || *digit > '9')
+                    return 0;
+                port = port * 10U + (unsigned long)(*digit - '0');
+                if (port > 65535U)
+                    return 0;
+            }
+            if (port == 0)
+                return 0;
+            break;
+        }
+    }
+
+    host_length = (size_t)(host_end - authority);
+    if (host_length == 0 || host_length > 253U)
+        return 0;
+    label_length = 0;
+    for (p = authority; p < host_end; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch == '.') {
+            if (label_length == 0 || label_length > 63U ||
+                p[-1] == '-')
+                return 0;
+            has_dot = 1;
+            label_length = 0;
+        } else {
+            if (!((ch >= 'a' && ch <= 'z') ||
+                  (ch >= 'A' && ch <= 'Z') ||
+                  (ch >= '0' && ch <= '9') || ch == '-'))
+                return 0;
+            if (label_length == 0 && ch == '-')
+                return 0;
+            label_length++;
+        }
+    }
+    if (label_length == 0 || label_length > 63U ||
+        host_end[-1] == '-' || !has_dot)
+        return 0;
     return 1;
 }
 
