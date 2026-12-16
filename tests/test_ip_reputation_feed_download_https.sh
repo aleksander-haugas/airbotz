@@ -1,0 +1,58 @@
+#!/bin/sh
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: $0 path-to-test-binary" >&2
+    exit 2
+fi
+
+test_binary=$1
+tmpdir=$(mktemp -d /tmp/airbotz-feed-https.XXXXXX) || exit 1
+server_pid=
+
+cleanup()
+{
+    if [ -n "$server_pid" ]; then
+        kill "$server_pid" 2>/dev/null
+        wait "$server_pid" 2>/dev/null
+    fi
+    rm -rf "$tmpdir"
+}
+trap cleanup EXIT HUP INT TERM
+
+openssl req -x509 -newkey rsa:2048 -nodes \
+    -keyout "$tmpdir/server.key" \
+    -out "$tmpdir/server.crt" \
+    -days 1 -subj "/CN=127.0.0.1" \
+    -addext "subjectAltName=IP:127.0.0.1" \
+    -addext "basicConstraints=critical,CA:TRUE" >/dev/null 2>&1
+
+: > "$tmpdir/ready"
+python3 tests/feed_https_test_server.py "$tmpdir/ready" \
+    "$tmpdir/server.crt" "$tmpdir/server.key" &
+server_pid=$!
+
+attempt=0
+while [ ! -s "$tmpdir/ready" ] && [ "$attempt" -lt 50 ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+
+if [ ! -s "$tmpdir/ready" ]; then
+    echo "FAIL: local HTTPS fixture did not start" >&2
+    exit 1
+fi
+
+port=$(cat "$tmpdir/ready")
+base="https://127.0.0.1:$port"
+
+AIRBOTZ_TEST_HTTPS_BASE="$base" \
+CURL_CA_BUNDLE="$tmpdir/server.crt" \
+    "$test_binary"
+
+: > "$tmpdir/untrusted-ca.pem"
+AIRBOTZ_TEST_HTTPS_BASE="$base" \
+AIRBOTZ_TEST_TLS_REJECT=1 \
+CURL_CA_BUNDLE="$tmpdir/untrusted-ca.pem" \
+    "$test_binary"
+
+echo "PASS: local HTTPS fixture lifecycle and TLS trust enforcement"
