@@ -1,4 +1,5 @@
 #!/bin/sh
+set -e
 
 if [ "$#" -ne 1 ]; then
     echo "usage: $0 path-to-test-binary" >&2
