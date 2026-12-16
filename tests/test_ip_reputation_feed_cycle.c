@@ -80,7 +80,7 @@ main(void)
         "reset sources return to fair bounded scheduling");
 
     CHECK(ip_rep_feed_cycle_record(&states[0], IP_REP_FEED_CYCLE_RETRY,
-        1200, 60, 3600) == -1,
+        1049, 60, 3600) == -1,
         "out-of-order result timestamp is rejected");
     CHECK(ip_rep_feed_cycle_record(&states[0], IP_REP_FEED_CYCLE_RETRY,
         1300, 0, 3600) == -1,
