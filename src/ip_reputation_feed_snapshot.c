@@ -103,7 +103,7 @@ static int digest_matches(const char *expected, const void *data, size_t length)
             (unsigned char)hex[i])
             return 0;
     }
-    return expected[64] == '\\0';
+    return expected[64] == '\0';
 }
 
 static int prefix_count_matches(const void *feed, size_t length, size_t expected)
