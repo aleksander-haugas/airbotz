@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", m); return 1; } } while (0)
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", m); return 1; } } while (0)
 
 static void
 make_approval(struct ip_rep_feed_approval *a, const char *id)
