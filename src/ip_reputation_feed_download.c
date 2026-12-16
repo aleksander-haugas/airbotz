@@ -77,6 +77,7 @@ ip_rep_feed_download_https(
     sink.overflow = 0;
 
     curl_easy_setopt(curl, CURLOPT_URL, approval->endpoint);
+    curl_easy_setopt(curl, CURLOPT_PROXY, "");
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_feed);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
