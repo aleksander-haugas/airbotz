@@ -1,12 +1,13 @@
 #!/bin/sh
 set -e
 
-if [ "$#" -ne 1 ]; then
-    echo "usage: $0 path-to-test-binary" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "usage: $0 path-to-test-binary [path-to-acquisition-test-binary]" >&2
     exit 2
 fi
 
 test_binary=$1
+acquisition_test_binary=${2-}
 tmpdir=$(mktemp -d /tmp/airbotz-feed-https.XXXXXX) || exit 1
 server_pid=
 
@@ -49,6 +50,12 @@ base="https://127.0.0.1:$port"
 AIRBOTZ_TEST_HTTPS_BASE="$base" \
 AIRBOTZ_TEST_CAINFO="$tmpdir/server.crt" \
     "$test_binary"
+
+if [ -n "$acquisition_test_binary" ]; then
+    AIRBOTZ_TEST_HTTPS_BASE="$base" \
+    AIRBOTZ_TEST_CAINFO="$tmpdir/server.crt" \
+        "$acquisition_test_binary"
+fi
 
 : > "$tmpdir/untrusted-ca.pem"
 AIRBOTZ_TEST_HTTPS_BASE="$base" \
