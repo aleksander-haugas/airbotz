@@ -1,6 +1,39 @@
 #include "ip_reputation_feed_batch.h"
 
+#include <stdint.h>
 #include <string.h>
+
+int
+ip_rep_feed_retry_deadline(time_t now, unsigned failure_count,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    time_t *retry_after)
+{
+    uintmax_t delay;
+    unsigned remaining;
+
+    if (!retry_after)
+        return -1;
+    *retry_after = 0;
+    if (now <= 0 || failure_count == 0 || base_delay_seconds == 0 ||
+        max_delay_seconds < base_delay_seconds ||
+        max_delay_seconds > IP_REP_FEED_BATCH_MAX_RETRY_SECONDS)
+        return -1;
+
+    delay = base_delay_seconds;
+    remaining = failure_count - 1U;
+    while (remaining > 0 && delay < max_delay_seconds) {
+        if (delay > (uintmax_t)max_delay_seconds / 2U) {
+            delay = max_delay_seconds;
+            break;
+        }
+        delay *= 2U;
+        remaining--;
+    }
+    if ((uintmax_t)now > (uintmax_t)INT64_MAX - delay)
+        return -1;
+    *retry_after = (time_t)((uintmax_t)now + delay);
+    return 0;
+}
 
 int
 ip_rep_feed_scheduler_plan_batch_cursor(
@@ -15,10 +48,6 @@ ip_rep_feed_scheduler_plan_batch_cursor(
         return -1;
     *selected_count = 0;
     *next_cursor = start_cursor;
-    /*
-     * Clear a bounded output buffer even when another input is invalid.
-     * Never trust an unbounded caller-supplied capacity for memset().
-     */
     if (selected_indexes &&
         selected_capacity <= IP_REP_FEED_BATCH_MAX_SOURCES)
         memset(selected_indexes, 0,
@@ -33,7 +62,6 @@ ip_rep_feed_scheduler_plan_batch_cursor(
         selected_capacity > IP_REP_FEED_BATCH_MAX_SOURCES)
         return -1;
 
-    /* Validate the entire input before producing any partial plan. */
     for (i = 0; i < entry_count; i++) {
         struct ip_rep_feed_refresh_plan plan;
 
