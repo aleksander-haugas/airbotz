@@ -67,10 +67,38 @@ ip_rep_aggregate(enum ip_rep_category category,
         const struct ip_rep_observation *observation = &observations[i];
         const struct ip_rep_source *source;
         size_t j;
+        int superseded = 0;
         int already_counted = 0;
 
         source = ip_rep_source_find(observation->source_id);
         if (!source || !source->enabled || source->category != category)
+            continue;
+
+        /*
+         * An input may contain repeated observations or multiple logical
+         * sources sharing provenance. Select the newest observation in the
+         * independence group before counting it. Equal timestamps retain
+         * the first entry, making aggregation deterministic.
+         */
+        for (j = 0; j < observation_count; j++) {
+            const struct ip_rep_source *other_source;
+
+            if (j == i)
+                continue;
+            other_source = ip_rep_source_find(observations[j].source_id);
+            if (!other_source || !other_source->enabled ||
+                other_source->category != category ||
+                strcmp(other_source->independence_group,
+                       source->independence_group) != 0)
+                continue;
+            if (observations[j].checked_at > observation->checked_at ||
+                (observations[j].checked_at == observation->checked_at &&
+                 j < i)) {
+                superseded = 1;
+                break;
+            }
+        }
+        if (superseded)
             continue;
 
         for (j = 0; j < counted_count; j++) {
