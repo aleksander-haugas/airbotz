@@ -87,6 +87,22 @@ main(void)
         "https://example.net/feed?token=x");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500), "URL query rejected");
     a = valid_record();
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://example.net:99999/feed");
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500), "invalid port rejected");
+    a = valid_record();
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://-example.net/feed");
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500), "invalid hostname label rejected");
+    a = valid_record();
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://example.net\\\\feed");
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500), "backslash URL rejected");
+    a = valid_record();
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://example..net/feed");
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500), "empty hostname label rejected");
+    a = valid_record();
     a.max_bytes = IP_REP_FEED_APPROVAL_MAX_BYTES + 1U;
     CHECK(!ip_rep_feed_approval_valid(&a, 1500), "byte limit enforced");
     a = valid_record();
