@@ -78,6 +78,19 @@ main(void)
             "future-dated observation cannot suppress the latest valid result");
     }
 
+    {
+        struct ip_rep_observation invalid_time[] = {
+            { "spamcop_scbl", IP_REP_STATUS_ERROR, 300, 0 },
+            { "spamcop_scbl", IP_REP_STATUS_STALE, 0, 0 }
+        };
+
+        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, invalid_time, 2,
+            250, &summary) == 0, "aggregate invalid-timestamp observations");
+        CHECK(summary.error_sources == 0 && summary.stale_sources == 0 &&
+              summary.evaluated_sources == 0,
+            "future or missing timestamps never contribute to aggregate counters");
+    }
+
     observations[0].fresh_until = 1000;
     CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
         200, NULL) == -1, "reject null summary");
