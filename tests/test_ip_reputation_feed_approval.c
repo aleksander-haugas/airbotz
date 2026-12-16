@@ -16,15 +16,15 @@ valid_record(void)
     struct ip_rep_feed_approval a;
 
     memset(&a, 0, sizeof(a));
-    strlcpy(a.source_id, "stamparm_ipsum", sizeof(a.source_id));
-    strlcpy(a.endpoint, "https://example.net/feed.txt", sizeof(a.endpoint));
-    strlcpy(a.independence_group, "stamparm_original",
-        sizeof(a.independence_group));
-    strlcpy(a.license, "CC-BY-4.0", sizeof(a.license));
-    strlcpy(a.attribution, "stamparm/ipsum", sizeof(a.attribution));
-    strlcpy(a.reviewer, "security-review", sizeof(a.reviewer));
-    strlcpy(a.evidence_url, "https://example.net/license",
-        sizeof(a.evidence_url));
+    snprintf(a.source_id, sizeof(a.source_id), "%s", "stamparm_ipsum");
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s", "https://example.net/feed.txt");
+    snprintf(a.independence_group, sizeof(a.independence_group), "%s",
+        "stamparm_original");
+    snprintf(a.license, sizeof(a.license), "%s", "CC-BY-4.0");
+    snprintf(a.attribution, sizeof(a.attribution), "%s", "stamparm/ipsum");
+    snprintf(a.reviewer, sizeof(a.reviewer), "%s", "security-review");
+    snprintf(a.evidence_url, sizeof(a.evidence_url), "%s",
+        "https://example.net/license");
     a.reviewed_at = 1000;
     a.next_review_at = 2000;
     a.max_bytes = 65536;
@@ -66,21 +66,21 @@ main(void)
         "suspended record cannot remain enabled");
 
     a = valid_record();
-    strlcpy(a.source_id, "dnsbl_directory", sizeof(a.source_id));
+    snprintf(a.source_id, sizeof(a.source_id), "%s", "dnsbl_directory");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500),
         "directory cannot be approved as a feed");
     a = valid_record();
-    strlcpy(a.independence_group, "unreviewed",
-        sizeof(a.independence_group));
+    snprintf(a.independence_group, sizeof(a.independence_group), "%s",
+        "unreviewed");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500),
         "unreviewed independence group");
     a = valid_record();
-    strlcpy(a.endpoint, "https://user@example.net/feed",
-        sizeof(a.endpoint));
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://user@example.net/feed");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500), "URL userinfo rejected");
     a = valid_record();
-    strlcpy(a.endpoint, "https://example.net/feed?token=x",
-        sizeof(a.endpoint));
+    snprintf(a.endpoint, sizeof(a.endpoint), "%s",
+        "https://example.net/feed?token=x");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500), "URL query rejected");
     a = valid_record();
     a.max_bytes = IP_REP_FEED_APPROVAL_MAX_BYTES + 1U;
