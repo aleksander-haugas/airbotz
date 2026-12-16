@@ -48,7 +48,7 @@ main(void)
     CHECK(length == 3 && memcmp(output, "abc", 3) == 0,
         "initial chunk content");
     CHECK(ip_rep_feed_download_append(output, sizeof(output), &length,
-        "defgh", 5) != 0, "reject chunk beyond capacity");
+        "defghi", 6) != 0, "reject chunk beyond capacity");
     CHECK(length == 3 && memcmp(output, "abc", 3) == 0,
         "overflow preserves prior content and length");
     CHECK(ip_rep_feed_download_append(output, sizeof(output), &length,
