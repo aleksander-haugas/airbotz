@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 int
 ip_rep_scheduler_plan(const char *source_id, time_t now,
@@ -70,4 +71,34 @@ ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
     if (remaining == 0 && reset_at > now)
         return 0;
     return 1;
+}
+
+
+unsigned
+ip_rep_scheduler_quota_interval(long limit, long remaining,
+                                time_t reset_at, time_t now,
+                                unsigned minimum_interval_seconds)
+{
+    uintmax_t seconds_left, automatic_budget, interval;
+
+    if (minimum_interval_seconds == 0)
+        return 0;
+    if (limit <= 0 || remaining < 0 || remaining > limit ||
+        reset_at <= now || now <= 0)
+        return minimum_interval_seconds;
+
+    /* Keep at least half of the observed remaining quota for manual use. */
+    automatic_budget = (uintmax_t)remaining / 2U;
+    if (automatic_budget == 0)
+        return UINT_MAX;
+
+    seconds_left = (uintmax_t)(reset_at - now);
+    interval = seconds_left / automatic_budget;
+    if (seconds_left % automatic_budget != 0)
+        interval++;
+    if (interval < minimum_interval_seconds)
+        interval = minimum_interval_seconds;
+    if (interval > UINT_MAX)
+        return UINT_MAX;
+    return (unsigned)interval;
 }
