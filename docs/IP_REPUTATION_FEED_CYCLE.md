@@ -76,9 +76,11 @@ The future daemon integration must follow this order:
    Expired, suspended, download-only, malformed or tampered snapshots do not
    contribute.
 
-The current cycle store exposes a fail-closed restore API, but the daemon does
-not yet have an approval-policy store or an explicit absent-versus-corrupt
-state result. Those are prerequisites, not reasons to weaken the restore API.
+The cycle-store restore API now distinguishes a missing first-run snapshot
+(return 1 and zero-initialized state) from a corrupt or inaccessible snapshot
+(return -1 without modifying caller state). The daemon does not yet have an
+approval-policy store or a per-source durable executor. Those remain
+prerequisites, not reasons to weaken the restore API.
 
 ## Per-tick execution and persistence
 
