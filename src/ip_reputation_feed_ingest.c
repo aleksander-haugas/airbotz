@@ -82,3 +82,61 @@ ip_rep_feed_acquire_approved(
     free(feed);
     return result;
 }
+
+int
+ip_rep_feed_restore_approved(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata,
+    struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
+    size_t *prefix_count)
+{
+    struct ip_rep_feed_metadata restored_metadata;
+    unsigned char *feed = NULL;
+    size_t feed_length = 0, parsed_count = 0;
+    int result = -1;
+
+    if (prefix_count)
+        *prefix_count = 0;
+    if (metadata)
+        memset(metadata, 0, sizeof(*metadata));
+    if (!approval || !metadata || !prefixes || !prefix_count ||
+        prefix_capacity == 0 ||
+        prefix_capacity > IP_REP_FEED_MAX_PREFIXES ||
+        approval->max_prefixes == 0 ||
+        approval->max_prefixes > IP_REP_FEED_MAX_PREFIXES ||
+        prefix_capacity > approval->max_prefixes ||
+        approval->max_bytes == 0 ||
+        approval->max_bytes > IP_REP_FEED_APPROVAL_MAX_BYTES ||
+        now <= 0)
+        return -1;
+
+    memset(prefixes, 0, prefix_capacity * sizeof(*prefixes));
+    feed = malloc(approval->max_bytes);
+    if (!feed)
+        return -1;
+
+    if (ip_rep_feed_snapshot_load_approved(approval, now,
+            &restored_metadata, feed, approval->max_bytes,
+            &feed_length) != 0)
+        goto done;
+
+    if (restored_metadata.prefix_count > prefix_capacity ||
+        ip_rep_feed_parse((const char *)feed, feed_length, prefixes,
+            prefix_capacity, &parsed_count) != 0 ||
+        parsed_count != restored_metadata.prefix_count)
+        goto done;
+
+    *metadata = restored_metadata;
+    *prefix_count = parsed_count;
+    result = 0;
+
+done:
+    if (result != 0) {
+        memset(prefixes, 0, prefix_capacity * sizeof(*prefixes));
+        memset(metadata, 0, sizeof(*metadata));
+        *prefix_count = 0;
+    }
+    memset(feed, 0, approval->max_bytes);
+    free(feed);
+    return result;
+}
