@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "ip_reputation_feed_catalog.h"
+#include "ip_reputation_feed.h"
 
 #define IP_REP_FEED_APPROVAL_REVIEWER_LEN 64U
 #define IP_REP_FEED_APPROVAL_LICENSE_LEN 64U
