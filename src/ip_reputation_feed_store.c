@@ -205,7 +205,7 @@ address_matches_prefix(const unsigned char *address,
 
 int
 ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
-    const char *address, time_t now, size_t *source_matches)
+    const char *address, time_t now, size_t *independent_groups)
 {
     unsigned char binary[16];
     const char *matched_groups[IP_REP_FEED_STORE_MAX_SOURCES];
