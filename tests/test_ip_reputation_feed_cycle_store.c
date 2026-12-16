@@ -13,7 +13,7 @@ main(void)
 {
     char directory[] = "/tmp/airbotz-feed-cycle-store.XXXXXX";
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
-    static const char malformed[] = "ABFC1\\t1\\nmalformed\\n";
+    static const char malformed[] = "ABFC1\t1\nmalformed\n";
     size_t count = 0;
 
     memset(input, 0, sizeof(input));
@@ -55,7 +55,7 @@ main(void)
         "failed save preserves previous snapshot");
 
     CHECK(storage_save_ip_reputation_feed_snapshot("cycle_state",
-        "ABFC1\t1\nmalformed\n", 17) == 0, "write malformed stored state");
+        malformed, sizeof(malformed) - 1U) == 0, "write malformed stored state");
     memset(output, 0xA5, sizeof(output));
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "corrupt state rejected");
