@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <limits.h>
 
 int
 main(void)
@@ -27,6 +28,11 @@ main(void)
     assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, 1001, 2000, 1000) == 0);
     assert(ip_rep_scheduler_quota_allows_dispatch(7, 1000, -1, 2000, 1000) == 0);
     assert(ip_rep_scheduler_quota_allows_dispatch(3, 1000, 0, 2000, 1000) == 1);
+    assert(ip_rep_scheduler_quota_interval(1000, 779, 50000, 1000, 300) == 300);
+    assert(ip_rep_scheduler_quota_interval(1000, 10, 4600, 1000, 300) == 720);
+    assert(ip_rep_scheduler_quota_interval(1000, 1, 4600, 1000, 300) == UINT_MAX);
+    assert(ip_rep_scheduler_quota_interval(1000, 10, 900, 1000, 300) == 300);
+    assert(ip_rep_scheduler_quota_interval(1000, 10, 4600, 1000, 0) == 0);
 
     assert(mkdtemp(dir) != NULL);
     assert(rmdir(dir) == 0);
