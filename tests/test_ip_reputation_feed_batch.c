@@ -1,0 +1,96 @@
+#include "ip_reputation_feed_batch.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", m); return 1; } } while (0)
+
+static void
+make_approval(struct ip_rep_feed_approval *a, const char *id)
+{
+    memset(a, 0, sizeof(*a));
+    snprintf(a->source_id, sizeof(a->source_id), "%s", id);
+    snprintf(a->endpoint, sizeof(a->endpoint), "https://example.net/feed.txt");
+    snprintf(a->independence_group, sizeof(a->independence_group), "%s", id);
+    snprintf(a->license, sizeof(a->license), "CC-BY-4.0");
+    snprintf(a->attribution, sizeof(a->attribution), "feed attribution");
+    snprintf(a->reviewer, sizeof(a->reviewer), "reviewer");
+    snprintf(a->evidence_url, sizeof(a->evidence_url), "https://example.net/license");
+    a->reviewed_at = 900;
+    a->next_review_at = 5000;
+    a->max_bytes = 4096;
+    a->max_prefixes = 128;
+    a->ttl_seconds = 86400;
+    a->download_approved = 1;
+    a->state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+}
+
+int
+main(void)
+{
+    struct ip_rep_feed_approval approvals[4];
+    struct ip_rep_feed_batch_entry entries[4];
+    size_t selected[3], selected_count = 99;
+
+    make_approval(&approvals[0], "stamparm_ipsum");
+    make_approval(&approvals[1], "bitwire_ipblocklist");
+    make_approval(&approvals[2], "iamshab_malicious_ips");
+    make_approval(&approvals[3], "criminalip_c2_daily");
+
+    memset(entries, 0, sizeof(entries));
+    entries[0].approval = &approvals[0];
+    entries[0].refresh_interval_seconds = 3600;
+    entries[1].approval = &approvals[1];
+    entries[1].refresh_interval_seconds = 3600;
+    entries[1].retry_after = 1200;
+    entries[2].approval = &approvals[2];
+    entries[2].refresh_interval_seconds = 3600;
+    entries[2].retry_after = 900;
+    entries[3].approval = &approvals[3];
+    entries[3].refresh_interval_seconds = 3600;
+
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 2,
+        selected, 3, &selected_count) == 0 &&
+        selected_count == 2 && selected[0] == 0 && selected[1] == 2,
+        "due sources selected in stable order while retry cooldown is honored");
+
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 1,
+        selected, 3, &selected_count) == 0 &&
+        selected_count == 1 && selected[0] == 0,
+        "dispatch batch limit bounds selected sources");
+
+    approvals[1].download_approved = 0;
+    approvals[1].state = IP_REP_FEED_APPROVAL_REVIEWED;
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 3,
+        selected, 3, &selected_count) == 0 &&
+        selected_count == 3 && selected[0] == 0 &&
+        selected[1] == 2 && selected[2] == 3,
+        "unapproved source is excluded without blocking other sources");
+
+    entries[3].retry_after = 2000;
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 3,
+        selected, 3, &selected_count) == 0 &&
+        selected_count == 2,
+        "future retry time suppresses repeated attempts");
+
+    entries[2].approval = &approvals[0];
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 3,
+        selected, 3, &selected_count) == -1 && selected_count == 0,
+        "duplicate source identifiers reject the plan");
+
+    entries[2].approval = &approvals[2];
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 9,
+        selected, 3, &selected_count) == -1 && selected_count == 0,
+        "dispatch limit above hard maximum is rejected");
+
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 4, 1000, 3,
+        selected, 2, &selected_count) == -1 && selected_count == 0,
+        "insufficient output capacity is rejected");
+
+    CHECK(ip_rep_feed_scheduler_plan_batch(entries, 33, 1000, 3,
+        selected, 3, &selected_count) == -1 && selected_count == 0,
+        "source count above hard maximum is rejected");
+
+    puts("PASS: bounded feed refresh batches, approval filtering, retry cooldown and duplicate rejection");
+    return 0;
+}
