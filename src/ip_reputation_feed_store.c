@@ -278,6 +278,10 @@ ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
     else
         return -1;
 
+    if (!store->index) {
+        *independent_groups = 0;
+        return 0;
+    }
     if (ip_rep_feed_trie_lookup(store->index, family, binary,
             &source_mask) != 0)
         return -1;
