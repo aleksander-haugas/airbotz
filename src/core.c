@@ -12382,51 +12382,41 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
     struct ip_rep_schedule_batch batch;
     time_t now = time(NULL);
     unsigned effective_interval = min_interval_seconds;
+    enum ip_rep_quota_state quota_state = IP_REP_QUOTA_UNKNOWN;
+    int is_abuseipdb = strcmp(source_id, "abuseipdb") == 0;
     int request_rc, pending_rc;
 
-    if (strcmp(source_id, "abuseipdb") == 0 &&
-        (ip_rep_abuseipdb_quota_headers &
-            (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
-             ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
-             ABUSEIPDB_RATE_LIMIT_HEADER_RESET)) ==
-            (ABUSEIPDB_RATE_LIMIT_HEADER_LIMIT |
-             ABUSEIPDB_RATE_LIMIT_HEADER_REMAINING |
-             ABUSEIPDB_RATE_LIMIT_HEADER_RESET)) {
-        effective_interval = ip_rep_scheduler_quota_interval(
+    if (is_abuseipdb) {
+        quota_state = ip_rep_scheduler_quota_state(
+            ip_rep_abuseipdb_quota_headers,
             ip_rep_abuseipdb_quota_limit,
             ip_rep_abuseipdb_quota_remaining,
-            ip_rep_abuseipdb_quota_reset, now, min_interval_seconds);
+            ip_rep_abuseipdb_quota_reset, now);
+        if (quota_state == IP_REP_QUOTA_AVAILABLE)
+            effective_interval = ip_rep_scheduler_quota_interval(
+                ip_rep_abuseipdb_quota_limit,
+                ip_rep_abuseipdb_quota_remaining,
+                ip_rep_abuseipdb_quota_reset, now, min_interval_seconds);
     }
 
     if (!provider_ready || !last_dispatch ||
         ip_rep_pending_count(&ip_rep_pending_jobs) >= IP_REP_PENDING_MAX)
         return;
-    if (strcmp(source_id, "abuseipdb") == 0 &&
-        !ip_rep_scheduler_quota_allows_dispatch(
-            ip_rep_abuseipdb_quota_headers,
-            ip_rep_abuseipdb_quota_limit,
-            ip_rep_abuseipdb_quota_remaining,
-            ip_rep_abuseipdb_quota_reset, now)) {
+    if (is_abuseipdb &&
+        (quota_state == IP_REP_QUOTA_EXHAUSTED ||
+         quota_state == IP_REP_QUOTA_MANUAL_RESERVE ||
+         quota_state == IP_REP_QUOTA_INVALID)) {
         if (ip_rep_abuseipdb_quota_pause_last_log == 0 ||
             (now >= ip_rep_abuseipdb_quota_pause_last_log &&
              now - ip_rep_abuseipdb_quota_pause_last_log >= 300)) {
+            const char *reason =
+                quota_state == IP_REP_QUOTA_EXHAUSTED ? "quota_exhausted" :
+                quota_state == IP_REP_QUOTA_MANUAL_RESERVE ? "manual_reserve" :
+                "quota_invalid";
             logger_log("INFO",
-                "AbuseIPDB scheduler quota_pause remaining=%ld reset_epoch=%ld reason=quota_exhausted",
+                "AbuseIPDB scheduler quota_pause remaining=%ld reset_epoch=%ld reason=%s",
                 ip_rep_abuseipdb_quota_remaining,
-                (long)ip_rep_abuseipdb_quota_reset);
-            ip_rep_abuseipdb_quota_pause_last_log = now;
-        }
-        return;
-    }
-    if (strcmp(source_id, "abuseipdb") == 0 &&
-        effective_interval == UINT_MAX) {
-        if (ip_rep_abuseipdb_quota_pause_last_log == 0 ||
-            (now >= ip_rep_abuseipdb_quota_pause_last_log &&
-             now - ip_rep_abuseipdb_quota_pause_last_log >= 300)) {
-            logger_log("INFO",
-                "AbuseIPDB scheduler quota_pause remaining=%ld reset_epoch=%ld reason=manual_reserve",
-                ip_rep_abuseipdb_quota_remaining,
-                (long)ip_rep_abuseipdb_quota_reset);
+                (long)ip_rep_abuseipdb_quota_reset, reason);
             ip_rep_abuseipdb_quota_pause_last_log = now;
         }
         return;
@@ -12468,10 +12458,12 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
     if (request_rc == 0) {
         *last_dispatch = now;
         if (strcmp(source_id, "abuseipdb") == 0) {
+            const char *reason = quota_state == IP_REP_QUOTA_UNKNOWN ?
+                "quota_unknown" : "quota_adaptive_pacing";
             logger_log("INFO",
-                "AbuseIPDB scheduler automatic_dispatch effective_interval_seconds=%u remaining=%ld reset_epoch=%ld reason=quota_adaptive_pacing",
+                "AbuseIPDB scheduler automatic_dispatch effective_interval_seconds=%u remaining=%ld reset_epoch=%ld reason=%s",
                 effective_interval, ip_rep_abuseipdb_quota_remaining,
-                (long)ip_rep_abuseipdb_quota_reset);
+                (long)ip_rep_abuseipdb_quota_reset, reason);
         }
     }
 }
