@@ -15,7 +15,8 @@ enum ip_rep_quota_state {
     IP_REP_QUOTA_UNKNOWN = 0,
     IP_REP_QUOTA_AVAILABLE,
     IP_REP_QUOTA_MANUAL_RESERVE,
-    IP_REP_QUOTA_EXHAUSTED
+    IP_REP_QUOTA_EXHAUSTED,
+    IP_REP_QUOTA_INVALID
 };
 
 struct ip_rep_schedule_batch {
