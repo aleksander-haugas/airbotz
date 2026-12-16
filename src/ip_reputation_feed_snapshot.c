@@ -340,3 +340,71 @@ done:
     free(restored);
     return result;
 }
+
+
+int
+ip_rep_feed_snapshot_load_approved(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length)
+{
+    const struct ip_rep_feed_candidate *catalogue;
+    struct ip_rep_feed_metadata restored_metadata;
+    unsigned char *restored_feed;
+    size_t restored_length = 0;
+    int result = -1;
+
+    if (feed_length)
+        *feed_length = 0;
+    if (metadata)
+        memset(metadata, 0, sizeof(*metadata));
+    if (!approval || !metadata || !feed || !feed_length || now <= 0 ||
+        approval->max_bytes == 0 ||
+        approval->max_bytes > IP_REP_FEED_APPROVAL_MAX_BYTES ||
+        feed_capacity == 0 || feed_capacity > approval->max_bytes ||
+        !ip_rep_feed_approval_valid(approval, now) ||
+        approval->download_approved != 1 ||
+        (approval->state != IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED &&
+         approval->state != IP_REP_FEED_APPROVAL_REPUTATION_APPROVED))
+        return -1;
+
+    catalogue = ip_rep_feed_catalog_find(approval->source_id);
+    if (!catalogue || catalogue->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+        return -1;
+
+    restored_feed = malloc(approval->max_bytes);
+    if (!restored_feed)
+        return -1;
+
+    if (ip_rep_feed_snapshot_load(approval->source_id, &restored_metadata,
+            restored_feed, approval->max_bytes, &restored_length) != 0)
+        goto done;
+
+    if (strcmp(restored_metadata.source_id, approval->source_id) != 0 ||
+        strcmp(restored_metadata.source_name, catalogue->name) != 0 ||
+        strcmp(restored_metadata.source_url, approval->endpoint) != 0 ||
+        strcmp(restored_metadata.license, approval->license) != 0 ||
+        strcmp(restored_metadata.attribution, approval->attribution) != 0 ||
+        restored_length == 0 || restored_length > approval->max_bytes ||
+        restored_length > feed_capacity ||
+        restored_metadata.prefix_count == 0 ||
+        restored_metadata.prefix_count > approval->max_prefixes ||
+        restored_metadata.fetched_at < approval->reviewed_at ||
+        restored_metadata.fetched_at > restored_metadata.validated_at ||
+        restored_metadata.validated_at > now ||
+        restored_metadata.expires_at <= now ||
+        restored_metadata.expires_at <= restored_metadata.validated_at ||
+        restored_metadata.expires_at - restored_metadata.validated_at >
+            (time_t)approval->ttl_seconds)
+        goto done;
+
+    memcpy(feed, restored_feed, restored_length);
+    *metadata = restored_metadata;
+    *feed_length = restored_length;
+    result = 0;
+
+done:
+    memset(restored_feed, 0, approval->max_bytes);
+    free(restored_feed);
+    return result;
+}
