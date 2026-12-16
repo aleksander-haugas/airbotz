@@ -3,7 +3,9 @@
 
 #include "ip_reputation_feed_metadata.h"
 
-#define IP_REP_FEED_SNAPSHOT_MAX_BYTES (IP_REP_FEED_MAX_BYTES + 1024U)
+#include "storage.h"
+
+#define IP_REP_FEED_SNAPSHOT_MAX_BYTES STORAGE_IP_REPUTATION_FEED_MAX_BYTES
 
 int ip_rep_feed_snapshot_encode(const struct ip_rep_feed_metadata *metadata,
     const void *feed, size_t feed_length, void *output, size_t output_capacity,
