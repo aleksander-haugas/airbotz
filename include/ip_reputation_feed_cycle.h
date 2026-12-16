@@ -41,6 +41,24 @@ int ip_rep_feed_cycle_record(
     enum ip_rep_feed_cycle_result result, time_t now,
     unsigned base_delay_seconds, unsigned max_delay_seconds);
 
+/*
+ * Optional executor-driven batch runner. The caller supplies the operation
+ * for one selected source; this coordinator invokes it sequentially and
+ * records its returned outcome. No executor is installed or called
+ * implicitly, and this API is not wired into the daemon.
+ */
+typedef enum ip_rep_feed_cycle_result (*ip_rep_feed_cycle_executor_fn)(
+    size_t source_index, const struct ip_rep_feed_batch_entry *entry,
+    time_t now, void *context);
+
+int ip_rep_feed_cycle_run_batch(
+    const struct ip_rep_feed_batch_entry *entries,
+    struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    time_t now, size_t max_dispatch, size_t start_cursor,
+    ip_rep_feed_cycle_executor_fn executor, void *context,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    size_t *executed_count, size_t *next_cursor);
+
 /* Explicitly re-enables a terminal source after its policy/configuration changes. */
 int ip_rep_feed_cycle_reset(struct ip_rep_feed_cycle_state *state);
 
