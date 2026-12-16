@@ -130,3 +130,46 @@ ip_rep_feed_cycle_reset(struct ip_rep_feed_cycle_state *state)
     memset(state, 0, sizeof(*state));
     return 0;
 }
+
+int
+ip_rep_feed_cycle_run_batch(
+    const struct ip_rep_feed_batch_entry *entries,
+    struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    time_t now, size_t max_dispatch, size_t start_cursor,
+    ip_rep_feed_cycle_executor_fn executor, void *context,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    size_t *executed_count, size_t *next_cursor)
+{
+    size_t selected[IP_REP_FEED_BATCH_MAX_DISPATCH];
+    size_t selected_count = 0, i;
+
+    if (!executed_count || !next_cursor)
+        return -1;
+    *executed_count = 0;
+    *next_cursor = start_cursor;
+    if (!entries || !states || !executor || now <= 0 ||
+        base_delay_seconds == 0 ||
+        max_delay_seconds < base_delay_seconds ||
+        max_delay_seconds > IP_REP_FEED_BATCH_MAX_RETRY_SECONDS)
+        return -1;
+
+    if (ip_rep_feed_cycle_plan(entries, states, entry_count, now,
+            max_dispatch, start_cursor, selected,
+            IP_REP_FEED_BATCH_MAX_DISPATCH, &selected_count,
+            next_cursor) != 0)
+        return -1;
+
+    for (i = 0; i < selected_count; i++) {
+        size_t index = selected[i];
+        enum ip_rep_feed_cycle_result result =
+            executor(index, &entries[index], now, context);
+
+        if (result < IP_REP_FEED_CYCLE_SUCCESS ||
+            result > IP_REP_FEED_CYCLE_INVALID ||
+            ip_rep_feed_cycle_record(&states[index], result, now,
+                base_delay_seconds, max_delay_seconds) != 0)
+            return -1;
+        (*executed_count)++;
+    }
+    return 0;
+}
