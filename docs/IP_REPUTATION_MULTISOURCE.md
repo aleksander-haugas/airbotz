@@ -68,6 +68,9 @@ New providers enter the catalogue only after their actual endpoint, data type, a
 
 ## 5. Candidate sources and reference services
 
+Source review, independence, download and activation requirements are defined in [IP reputation feed approval policy](IP_REPUTATION_FEED_APPROVAL.md). All catalogue entries remain inactive until reviewed.
+
+
 The following resources were requested for evaluation and are recorded as **candidates**, not as activated providers. A link in this section does not imply that AirBotz currently downloads from it, supports its format, has verified its licence, or counts it in the multisource denominator.
 
 ### Community and GitHub threat feeds
