@@ -76,23 +76,27 @@ ip_rep_feed_download_https(
     sink.length = 0;
     sink.overflow = 0;
 
-    curl_easy_setopt(curl, CURLOPT_URL, approval->endpoint);
-    curl_easy_setopt(curl, CURLOPT_PROXY, "");
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_feed);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
+#define SETOPT(option, value) do { \
+    if (curl_easy_setopt(curl, option, value) != CURLE_OK) \
+        goto done; \
+} while (0)
+    SETOPT(CURLOPT_URL, approval->endpoint);
+    SETOPT(CURLOPT_PROXY, "");
+    SETOPT(CURLOPT_WRITEFUNCTION, receive_feed);
+    SETOPT(CURLOPT_WRITEDATA, &sink);
+    SETOPT(CURLOPT_CONNECTTIMEOUT,
         IP_REP_FEED_DOWNLOAD_CONNECT_TIMEOUT_SECONDS);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT,
-        IP_REP_FEED_DOWNLOAD_TIMEOUT_SECONDS);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 0L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "AirBotz-feed-fetch/1");
-    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "identity");
+    SETOPT(CURLOPT_TIMEOUT, IP_REP_FEED_DOWNLOAD_TIMEOUT_SECONDS);
+    SETOPT(CURLOPT_NOSIGNAL, 1L);
+    SETOPT(CURLOPT_SSL_VERIFYPEER, 1L);
+    SETOPT(CURLOPT_SSL_VERIFYHOST, 2L);
+    SETOPT(CURLOPT_PROTOCOLS_STR, "https");
+    SETOPT(CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
+    SETOPT(CURLOPT_MAXREDIRS, 0L);
+    SETOPT(CURLOPT_USERAGENT, "AirBotz-feed-fetch/1");
+    SETOPT(CURLOPT_ACCEPT_ENCODING, "identity");
+#undef SETOPT
 
     code = curl_easy_perform(curl);
     if (sink.overflow || code != CURLE_OK)
