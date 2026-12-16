@@ -7,7 +7,7 @@
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\n", message); \
+        fprintf(stderr, "FAIL: %s\\n", message); \
         return 1; \
     } \
 } while (0)
@@ -42,6 +42,17 @@ main(void)
     CHECK(spamcop_classify_resolver_error(NETDB_INTERNAL) ==
         SPAMCOP_DNS_ERROR, "internal resolver failure remains inconclusive");
 
-    puts("PASS: SpamCop SCBL query construction, resolver classification and address validation");
+    CHECK(spamcop_classify_a_record("127.0.0.2") == SPAMCOP_LISTED,
+        "accept the documented SpamCop listing response");
+    CHECK(spamcop_classify_a_record("127.0.0.1") == SPAMCOP_DNS_ERROR,
+        "reject unexpected loopback response instead of reporting clean");
+    CHECK(spamcop_classify_a_record("127.0.0.3") == SPAMCOP_DNS_ERROR,
+        "reject unknown loopback response");
+    CHECK(spamcop_classify_a_record("8.8.8.8") == SPAMCOP_DNS_ERROR,
+        "reject unexpected non-loopback response");
+    CHECK(spamcop_classify_a_record("not-an-address") == SPAMCOP_DNS_ERROR,
+        "reject malformed A record text");
+
+    puts("PASS: SpamCop SCBL query construction, resolver classification, A-record validation and address validation");
     return 0;
 }
