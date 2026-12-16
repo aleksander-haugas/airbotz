@@ -1,0 +1,4338 @@
+#include <QApplication>
+#include <QMainWindow>
+#include <QWidget>
+#include <QFrame>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QStackedWidget>
+#include <QTabWidget>
+#include <QProgressBar>
+#include <QTableWidget>
+#include <QAbstractItemView>
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QComboBox>
+#include <QDateTime>
+#include <QSettings>
+#include <QTimeZone>
+#include <QLocalSocket>
+#include <QTimer>
+#include <QProcess>
+#include <QHash>
+#include <QRegularExpression>
+#include <QFontDatabase>
+#include <functional>
+#include <unistd.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/if_dl.h>
+#include <net/if_types.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <cerrno>
+#include <cstring>
+#include <QMap>
+#include <QSet>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QFile>
+#include <QHostInfo>
+#include <QHostAddress>
+#include <QDialog>
+#include <QScrollArea>
+#include <QListWidget>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QDir>
+#include <QFont>
+#include <QColor>
+#include <QStyle>
+#include <QPainter>
+#include <QPixmap>
+#include <QLocale>
+#include <QStringList>
+#include <memory>
+#include <algorithm>
+#include <utility>
+#include "jail_activity.h"
+#include "service_activity.h"
+
+static QLabel *label(const QString &s, const QString &style = QString()) {
+    auto *w = new QLabel(s);
+    if (!style.isEmpty()) w->setStyleSheet(style);
+    return w;
+}
+static QIcon tabIcon(QStyle::StandardPixmap standardPixmap, const QColor &color) {
+    QPixmap pixmap(18,18);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    QApplication::style()->standardIcon(standardPixmap).paint(&painter,pixmap.rect());
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(pixmap.rect(),color);
+    painter.end();
+    return QIcon(pixmap);
+}
+static QString reputationRemoteIp(const QString &endpoint) {
+    const QString value=endpoint.trimmed();
+    if(value.isEmpty() || value=="*:*" || value=="-") return {};
+    QString host;
+    if(value.startsWith('[')) {
+        const int closing=value.indexOf(']');
+        if(closing<=1) return {};
+        host=value.mid(1,closing-1);
+    } else {
+        const int colon=value.lastIndexOf(':');
+        host=colon>0?value.left(colon):value;
+    }
+    QHostAddress address;
+    if(!address.setAddress(host)) return {};
+    return address.toString();
+}
+static bool reputationPublicIp(const QString &value) {
+    QHostAddress address;
+    if(!address.setAddress(value) || address.isNull() ||
+       address.isLoopback() || address.isMulticast() || address.isLinkLocal())
+        return false;
+    if(address.protocol()==QAbstractSocket::IPv4Protocol) {
+        const quint32 ip=address.toIPv4Address();
+        const quint32 first=ip>>24;
+        const quint32 second=(ip>>16)&0xffU;
+        const quint32 third=(ip>>8)&0xffU;
+        if(first==0 || first==10 || first==127 || first>=224 ||
+           (first==100 && second>=64 && second<=127) ||
+           (first==169 && second==254) ||
+           (first==172 && second>=16 && second<=31) ||
+           (first==192 && second==168) ||
+           (first==192 && second==0 && third==0) ||
+           (first==192 && second==0 && third==2) ||
+           (first==198 && (second==18 || second==19)) ||
+           (first==198 && second==51 && third==100) ||
+           (first==203 && second==0 && third==113))
+            return false;
+        return true;
+    }
+    const Q_IPV6ADDR bytes=address.toIPv6Address();
+    if((bytes[0]&0xe0U)!=0x20U) return false;
+    if(bytes[0]==0x20 && bytes[1]==0x01 &&
+       bytes[2]==0x0d && bytes[3]==0xb8) return false;
+    return true;
+}
+static QFrame *panel() {
+    auto *f = new QFrame;
+    f->setObjectName("panel");
+    f->setFrameShape(QFrame::NoFrame);
+    return f;
+}
+static QPushButton *navButton(const QString &text, bool active = false) {
+    auto *b = new QPushButton(text);
+    b->setCheckable(true);
+    b->setChecked(active);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setProperty("nav", true);
+    return b;
+}
+class AirBotzDashboard final : public QMainWindow {
+    enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5 };
+    QStackedWidget *pages{};
+    QTabWidget *networkFirewallTabs{}, *securityTabs{};
+    QList<QPushButton*> nav;
+    QLabel *pageTitle{};
+    QLabel *networkContextValue{}, *networkContextBody{}, *networkGatewayValue{};
+    QLabel *networkPacketsValue{}, *networkOnlineValue{}, *networkOfflineValue{}, *networkIpRecordsValue{};
+    QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
+    QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
+    QLabel *daemonBadge{}, *daemonStateLabel{};
+    QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
+    QLineEdit *ipLookupInput{};
+    QPushButton *ipLookupButton{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{};
+    QTableWidget *ipLookupResultsTable{};
+    QNetworkAccessManager *ipLookupNetworkAccess{};
+    quint64 ipLookupGeneration=0;
+    QLabel *ipLookupCountValue{};
+    int ipLookupCount=0;
+    QMap<QString,QStringList> reputationPeerData;
+    QMap<QString,QDateTime> reputationPeerFirstSeen;
+    QMap<QString,QDateTime> reputationPeerLastSeen;
+    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary;
+    QLineEdit *networkLanSearch{};
+    QComboBox *networkLanStateFilter{};
+    QComboBox *networkLanClassFilter{};
+    QTimer *networkLanFilterTimer{};
+    QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
+    bool networkConnectionsQueryActive=false;
+    QDialog *networkHistoryDialog{};
+    QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
+    QPushButton *networkPrevious{}, *networkNext{}, *networkHistoryButton{};
+    QPushButton *historyPrevious{}, *historyNext{};
+    QTimer *networkRefreshTimer{};
+    QString selectedNetworkMac;
+    size_t networkLanOffset=0, networkLanTotal=0;
+    size_t networkHistoryOffset=0, networkHistoryTotal=0;
+    QTableWidget *auditTable{};
+    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{}, *auditInfoValue{};
+    QLabel *auditPageLabel{}, *auditStateLabel{};
+    QLabel *auditDetailTitle{}, *auditDetailStatus{}, *auditDetailSummary{};
+    QLabel *auditDetailEvidence{}, *auditDetailRecommendation{}, *auditDetailMeta{};
+    QLineEdit *auditSearch{};
+    QComboBox *auditFilter{};
+    QPushButton *auditPrevious{}, *auditNext{}, *auditReload{};
+    QList<QStringList> auditRows;
+    size_t auditOffset=0, auditTotal=0;
+    quint64 auditGeneration=0;
+    QLabel *vulnPackagesValue{}, *vulnCvesValue{}, *vulnKevValue{}, *vulnEpssValue{};
+    QLabel *vulnStateLabel{}, *vulnPageLabel{};
+    QTableWidget *vulnTable{};
+    QLineEdit *vulnSearch{};
+    QComboBox *vulnFilter{};
+    QPushButton *vulnPrevious{}, *vulnNext{}, *vulnReload{};
+    QLabel *vulnDetailCve{}, *vulnDetailPriority{}, *vulnDetailPackage{};
+    QLabel *vulnDetailDescription{}, *vulnDetailSource{}, *vulnDetailInterpretation{};
+    QList<QStringList> vulnRows, vulnAllRows, vulnFilteredRows;
+    size_t vulnOffset=0, vulnTotal=0, vulnSourceTotal=0;
+    quint64 vulnGeneration=0;
+    QLabel *integrityStateLabel{}, *integrityEntriesValue{}, *integrityFilesValue{};
+    QLabel *integrityDirectoriesValue{}, *integritySymlinksValue{}, *integrityOtherValue{};
+    QTableWidget *integrityChangesTable{};
+    QLabel *integrityVerifySummary{};
+    QLabel *firewallStateValue{}, *firewallTempValue{}, *firewallPermValue{};
+    QLabel *firewallStatusHint{};
+    QLabel *firewallRulesStatus{}, *firewallRulesPageLabel{};
+    QTableWidget *firewallRulesTable{};
+    QPushButton *firewallRulesPrevious{}, *firewallRulesNext{};
+    size_t firewallRulesOffset=0, firewallRulesTotal=0;
+    QTimer *firewallRefreshTimer{};
+    QLabel *servicesStatusLabel{}, *servicesBannerText{}, *servicesInventoryCount{}, *servicesInventoryNote{};
+    QLabel *servicesMetricValues[4]{}, *servicesMetricHints[4]{};
+    QLabel *servicesStateValues[3]{}, *servicesStartupValues[3]{};
+    QProgressBar *servicesStateBars[3]{}, *servicesStartupBars[3]{};
+    QTableWidget *servicesTable{};
+    QLineEdit *servicesSearch{};
+    QComboBox *servicesStateFilter{}, *servicesStartupFilter{}, *servicesOriginFilter{};
+    QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
+    QProgressBar *servicesResourceBars[5]{};
+    QTimer *servicesRefreshTimer{};
+    QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
+    QListWidget *logsSourceList{};
+    QLabel *logsOriginBadge{}, *logsSelectedName{}, *logsSelectedPath{}, *logsSelectedInfo{}, *logsCatalogStatus{};
+    QList<QFileInfo> logsSources;
+    QLabel *servicesActivityCurrentSummary{}, *servicesActivitySummary{}, *servicesActivityStarts{}, *servicesActivityStops{}, *servicesActivityChanges{};
+    quint64 integrityGeneration=0;
+    QLabel *summaryDevicesValue{}, *summaryDevicesHint{};
+    QLabel *summaryPacketsValue{}, *summaryPacketsHint{};
+    QLabel *summaryAuditValue{}, *summaryAuditHint{};
+    QLabel *summaryCvesValue{}, *summaryCvesHint{};
+    QLabel *summaryDaemonStatus{}, *summaryCaptureStatus{}, *summaryAuditStatus{};
+    QLabel *summaryVulnStatus{}, *summaryIntegrityStatus{}, *summarySshStatus{};
+    QLabel *summaryPfStatus{}, *summaryGatewayStatus{};
+    QLabel *summaryAttentionText{}, *summaryUpdatedLabel{};
+    QLabel *summaryNetworkDetail{}, *summaryAuditDetail{}, *summaryVulnDetail{};
+    QLabel *summaryProtectionDetail{}, *summaryIntegrityDetail{}, *summaryCaptureDetail{};
+    QPushButton *summaryReloadButton{};
+    QString summaryCaptureState, summarySshSourceState, summaryPfState, summaryGatewayState;
+    bool summarySshPartial=false;
+    qulonglong summaryAuditReviewCount=0, summaryKevCount=0;
+    qulonglong summaryEpssPriorityCount=0;
+    qulonglong summaryIntegrityChanges=0, summaryNetworkFindings=0;
+    qulonglong summarySshDetections=0;
+    bool summaryDaemonAvailable=false, summaryAuditAvailable=false;
+    bool summaryVulnAvailable=false, summaryIntegrityBaselineAvailable=false;
+    bool summaryIntegrityVerified=false;
+    quint64 summaryGeneration=0;
+    QWidget *dashboardPage() {
+        auto *page = new QWidget;
+        auto *v = new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0);
+        v->setSpacing(10);
+
+        auto *stats = new QGridLayout;
+        stats->setSpacing(10);
+        auto addMetric = [&](const QString &name, QLabel **value, QLabel **hint,
+                             const QString &accent) {
+            auto *card = panel();
+            auto *box = new QVBoxLayout(card);
+            box->setContentsMargins(14,10,14,9);
+            box->setSpacing(3);
+            auto *head = new QHBoxLayout;
+            head->addWidget(label(name,"color:#68758a;font-size:10px;font-weight:750;"));
+            head->addStretch();
+            head->addWidget(label("●",QString("color:%1;font-size:10px;").arg(accent)));
+            box->addLayout(head);
+            *value = label("—","color:#172338;font-size:24px;font-weight:750;");
+            *hint = label("Esperando datos reales…","color:#8491a5;font-size:10px;");
+            (*hint)->setWordWrap(true);
+            box->addWidget(*value);
+            box->addWidget(*hint);
+            card->setMinimumHeight(82);
+            return card;
+        };
+        stats->addWidget(addMetric("DISPOSITIVOS OBSERVADOS",
+            &summaryDevicesValue,&summaryDevicesHint,"#16a34a"),0,0);
+        stats->addWidget(addMetric("PAQUETES OBSERVADOS",
+            &summaryPacketsValue,&summaryPacketsHint,"#2563eb"),0,1);
+        stats->addWidget(addMetric("AUDITORÍA · REVISAR",
+            &summaryAuditValue,&summaryAuditHint,"#d97706"),0,2);
+        stats->addWidget(addMetric("CVEs AFECTADAS",
+            &summaryCvesValue,&summaryCvesHint,"#dc2626"),0,3);
+        v->addLayout(stats);
+
+        auto addInfoPanel = [&](const QString &heading, QLabel **target) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(14,11,14,11);
+            box->setSpacing(8);
+            box->addWidget(label(heading,"font-size:13px;font-weight:750;color:#172338;"));
+            *target=label("Consultando datos locales…","font-size:11px;color:#536176;");
+            (*target)->setWordWrap(true);
+            (*target)->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+            box->addWidget(*target,1);
+            return card;
+        };
+        auto *details=new QGridLayout;
+        details->setSpacing(10);
+        details->addWidget(addInfoPanel("RED · TRÁFICO Y CAPTURA",&summaryNetworkDetail),0,0);
+        details->addWidget(addInfoPanel("AUDITORÍA · CONTROLES",&summaryAuditDetail),0,1);
+        details->addWidget(addInfoPanel("VULNERABILIDADES · CVE / KEV / EPSS",&summaryVulnDetail),0,2);
+        details->addWidget(addInfoPanel("PROTECCIÓN · SSH Y PF",&summaryProtectionDetail),1,0);
+        details->addWidget(addInfoPanel("INTEGRIDAD · BASELINE",&summaryIntegrityDetail),1,1);
+        details->addWidget(addInfoPanel("CAPTURA · ESTADO OPERATIVO",&summaryCaptureDetail),1,2);
+        v->addLayout(details,1);
+
+        auto *bottom=new QHBoxLayout;
+        bottom->setSpacing(10);
+        auto *attention=panel();
+        auto *av=new QVBoxLayout(attention);
+        av->setContentsMargins(14,10,14,10);
+        av->setSpacing(6);
+        av->addWidget(label("ALERTAS Y ELEMENTOS PARA REVISAR",
+            "font-size:12px;font-weight:800;color:#172338;"));
+        summaryAttentionText=label("Consolidando los informes locales…",
+            "font-size:11px;color:#536176;");
+        summaryAttentionText->setWordWrap(true);
+        summaryAttentionText->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+        av->addWidget(summaryAttentionText,1);
+        bottom->addWidget(attention,1);
+
+        auto *health=panel();
+        auto *hv=new QVBoxLayout(health);
+        hv->setContentsMargins(13,10,13,10);
+        hv->setSpacing(5);
+        hv->addWidget(label("ESTADO DE AIRBOTZ",
+            "font-size:12px;font-weight:800;color:#172338;"));
+        auto statusLine=[&](const QString &name,QLabel **target) {
+            auto *row=new QHBoxLayout;
+            row->addWidget(label(name,"font-size:10px;color:#64748b;"));
+            row->addStretch();
+            *target=label("CONSULTANDO…","font-size:10px;font-weight:750;color:#475569;");
+            row->addWidget(*target);
+            hv->addLayout(row);
+        };
+        statusLine("Daemon / IPC",&summaryDaemonStatus);
+        statusLine("Captura pasiva",&summaryCaptureStatus);
+        statusLine("Auditoría",&summaryAuditStatus);
+        statusLine("Vulnerabilidades",&summaryVulnStatus);
+        statusLine("Integridad",&summaryIntegrityStatus);
+        statusLine("SSH",&summarySshStatus);
+        statusLine("PF",&summaryPfStatus);
+        statusLine("Gateway",&summaryGatewayStatus);
+        auto *footer=new QHBoxLayout;
+        summaryUpdatedLabel=label("Última consulta: pendiente","font-size:9px;color:#94a3b8;");
+        footer->addWidget(summaryUpdatedLabel,1);
+        summaryReloadButton=new QPushButton("Actualizar");
+        summaryReloadButton->setObjectName("quick");
+        summaryReloadButton->setCursor(Qt::PointingHandCursor);
+        QObject::connect(summaryReloadButton,&QPushButton::clicked,this,[this] {
+            refreshDashboardSummary();
+        });
+        footer->addWidget(summaryReloadButton);
+        hv->addLayout(footer);
+        bottom->addWidget(health,1);
+        v->addLayout(bottom);
+
+        auto *quick=panel();
+        auto *qv=new QHBoxLayout(quick);
+        qv->setContentsMargins(12,7,12,7);
+        qv->setSpacing(8);
+        qv->addWidget(label("ACCESO RÁPIDO","font-size:9px;font-weight:800;color:#68758a;"));
+        qv->addStretch();
+        const QString quickNames[]={"Red","Auditoría","Vulnerabilidades","Integridad"};
+        const int quickPages[]={PageNetworkFirewall,PageSecurity,PageSecurity,PageSecurity};
+        const int quickTabs[]={0,0,1,2};
+        for(int i=0;i<4;i++) {
+            auto *button=new QPushButton(quickNames[i]+"  →");
+            button->setObjectName("quick");
+            button->setCursor(Qt::PointingHandCursor);
+            qv->addWidget(button);
+            const int targetPage=quickPages[i], targetTab=quickTabs[i];
+            QObject::connect(button,&QPushButton::clicked,this,[this,targetPage,targetTab] {
+                navigateToPage(targetPage,targetTab);
+            });
+        }
+        v->addWidget(quick);
+        return page;
+    }
+
+    void updateDashboardAttention() {
+        QStringList items;
+        if(summaryAuditReviewCount>0)
+            items.append(QString("Auditoría: %1 controles con WARN, FAIL o ERROR.")
+                .arg(summaryAuditReviewCount));
+        if(summaryKevCount>0)
+            items.append(QString("Vulnerabilidades: %1 CVEs figuran en CISA KEV.")
+                .arg(summaryKevCount));
+        if(summaryEpssPriorityCount>0)
+            items.append(QString("EPSS: %1 CVEs con prioridad elevada o moderada.")
+                .arg(summaryEpssPriorityCount));
+        if(summaryIntegrityChanges>0)
+            items.append(QString("Integridad: %1 cambios detectados respecto a la baseline.")
+                .arg(summaryIntegrityChanges));
+        if(summaryNetworkFindings>0)
+            items.append(QString("Red: %1 hallazgos pasivos retenidos.")
+                .arg(summaryNetworkFindings));
+        if(summarySshDetections>0)
+            items.append(QString("SSH: %1 detecciones de comportamiento registradas.")
+                .arg(summarySshDetections));
+        if(summaryCaptureState=="DEGRADED")
+            items.append("Captura pasiva: funcionamiento degradado; no todas las interfaces están capturando.");
+        else if(summaryCaptureState=="UNAVAILABLE")
+            items.append("Captura pasiva: no hay interfaces de captura disponibles.");
+        if(summarySshSourceState=="UNAVAILABLE")
+            items.append("SSH: la fuente de registros no está disponible.");
+        else if(summarySshPartial)
+            items.append("SSH: visibilidad parcial; algunas detecciones pueden estar incompletas.");
+        if(items.isEmpty()) {
+            const bool complete=summaryDaemonAvailable && summaryAuditAvailable &&
+                summaryVulnAvailable && summaryIntegrityBaselineAvailable &&
+                summaryIntegrityVerified && summaryCaptureState=="ACTIVE" &&
+                summarySshSourceState=="AVAILABLE";
+            summaryAttentionText->setText(complete
+                ? "No hay elementos pendientes en los últimos informes consultados."
+                : "No se han recibido hallazgos en los datos disponibles. "
+                  "Revisa los estados de los módulos: un informe ausente o una "
+                  "verificación pendiente no equivale a un resultado limpio.");
+        } else {
+            summaryAttentionText->setText(items.join("\n"));
+        }
+    }
+
+    void refreshDashboardSummary() {
+        const quint64 generation=++summaryGeneration;
+        summaryDaemonAvailable=false;
+        summaryAuditAvailable=false;
+        summaryVulnAvailable=false;
+        summaryIntegrityBaselineAvailable=false;
+        summaryIntegrityVerified=false;
+        summaryAuditReviewCount=0;
+        summaryKevCount=0;
+        summaryEpssPriorityCount=0;
+        summaryIntegrityChanges=0;
+        summaryNetworkFindings=0;
+        summarySshDetections=0;
+        summaryCaptureState.clear();
+        summarySshSourceState.clear();
+        summaryPfState.clear();
+        summaryGatewayState.clear();
+        summarySshPartial=false;
+        summaryDevicesValue->setText("—");
+        summaryDevicesHint->setText("Leyendo inventario observado…");
+        summaryPacketsValue->setText("—");
+        summaryPacketsHint->setText("Leyendo captura pasiva…");
+        summaryAuditValue->setText("—");
+        summaryAuditHint->setText("Leyendo último informe…");
+        summaryCvesValue->setText("—");
+        summaryCvesHint->setText("Leyendo correlación local…");
+        summaryDaemonStatus->setText("CONSULTANDO…");
+        summaryCaptureStatus->setText("CONSULTANDO…");
+        summaryAuditStatus->setText("CONSULTANDO…");
+        summaryVulnStatus->setText("CONSULTANDO…");
+        summaryIntegrityStatus->setText("CONSULTANDO…");
+        summarySshStatus->setText("CONSULTANDO…");
+        summaryPfStatus->setText("CONSULTANDO…");
+        summaryGatewayStatus->setText("CONSULTANDO…");
+        summaryAttentionText->setText("Consolidando los informes locales…");
+        summaryNetworkDetail->setText("Leyendo contadores de captura…");
+        summaryAuditDetail->setText("Leyendo resultados de auditoría y correlación…");
+        summaryVulnDetail->setText("Leyendo vulnerabilidades…");
+        summaryProtectionDetail->setText("Leyendo SSH y PF…");
+        summaryIntegrityDetail->setText("Leyendo baseline…");
+        summaryCaptureDetail->setText("Leyendo interfaces y pérdidas…");
+
+        requestIpc("STATUS",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryDaemonStatus->setText("SIN CONEXIÓN");
+                summaryCaptureStatus->setText("NO DISPONIBLE");
+                summaryDevicesHint->setText("Daemon no disponible");
+                summaryPacketsHint->setText("Daemon no disponible");
+                summarySshStatus->setText("SIN DATOS");
+                summaryPfStatus->setText("NO DISPONIBLE");
+                summaryGatewayStatus->setText("NO DISPONIBLE");
+                summaryCaptureState="UNAVAILABLE";
+                summarySshSourceState="UNAVAILABLE";
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryDaemonAvailable=true;
+            const qulonglong packets=x.value("network_packets","0").toULongLong();
+            const qulonglong bytes=x.value("network_bytes","0").toULongLong();
+            const qulonglong ipv4=x.value("network_ipv4_packets","0").toULongLong();
+            const qulonglong ipv6=x.value("network_ipv6_packets","0").toULongLong();
+            const qulonglong tcp=x.value("network_tcp_packets","0").toULongLong();
+            const qulonglong udp=x.value("network_udp_packets","0").toULongLong();
+            const qulonglong kernelReceived=x.value("network_kernel_received","0").toULongLong();
+            const qulonglong kernelDropped=x.value("network_kernel_dropped","0").toULongLong();
+            const qulonglong readErrors=x.value("network_read_errors","0").toULongLong();
+            const qulonglong malformed=x.value("network_malformed_records","0").toULongLong();
+            const qulonglong pfTemp=x.value("pf_temp_entries","0").toULongLong();
+            const qulonglong pfPerm=x.value("pf_perm_entries","0").toULongLong();
+            const QString pfTempDrift=x.value("pf_temp_drift","unavailable");
+            const QString pfPermDrift=x.value("pf_perm_drift","unavailable");
+            const QString gatewayIp=x.value("arp_gateway_ip","");
+            const QString capture=x.value("network_capture","unavailable").toUpper();
+            const qulonglong network4=x.value("network_findings_retained","0").toULongLong();
+            const qulonglong network6=x.value("ipv6_network_findings_retained","0").toULongLong();
+            const qulonglong sshFailures=x.value("ssh_auth_failures","0").toULongLong();
+            const qulonglong sshBrute=x.value("ssh_bruteforce_findings","0").toULongLong();
+            const qulonglong sshSpray=x.value("ssh_password_spray_findings","0").toULongLong();
+            const qulonglong sshInvalid=x.value("ssh_invalid_account_enumeration_findings","0").toULongLong();
+            const qulonglong sshSuccess=x.value("ssh_success_after_failure_findings","0").toULongLong();
+            summarySshSourceState=x.value("ssh_source","unavailable").toUpper();
+            summarySshPartial=x.value("ssh_detection_partial","0")=="1";
+            summaryPfState=x.value("pf","not-configured").toUpper();
+            summaryGatewayState=x.value("arp_gateway_state","unavailable").toUpper();
+            summaryNetworkFindings=network4+network6;
+            summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
+            summaryPacketsValue->setText(QString::number(packets));
+            summaryPacketsHint->setText(QString("Hallazgos retenidos: %1").arg(summaryNetworkFindings));
+            summaryNetworkDetail->setText(
+                QString("Tráfico observado: %1\nIPv4: %2 · IPv6: %3\nTCP: %4 · UDP: %5\nPaquetes recibidos por kernel: %6 · descartados: %7\nErrores de lectura: %8 · registros malformados: %9")
+                .arg(QLocale().formattedDataSize(static_cast<qint64>(bytes)))
+                .arg(ipv4).arg(ipv6).arg(tcp).arg(udp).arg(kernelReceived)
+                .arg(kernelDropped).arg(readErrors).arg(malformed));
+            summaryCaptureDetail->setText(
+                QString("Estado: %1\nInterfaces capturando: %2 / %3\nPérdida del kernel: %4 paquetes\nErrores de estadísticas: %5")
+                .arg(capture=="ACTIVE"?"ACTIVA":capture)
+                .arg(x.value("network_interfaces","—"))
+                .arg(x.value("network_configured_interfaces","—"))
+                .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
+            summaryProtectionDetail->setText(
+                QString("SSH: %1 fallos de autenticación\nDetecciones: %2\nFuente: %3%4\nPF: %5\nReglas temporales: %6 · permanentes: %7\nDeriva temporal: %8\nDeriva permanente: %9")
+                .arg(sshFailures).arg(summarySshDetections)
+                .arg(summarySshSourceState)
+                .arg(summarySshPartial?" · VISIBILIDAD PARCIAL":"")
+                .arg(summaryPfState).arg(pfTemp).arg(pfPerm)
+                .arg(pfTempDrift).arg(pfPermDrift));
+            summaryGatewayStatus->setText(gatewayIp.isEmpty()
+                ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
+            summaryCaptureState=capture;
+            summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
+                capture=="DEGRADED"?"DEGRADADA":
+                capture=="DISABLED"?"DESACTIVADA":"NO DISPONIBLE");
+            summaryDaemonStatus->setText("CONECTADO");
+            summarySshStatus->setText(summarySshSourceState=="AVAILABLE"?
+                QString("%1 fallos · %2 detecciones%3")
+                    .arg(sshFailures).arg(summarySshDetections)
+                    .arg(summarySshPartial?QStringLiteral(" · PARCIAL"):QString()):
+                "FUENTE NO DISPONIBLE");
+            summaryPfStatus->setText(summaryPfState=="ENABLED"?"ACTIVO":
+                summaryPfState=="DISABLED"?"DESACTIVADO":
+                summaryPfState=="NOT-CONFIGURED"?"NO CONFIGURADO":"NO DISPONIBLE");
+            updateDashboardAttention();
+        });
+
+        requestIpc("LAN_PAGE 0",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=4")) {
+                summaryDevicesValue->setText("—");
+                summaryDevicesHint->setText("Inventario de dispositivos no disponible");
+                return;
+            }
+            const auto x=ipcFields(line);
+            const qulonglong devices=x.value("lan_matched","0").toULongLong();
+            const qulonglong online=x.value("lan_online","0").toULongLong();
+            const qulonglong offline=x.value("lan_offline","0").toULongLong();
+            summaryDevicesValue->setText(QString::number(devices));
+            summaryDevicesHint->setText(QString("%1 ONLINE · %2 sin observaciones recientes")
+                .arg(online).arg(offline));
+        });
+
+        requestIpc("AUDIT_PAGE 0 1",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryAuditStatus->setText("NO DISPONIBLE");
+                summaryAuditValue->setText("—");
+                summaryAuditHint->setText("No se pudo leer el informe");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            const QString state=x.value("audit_state","none");
+            const qulonglong total=x.value("audit_total","0").toULongLong();
+            const qulonglong warn=x.value("audit_warn","0").toULongLong();
+            const qulonglong fail=x.value("audit_fail","0").toULongLong();
+            const qulonglong error=x.value("audit_error","0").toULongLong();
+            const qulonglong info=x.value("audit_info","0").toULongLong();
+            summaryAuditReviewCount=warn+fail+error;
+            summaryAuditAvailable=state=="complete" && total>0;
+            summaryAuditValue->setText(QString::number(summaryAuditReviewCount));
+            summaryAuditHint->setText(QString("%1 controles · %2 informativos").arg(total).arg(info));
+            summaryAuditDetail->setText(
+                QString("Controles evaluados: %1\nPASS: %2\nWARN: %3 · FAIL: %4 · ERROR: %5\nINFO: %6")
+                .arg(total).arg(x.value("audit_pass","0")).arg(warn).arg(fail).arg(error).arg(info));
+            summaryAuditStatus->setText(state=="complete"?
+                QString("COMPLETA · %1 controles").arg(total):
+                state=="running"?"EN EJECUCIÓN":"SIN INFORME");
+            updateDashboardAttention();
+        });
+
+        requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryVulnStatus->setText("NO DISPONIBLE");
+                summaryCvesValue->setText("—");
+                summaryCvesHint->setText("No se pudo leer la correlación");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryVulnAvailable=x.value("vuln_state")=="available";
+            if(!summaryVulnAvailable) {
+                summaryVulnStatus->setText("SIN INFORME");
+                summaryCvesValue->setText("—");
+                summaryCvesHint->setText("Sin correlación local disponible");
+                updateDashboardAttention();
+                return;
+            }
+            const qulonglong cves=x.value("unique_cves","0").toULongLong();
+            const qulonglong packages=x.value("unique_packages","0").toULongLong();
+            const qulonglong epssElevated=x.value("priority_elevated","0").toULongLong();
+            const qulonglong epssModerate=x.value("priority_moderate","0").toULongLong();
+            const qulonglong epssPriority=epssElevated+epssModerate;
+            summaryEpssPriorityCount=epssPriority;
+            summaryKevCount=x.value("priority_known_exploited","0").toULongLong();
+            summaryCvesValue->setText(QString::number(cves));
+            summaryCvesHint->setText(QString("%1 paquetes · KEV: %2 · EPSS prioritaria: %3")
+                .arg(packages).arg(summaryKevCount).arg(epssPriority));
+            summaryVulnStatus->setText(QString("DISPONIBLE · KEV %1 · EPSS %2")
+                .arg(summaryKevCount).arg(epssPriority));
+            summaryVulnDetail->setText(
+                QString("CVEs afectadas: %1\nPaquetes afectados: %2\nCISA KEV: %3\nEPSS elevada: %4 · moderada: %5")
+                .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
+
+            updateDashboardAttention();
+        });
+
+        requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
+            if(generation!=summaryGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                summaryIntegrityStatus->setText("NO DISPONIBLE");
+                updateDashboardAttention();
+                return;
+            }
+            const auto x=ipcFields(line);
+            summaryIntegrityBaselineAvailable=x.value("integrity_state")=="available";
+            if(!summaryIntegrityBaselineAvailable) {
+                summaryIntegrityStatus->setText("SIN BASELINE");
+                updateDashboardAttention();
+                return;
+            }
+            const qulonglong integrityEntries=x.value("integrity_entries","0").toULongLong();
+            summaryIntegrityDetail->setText(
+                QString("Objetos protegidos: %1\nArchivos: %2 · directorios: %3\nEnlaces simbólicos: %4 · otros: %5\nPolítica: %6 · raíces: %7\nVerificación: consultando…")
+                .arg(integrityEntries).arg(x.value("integrity_files","—"))
+                .arg(x.value("integrity_directories","—")).arg(x.value("integrity_symlinks","—"))
+                .arg(x.value("integrity_other","—")).arg(x.value("integrity_policy","—"))
+                .arg(x.value("integrity_roots","—")));
+            summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · LEYENDO…")
+                .arg(integrityEntries));
+            requestIpcStream("INTEGRITY_RESULT",[this,generation,integrityEntries](const QByteArray &report) {
+                if(generation!=summaryGeneration) return;
+                if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
+                    summaryIntegrityVerified=false;
+                    summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · SIN VERIFICAR")
+                        .arg(integrityEntries));
+                    updateDashboardAttention();
+                    return;
+                }
+                const QList<QByteArray> lines=report.split('\n');
+                const auto header=ipcFields(lines.value(0));
+                bool countOk=false;
+                const qulonglong added=header.value("added","0").toULongLong();
+                const qulonglong removed=header.value("removed","0").toULongLong();
+                const qulonglong modified=header.value("modified","0").toULongLong();
+                const int count=header.value("integrity_count","0").toInt(&countOk);
+                if(!countOk||count<0||count>100) {
+                    summaryIntegrityStatus->setText("INFORME NO VÁLIDO");
+                    updateDashboardAttention();
+                    return;
+                }
+                summaryIntegrityVerified=true;
+                summaryIntegrityChanges=added+removed+modified;
+                summaryIntegrityDetail->setText(summaryIntegrityDetail->text().replace(
+                    "Verificación: consultando…",summaryIntegrityChanges==0
+                    ?QString("Verificación: correcta · sin cambios")
+                    :QString("Verificación: %1 cambios detectados").arg(summaryIntegrityChanges)));
+                summaryIntegrityStatus->setText(summaryIntegrityChanges==0
+                    ?QString("VERIFICADA · %1 objetos · SIN CAMBIOS").arg(integrityEntries)
+                    :QString("CAMBIOS · %1 · %2 objetos")
+                        .arg(summaryIntegrityChanges).arg(integrityEntries));
+                updateDashboardAttention();
+            },65536);
+        });
+        summaryUpdatedLabel->setText("Consulta iniciada: "+
+            QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
+    }
+
+    QWidget *dataPage(const QString &title, const QString &subtitle, const QStringList &headers, const QList<QStringList> &rows) {
+        auto *page = new QWidget; auto *v = new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(14);
+        auto *intro = panel(); auto *iv = new QVBoxLayout(intro); iv->setContentsMargins(18,16,18,16); iv->setSpacing(5);
+        iv->addWidget(label(title, "font-size:17px;font-weight:700;color:#172338;"));
+        iv->addWidget(label(subtitle, "font-size:12px;color:#8491a5;"));
+        v->addWidget(intro);
+        auto *tools = new QHBoxLayout;
+        auto *search = new QLineEdit; search->setPlaceholderText("Buscar en los datos simulados…"); search->setMaximumWidth(360);
+        auto *filter = new QComboBox; filter->addItems({"Todos los estados","Activos","En revisión","Informativos"}); filter->setMaximumWidth(190);
+        tools->addWidget(search); tools->addWidget(filter); tools->addStretch();
+        tools->addWidget(label(QString("%1 registros de ejemplo").arg(rows.size()), "font-size:11px;color:#8491a5;"));
+        v->addLayout(tools);
+        auto *box = panel(); auto *bv = new QVBoxLayout(box); bv->setContentsMargins(12,12,12,12);
+        auto *table = new QTableWidget(rows.size(), headers.size());
+        table->setHorizontalHeaderLabels(headers); table->verticalHeader()->hide(); table->setShowGrid(false);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        table->verticalHeader()->setDefaultSectionSize(42);
+        for(int r=0;r<rows.size();r++) for(int c=0;c<headers.size() && c<rows[r].size();c++) {
+            auto *it = new QTableWidgetItem(rows[r][c]); it->setForeground(QColor("#536176")); table->setItem(r,c,it);
+        }
+        bv->addWidget(table); v->addWidget(box); v->addStretch();
+        QObject::connect(search, &QLineEdit::textChanged, table, [table](const QString &s) {
+            for(int r=0;r<table->rowCount();r++) {
+                bool found = s.isEmpty();
+                for(int c=0;c<table->columnCount();c++) if(table->item(r,c) && table->item(r,c)->text().contains(s,Qt::CaseInsensitive)) found=true;
+                table->setRowHidden(r,!found);
+            }
+        });
+        return page;
+    }
+
+    QWidget *networkPage() {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *networkTabs=new QTabWidget(page);
+        networkTabs->setDocumentMode(true);
+        networkTabs->setAutoFillBackground(true);
+        networkTabs->setStyleSheet(R"(
+            QTabWidget {
+                background:#f4f6fa;
+            }
+            QTabWidget::pane {
+                background:#f4f6fa;
+                border:0;
+                top:-1px;
+            }
+            QTabBar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab-bar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab {
+                background:#e9eef5;
+                color:#536176;
+                border:1px solid #dfe6ef;
+                border-bottom:0;
+                border-top-left-radius:7px;
+                border-top-right-radius:7px;
+                padding:8px 18px;
+                margin-right:4px;
+                font-size:11px;
+                font-weight:650;
+            }
+            QTabBar::tab:selected {
+                background:#ffffff;
+                color:#1d4ed8;
+                border-color:#dfe6ef;
+            }
+            QTabBar::tab:hover:!selected {
+                background:#f8fafc;
+            }
+        )");
+        auto *summaryTab=new QWidget(networkTabs);
+        auto *summaryLayout=new QVBoxLayout(summaryTab);
+        summaryLayout->setContentsMargins(0,8,0,0); summaryLayout->setSpacing(8);
+        auto *interfacesTab=new QWidget(networkTabs);
+        auto *interfacesLayout=new QVBoxLayout(interfacesTab);
+        interfacesLayout->setContentsMargins(0,8,0,0); interfacesLayout->setSpacing(8);
+        auto *arpTab=new QWidget(networkTabs);
+        auto *arpLayout=new QVBoxLayout(arpTab);
+        arpLayout->setContentsMargins(0,8,0,0); arpLayout->setSpacing(8);
+        auto *connectionsTab=new QWidget(networkTabs);
+        auto *connectionsLayout=new QVBoxLayout(connectionsTab);
+        connectionsLayout->setContentsMargins(0,8,0,0); connectionsLayout->setSpacing(8);
+        auto addMetric=[&](QHBoxLayout *row,const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:17px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            auto *d=label(hint,"font-size:9px;color:#8491a5;"); d->setWordWrap(true); box->addWidget(d);
+            if(title=="RED ASOCIADA") networkContextBody=d;
+            p->setFixedHeight(82); row->addWidget(p,1);
+        };
+        auto *r1=new QHBoxLayout; r1->setSpacing(8);
+        addMetric(r1,"RED ASOCIADA",&networkContextValue,"SSID y BSSID del punto de acceso local.");
+        addMetric(r1,"GATEWAY PREDETERMINADO",&networkGatewayValue,"Estado y dirección de la puerta de enlace.");
+        addMetric(r1,"PAQUETES OBSERVADOS",&networkPacketsValue,"Contador acumulado de captura pasiva.");
+        summaryLayout->addLayout(r1);
+        auto *r2=new QHBoxLayout; r2->setSpacing(8);
+        addMetric(r2,"DISPOSITIVOS ONLINE",&networkOnlineValue,"Observados durante los últimos cinco minutos.");
+        addMetric(r2,"DISPOSITIVOS OFFLINE",&networkOfflineValue,"Sin observaciones recientes.");
+        addMetric(r2,"REGISTROS IP PERSISTENTES",&networkIpRecordsValue,"Histórico de IP asociadas a las MAC.");
+        summaryLayout->addLayout(r2);
+        auto *lan=panel(); auto *lb=new QVBoxLayout(lan);
+        lb->setContentsMargins(12,9,12,9); lb->setSpacing(6);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Dispositivos de esta LAN · agrupados por MAC","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch(); head->addWidget(label("INVENTARIO PASIVO","font-size:9px;font-weight:800;color:#64748b;"));
+        lb->addLayout(head);
+        networkLanSummary=label("Esperando datos del daemon…","font-size:11px;font-weight:650;color:#536176;");
+        networkLanHint=label("Consulta de solo lectura al inventario persistente.","font-size:9px;color:#8491a5;");
+        networkLanHint->setWordWrap(true); lb->addWidget(networkLanSummary); lb->addWidget(networkLanHint);
+        auto *filterRow=new QHBoxLayout;
+        networkLanSearch=new QLineEdit;
+        networkLanSearch->setPlaceholderText("Buscar MAC, IP, estado o clasificación en todos los dispositivos...");
+        networkLanSearch->setClearButtonEnabled(true);
+        networkLanStateFilter=new QComboBox;
+        networkLanStateFilter->addItem("Todos los estados","ALL");
+        networkLanStateFilter->addItem("Solo online","ONLINE");
+        networkLanStateFilter->addItem("Solo offline","OFFLINE");
+        networkLanClassFilter=new QComboBox;
+        networkLanClassFilter->addItem("Todas las clasificaciones","ALL");
+        networkLanClassFilter->addItem("Nuevos","NEW");
+        networkLanClassFilter->addItem("Conocidos","KNOWN");
+        networkLanClassFilter->addItem("Recurrentes","RECURRENT");
+        networkLanClassFilter->addItem("Reaparecidos","REAPPEARED");
+        filterRow->addWidget(networkLanSearch,1);
+        filterRow->addWidget(networkLanStateFilter);
+        filterRow->addWidget(networkLanClassFilter);
+        lb->addLayout(filterRow);
+        networkLanFilterTimer=new QTimer(this);
+        networkLanFilterTimer->setSingleShot(true);
+        networkLanFilterTimer->setInterval(300);
+        QObject::connect(networkLanFilterTimer,&QTimer::timeout,this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
+        QObject::connect(networkLanSearch,&QLineEdit::textChanged,this,[this] {
+            networkLanFilterTimer->start();
+        });
+        QObject::connect(networkLanStateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
+        QObject::connect(networkLanClassFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            networkLanOffset=0;
+            refreshNetworkLan();
+        });
+        networkLanTable=new QTableWidget(25,7);
+        networkLanTable->setHorizontalHeaderLabels({"MAC","ESTADO","CLASIFICACIÓN","IP MÁS RECIENTE","IPs","REAPARICIONES","ÚLTIMA OBSERVACIÓN"});
+        networkLanTable->verticalHeader()->hide(); networkLanTable->setShowGrid(false);
+        networkLanTable->setAlternatingRowColors(true); networkLanTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkLanTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        networkLanTable->setEditTriggers(QAbstractItemView::NoEditTriggers); networkLanTable->setSortingEnabled(false);
+        networkLanTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkLanTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkLanTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        networkLanTable->verticalHeader()->setDefaultSectionSize(27); networkLanTable->setFixedHeight(25*27+58);
+        lb->addWidget(networkLanTable);
+        auto *pages=new QHBoxLayout;
+        networkPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        networkPrevious=new QPushButton("Anterior"); networkNext=new QPushButton("Siguiente");
+        networkPrevious->setEnabled(false); networkNext->setEnabled(false);
+        pages->addWidget(networkPageLabel); pages->addStretch(); pages->addWidget(networkPrevious); pages->addWidget(networkNext);
+        networkHistoryButton=new QPushButton("Historial por MAC");
+        networkHistoryButton->setEnabled(false);
+        pages->insertWidget(1,networkHistoryButton);
+        lb->addLayout(pages); arpLayout->addWidget(lan,1);
+
+        networkHistoryDialog=new QDialog(this);
+        networkHistoryDialog->setWindowTitle("Historial del dispositivo");
+        networkHistoryDialog->setModal(true);
+        networkHistoryDialog->resize(1080,850);
+        auto *historyLayout=new QVBoxLayout(networkHistoryDialog);
+        historyLayout->setContentsMargins(14,14,14,14);
+        historyLayout->setSpacing(8);
+        networkHistoryStatus=label("Selecciona una MAC para consultar su historial.",
+            "font-size:12px;font-weight:650;color:#334155;");
+        historyLayout->addWidget(networkHistoryStatus);
+        networkHistoryTable=new QTableWidget(25,10,networkHistoryDialog);
+        networkHistoryTable->setHorizontalHeaderLabels({"INTERFAZ","IPv4","PRIMERA DETECCIÓN",
+            "ÚLTIMA DETECCIÓN","OBSERVACIONES","SSID","RED","PREFIJO","ORIGEN","REAPARICIONES"});
+        networkHistoryTable->verticalHeader()->hide();
+        networkHistoryTable->setShowGrid(false);
+        networkHistoryTable->setAlternatingRowColors(true);
+        networkHistoryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkHistoryTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkHistoryTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkHistoryTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        networkHistoryTable->verticalHeader()->setDefaultSectionSize(30);
+        networkHistoryTable->setFixedHeight(25*27+58);
+        historyLayout->addWidget(networkHistoryTable);
+        auto *historyControls=new QHBoxLayout;
+        historyPrevious=new QPushButton("Anterior");
+        historyNext=new QPushButton("Siguiente");
+        networkHistoryPageLabel=label("Registros —","font-size:10px;color:#64748b;");
+        auto *historyClose=new QPushButton("Cerrar");
+        historyPrevious->setEnabled(false); historyNext->setEnabled(false);
+        historyControls->addWidget(historyPrevious);
+        historyControls->addWidget(networkHistoryPageLabel);
+        historyControls->addStretch();
+        historyControls->addWidget(historyNext);
+        historyControls->addWidget(historyClose);
+        historyLayout->addLayout(historyControls);
+        QObject::connect(historyClose,&QPushButton::clicked,networkHistoryDialog,&QDialog::close);
+        QObject::connect(networkHistoryButton,&QPushButton::clicked,this,[this] { openNetworkHistory(); });
+        QObject::connect(networkLanTable,&QTableWidget::itemSelectionChanged,this,[this] {
+            const int row=networkLanTable->currentRow();
+            const bool valid=row>=0 && networkLanTable->item(row,0);
+            networkHistoryButton->setEnabled(valid);
+            if(valid) selectedNetworkMac=networkLanTable->item(row,0)->text();
+        });
+        QObject::connect(networkLanTable,&QTableWidget::cellDoubleClicked,this,[this](int,int) {
+            openNetworkHistory();
+        });
+        QObject::connect(historyPrevious,&QPushButton::clicked,this,[this] {
+            if(networkHistoryOffset>=25) { networkHistoryOffset-=25; refreshNetworkHistory(); }
+        });
+        QObject::connect(historyNext,&QPushButton::clicked,this,[this] {
+            if(networkHistoryOffset+25<networkHistoryTotal) { networkHistoryOffset+=25; refreshNetworkHistory(); }
+        });
+
+        auto *connections=panel(); auto *cb=new QVBoxLayout(connections);
+        cb->setContentsMargins(12,9,12,9); cb->setSpacing(6);
+        auto *connectionHead=new QHBoxLayout;
+        connectionHead->addWidget(label("Conexiones activas","font-size:14px;font-weight:750;color:#172338;"));
+        connectionHead->addStretch();
+        connectionHead->addWidget(label("SOCKETS LOCALES · SOLO LECTURA","font-size:9px;font-weight:800;color:#64748b;"));
+        cb->addLayout(connectionHead);
+        networkConnectionsStatus=label("Consultando sockets del sistema…","font-size:10px;color:#64748b;");
+        cb->addWidget(networkConnectionsStatus);
+        networkConnectionsTable=new QTableWidget(25,7);
+        networkConnectionsTable->setHorizontalHeaderLabels({"USUARIO","PROCESO","PID","PROTOCOLO","IP:PUERTO LOCAL","IP:PUERTO REMOTO","ESTADO"});
+        networkConnectionsTable->verticalHeader()->hide();
+        networkConnectionsTable->setShowGrid(false);
+        networkConnectionsTable->setAlternatingRowColors(true);
+        networkConnectionsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkConnectionsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkConnectionsTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        networkConnectionsTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        networkConnectionsTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        networkConnectionsTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        networkConnectionsTable->horizontalHeader()->setStretchLastSection(true);
+        networkConnectionsTable->verticalHeader()->setDefaultSectionSize(27);
+        networkConnectionsTable->setFixedHeight(25*27+58);
+        cb->addWidget(networkConnectionsTable);
+        auto *connectionLookupHint=label("Selecciona una conexión y haz doble clic para investigar su IP remota en Reputación IP. Se consultan únicamente pares remotos con dirección IP; los sockets en escucha no tienen un par remoto.",
+            "font-size:9px;color:#64748b;");
+        connectionLookupHint->setWordWrap(true);
+        cb->addWidget(connectionLookupHint);
+        QObject::connect(networkConnectionsTable,&QTableWidget::cellDoubleClicked,this,
+            [this](int row,int) {
+                if(!networkConnectionsTable || !ipLookupInput || !ipLookupButton) return;
+                auto *remoteItem=networkConnectionsTable->item(row,5);
+                if(!remoteItem) return;
+                QString endpoint=remoteItem->text().trimmed();
+                if(endpoint.isEmpty() || endpoint=="*:*" || endpoint=="-") return;
+                QString host;
+                if(endpoint.startsWith('[')) {
+                    const int closing=endpoint.indexOf(']');
+                    if(closing>1) host=endpoint.mid(1,closing-1);
+                } else {
+                    const int colon=endpoint.lastIndexOf(':');
+                    host=colon>0?endpoint.left(colon):endpoint;
+                }
+                QHostAddress parsed;
+                if(!parsed.setAddress(host)) {
+                    networkConnectionsStatus->setText("No se pudo extraer una IP remota válida de "+endpoint);
+                    return;
+                }
+                ipLookupInput->setText(parsed.toString());
+                networkConnectionsStatus->setText("IP remota seleccionada para investigación: "+parsed.toString());
+                networkFirewallTabs->setCurrentIndex(4);
+                ipLookupButton->click();
+            });
+        connectionsLayout->addWidget(connections,1);
+
+        auto *health=new QHBoxLayout; health->setSpacing(8);
+        addMetric(health,"DETECCIONES DE RED",&networkFindingsValue,"Patrones detectados a partir del tráfico observado.");
+        addMetric(health,"DESCARTES DEL KERNEL",&networkKernelValue,"Contador BPF del kernel, si está disponible.");
+        addMetric(health,"ERRORES DE CAPTURA",&networkReadErrorsValue,"Errores al leer las interfaces.");
+        summaryLayout->addLayout(health);
+        auto *summaryNote=label("Telemetría pasiva y métricas del daemon. La vista no realiza sondeos activos ni modifica la configuración de red.","font-size:10px;color:#64748b;");
+        summaryNote->setWordWrap(true); summaryLayout->addWidget(summaryNote);
+        auto *note=label("ONLINE = observado en los últimos 5 minutos. OFFLINE = no observado recientemente; no implica desconexión física. AirBotz no realiza sondeos activos.","font-size:10px;color:#64748b;");
+        note->setWordWrap(true); arpLayout->addWidget(note);
+        auto *interfacesPanel=panel();
+        auto *interfacesPanelLayout=new QVBoxLayout(interfacesPanel);
+        interfacesPanelLayout->setContentsMargins(12,10,12,10);
+        interfacesPanelLayout->setSpacing(7);
+        interfacesPanelLayout->addWidget(label("Interfaces de red detectadas en FreeBSD","font-size:14px;font-weight:750;color:#172338;"));
+        networkInterfacesStatus=label("Consultando interfaces del sistema…","font-size:10px;color:#64748b;");
+        networkInterfacesStatus->setWordWrap(true);
+        interfacesPanelLayout->addWidget(networkInterfacesStatus);
+        networkInterfacesTable=new QTableWidget(0,7);
+        networkInterfacesTable->setHorizontalHeaderLabels({"INTERFAZ","TIPO","ESTADO","MAC","IPv4","IPv6","MTU"});
+        networkInterfacesTable->verticalHeader()->hide();
+        networkInterfacesTable->setShowGrid(false);
+        networkInterfacesTable->setAlternatingRowColors(true);
+        networkInterfacesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        networkInterfacesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        networkInterfacesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        networkInterfacesTable->horizontalHeader()->setStretchLastSection(true);
+        networkInterfacesTable->verticalHeader()->setDefaultSectionSize(30);
+        networkInterfacesTable->setMinimumHeight(300);
+        networkInterfacesTable->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        interfacesPanelLayout->addWidget(networkInterfacesTable,1);
+        auto *interfacesNote=label("Inventario dinámico mediante APIs de FreeBSD. Incluye interfaces físicas, virtuales, Wi-Fi, bridges, VLAN, túneles y loopback cuando el sistema las expone. Solo lectura.","font-size:10px;color:#64748b;");
+        interfacesNote->setWordWrap(true);
+        interfacesPanelLayout->addWidget(interfacesNote);
+        interfacesLayout->addWidget(interfacesPanel,1);
+
+        networkTabs->addTab(summaryTab,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
+        networkTabs->addTab(interfacesTab,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Interfaces");
+        networkTabs->addTab(arpTab,tabIcon(QStyle::SP_FileDialogListView,QColor("#15803d")),"LAN / ARP");
+        auto *reputationTab=new QWidget(networkTabs);
+        auto *reputationLayout=new QVBoxLayout(reputationTab);
+        reputationLayout->setContentsMargins(0,8,0,0);
+        reputationLayout->setSpacing(8);
+
+        auto *reputationBanner=panel();
+        auto *reputationBannerLayout=new QHBoxLayout(reputationBanner);
+        reputationBannerLayout->setContentsMargins(13,9,13,9);
+        reputationBannerLayout->addWidget(label("CONSULTA REAL · FASE 1",
+            "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
+        auto *reputationBannerText=label(
+            "GeoIP, RDAP, DNS inverso y WHOIS clásico. DNSBL, Tor e I2P aún están pendientes de integración.",
+            "font-size:10px;color:#64748b;");
+        reputationBannerText->setWordWrap(true);
+        reputationBannerLayout->addWidget(reputationBannerText,1);
+        reputationLayout->addWidget(reputationBanner);
+
+        auto *reputationMetrics=new QGridLayout;
+        reputationMetrics->setSpacing(8);
+        auto addReputationMetric=[&](int column,const QString &title,const QString &value,
+                                     const QString &hint,const QString &color) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(12,9,12,9);
+            box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#64748b;"));
+            auto *metricValue=label(value,QString("font-size:20px;font-weight:800;color:%1;").arg(color));
+            if(column==0) ipLookupCountValue=metricValue;
+            box->addWidget(metricValue);
+            auto *detail=label(hint,"font-size:9px;color:#8491a5;");
+            detail->setWordWrap(true);
+            box->addWidget(detail);
+            card->setMinimumHeight(78);
+            reputationMetrics->addWidget(card,0,column);
+        };
+        addReputationMetric(0,"IP EVALUADAS","0","Consultas realizadas en esta sesión","#2563eb");
+        addReputationMetric(1,"LISTAS DNSBL","—","Integración pendiente","#dc2626");
+        addReputationMetric(2,"TOR EXIT NODES","—","Integración pendiente","#7c3aed");
+        addReputationMetric(3,"I2P","—","Integración pendiente","#0f766e");
+        reputationLayout->addLayout(reputationMetrics);
+
+        auto *lookupPanel=panel();
+        auto *lookupLayout=new QVBoxLayout(lookupPanel);
+        lookupLayout->setContentsMargins(12,10,12,10);
+        lookupLayout->setSpacing(7);
+        auto *lookupHeader=new QHBoxLayout;
+        lookupHeader->addWidget(label("CONSULTA DE REPUTACIÓN IP",
+            "font-size:13px;font-weight:800;color:#172338;"));
+        lookupHeader->addStretch();
+        lookupHeader->addWidget(label("CONSULTA BAJO DEMANDA",
+            "font-size:9px;font-weight:800;color:#64748b;"));
+        lookupLayout->addLayout(lookupHeader);
+        auto *lookupRow=new QHBoxLayout;
+        ipLookupInput=new QLineEdit;
+        auto *lookupInput=ipLookupInput;
+        lookupInput->setPlaceholderText("Introduce una dirección IPv4 o IPv6 (ejemplo: 203.0.113.25)");
+        lookupInput->setClearButtonEnabled(true);
+        ipLookupButton=new QPushButton("Consultar IP");
+        auto *lookupButton=ipLookupButton;
+        lookupRow->addWidget(lookupInput,1);
+        lookupRow->addWidget(lookupButton);
+        lookupLayout->addLayout(lookupRow);
+        ipLookupStatus=label("Introduce una IP pública. La consulta enviará esa dirección a servicios externos de GeoIP y RDAP.",
+            "font-size:9px;color:#8491a5;");
+        ipLookupStatus->setWordWrap(true);
+        lookupLayout->addWidget(ipLookupStatus);
+        reputationLayout->addWidget(lookupPanel);
+
+        auto *reputationBody=new QHBoxLayout;
+        reputationBody->setSpacing(8);
+        auto *resultsPanel=panel();
+        auto *resultsLayout=new QVBoxLayout(resultsPanel);
+        resultsLayout->setContentsMargins(11,10,11,10);
+        resultsLayout->setSpacing(6);
+        resultsLayout->addWidget(label("IP REMOTAS DETECTADAS · CONSULTA BAJO DEMANDA",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        auto *reputationTable=new QTableWidget(0,6);
+        ipLookupResultsTable=reputationTable;
+        reputationTable->setHorizontalHeaderLabels({"IP","PAÍS / REGIÓN","ASN / RED","DNSBL","TOR / I2P","RIESGO"});
+        reputationTable->verticalHeader()->hide();
+        reputationTable->setShowGrid(false);
+        reputationTable->setAlternatingRowColors(true);
+        reputationTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        reputationTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        reputationTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        reputationTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        reputationTable->verticalHeader()->setDefaultSectionSize(29);
+        resultsLayout->addWidget(reputationTable,1);
+        reputationBody->addWidget(resultsPanel,3);
+
+        auto *detailPanel=panel();
+        detailPanel->setMinimumWidth(245);
+        auto *detailLayout=new QVBoxLayout(detailPanel);
+        detailLayout->setContentsMargins(12,10,12,10);
+        detailLayout->setSpacing(7);
+        detailLayout->addWidget(label("FICHA DE DIRECCIÓN",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        ipLookupAddress=label("Sin dirección seleccionada",
+            "font-size:18px;font-weight:800;color:#172338;");
+        detailLayout->addWidget(ipLookupAddress);
+        ipLookupGeo=label("Geolocalización: pendiente",
+            "font-size:10px;color:#64748b;");
+        detailLayout->addWidget(ipLookupGeo);
+        auto *detailRule=new QFrame;
+        detailRule->setFrameShape(QFrame::HLine);
+        detailRule->setStyleSheet("color:#e5eaf1;");
+        detailLayout->addWidget(detailRule);
+        ipLookupNetworkInfo=label("ASN / red: pendiente","font-size:10px;color:#536176;");
+        ipLookupRdap=label("RDAP / WHOIS: pendiente","font-size:10px;color:#536176;");
+        ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
+        ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
+        ipLookupAbuseIpdb=label("AbuseIPDB: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupSpamhaus=label("Spamhaus DQS: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupSpamcop=label("SpamCop SCBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop}) {
+            field->setWordWrap(true);
+            detailLayout->addWidget(field);
+        }
+        detailLayout->addSpacing(4);
+        detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        const QString checks[]={
+            "Tor / I2P: pendiente de integración",
+            "Riesgo global: sin evaluación"
+        };
+        for(const QString &entry:checks) {
+            auto *line=label(entry,"font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+            line->setWordWrap(true);
+            detailLayout->addWidget(line);
+        }
+        detailLayout->addStretch();
+        reputationBody->addWidget(detailPanel,1);
+        reputationLayout->addLayout(reputationBody,1);
+        auto *reputationNote=label(
+            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. La reputación DNSBL, Tor e I2P se integrará en fases posteriores.",
+            "font-size:9px;color:#64748b;");
+        reputationNote->setWordWrap(true);
+        reputationLayout->addWidget(reputationNote);
+
+        networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
+        networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Reputación IP");
+        networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
+        QObject::connect(ipLookupResultsTable,&QTableWidget::cellDoubleClicked,this,
+            [this](int row,int) {
+                if(!ipLookupResultsTable || !ipLookupInput || !ipLookupButton) return;
+                auto *item=ipLookupResultsTable->item(row,0);
+                if(!item) return;
+                ipLookupInput->setText(item->text());
+                ipLookupButton->click();
+            });
+        QObject::connect(ipLookupButton,&QPushButton::clicked,this,[this] {
+            const QString value=ipLookupInput?ipLookupInput->text().trimmed():QString();
+            QHostAddress address;
+            if(!address.setAddress(value)) {
+                ipLookupStatus->setText("Dirección no válida. Introduce una IPv4 o IPv6 literal.");
+                return;
+            }
+            if(!reputationPublicIp(value)) {
+                ipLookupStatus->setText("La dirección es privada, reservada o no enrutable; no se enviará a proveedores públicos.");
+                return;
+            }
+            const quint64 generation=++ipLookupGeneration;
+            ++ipLookupCount;
+            if(ipLookupCountValue) ipLookupCountValue->setText(QString::number(ipLookupCount));
+            ipLookupButton->setEnabled(false);
+            ipLookupStatus->setText("Consultando GeoIP, RDAP, DNS inverso y WHOIS…");
+            ipLookupAddress->setText(value);
+            ipLookupGeo->setText("Geolocalización: consultando…");
+            ipLookupNetworkInfo->setText("ASN / red: consultando…");
+            ipLookupRdap->setText("RDAP: consultando…");
+            ipLookupPtr->setText("DNS inverso: consultando…");
+            ipLookupWhois->setText("WHOIS clásico: consultando…");
+            ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
+            startAbuseIpdbLookup(value,generation);
+            ipLookupSpamhaus->setText("Spamhaus DQS: preparando consulta…");
+            startSpamhausLookup(value,generation);
+            ipLookupSpamcop->setText("SpamCop SCBL: preparando consulta…");
+            startSpamcopLookup(value,generation);
+            if(!reputationPeerData.contains(value))
+                reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
+            reputationPeerData[value][1]="Consultando…";
+            reputationPeerData[value][2]="Consultando…";
+            rebuildReputationPeerTable();
+
+            if(!ipLookupNetworkAccess) ipLookupNetworkAccess=new QNetworkAccessManager(this);
+            auto requestJson=[this,generation,value](const QUrl &url,const QString &kind) {
+                QNetworkRequest request(url);
+                request.setHeader(QNetworkRequest::UserAgentHeader,"AirBotz/1.0");
+                auto *reply=ipLookupNetworkAccess->get(request);
+                QObject::connect(reply,&QNetworkReply::finished,this,[this,reply,generation,value,kind] {
+                    const QByteArray body=reply->readAll();
+                    const auto error=reply->error();
+                    reply->deleteLater();
+                    if(generation!=ipLookupGeneration) return;
+                    if(error!=QNetworkReply::NoError) {
+                        if(kind=="geo") {
+                            ipLookupGeo->setText("GeoIP: no disponible ("+reply->errorString()+")");
+                        } else {
+                            ipLookupRdap->setText("RDAP: no disponible ("+reply->errorString()+")");
+                        }
+                        return;
+                    }
+                    QJsonParseError parseError;
+                    const QJsonDocument doc=QJsonDocument::fromJson(body,&parseError);
+                    if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) {
+                        if(kind=="geo") ipLookupGeo->setText("GeoIP: respuesta no válida");
+                        else ipLookupRdap->setText("RDAP: respuesta no válida");
+                        return;
+                    }
+                    const QJsonObject obj=doc.object();
+                    if(kind=="geo") {
+                        if(!obj.value("success").toBool(true)) {
+                            ipLookupGeo->setText("GeoIP: "+obj.value("message").toString("sin datos"));
+                            return;
+                        }
+                        const QString country=obj.value("country").toString();
+                        const QString region=obj.value("region").toString();
+                        const QString city=obj.value("city").toString();
+                        QStringList locationParts;
+                        if(!city.isEmpty()) locationParts<<city;
+                        if(!region.isEmpty()) locationParts<<region;
+                        if(!country.isEmpty()) locationParts<<country;
+                        const QString location=locationParts.join(" · ");
+                        ipLookupGeo->setText("Ubicación aproximada: "+(location.isEmpty()?QString("sin datos"):location));
+                        const QJsonObject connection=obj.value("connection").toObject();
+                        const QString asn=connection.value("asn").toVariant().toString();
+                        const QString org=connection.value("org").toString();
+                        const QString isp=connection.value("isp").toString();
+                        const QString type=obj.value("type").toString();
+                        ipLookupNetworkInfo->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
+                            .arg(asn.isEmpty()?"sin datos":asn,org.isEmpty()?"sin datos":org,
+                                 isp.isEmpty()?"sin datos":isp,type.isEmpty()?"sin datos":type));
+                        updateReputationPeerField(value,1,location.isEmpty()?"Sin datos":location);
+                        updateReputationPeerField(value,2,asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
+                    } else {
+                        const QString name=obj.value("name").toString();
+                        const QString handle=obj.value("handle").toString();
+                        const QString country=obj.value("country").toString();
+                        const QString start=obj.value("startAddress").toString();
+                        const QString end=obj.value("endAddress").toString();
+                        QStringList parts;
+                        if(!name.isEmpty()) parts<<name;
+                        if(!handle.isEmpty()) parts<<handle;
+                        if(!country.isEmpty()) parts<<country;
+                        if(!start.isEmpty() || !end.isEmpty()) parts<<QString("%1 - %2").arg(start,end);
+                        ipLookupRdap->setText("RDAP: "+(parts.isEmpty()?QString("registro recibido"):parts.join(" · ")));
+                    }
+                });
+            };
+            requestJson(QUrl("https://ipwho.is/"+value),"geo");
+            requestJson(QUrl("https://rdap.org/ip/"+value),"rdap");
+            QHostInfo::lookupHost(value,this,[this,generation](const QHostInfo &info) {
+                if(generation!=ipLookupGeneration) return;
+                const QStringList names=info.hostName().isEmpty()?QStringList():QStringList{info.hostName()};
+                ipLookupPtr->setText(info.error()==QHostInfo::NoError && !names.isEmpty()
+                    ?"DNS inverso: "+names.first():"DNS inverso: sin registro PTR");
+            });
+            auto *whois=new QProcess(this);
+            whois->setProgram("whois");
+            whois->setArguments({value});
+            QObject::connect(whois,&QProcess::finished,this,[this,whois,generation](int exitCode,QProcess::ExitStatus status) {
+                const QString output=QString::fromLocal8Bit(whois->readAllStandardOutput()).simplified();
+                const QString errors=QString::fromLocal8Bit(whois->readAllStandardError()).simplified();
+                whois->deleteLater();
+                if(generation!=ipLookupGeneration) return;
+                ipLookupButton->setEnabled(true);
+                if(status!=QProcess::NormalExit || exitCode!=0 || output.isEmpty()) {
+                    ipLookupWhois->setText("WHOIS clásico: no disponible"+(errors.isEmpty()?QString():(" · "+errors.left(100))));
+                    return;
+                }
+                QStringList selected;
+                for(const QString &line:output.split(QRegularExpression("[\\r\\n]+"))) {
+                    const QString trimmed=line.trimmed();
+                    if(trimmed.startsWith("NetRange:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("CIDR:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("OrgName:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("Organization:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("Country:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("NetName:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("inetnum:",Qt::CaseInsensitive) ||
+                       trimmed.startsWith("descr:",Qt::CaseInsensitive))
+                        selected<<trimmed;
+                    if(selected.size()>=4) break;
+                }
+                ipLookupWhois->setText("WHOIS clásico: "+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
+            });
+            QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
+                if(generation!=ipLookupGeneration) return;
+                ipLookupWhois->setText("WHOIS clásico: comando whois no instalado o no ejecutable");
+                ipLookupButton->setEnabled(true);
+                whois->deleteLater();
+            });
+            whois->start();
+            QTimer::singleShot(15000,whois,[whois] {
+                if(whois->state()!=QProcess::NotRunning) whois->kill();
+            });
+            ipLookupStatus->setText("Consulta en curso. La IP se ha enviado a ipwho.is y rdap.org; WHOIS y DNS se consultan desde este equipo.");
+        });
+        networkFirewallTabs=networkTabs;
+        v->addWidget(networkTabs,1);
+        QObject::connect(networkPrevious,&QPushButton::clicked,this,[this] {
+            if(networkLanOffset>=25) { networkLanOffset-=25; refreshNetworkLan(); }
+        });
+        QObject::connect(networkNext,&QPushButton::clicked,this,[this] {
+            if(networkLanOffset+25<networkLanTotal) { networkLanOffset+=25; refreshNetworkLan(); }
+        });
+        return page;
+    }
+
+    static QHash<QString,QString> ipcFields(const QByteArray &line) {
+        QHash<QString,QString> out;
+        const QStringList fields=QString::fromUtf8(line).split(QLatin1Char(' '),Qt::SkipEmptyParts);
+        for(qsizetype i=1;i<fields.size();++i) {
+            const qsizetype pos=fields.at(i).indexOf(QLatin1Char('='));
+            if(pos>0) out.insert(fields.at(i).left(pos),fields.at(i).mid(pos+1));
+        }
+        return out;
+    }
+
+    void requestIpc(const QByteArray &command,const std::function<void(const QByteArray &)> &done,qsizetype limit=32768) {
+        auto *sock=new QLocalSocket(this);
+        auto *timer=new QTimer(sock); timer->setSingleShot(true);
+        auto data=std::make_shared<QByteArray>();
+        auto completed=std::make_shared<bool>(false);
+        auto finish=[sock,timer,completed,done](const QByteArray &line) {
+            if(*completed) return;
+            *completed=true; timer->stop(); done(line);
+            sock->disconnectFromServer(); sock->deleteLater();
+        };
+        QObject::connect(sock,&QLocalSocket::connected,sock,[sock,command] {
+            const QByteArray request=command+QByteArray("\n");
+            if(sock->write(request)!=request.size()||!sock->flush()) sock->abort();
+        });
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,completed,finish,limit] {
+            if(*completed||!sock->isOpen()) return;
+            data->append(sock->readAll());
+            if(data->size()>limit) { finish("ERROR oversized IPC response"); sock->abort(); return; }
+            const qsizetype newline=data->indexOf('\n');
+            if(newline>=0) finish(data->left(newline));
+        });
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,[finish](QLocalSocket::LocalSocketError) {
+            finish("ERROR daemon IPC unavailable");
+        });
+        QObject::connect(timer,&QTimer::timeout,sock,[sock,finish] {
+            finish("ERROR daemon IPC timeout"); sock->abort();
+        });
+        // Startup can issue STATUS, AUDIT_PAGE and VULN_PAGE together.
+        // Allow enough time for the daemon to service the initial read-only requests.
+        timer->start(10000);
+        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
+        sock->connectToServer(path,QIODevice::ReadWrite);
+    }
+
+    QString reputationStorePath() const {
+        const QString base=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        return base.isEmpty()?QString():base+QStringLiteral("/ip-reputation.json");
+    }
+
+    void saveReputationStore() {
+        const QString path=reputationStorePath();
+        if(path.isEmpty()) return;
+        const QFileInfo info(path);
+        if(!QDir().mkpath(info.absolutePath()) ||
+           !QFile::setPermissions(info.absolutePath(),
+               QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo asegurar el directorio privado del registro de reputación.");
+            return;
+        }
+        QJsonArray records;
+        for(auto it=reputationPeerData.cbegin();it!=reputationPeerData.cend();++it) {
+            QJsonObject record;
+            record.insert("ip",it.key());
+            QJsonArray columns;
+            for(const QString &value:it.value()) columns.append(value);
+            record.insert("columns",columns);
+            record.insert("first_seen",reputationPeerFirstSeen.value(it.key()).toUTC().toString(Qt::ISODate));
+            record.insert("last_seen",reputationPeerLastSeen.value(it.key()).toUTC().toString(Qt::ISODate));
+            records.append(record);
+        }
+        QJsonObject root;
+        root.insert("schema",1);
+        root.insert("updated_at",QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        root.insert("records",records);
+        QSaveFile file(path);
+        if(!file.open(QIODevice::WriteOnly)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo abrir el registro local de reputación: "+file.errorString());
+            return;
+        }
+        if(!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudieron asegurar los permisos privados del registro de reputación.");
+            file.cancelWriting();
+            return;
+        }
+        const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Compact);
+        if(file.write(data)!=data.size() || !file.commit()) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo guardar el registro local de reputación: "+file.errorString());
+        }
+    }
+
+    void loadReputationStore() {
+        const QString path=reputationStorePath();
+        if(path.isEmpty()) return;
+        QFile file(path);
+        if(!file.exists()) return;
+        if(!file.open(QIODevice::ReadOnly)) {
+            if(ipLookupStatus) ipLookupStatus->setText("No se pudo leer el registro local de reputación: "+file.errorString());
+            return;
+        }
+        if(file.size()>4*1024*1024) {
+            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación supera el límite de seguridad; no se ha cargado.");
+            return;
+        }
+        QJsonParseError error;
+        const QJsonDocument doc=QJsonDocument::fromJson(file.readAll(),&error);
+        if(error.error!=QJsonParseError::NoError || !doc.isObject() ||
+           doc.object().value("schema").toInt()!=1 ||
+           !doc.object().value("records").isArray()) {
+            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación no tiene un formato válido; se conserva sin sobrescribir.");
+            return;
+        }
+        const QJsonArray records=doc.object().value("records").toArray();
+        for(const QJsonValue &entry:records) {
+            if(!entry.isObject() || reputationPeerData.size()>=4096) continue;
+            const QJsonObject record=entry.toObject();
+            const QString ip=record.value("ip").toString();
+            if(!reputationPublicIp(ip) || reputationPeerData.contains(ip)) continue;
+            const QJsonArray columns=record.value("columns").toArray();
+            if(columns.size()!=6) continue;
+            QStringList values;
+            for(const QJsonValue &column:columns) values<<column.toString();
+            if(values.first()!=ip) continue;
+            reputationPeerData.insert(ip,values);
+            const QDateTime first=QDateTime::fromString(record.value("first_seen").toString(),Qt::ISODate);
+            const QDateTime last=QDateTime::fromString(record.value("last_seen").toString(),Qt::ISODate);
+            reputationPeerFirstSeen.insert(ip,first.isValid()?first.toUTC():QDateTime::currentDateTimeUtc());
+            reputationPeerLastSeen.insert(ip,last.isValid()?last.toUTC():reputationPeerFirstSeen.value(ip));
+        }
+        rebuildReputationPeerTable();
+    }
+
+    void pollAbuseIpdb(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+        if(attempt>=25) {
+            ipLookupAbuseIpdb->setText("AbuseIPDB: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("IP_REPUTATION_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+            if(!line.startsWith("OK provider=abuseipdb ")) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING") {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollAbuseIpdb(ip,generation,attempt+1);
+                });
+                return;
+            }
+            if(state=="NO_CREDENTIALS") {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: credencial no configurada en el daemon.");
+                return;
+            }
+            if(state!="COMPLETE") {
+                const QString http=fields.value("http_status");
+                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta fallida ("+state+
+                    (http.isEmpty()?QString():QString(" · HTTP %1").arg(http))+"). No equivale a IP limpia.");
+                return;
+            }
+            const QByteArray body=QByteArray::fromBase64(fields.value("body_b64").toLatin1());
+            QJsonParseError parseError;
+            const QJsonDocument document=QJsonDocument::fromJson(body,&parseError);
+            if(parseError.error!=QJsonParseError::NoError || !document.isObject()) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta JSON no válida.");
+                return;
+            }
+            const QJsonObject data=document.object().value("data").toObject();
+            if(data.isEmpty()) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta sin datos de reputación.");
+                return;
+            }
+            const int score=data.value("abuseConfidenceScore").toInt(-1);
+            const int reports=data.value("totalReports").toInt(-1);
+            const QString country=data.value("countryCode").toString();
+            const QString usage=data.value("usageType").toString();
+            const QString isp=data.value("isp").toString();
+            const QString last=data.value("lastReportedAt").toString();
+            QStringList summary;
+            if(score>=0) summary<<QString("confianza de abuso %1/100").arg(score);
+            if(reports>=0) summary<<QString("%1 informes").arg(reports);
+            if(!country.isEmpty()) summary<<country;
+            if(!usage.isEmpty()) summary<<usage;
+            if(!isp.isEmpty()) summary<<isp;
+            if(!last.isEmpty()) summary<<QString("último informe %1").arg(last);
+            ipLookupAbuseIpdb->setText("AbuseIPDB: "+(summary.isEmpty()?QString("datos recibidos"):summary.join(" · ")));
+            if(score>=0 && reports>=0)
+                updateReputationPeerField(ip,5,
+                    QString("AbuseIPDB %1/100 · %2 informes").arg(score).arg(reports));
+        });
+    }
+
+    void startAbuseIpdbLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupAbuseIpdb) return;
+        ipLookupAbuseIpdb->setText("AbuseIPDB: enviando consulta segura al daemon…");
+        requestIpc(QByteArray("IP_REPUTATION_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
+            if(!line.startsWith("OK provider=abuseipdb")) {
+                ipLookupAbuseIpdb->setText("AbuseIPDB: no se pudo iniciar la consulta ("+
+                    QString::fromUtf8(line).left(100)+").");
+                return;
+            }
+            pollAbuseIpdb(ip,generation,0);
+        });
+    }
+
+    void pollSpamhaus(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+        if(attempt>=25) {
+            ipLookupSpamhaus->setText("Spamhaus DQS: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("SPAMHAUS_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+            if(!line.startsWith("OK provider=spamhaus_dqs ")) {
+                ipLookupSpamhaus->setText("Spamhaus DQS: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING" || state=="NOT_FOUND") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollSpamhaus(ip,generation,attempt+1);
+                });
+                return;
+            }
+            if(state=="NO_CREDENTIALS") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: credencial DQS no configurada en el daemon.");
+                return;
+            }
+            if(state=="NOT_LISTED") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: IP no listada en Spamhaus ZEN.");
+                spamhausPeerSummary[ip]="No listada (ZEN)";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            if(state=="INVALID") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: la credencial guardada no tiene formato DQS. El token de Submission Portal (submit.spamhaus.org/api) no permite consultar ZEN. Se necesita una clave DQS independiente.");
+                spamhausPeerSummary[ip]="No concluyente (credencial no DQS)";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            if(state!="LISTED") {
+                ipLookupSpamhaus->setText("Spamhaus DQS: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                spamhausPeerSummary[ip]="No concluyente ("+state+")";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            const QStringList codes=fields.value("codes").split(',',Qt::SkipEmptyParts);
+            QStringList names;
+            for(const QString &code:codes) {
+                QString name;
+                if(code=="127.0.0.2") name="SBL";
+                else if(code=="127.0.0.3") name="CSS";
+                else if(code=="127.0.0.4") name="XBL/CBL";
+                else if(code=="127.0.0.9") name="DROP";
+                else if(code=="127.0.0.10") name="PBL (ISP)";
+                else if(code=="127.0.0.11") name="PBL (Spamhaus)";
+                else name=code;
+                if(!names.contains(name)) names<<name;
+            }
+            const QString summary=names.isEmpty()?"códigos recibidos":names.join(", ");
+            ipLookupSpamhaus->setText("Spamhaus DQS: listada en ZEN · "+summary+
+                ". PBL indica política de asignación de red, no demuestra actividad maliciosa.");
+            spamhausPeerSummary[ip]="Listada: "+summary;
+            updateDnsblPeerSummary(ip);
+        });
+    }
+
+    void startSpamhausLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupSpamhaus) return;
+        ipLookupSpamhaus->setText("Spamhaus DQS: enviando consulta segura al daemon…");
+        requestIpc(QByteArray("SPAMHAUS_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
+            if(!line.startsWith("OK provider=spamhaus_dqs")) {
+                ipLookupSpamhaus->setText("Spamhaus DQS: no se pudo iniciar la consulta ("+
+                    QString::fromUtf8(line).left(100)+").");
+                return;
+            }
+            pollSpamhaus(ip,generation,0);
+        });
+    }
+
+    void pollSpamcop(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
+        if(attempt>=25) {
+            ipLookupSpamcop->setText("SpamCop SCBL: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("SPAMCOP_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
+            if(!line.startsWith("OK provider=spamcop_scbl ")) {
+                ipLookupSpamcop->setText("SpamCop SCBL: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                spamcopPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING" || state=="NOT_FOUND") {
+                ipLookupSpamcop->setText("SpamCop SCBL: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollSpamcop(ip,generation,attempt+1);
+                });
+                return;
+            }
+            if(state=="LISTED") {
+                const QString code=fields.value("code");
+                const QString detail=code.isEmpty() || code=="-" ? "listada" : "listada ("+code+")";
+                ipLookupSpamcop->setText("SpamCop SCBL: IP "+detail+".");
+                spamcopPeerSummary[ip]="Listada";
+            } else if(state=="NOT_LISTED") {
+                ipLookupSpamcop->setText("SpamCop SCBL: IP no listada.");
+                spamcopPeerSummary[ip]="No listada";
+            } else if(state=="UNSUPPORTED_IP") {
+                ipLookupSpamcop->setText("SpamCop SCBL: esta lista heredada no admite consultas IPv6.");
+                spamcopPeerSummary[ip]="No compatible";
+            } else {
+                ipLookupSpamcop->setText("SpamCop SCBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                spamcopPeerSummary[ip]="No concluyente ("+state+")";
+            }
+            updateDnsblPeerSummary(ip);
+        });
+    }
+
+    void startSpamcopLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupSpamcop) return;
+        ipLookupSpamcop->setText("SpamCop SCBL: enviando consulta al daemon…");
+        requestIpc(QByteArray("SPAMCOP_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
+            if(!line.startsWith("OK provider=spamcop_scbl")) {
+                ipLookupSpamcop->setText("SpamCop SCBL: no se pudo iniciar la consulta ("+QString::fromUtf8(line).left(100)+").");
+                spamcopPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            pollSpamcop(ip,generation,0);
+        });
+    }
+
+    void updateDnsblPeerSummary(const QString &ip) {
+        QStringList parts;
+        const QString spamhaus=spamhausPeerSummary.value(ip);
+        const QString spamcop=spamcopPeerSummary.value(ip);
+        if(!spamhaus.isEmpty()) parts<<"Spamhaus: "+spamhaus;
+        if(!spamcop.isEmpty()) parts<<"SpamCop: "+spamcop;
+        if(!parts.isEmpty()) updateReputationPeerField(ip,3,parts.join(" · "));
+    }
+
+    void updateReputationPeerField(const QString &ip,int column,const QString &value) {
+        if(!reputationPeerData.contains(ip) || column<0 || column>=6) return;
+        reputationPeerData[ip][column]=value;
+        saveReputationStore();
+        rebuildReputationPeerTable();
+    }
+
+    void rebuildReputationPeerTable() {
+        if(!ipLookupResultsTable) return;
+        ipLookupResultsTable->setUpdatesEnabled(false);
+        ipLookupResultsTable->clearContents();
+        ipLookupResultsTable->setRowCount(reputationPeerData.size());
+        int row=0;
+        for(auto it=reputationPeerData.cbegin();it!=reputationPeerData.cend();++it,++row) {
+            for(int col=0;col<6;++col) {
+                auto *item=new QTableWidgetItem(it.value().value(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==5 && it.value().value(col)=="Sin evaluar")
+                    item->setForeground(QColor("#64748b"));
+                ipLookupResultsTable->setItem(row,col,item);
+            }
+        }
+        ipLookupResultsTable->setUpdatesEnabled(true);
+    }
+
+    void refreshNetworkConnections() {
+        if(networkConnectionsQueryActive || !networkConnectionsTable) return;
+        networkConnectionsQueryActive=true;
+        requestIpc("CONNECTIONS_PAGE",[this](const QByteArray &line) {
+            networkConnectionsQueryActive=false;
+            networkConnectionsTable->clearContents();
+            networkConnectionsTable->setRowCount(25);
+            if(!line.startsWith("OK schema=1")) {
+                networkConnectionsStatus->setText(
+                    "El daemon no pudo consultar los sockets con privilegios de root: "+
+                    QString::fromUtf8(line));
+                return;
+            }
+            const auto fields=ipcFields(line);
+            bool totalOk=false;
+            const qulonglong total=fields.value("connections_total").toULongLong(&totalOk);
+            const QByteArray decoded=QByteArray::fromBase64(
+                fields.value("connections_b64").toLatin1());
+            if(!totalOk || total>65536 || decoded.size()>49152) {
+                networkConnectionsStatus->setText("Respuesta de conexiones no válida; datos descartados.");
+                return;
+            }
+            const QList<QByteArray> records=decoded.split('\n');
+            QSet<QString> currentRemoteIps;
+            int row=0;
+            for(const QByteArray &record:records) {
+                if(record.isEmpty()) continue;
+                const QList<QByteArray> cells=record.split('@');
+                if(cells.size()!=6) continue;
+                const QString protocol=QString::fromLocal8Bit(cells.at(3));
+                const QString remote=QString::fromLocal8Bit(cells.at(5));
+                const QString remoteIp=reputationRemoteIp(remote);
+                if(!remoteIp.isEmpty() && reputationPublicIp(remoteIp))
+                    currentRemoteIps.insert(remoteIp);
+                if(row>=25) continue;
+                QString state=QStringLiteral("—");
+                if(protocol.startsWith("tcp",Qt::CaseInsensitive))
+                    state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
+                        QStringLiteral("CONECTADA");
+                else if(protocol.startsWith("udp",Qt::CaseInsensitive))
+                    state=remote=="*:*"?QStringLiteral("SIN CONEXIÓN REMOTA"):
+                        QStringLiteral("ASOCIADA");
+                const QStringList values={
+                    QString::fromLocal8Bit(cells.at(0)),
+                    QString::fromLocal8Bit(cells.at(1)),
+                    QString::fromLocal8Bit(cells.at(2)),
+                    protocol,
+                    QString::fromLocal8Bit(cells.at(4)),
+                    remote,state
+                };
+                for(int col=0;col<values.size();++col) {
+                    auto *item=new QTableWidgetItem(values.at(col));
+                    if(col>=2 && col<=5)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    networkConnectionsTable->setItem(row,col,item);
+                }
+                ++row;
+            }
+            const QDateTime observedAt=QDateTime::currentDateTimeUtc();
+            for(const QString &ip:currentRemoteIps) {
+                if(!reputationPeerData.contains(ip)) {
+                    reputationPeerData.insert(ip,
+                        QStringList{ip,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
+                    reputationPeerFirstSeen.insert(ip,observedAt);
+                }
+                reputationPeerLastSeen.insert(ip,observedAt);
+            }
+            if(reputationPeerData.size()>4096) {
+                while(reputationPeerData.size()>4096) {
+                    QString oldestIp;
+                    QDateTime oldestTime;
+                    for(auto it=reputationPeerLastSeen.cbegin();it!=reputationPeerLastSeen.cend();++it) {
+                        if(oldestIp.isEmpty() || it.value()<oldestTime) {
+                            oldestIp=it.key();
+                            oldestTime=it.value();
+                        }
+                    }
+                    if(oldestIp.isEmpty()) break;
+                    reputationPeerData.remove(oldestIp);
+                    reputationPeerFirstSeen.remove(oldestIp);
+                    reputationPeerLastSeen.remove(oldestIp);
+                }
+            }
+            saveReputationStore();
+            rebuildReputationPeerTable();
+            networkConnectionsStatus->setText(
+                QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
+                    .arg(total).arg(row));
+            if(ipLookupStatus) {
+                ipLookupStatus->setText(currentRemoteIps.isEmpty()
+                    ?"No hay IP públicas remotas en las conexiones actuales."
+                    :QString("%1 IP públicas remotas únicas detectadas. Haz doble clic en una fila para consultar su reputación; las consultas externas se realizan bajo demanda.")
+                        .arg(currentRemoteIps.size()));
+            }
+        },131072);
+    }
+
+    void refreshNetworkData() {
+        requestIpc("STATUS",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                daemonBadge->setText("IPC · SIN CONEXIÓN");
+                daemonStateLabel->setText("●  DAEMON NO DISPONIBLE");
+                networkContextValue->setText("Sin datos"); networkGatewayValue->setText("Sin datos");
+                networkPacketsValue->setText("—"); networkFindingsValue->setText("—");
+                networkKernelValue->setText("—"); networkReadErrorsValue->setText("—");
+                networkLanHint->setText("No se pudo consultar el daemon; se muestran estados vacíos, no datos simulados.");
+                return;
+            }
+            const auto x=ipcFields(line);
+            daemonBadge->setText("RED · DATOS REALES");
+            daemonStateLabel->setText("●  DAEMON CONECTADO");
+            const QString ssid=QString::fromUtf8(QByteArray::fromHex(x.value("network_context_ssid_hex").toLatin1()));
+            const QString bssid=x.value("network_context_bssid");
+            networkContextValue->setText(ssid.isEmpty()?"SSID no disponible":ssid);
+            networkContextBody->setText(QStringLiteral("%1 · %2/%3 · BSSID %4")
+                .arg(x.value("network_context_interface","—"),x.value("network_context_network","—"),
+                     x.value("network_context_prefix","—"),bssid.isEmpty()?QStringLiteral("no disponible"):bssid));
+            const QString gw=x.value("arp_gateway_ip");
+            const QString gwState=x.value("arp_gateway_state");
+            networkGatewayValue->setText(gw.isEmpty()?"No disponible":
+                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?QStringLiteral("estado desconocido"):gwState));
+            networkPacketsValue->setText(x.value("network_packets","—"));
+            networkFindingsValue->setText(x.value("network_scan_findings","—"));
+            networkKernelValue->setText(x.value("network_kernel_dropped","—"));
+            networkReadErrorsValue->setText(x.value("network_read_errors","—"));
+        });
+        refreshNetworkInterfaces();
+        refreshNetworkLan();
+        refreshNetworkConnections();
+    }
+
+    void refreshNetworkInterfaces() {
+        if(!networkInterfacesTable) return;
+        networkInterfacesTable->setUpdatesEnabled(false);
+        networkInterfacesTable->clearContents();
+        networkInterfacesTable->setRowCount(0);
+
+        struct InterfaceRecord {
+            QString type{"Other"};
+            QString state{"UNKNOWN"};
+            QString mac{"-"};
+            QString ipv4{"-"};
+            QString ipv6{"-"};
+            QString mtu{"-"};
+        };
+        QMap<QString,InterfaceRecord> inventory;
+        struct ifaddrs *interfaces=nullptr;
+        if(getifaddrs(&interfaces)!=0) {
+            networkInterfacesStatus->setText(
+                QString("No se pudo consultar el inventario nativo: %1")
+                    .arg(QString::fromLocal8Bit(strerror(errno))));
+            networkInterfacesTable->setUpdatesEnabled(true);
+            return;
+        }
+
+        const int control=socket(AF_INET,SOCK_DGRAM,0);
+        for(struct ifaddrs *ifa=interfaces;ifa;ifa=ifa->ifa_next) {
+            if(!ifa->ifa_name || !ifa->ifa_name[0]) continue;
+            const QString name=QString::fromLocal8Bit(ifa->ifa_name);
+            auto it=inventory.find(name);
+            if(it==inventory.end()) {
+                InterfaceRecord record;
+                const unsigned int flags=ifa->ifa_flags;
+                if(flags & IFF_UP)
+                    record.state=(flags & IFF_RUNNING)?"UP / RUNNING":"UP / SIN ENLACE";
+                else
+                    record.state="DOWN";
+                if(name=="lo0" || name.startsWith("lo"))
+                    record.type="Loopback";
+                else if(name.startsWith("bridge"))
+                    record.type="Bridge";
+                else if(name.startsWith("vlan"))
+                    record.type="VLAN";
+                else if(name.startsWith("wlan"))
+                    record.type="Wi-Fi";
+                else if(name.startsWith("epair") || name.startsWith("vtnet") ||
+                        name.startsWith("tap") || name.startsWith("tun"))
+                    record.type="Virtual";
+                else if(name.startsWith("pflog"))
+                    record.type="Firewall log";
+                if(control>=0) {
+                    struct ifreq request{};
+                    const QByteArray nativeName=name.toLocal8Bit();
+                    qstrncpy(request.ifr_name,nativeName.constData(),sizeof(request.ifr_name));
+                    if(ioctl(control,SIOCGIFMTU,&request)==0)
+                        record.mtu=QString::number(request.ifr_mtu);
+                }
+                it=inventory.insert(name,record);
+            }
+            if(!ifa->ifa_addr) continue;
+            if(ifa->ifa_addr->sa_family==AF_LINK) {
+                const auto *link=reinterpret_cast<const sockaddr_dl*>(ifa->ifa_addr);
+                if(link->sdl_alen==6 && it->mac=="-") {
+                    const auto *address=reinterpret_cast<const unsigned char*>(LLADDR(link));
+                    it->mac=QString("%1:%2:%3:%4:%5:%6")
+                        .arg(address[0],2,16,QChar('0')).arg(address[1],2,16,QChar('0'))
+                        .arg(address[2],2,16,QChar('0')).arg(address[3],2,16,QChar('0'))
+                        .arg(address[4],2,16,QChar('0')).arg(address[5],2,16,QChar('0')).toLower();
+                }
+                if(it->type=="Other" && link->sdl_type==IFT_ETHER)
+                    it->type="Ethernet";
+            } else if(ifa->ifa_addr->sa_family==AF_INET && it->ipv4=="-") {
+                char address[INET_ADDRSTRLEN]{};
+                const auto *sin=reinterpret_cast<const sockaddr_in*>(ifa->ifa_addr);
+                if(inet_ntop(AF_INET,&sin->sin_addr,address,sizeof(address)))
+                    it->ipv4=QString::fromLatin1(address);
+            } else if(ifa->ifa_addr->sa_family==AF_INET6 && it->ipv6=="-") {
+                char address[INET6_ADDRSTRLEN]{};
+                const auto *sin6=reinterpret_cast<const sockaddr_in6*>(ifa->ifa_addr);
+                if(inet_ntop(AF_INET6,&sin6->sin6_addr,address,sizeof(address))) {
+                    it->ipv6=QString::fromLatin1(address);
+                    if(IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
+                        it->ipv6+=QString("%")+name;
+                }
+            }
+        }
+        freeifaddrs(interfaces);
+        if(control>=0) ::close(control);
+
+        for(auto it=inventory.cbegin();it!=inventory.cend();++it) {
+            const QStringList values={it.key(),it->type,it->state,it->mac,it->ipv4,it->ipv6,it->mtu};
+            const int row=networkInterfacesTable->rowCount();
+            networkInterfacesTable->insertRow(row);
+            for(int col=0;col<values.size();++col) {
+                auto *item=new QTableWidgetItem(values.at(col));
+                if(col==0 || col==3 || col==4 || col==5)
+                    item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==2)
+                    item->setForeground(it->state.contains("RUNNING")?
+                        QColor("#15803d"):QColor("#64748b"));
+                networkInterfacesTable->setItem(row,col,item);
+            }
+        }
+        networkInterfacesTable->setUpdatesEnabled(true);
+        networkInterfacesStatus->setText(
+            QString("%1 interfaces detectadas · consulta nativa de FreeBSD · solo lectura.")
+                .arg(inventory.size()));
+    }
+
+    void refreshNetworkLan() {
+        const QByteArray search=networkLanSearch?networkLanSearch->text().trimmed().toUtf8().toHex():QByteArray();
+        const QByteArray state=networkLanStateFilter?networkLanStateFilter->currentData().toString().toLatin1():QByteArray("ALL");
+        const QByteArray classification=networkLanClassFilter?networkLanClassFilter->currentData().toString().toLatin1():QByteArray("ALL");
+        requestIpc(QByteArray("LAN_PAGE ")+QByteArray::number(networkLanOffset)+QByteArray(" ")+state+QByteArray(" ")+classification+QByteArray(" ")+(search.isEmpty()?QByteArray("-"):search),
+            [this](const QByteArray &line) { applyNetworkLanPage(line); });
+    }
+
+    void applyNetworkLanPage(const QByteArray &line) {
+        if(!line.startsWith("OK schema=4")) {
+            networkLanSummary->setText("Inventario no disponible");
+            networkLanHint->setText(QString::fromUtf8(line));
+            networkLanTable->clearContents(); networkLanTable->setRowCount(25);
+            networkPageLabel->setText("Página —"); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
+            return;
+        }
+        const auto x=ipcFields(line);
+        bool offsetOk=false,totalOk=false,allOk=false,ipsOk=false,onOk=false,offOk=false;
+        const qulonglong offset=x.value("lan_offset").toULongLong(&offsetOk);
+        const qulonglong total=x.value("lan_matched").toULongLong(&totalOk);
+        const qulonglong allTotal=x.value("lan_total").toULongLong(&allOk);
+        const qulonglong ips=x.value("lan_ip_records").toULongLong(&ipsOk);
+        const qulonglong online=x.value("lan_online").toULongLong(&onOk);
+        const qulonglong offline=x.value("lan_offline").toULongLong(&offOk);
+        if(!offsetOk||!totalOk||!allOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||allTotal>4096||total>allTotal||ips>4096||
+           online>allTotal||offline>allTotal||online+offline!=allTotal) {
+            networkLanHint->setText("Metadatos de inventario no válidos; respuesta descartada."); return;
+        }
+        networkLanOffset=static_cast<size_t>(offset); networkLanTotal=static_cast<size_t>(total);
+        networkOnlineValue->setText(QString::number(online)); networkOfflineValue->setText(QString::number(offline));
+        networkIpRecordsValue->setText(QString::number(ips));
+        networkLanSummary->setText(QStringLiteral("%1 coincidencias de %2 MAC · %3 registros IP históricos")
+            .arg(QString::number(total),QString::number(allTotal),QString::number(ips)));
+        networkLanHint->setText("Búsqueda global sobre el inventario persistente agrupado por MAC · filtros de solo lectura.");
+        networkLanTable->clearContents(); networkLanTable->setRowCount(25);
+        const QStringList records=x.value("lan_records").split(QLatin1Char(';'),Qt::SkipEmptyParts);
+        int row=0;
+        for(const QString &record:records) {
+            if(row>=25) break;
+            const QStringList c=record.split(QLatin1Char('@'));
+            if(c.size()!=11) continue;
+            bool firstOk=false,lastOk=false,obsOk=false,ipCountOk=false,reappearOk=false;
+            (void)c.at(2).toULongLong(&firstOk); const qulonglong last=c.at(3).toULongLong(&lastOk);
+            (void)c.at(4).toULongLong(&obsOk); const qulonglong ipCount=c.at(7).toULongLong(&ipCountOk);
+            const qulonglong reappear=c.at(9).toULongLong(&reappearOk);
+            if(!firstOk||!lastOk||!obsOk||!ipCountOk||!reappearOk) continue;
+            const QString seen=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(last)).toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QStringList cells={c.at(0),c.at(6),c.at(10),c.at(1),QString::number(ipCount),QString::number(reappear),seen};
+            for(int col=0;col<cells.size();++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==1) item->setForeground(c.at(6)=="ONLINE"?QColor("#15803d"):QColor("#64748b"));
+                if(col==0||col==3) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==4||col==5) item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                networkLanTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 coincidencias · 25 por página")
+            .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
+                 QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
+        networkPrevious->setEnabled(networkLanOffset>0);
+        networkNext->setEnabled(networkLanOffset+25<networkLanTotal);
+    }
+
+    void openNetworkHistory() {
+        const int row=networkLanTable?networkLanTable->currentRow():-1;
+        if(row<0||!networkLanTable->item(row,0)||!networkHistoryDialog) return;
+        const QString mac=networkLanTable->item(row,0)->text();
+        static const QRegularExpression macPattern("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$");
+        if(!macPattern.match(mac).hasMatch()) {
+            networkHistoryStatus->setText("MAC no válida; consulta cancelada.");
+            return;
+        }
+        selectedNetworkMac=mac;
+        networkHistoryOffset=0;
+        networkHistoryTotal=0;
+        networkHistoryStatus->setText(QStringLiteral("Consultando historial de %1…").arg(mac));
+        networkHistoryTable->clearContents();
+        networkHistoryTable->setRowCount(25);
+        networkHistoryPageLabel->setText("Cargando historial…");
+        historyPrevious->setEnabled(false);
+        historyNext->setEnabled(false);
+        networkHistoryDialog->show();
+        networkHistoryDialog->raise();
+        refreshNetworkHistory();
+    }
+
+    void refreshNetworkHistory() {
+        if(selectedNetworkMac.isEmpty()) return;
+        const QByteArray command=QByteArray("LAN_DEVICE ")+selectedNetworkMac.toLatin1()+
+            QByteArray(" ")+QByteArray::number(networkHistoryOffset);
+        requestIpc(command,[this](const QByteArray &line) { applyNetworkHistoryPage(line); },32768);
+    }
+
+    void applyNetworkHistoryPage(const QByteArray &line) {
+        if(!line.startsWith("OK schema=1 device_mac=")) {
+            networkHistoryStatus->setText(QString::fromUtf8(line));
+            networkHistoryTable->clearContents();
+            historyPrevious->setEnabled(false);
+            historyNext->setEnabled(false);
+            return;
+        }
+        const auto x=ipcFields(line);
+        bool offsetOk=false,totalOk=false;
+        const qulonglong offset=x.value("device_offset").toULongLong(&offsetOk);
+        const qulonglong total=x.value("device_records").toULongLong(&totalOk);
+        if(!offsetOk||!totalOk||offset>4096||total>4096||
+           x.value("device_mac")!=selectedNetworkMac) {
+            networkHistoryStatus->setText("Metadatos del historial no válidos; respuesta descartada.");
+            return;
+        }
+        networkHistoryOffset=static_cast<size_t>(offset);
+        networkHistoryTotal=static_cast<size_t>(total);
+        networkHistoryStatus->setText(QStringLiteral("Historial observado para %1 · %2 registros")
+            .arg(selectedNetworkMac,QString::number(total)));
+        networkHistoryTable->clearContents();
+        networkHistoryTable->setRowCount(25);
+        const QStringList records=x.value("device_rows").split(QLatin1Char(';'),Qt::SkipEmptyParts);
+        int row=0;
+        for(const QString &record:records) {
+            if(row>=25) break;
+            const QStringList c=record.split(QLatin1Char('@'));
+            if(c.size()!=10) continue;
+            bool firstOk=false,lastOk=false,observationsOk=false,prefixOk=false,reappearOk=false;
+            const qulonglong first=c.at(2).toULongLong(&firstOk);
+            const qulonglong last=c.at(3).toULongLong(&lastOk);
+            const qulonglong observations=c.at(4).toULongLong(&observationsOk);
+            const uint prefix=c.at(7).toUInt(&prefixOk);
+            const qulonglong reappear=c.at(9).toULongLong(&reappearOk);
+            if(!firstOk||!lastOk||!observationsOk||!prefixOk||!reappearOk) continue;
+            const QString firstText=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(first))
+                .toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QString lastText=QDateTime::fromSecsSinceEpoch(static_cast<qint64>(last))
+                .toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const QString ssid=QString::fromUtf8(QByteArray::fromHex(c.at(5).toLatin1()));
+            const QStringList cells={c.at(0),c.at(1),firstText,lastText,QString::number(observations),
+                ssid.isEmpty()?QStringLiteral("—"):ssid,c.at(6),QString::number(prefix),c.at(8),
+                QString::number(reappear)};
+            for(int col=0;col<cells.size();++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==0||col==1) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                networkHistoryTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        networkHistoryPageLabel->setText(QStringLiteral("%1–%2 de %3 registros")
+            .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
+                 QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
+        historyPrevious->setEnabled(networkHistoryOffset>0);
+        historyNext->setEnabled(networkHistoryOffset+25<networkHistoryTotal);
+    }
+
+    QWidget *auditPage() {
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addAuditStat=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:19px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(72); stats->addWidget(p,1);
+        };
+        addAuditStat("CONTROLES",&auditTotalValue,"Catálogo ejecutado");
+        addAuditStat("CORRECTOS",&auditPassValue,"Estado pass / ok");
+        addAuditStat("REVISAR",&auditWarnValue,"Advertencias");
+        addAuditStat("ERRORES",&auditErrorValue,"Fallos y errores");
+        addAuditStat("INFO",&auditInfoValue,"Controles informativos");
+        v->addLayout(stats);
+        auto *stateLine=new QHBoxLayout;
+        auditStateLabel=label("Esperando la última auditoría del daemon…","font-size:10px;font-weight:650;color:#64748b;");
+        auditReload=new QPushButton("Actualizar lectura");
+        stateLine->addWidget(auditStateLabel); stateLine->addStretch(); stateLine->addWidget(auditReload);
+        v->addLayout(stateLine);
+        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *list=panel(); auto *lv=new QVBoxLayout(list);
+        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Controles de auditoría","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        auditSearch=new QLineEdit; auditSearch->setPlaceholderText("Buscar control…"); auditSearch->setMaximumWidth(190);
+        auditFilter=new QComboBox; auditFilter->addItems({"Todos","Revisar","Correctos","Errores","Informativos","Omitidos"});
+        head->addWidget(auditSearch); head->addWidget(auditFilter); lv->addLayout(head);
+        auditTable=new QTableWidget(25,4);
+        auditTable->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
+        auditTable->verticalHeader()->hide(); auditTable->setShowGrid(false);
+        auditTable->setAlternatingRowColors(true);
+        auditTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        auditTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        auditTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        auditTable->setSortingEnabled(false);
+        auditTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        auditTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        auditTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        auditTable->verticalHeader()->setDefaultSectionSize(29);
+        auditTable->setMinimumHeight(300); auditTable->setMaximumHeight(520);
+        lv->addWidget(auditTable);
+        auto *paging=new QHBoxLayout;
+        auditPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        auditPrevious=new QPushButton("Anterior"); auditNext=new QPushButton("Siguiente");
+        auditPrevious->setEnabled(false); auditNext->setEnabled(false);
+        paging->addWidget(auditPageLabel); paging->addStretch(); paging->addWidget(auditPrevious); paging->addWidget(auditNext);
+        lv->addLayout(paging);
+        auto *detail=panel(); detail->setMinimumWidth(270);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        dv->addWidget(label("Detalle del control","font-size:14px;font-weight:750;color:#172338;"));
+        auditDetailTitle=label("Selecciona un control","font-size:12px;font-weight:750;color:#334155;");
+        auditDetailTitle->setWordWrap(true); dv->addWidget(auditDetailTitle);
+        auditDetailStatus=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        dv->addWidget(auditDetailStatus,0,Qt::AlignLeft);
+        auditDetailSummary=label("El resumen del control aparecerá aquí.","font-size:10px;color:#64748b;");
+        auditDetailSummary->setWordWrap(true); dv->addWidget(auditDetailSummary);
+        dv->addWidget(label("EVIDENCIA","font-size:9px;font-weight:800;color:#8793a5;"));
+        auditDetailEvidence=label("—"); auditDetailEvidence->setWordWrap(true);
+        auditDetailEvidence->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
+        dv->addWidget(auditDetailEvidence);
+        dv->addWidget(label("RECOMENDACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        auditDetailRecommendation=label("—"); auditDetailRecommendation->setWordWrap(true);
+        auditDetailRecommendation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(auditDetailRecommendation);
+        auditDetailMeta=label("—","font-size:9px;color:#8491a5;"); auditDetailMeta->setWordWrap(true); dv->addWidget(auditDetailMeta);
+        dv->addStretch();
+        body->addWidget(list,7); body->addWidget(detail,3); v->addLayout(body,1);
+        QObject::connect(auditReload,&QPushButton::clicked,this,[this] { refreshAuditPage(); });
+        QObject::connect(auditPrevious,&QPushButton::clicked,this,[this] {
+            if(auditOffset>=25) { auditOffset-=25; refreshAuditPage(); }
+        });
+        QObject::connect(auditNext,&QPushButton::clicked,this,[this] {
+            if(auditOffset+25<auditTotal) { auditOffset+=25; refreshAuditPage(); }
+        });
+        QObject::connect(auditSearch,&QLineEdit::textChanged,this,[this] { filterAuditRows(); });
+        QObject::connect(auditFilter,&QComboBox::currentTextChanged,this,[this] { filterAuditRows(); });
+        QObject::connect(auditTable,&QTableWidget::cellClicked,this,[this](int row,int) { showAuditDetail(row); });
+        return page;
+    }
+
+    void refreshAuditPage() {
+        const quint64 generation=++auditGeneration;
+        auditStateLabel->setText("Consultando el último informe almacenado…");
+        auditReload->setEnabled(false);
+        auditRows.clear();
+        auditTable->clearContents();
+        auditTable->setRowCount(25);
+        auditDetailTitle->setText("Selecciona un control");
+        auditDetailStatus->setText("CARGANDO");
+        auditDetailSummary->setText("Leyendo el informe existente; esta consulta no ejecuta una auditoría.");
+        auditDetailEvidence->setText("—");
+        auditDetailRecommendation->setText("—");
+        const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset)+QByteArray(" 25");
+        requestIpcStream(command,[this,generation](const QByteArray &response) {
+            if(generation!=auditGeneration) return;
+                            const QList<QByteArray> lines=response.split('\n');
+            if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
+                auditStateLabel->setText(QString::fromUtf8(response).trimmed());
+                auditReload->setEnabled(true); return;
+            }
+            const auto header=ipcFields(lines.first());
+            const QString state=header.value("audit_state");
+            bool totalOk=false,countOk=false;
+            const qulonglong total=header.value("audit_total").toULongLong(&totalOk);
+            const qulonglong count=header.value("audit_count","0").toULongLong(&countOk);
+            if(!totalOk||!countOk||total>1024||count>25||count>total) {
+                auditStateLabel->setText("Respuesta de auditoría no válida.");
+                auditReload->setEnabled(true); return;
+            }
+            auditTotal=static_cast<size_t>(total);
+            if(auditTotal>0&&auditOffset>=auditTotal) {
+                auditOffset=0;
+                auditReload->setEnabled(true);
+                QTimer::singleShot(0,this,[this] { refreshAuditPage(); });
+                return;
+            }
+            auditTotalValue->setText(QString::number(total));
+            auditPassValue->setText(header.value("audit_pass","—"));
+            auditWarnValue->setText(header.value("audit_warn","—"));
+            auditInfoValue->setText(header.value("audit_info","0"));
+            const qulonglong fail=header.value("audit_fail","0").toULongLong();
+            const qulonglong error=header.value("audit_error","0").toULongLong();
+            auditErrorValue->setText(QString::number(fail+error));
+            if(state=="running") {
+                auditStateLabel->setText("Auditoría en ejecución en el daemon; vuelve a consultar en unos segundos.");
+                auditPageLabel->setText("En ejecución"); auditReload->setEnabled(true); return;
+            }
+            if(state=="none"||total==0) {
+                auditStateLabel->setText("No hay resultados de auditoría disponibles. Ejecuta la auditoría desde la CLI.");
+                auditPageLabel->setText("Sin resultados"); auditReload->setEnabled(true); return;
+            }
+            auditRows.clear();
+            size_t unreadable=0;
+            for(qsizetype i=1;i<lines.size();++i) {
+                if(!lines.at(i).startsWith("OK schema=1")) continue;
+                const auto x=ipcFields(lines.at(i));
+                if(x.value("audit_state")!="complete"||x.value("audit_check").isEmpty()) {
+                    ++unreadable; continue;
+                }
+                const auto decodeText=[&x](const QString &key,const QString &fallback) {
+                    const QByteArray encoded=x.value(key).toLatin1();
+                    if(encoded.isEmpty()) return fallback;
+                    const QByteArray decoded=QByteArray::fromBase64(encoded);
+                    if(decoded.isEmpty()&&!encoded.isEmpty()) return fallback;
+                    return QString::fromUtf8(decoded);
+                };
+                auditRows.append({
+                    x.value("audit_check"),x.value("audit_category","unknown"),
+                    x.value("audit_status","unknown"),x.value("audit_severity","unknown"),
+                    decodeText("audit_summary_b64","Sin resumen proporcionado."),
+                    decodeText("audit_evidence_b64","Sin evidencia proporcionada."),
+                    decodeText("audit_recommendation_b64","Sin recomendación."),
+                    x.value("audit_source","unknown"),x.value("audit_privilege","unknown"),
+                    x.value("audit_context","unknown"),x.value("audit_duration_ms","—"),
+                    x.value("audit_timestamp","—")
+                });
+            }
+            if(auditRows.size()!=static_cast<qsizetype>(count))
+                unreadable+=static_cast<size_t>(count>static_cast<qulonglong>(auditRows.size())?
+                    count-static_cast<qulonglong>(auditRows.size()):0);
+            renderAuditRows();
+            auditStateLabel->setText(unreadable>0?
+                QStringLiteral("Informe disponible · %1 controles · %2 registros no interpretados")
+                    .arg(total).arg(unreadable):
+                QStringLiteral("Último informe disponible · %1 controles · lectura por lote · solo lectura")
+                    .arg(total));
+            auditReload->setEnabled(true);
+        },262144);
+    }
+
+    void renderAuditRows() {
+        auditTable->clearContents();
+        auditTable->setRowCount(25);
+        int row=0;
+        int firstValidRow=-1;
+        size_t displayed=0;
+        for(const QStringList &data:auditRows) {
+            if(data.size()<12) { ++row; continue; }
+            if(firstValidRow<0) firstValidRow=row;
+            ++displayed;
+            const QString status=data.at(2).trimmed().toUpper();
+            QString statusLabel=status=="PASS"||status=="OK"?"Correcto":
+                status=="WARN"||status=="WARNING"?"Revisar":
+                status=="FAIL"||status=="ERROR"?"Error":
+                status=="INFO"?"Informativo":status=="SKIP"?"Omitido":status;
+            QString area=data.at(1);
+            if(area=="system") area="Sistema";
+            else if(area=="ssh") area="SSH";
+            else if(area=="network") area="Red";
+            else if(area=="accounts") area="Cuentas";
+            else if(area=="integrity") area="Integridad";
+            else if(area=="vulnerability") area="Vulnerabilidades";
+            const QStringList cells={data.at(0),area,statusLabel,data.at(3)};
+            for(int col=0;col<4;++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                if(col==2) item->setData(Qt::UserRole,status);
+                if(col==3) item->setText(data.at(3).trimmed().toUpper());
+                item->setForeground(statusLabel=="Correcto"?QColor("#15803d"):
+                    statusLabel=="Error"?QColor("#dc2626"):
+                    statusLabel=="Revisar"?QColor("#c2410c"):QColor("#536176"));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                auditTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        const size_t pageEnd=std::min(auditTotal,auditOffset+static_cast<size_t>(auditRows.size()));
+        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · %4 mostrados")
+            .arg(auditRows.isEmpty()?QStringLiteral("0"):QString::number(auditOffset+1),
+                QString::number(pageEnd),QString::number(auditTotal),QString::number(displayed)));
+        auditPrevious->setEnabled(auditOffset>0);
+        auditNext->setEnabled(auditOffset+25<auditTotal);
+        filterAuditRows();
+        if(firstValidRow>=0) {
+            auditTable->selectRow(firstValidRow);
+            showAuditDetail(firstValidRow);
+        }
+    }
+
+    void filterAuditRows() {
+        if(!auditTable||!auditSearch||!auditFilter) return;
+        const QString query=auditSearch->text().trimmed();
+        const QString filter=auditFilter->currentText();
+        for(int row=0;row<auditTable->rowCount();++row) {
+            bool match=true;
+            QString joined;
+            for(int col=0;col<auditTable->columnCount();++col)
+                if(auditTable->item(row,col)) joined+=auditTable->item(row,col)->text()+" ";
+            if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) match=false;
+            const auto *statusItem=auditTable->item(row,2);
+            const QString status=statusItem?statusItem->data(Qt::UserRole).toString().trimmed().toUpper():QString();
+            if(filter=="Revisar"&&status!="WARN"&&status!="WARNING") match=false;
+            else if(filter=="Correctos"&&status!="PASS"&&status!="OK") match=false;
+            else if(filter=="Errores"&&status!="FAIL"&&status!="ERROR") match=false;
+            else if(filter=="Informativos"&&status!="INFO") match=false;
+            else if(filter=="Omitidos"&&status!="SKIP") match=false;
+            auditTable->setRowHidden(row,!match||!auditTable->item(row,0));
+        }
+    }
+
+    void showAuditDetail(int row) {
+        if(row<0||row>=auditRows.size()) return;
+        const QStringList d=auditRows.at(row);
+        if(d.size()<12) return;
+        const QString status=d.at(2).toUpper();
+        auditDetailTitle->setText(d.at(0)+" · "+d.at(1));
+        auditDetailStatus->setText(status+" · "+d.at(3).toUpper());
+        auditDetailStatus->setStyleSheet(status=="PASS"||status=="OK"?
+            "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            status=="ERROR"||status=="FAIL"?
+            "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            "background:#fff7ed;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        auditDetailSummary->setText(d.at(4));
+        auditDetailEvidence->setText(d.at(5));
+        auditDetailRecommendation->setText(d.at(6));
+        auditDetailMeta->setText(QStringLiteral("Fuente: %1 · Privilegio: %2 · Contexto: %3 · %4 ms · %5")
+            .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
+    }
+
+
+    QWidget *vulnerabilityPage() {
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addVulnStat=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:19px;font-weight:750;color:#172338;");
+            box->addWidget(*value); box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(72); stats->addWidget(p,1);
+        };
+        addVulnStat("PAQUETES AFECTADOS",&vulnPackagesValue,"Paquetes instalados con coincidencias VuXML.");
+        addVulnStat("CVEs ÚNICAS",&vulnCvesValue,"Identificadores únicos correlacionados.");
+        addVulnStat("CISA KEV",&vulnKevValue,"Coincidencias con explotación conocida.");
+        addVulnStat("EPSS MODERADO+",&vulnEpssValue,"Prioridad moderada o elevada.");
+        v->addLayout(stats);
+        auto *stateLine=new QHBoxLayout;
+        vulnStateLabel=label("Esperando correlación local…","font-size:10px;font-weight:650;color:#64748b;");
+        vulnReload=new QPushButton("Actualizar lectura");
+        stateLine->addWidget(vulnStateLabel); stateLine->addStretch(); stateLine->addWidget(vulnReload);
+        v->addLayout(stateLine);
+        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *left=panel(); auto *lv=new QVBoxLayout(left);
+        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Vulnerabilidades correlacionadas","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        vulnSearch=new QLineEdit; vulnSearch->setPlaceholderText("Buscar CVE o paquete…"); vulnSearch->setMaximumWidth(190);
+        vulnFilter=new QComboBox; vulnFilter->addItems({"Todas","Explotación conocida","EPSS moderado/alto","Prioridad baja"});
+        head->addWidget(vulnSearch); head->addWidget(vulnFilter); lv->addLayout(head);
+        vulnTable=new QTableWidget(25,5);
+        vulnTable->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});
+        vulnTable->verticalHeader()->hide(); vulnTable->setShowGrid(false); vulnTable->setAlternatingRowColors(true);
+        vulnTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        vulnTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        vulnTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        vulnTable->setSortingEnabled(false);
+        vulnTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vulnTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vulnTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        vulnTable->verticalHeader()->setDefaultSectionSize(29);
+        vulnTable->setFixedHeight(25*29+58);
+        lv->addWidget(vulnTable);
+        auto *paging=new QHBoxLayout;
+        vulnPageLabel=label("Página —","font-size:10px;color:#8491a5;");
+        vulnPrevious=new QPushButton("Anterior"); vulnNext=new QPushButton("Siguiente");
+        vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
+        paging->addWidget(vulnPageLabel); paging->addStretch(); paging->addWidget(vulnPrevious); paging->addWidget(vulnNext);
+        lv->addLayout(paging);
+        auto *detail=panel(); detail->setMinimumWidth(270);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        dv->addWidget(label("Ficha de vulnerabilidad","font-size:14px;font-weight:750;color:#172338;"));
+        vulnDetailCve=label("Selecciona una CVE","font-size:12px;font-weight:750;color:#172338;");
+        vulnDetailCve->setWordWrap(true); dv->addWidget(vulnDetailCve);
+        vulnDetailPriority=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        dv->addWidget(vulnDetailPriority,0,Qt::AlignLeft);
+        vulnDetailPackage=label("Paquete: —","font-size:10px;color:#536176;");
+        vulnDetailPackage->setWordWrap(true); dv->addWidget(vulnDetailPackage);
+        dv->addWidget(label("DESCRIPCIÓN / TEMA","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailDescription=label("La información del aviso aparecerá aquí.");
+        vulnDetailDescription->setWordWrap(true); vulnDetailDescription->setStyleSheet("font-size:10px;color:#64748b;");
+        dv->addWidget(vulnDetailDescription);
+        dv->addWidget(label("AFECTACIÓN Y FUENTES","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailSource=label("—"); vulnDetailSource->setWordWrap(true);
+        vulnDetailSource->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
+        dv->addWidget(vulnDetailSource);
+        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailInterpretation=label("—"); vulnDetailInterpretation->setWordWrap(true);
+        vulnDetailInterpretation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(vulnDetailInterpretation);
+        dv->addStretch();
+        body->addWidget(left,7); body->addWidget(detail,3); v->addLayout(body,1);
+        QObject::connect(vulnReload,&QPushButton::clicked,this,[this] { refreshVulnerabilityPage(); });
+        QObject::connect(vulnPrevious,&QPushButton::clicked,this,[this] {
+            if(vulnOffset>=25) { vulnOffset-=25; renderVulnerabilityRows(); }
+        });
+        QObject::connect(vulnNext,&QPushButton::clicked,this,[this] {
+            if(vulnOffset+25<vulnTotal) { vulnOffset+=25; renderVulnerabilityRows(); }
+        });
+        QObject::connect(vulnSearch,&QLineEdit::textChanged,this,[this] {
+            vulnOffset=0; filterVulnerabilityRows();
+        });
+        QObject::connect(vulnFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            vulnOffset=0; filterVulnerabilityRows();
+        });
+        QObject::connect(vulnTable,&QTableWidget::cellClicked,this,[this](int row,int) { showVulnerabilityDetail(row); });
+        return page;
+    }
+
+    QWidget *integrityPage() {
+        auto *page=new QWidget; auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        auto addMetric=[&](const QString &title,QLabel **value,const QString &hint) {
+            auto *p=panel(); auto *box=new QVBoxLayout(p);
+            box->setContentsMargins(13,10,13,9); box->setSpacing(4);
+            box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
+            *value=label("—","font-size:22px;font-weight:750;color:#172338;");
+            box->addWidget(*value);
+            box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
+            p->setFixedHeight(82); stats->addWidget(p,1);
+        };
+        addMetric("ENTRADAS EN BASELINE",&integrityEntriesValue,"Objetos registrados en la referencia local.");
+        addMetric("ARCHIVOS",&integrityFilesValue,"Archivos regulares con metadatos y SHA-256.");
+        addMetric("DIRECTORIOS",&integrityDirectoriesValue,"Directorios incluidos en el perfil.");
+        addMetric("ENLACES SIMBÓLICOS",&integritySymlinksValue,"Enlaces registrados sin seguir su destino.");
+        v->addLayout(stats);
+        auto *status=panel(); auto *sv=new QVBoxLayout(status);
+        sv->setContentsMargins(15,12,15,12); sv->setSpacing(6);
+        auto *head=new QHBoxLayout;
+        head->addWidget(label("Estado de la línea base","font-size:14px;font-weight:750;color:#172338;"));
+        head->addStretch();
+        auto *reload=new QPushButton("Actualizar lectura");
+        head->addWidget(reload); sv->addLayout(head);
+        integrityStateLabel=label("Consultando baseline local…","font-size:11px;font-weight:650;color:#536176;");
+        integrityStateLabel->setWordWrap(true); sv->addWidget(integrityStateLabel);
+        auto *note=label("Vista de solo lectura. La GUI no ejecuta escaneos ni modifica la baseline. Para verificar o actualizar la referencia utiliza la CLI con privilegios de root.",
+            "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
+        note->setWordWrap(true); sv->addWidget(note);
+        v->addWidget(status);
+        auto *details=panel(); auto *dv=new QVBoxLayout(details);
+        dv->setContentsMargins(15,12,15,12); dv->setSpacing(6);
+        dv->addWidget(label("Cobertura","font-size:14px;font-weight:750;color:#172338;"));
+        integrityOtherValue=label("Otros objetos: —","font-size:11px;color:#536176;");
+        dv->addWidget(integrityOtherValue);
+        dv->addWidget(label("La baseline contiene el estado de referencia. La verificación se ejecuta únicamente desde la CLI; aquí se muestran los resultados guardados.",
+            "font-size:10px;color:#8491a5;"));
+        v->addWidget(details);
+        auto *verify=panel(); auto *vv=new QVBoxLayout(verify);
+        vv->setContentsMargins(15,12,15,12); vv->setSpacing(7);
+        vv->addWidget(label("Última verificación","font-size:14px;font-weight:750;color:#172338;"));
+        integrityVerifySummary=label("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify",
+            "font-size:11px;color:#536176;");
+        integrityVerifySummary->setWordWrap(true); vv->addWidget(integrityVerifySummary);
+        integrityChangesTable=new QTableWidget(0,3);
+        integrityChangesTable->setHorizontalHeaderLabels({"TIPO","RUTA","RESULTADO"});
+        integrityChangesTable->verticalHeader()->hide();
+        integrityChangesTable->setShowGrid(false);
+        integrityChangesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        integrityChangesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
+        integrityChangesTable->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
+        integrityChangesTable->setMinimumHeight(130);
+        vv->addWidget(integrityChangesTable);
+        v->addWidget(verify); v->addStretch();
+        QObject::connect(reload,&QPushButton::clicked,this,[this] { refreshIntegrityPage(); });
+        return page;
+    }
+
+    void refreshIntegrityPage() {
+        const quint64 generation=++integrityGeneration;
+        integrityStateLabel->setText("Leyendo manifiesto persistente de solo lectura…");
+        requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
+            if(generation!=integrityGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                integrityStateLabel->setText(QString::fromUtf8(line).trimmed());
+                integrityEntriesValue->setText("—"); integrityFilesValue->setText("—");
+                integrityDirectoriesValue->setText("—"); integritySymlinksValue->setText("—");
+                integrityOtherValue->setText("Otros objetos: —");
+                return;
+            }
+            const auto x=ipcFields(line);
+            if(x.value("integrity_state")!="available") {
+                integrityStateLabel->setText("No hay una baseline de integridad disponible. Inicialízala explícitamente desde la CLI.");
+                integrityEntriesValue->setText("0"); integrityFilesValue->setText("0");
+                integrityDirectoriesValue->setText("0"); integritySymlinksValue->setText("0");
+                integrityOtherValue->setText("Otros objetos: 0");
+                return;
+            }
+            bool entriesOk=false,filesOk=false,dirsOk=false,linksOk=false,otherOk=false;
+            const qulonglong entries=x.value("integrity_entries").toULongLong(&entriesOk);
+            const qulonglong files=x.value("integrity_files").toULongLong(&filesOk);
+            const qulonglong dirs=x.value("integrity_directories").toULongLong(&dirsOk);
+            const qulonglong links=x.value("integrity_symlinks").toULongLong(&linksOk);
+            const qulonglong other=x.value("integrity_other").toULongLong(&otherOk);
+            if(!entriesOk||!filesOk||!dirsOk||!linksOk||!otherOk||
+               files+dirs+links+other!=entries) {
+                integrityStateLabel->setText("Respuesta de baseline incompleta o inconsistente; se descarta.");
+                return;
+            }
+            integrityEntriesValue->setText(QString::number(entries));
+            integrityFilesValue->setText(QString::number(files));
+            integrityDirectoriesValue->setText(QString::number(dirs));
+            integritySymlinksValue->setText(QString::number(links));
+            integrityOtherValue->setText(QStringLiteral("Otros objetos: %1 · Política v%2 · %3 raíces")
+                .arg(other).arg(x.value("integrity_policy","—"),x.value("integrity_roots","—")));
+            integrityStateLabel->setText("Baseline disponible y legible · manifiesto persistente · consulta sin escaneo ni cambios.");
+            requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
+                if(generation!=integrityGeneration) return;
+                integrityChangesTable->setRowCount(0);
+                if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
+                    integrityVerifySummary->setText("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify");
+                    return;
+                }
+                const QList<QByteArray> lines=report.split('\n');
+                const auto header=ipcFields(lines.value(0));
+                bool countOk=false;
+                const int count=header.value("integrity_count").toInt(&countOk);
+                if(!countOk||count<0||count>100||lines.size()<count+1) {
+                    integrityVerifySummary->setText("El informe de verificación está incompleto o no es válido.");
+                    return;
+                }
+                const auto number=[&header](const QString &key) {
+                    return header.value(key,"0");
+                };
+                const QDateTime checked=QDateTime::fromSecsSinceEpoch(
+                    header.value("timestamp").toLongLong(),QTimeZone::UTC);
+                integrityVerifySummary->setText(QStringLiteral(
+                    "%1 · %2 entradas · %3 sin cambios · %4 añadidas · %5 eliminadas · %6 modificadas · %7 bytes examinados")
+                    .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):"Fecha no disponible",
+                         number("entries"),number("unchanged"),number("added"),
+                         number("removed"),number("modified"),number("bytes_hashed")));
+                for(int i=0;i<count;i++) {
+                    const QByteArray record=lines.value(i+1);
+                    const int sep=record.indexOf(" path_hex=");
+                    if(!record.startsWith("change=")||sep<0) continue;
+                    const QString kind=QString::fromLatin1(record.mid(7,sep-7));
+                    const QByteArray hex=record.mid(sep+10);
+                    if(hex.size()%2!=0||hex.size()>512) continue;
+                    const QByteArray path=QByteArray::fromHex(hex);
+                    auto *itemType=new QTableWidgetItem(kind.toUpper());
+                    auto *itemPath=new QTableWidgetItem(QString::fromUtf8(path));
+                    auto *itemResult=new QTableWidgetItem("Detectado");
+                    integrityChangesTable->insertRow(integrityChangesTable->rowCount());
+                    const int row=integrityChangesTable->rowCount()-1;
+                    integrityChangesTable->setItem(row,0,itemType);
+                    integrityChangesTable->setItem(row,1,itemPath);
+                    integrityChangesTable->setItem(row,2,itemResult);
+                }
+            },65536);
+        });
+    }
+
+    void requestIpcStream(const QByteArray &command,
+        const std::function<void(const QByteArray &)> &done,qsizetype limit=131072) {
+        auto *sock=new QLocalSocket(this);
+        auto *timer=new QTimer(sock); timer->setSingleShot(true);
+        auto data=std::make_shared<QByteArray>();
+        auto completed=std::make_shared<bool>(false);
+        const bool auditCommand=command.startsWith("AUDIT_PAGE ");
+        const bool integrityCommand=command=="INTEGRITY_RESULT";
+        const QString countKey=auditCommand?QStringLiteral("audit_count"):
+            integrityCommand?QStringLiteral("integrity_count"):QStringLiteral("vuln_count");
+        const int maxCount=auditCommand?25:(integrityCommand?100:50);
+        auto finish=[sock,timer,completed,done](const QByteArray &response) {
+            if(*completed) return;
+            *completed=true;
+            timer->stop();
+            done(response);
+            sock->deleteLater();
+        };
+        QObject::connect(sock,&QLocalSocket::connected,sock,[sock,command] {
+            const QByteArray request=command+QByteArray("\n");
+            if(sock->write(request)!=request.size()||!sock->flush())
+                sock->abort();
+        });
+        QObject::connect(sock,&QLocalSocket::readyRead,sock,[sock,data,completed,finish,limit,countKey,maxCount] {
+            if(!*completed&&sock->isOpen())
+                data->append(sock->readAll());
+            if(*completed) return;
+            if(data->size()>limit) {
+                finish("ERROR oversized IPC response");
+                return;
+            }
+            const qsizetype headerEnd=data->indexOf('\n');
+            if(headerEnd<0) return;
+            const QByteArray header=data->left(headerEnd);
+            if(!header.startsWith("OK schema=1")) {
+                finish(header);
+                return;
+            }
+            const QRegularExpression countRe(
+                QStringLiteral("(?:^|\\s)%1=([0-9]+)(?:\\s|$)").arg(countKey));
+            const auto match=countRe.match(QString::fromLatin1(header));
+            if(!match.hasMatch()) {
+                finish("ERROR malformed page header: missing record count");
+                return;
+            }
+            bool countOk=false;
+            const int expected=match.captured(1).toInt(&countOk);
+            if(!countOk||expected<0||expected>maxCount) {
+                finish("ERROR invalid page record count");
+                return;
+            }
+            if(data->count('\n')>=expected+1)
+                finish(*data);
+        });
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,[sock,data,completed,finish] {
+            // A complete page may already have been delivered from readyRead.
+            // Do not read the socket again when the disconnect arrives afterward.
+            if(!*completed && sock->isOpen() && sock->bytesAvailable()>0)
+                data->append(sock->readAll());
+            finish(*data);
+        });
+        QObject::connect(sock,&QLocalSocket::errorOccurred,sock,
+            [data,finish](QLocalSocket::LocalSocketError) {
+                if(!data->isEmpty()) finish(*data);
+                else finish("ERROR daemon IPC unavailable");
+            });
+        QObject::connect(timer,&QTimer::timeout,sock,[sock,data,finish] {
+            if(!data->isEmpty()) finish(*data);
+            else finish("ERROR daemon IPC timeout");
+            sock->abort();
+        });
+        timer->start(5000);
+        const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+            .arg(static_cast<qulonglong>(getuid()));
+        sock->connectToServer(path,QIODevice::ReadWrite);
+    }
+
+    void refreshVulnerabilityPage() {
+        const quint64 generation=++vulnGeneration;
+        vulnOffset=0; vulnTotal=0; vulnSourceTotal=0;
+        vulnAllRows.clear(); vulnFilteredRows.clear(); vulnRows.clear();
+        vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
+        vulnTable->clearContents(); vulnTable->setRowCount(25);
+        vulnPageLabel->setText("Cargando relaciones…");
+        vulnReload->setEnabled(false);
+        vulnStateLabel->setText("Leyendo informe local de correlación…");
+        requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
+            if(generation!=vulnGeneration) return;
+            if(!line.startsWith("OK schema=1")) {
+                vulnStateLabel->setText(QString::fromUtf8(line)); vulnReload->setEnabled(true); return;
+            }
+            const auto x=ipcFields(line);
+            if(x.value("vuln_state")!="available") {
+                vulnStateLabel->setText("No hay informe local. Genera el inventario y ejecuta la correlación desde la CLI.");
+                vulnPackagesValue->setText("—"); vulnCvesValue->setText("—");
+                vulnKevValue->setText("—"); vulnEpssValue->setText("—");
+                vulnTotal=0; vulnSourceTotal=0; vulnAllRows.clear();
+                filterVulnerabilityRows(); vulnReload->setEnabled(true); return;
+            }
+            bool packagesOk=false,cvesOk=false,kevOk=false,epssElevatedOk=false;
+            bool epssModerateOk=false,totalOk=false;
+            const qulonglong packages=x.value("unique_packages").toULongLong(&packagesOk);
+            const qulonglong cves=x.value("unique_cves").toULongLong(&cvesOk);
+            const qulonglong kev=x.value("priority_known_exploited").toULongLong(&kevOk);
+            const qulonglong epssElevated=x.value("priority_elevated","0").toULongLong(&epssElevatedOk);
+            const qulonglong epssModerate=x.value("priority_moderate","0").toULongLong(&epssModerateOk);
+            const qulonglong epss=epssElevated+epssModerate;
+            const qulonglong lower=x.value("priority_lower","0").toULongLong();
+            const qulonglong affected=x.value("matches").toULongLong(&totalOk);
+            if(!packagesOk||!cvesOk||!kevOk||!epssElevatedOk||!epssModerateOk||!totalOk) {
+                vulnStateLabel->setText("El resumen de correlación está incompleto o no es válido.");
+                vulnReload->setEnabled(true); return;
+            }
+            vulnPackagesValue->setText(QString::number(packages));
+            vulnCvesValue->setText(QString::number(cves));
+            vulnKevValue->setText(QString::number(kev));
+            vulnEpssValue->setText(QString::number(epss));
+            const QString kevState=x.value("kev_catalog","unavailable");
+            const QString epssState=x.value("epss_catalog","unavailable");
+            vulnStateLabel->setText(QStringLiteral("Correlación local · %1 relaciones CVE/paquete · VuXML · KEV %2 · EPSS %3 · prioridad baja %4")
+                .arg(affected).arg(kevState,epssState).arg(lower));
+            loadVulnerabilityBatch(generation,0);
+        });
+    }
+
+    void loadVulnerabilityBatch(quint64 generation,size_t offset) {
+        requestIpcStream(QByteArray("VULN_PAGE findings ")+QByteArray::number(offset)+QByteArray(" 50"),
+            [this,generation,offset](const QByteArray &response) {
+                if(generation!=vulnGeneration) return;
+                const QList<QByteArray> lines=response.split('\n');
+                if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
+                    vulnStateLabel->setText(QString::fromUtf8(response).trimmed());
+                    vulnReload->setEnabled(true); return;
+                }
+                const auto header=ipcFields(lines.first());
+                bool totalOk=false;
+                const qulonglong total=header.value("vuln_total").toULongLong(&totalOk);
+                if(header.value("vuln_state")!="available"||!totalOk||total>32768||offset>total) {
+                    vulnStateLabel->setText("La lista completa de hallazgos no está disponible o supera el límite permitido.");
+                    vulnReload->setEnabled(true); return;
+                }
+                if(offset==0) vulnSourceTotal=static_cast<size_t>(total);
+                else if(vulnSourceTotal!=static_cast<size_t>(total)) {
+                    vulnStateLabel->setText("El informe cambió durante la lectura; vuelve a cargarlo.");
+                    vulnReload->setEnabled(true); return;
+                }
+                for(qsizetype i=1;i<lines.size();++i) {
+                    if(!lines.at(i).startsWith("AFFECTED ")) continue;
+                    const auto r=ipcFields(QByteArray("RECORD ")+lines.at(i));
+                    const QString cve=r.value("cve");
+                    if(cve.isEmpty()) continue;
+                    vulnAllRows.append({cve,r.value("package"),r.value("version"),r.value("vuxml"),
+                        r.value("origin"),r.value("range"),r.value("kev"),r.value("epss"),
+                        r.value("epss_percentile"),r.value("epss_date"),r.value("priority"),
+                        r.value("topic"),r.value("description")});
+                }
+                const size_t received=static_cast<size_t>(vulnAllRows.size());
+                vulnStateLabel->setText(QStringLiteral("Cargando vulnerabilidades · %1 de %2 relaciones (%3%)")
+                    .arg(received).arg(vulnSourceTotal)
+                    .arg(vulnSourceTotal?static_cast<qulonglong>(received*100/vulnSourceTotal):100));
+                const size_t next=offset+50;
+                if(next<vulnSourceTotal) {
+                    loadVulnerabilityBatch(generation,next);
+                    return;
+                }
+                if(vulnAllRows.size()!=static_cast<qsizetype>(vulnSourceTotal)) {
+                    vulnStateLabel->setText(QStringLiteral("Lectura incompleta: %1 de %2 relaciones recibidas.")
+                        .arg(vulnAllRows.size()).arg(vulnSourceTotal));
+                    vulnReload->setEnabled(true); return;
+                }
+                vulnStateLabel->setText(vulnStateLabel->text()+QStringLiteral(" · %1 registros cargados")
+                    .arg(vulnAllRows.size()));
+                filterVulnerabilityRows();
+                vulnReload->setEnabled(true);
+            },240000);
+    }
+
+    void filterVulnerabilityRows() {
+        if(!vulnTable||!vulnSearch||!vulnFilter) return;
+        const QString needle=vulnSearch->text().trimmed();
+        const int mode=vulnFilter->currentIndex();
+        vulnFilteredRows.clear();
+        for(const QStringList &d:vulnAllRows) {
+            if(d.size()<13) continue;
+            const QString joined=d.join(" ");
+            bool match=needle.isEmpty()||joined.contains(needle,Qt::CaseInsensitive);
+            const QString priority=d.at(10);
+            const QString kev=d.at(6);
+            if(mode==1&&kev!="listed") match=false;
+            else if(mode==2&&priority!="elevated"&&priority!="moderate"&&priority!="known_exploited") match=false;
+            else if(mode==3&&priority!="lower") match=false;
+            if(match) vulnFilteredRows.append(d);
+        }
+        vulnTotal=static_cast<size_t>(vulnFilteredRows.size());
+        const size_t maxOffset=vulnTotal==0?0:((vulnTotal-1)/25)*25;
+        if(vulnOffset>maxOffset) vulnOffset=maxOffset;
+        renderVulnerabilityRows();
+    }
+
+    void renderVulnerabilityRows() {
+        if(!vulnTable) return;
+        vulnRows.clear();
+        const size_t begin=std::min(vulnOffset,vulnTotal);
+        const size_t end=std::min(begin+25,vulnTotal);
+        for(size_t i=begin;i<end;++i) vulnRows.append(vulnFilteredRows.at(static_cast<qsizetype>(i)));
+        vulnTable->clearContents(); vulnTable->setRowCount(25);
+        int row=0;
+        for(const QStringList &d:vulnRows) {
+            const QString kev=d.at(6)=="listed"?"Sí":d.at(6)=="not_listed"?"No":"Desconocido";
+            const QString priority=d.at(10);
+            const QString epss=d.at(7)=="not_scored"?"Sin dato":d.at(7);
+            const QStringList cells={d.at(0),d.at(1),kev,epss,priority.toUpper()};
+            for(int col=0;col<5;++col) {
+                auto *item=new QTableWidgetItem(cells.at(col));
+                item->setForeground(priority=="known_exploited"?QColor("#b91c1c"):
+                    priority=="elevated"||priority=="moderate"?QColor("#c2410c"):QColor("#536176"));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                vulnTable->setItem(row,col,item);
+            }
+            ++row;
+        }
+        vulnPageLabel->setText(QStringLiteral("%1–%2 de %3 relaciones · 25 por página")
+            .arg(vulnTotal==0?QStringLiteral("0"):QString::number(vulnOffset+1),
+                QString::number(vulnOffset+static_cast<size_t>(row)),QString::number(vulnTotal)));
+        vulnPrevious->setEnabled(vulnOffset>0);
+        vulnNext->setEnabled(vulnOffset+25<vulnTotal);
+        if(row>0) { vulnTable->selectRow(0); showVulnerabilityDetail(0); }
+        else {
+            vulnDetailCve->setText("Sin resultados");
+            vulnDetailPriority->setText("SIN SELECCIÓN");
+            vulnDetailPackage->setText("Paquete: —");
+            vulnDetailDescription->setText("No hay vulnerabilidades que coincidan con la búsqueda y los filtros.");
+            vulnDetailSource->setText("—"); vulnDetailInterpretation->setText("—");
+        }
+    }
+
+    void showVulnerabilityDetail(int row) {
+        if(row<0||row>=vulnRows.size()) return;
+        const QStringList d=vulnRows.at(row);
+        if(d.size()<13) return;
+        vulnDetailCve->setText(d.at(0));
+        vulnDetailPriority->setText(d.at(10).toUpper());
+        vulnDetailPriority->setStyleSheet(d.at(10)=="known_exploited"?
+            "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            d.at(10)=="elevated"||d.at(10)=="moderate"?
+            "background:#ffedd5;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
+            "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        vulnDetailPackage->setText(QStringLiteral("Paquete: %1 · Versión: %2\nOrigen: %3\nKEV: %4 · EPSS: %5 (%6 percentil) · Fecha EPSS: %7")
+            .arg(d.at(1),d.at(2),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        vulnDetailDescription->setText(d.at(11)=="unknown"||d.at(11).isEmpty()?
+            "El registro VuXML no proporciona un tema resumido.":d.at(11));
+        vulnDetailSource->setText(QStringLiteral("VuXML: %1\nRango afectado: %2\nOrigen del paquete: %3\nCISA KEV: %4\nFIRST EPSS: %5 · percentil %6 · fecha %7")
+            .arg(d.at(3),d.at(5),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        vulnDetailInterpretation->setText(d.at(6)=="listed"?
+            "La CVE figura en CISA KEV. Esto indica explotación conocida a escala global, no demuestra explotación ni compromiso de este equipo.":
+            d.at(7)!="unknown"&&d.at(7)!="not_scored"?
+            "EPSS estima la probabilidad de explotación durante los próximos 30 días. La coincidencia VuXML indica que la versión instalada está dentro del rango afectado; no prueba compromiso.":
+            "La coincidencia VuXML identifica una versión afectada. La ausencia de una puntuación EPSS o de KEV no elimina la vulnerabilidad.");
+    }
+
+
+    QWidget *firewallPage() {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+
+        auto *status=panel(); auto *sv=new QVBoxLayout(status);
+        sv->setContentsMargins(15,13,15,13); sv->setSpacing(5);
+        sv->addWidget(label("ESTADO REAL DE PF","font-size:10px;font-weight:800;color:#64748b;"));
+        firewallStateValue=label("CONSULTANDO…","font-size:24px;font-weight:800;color:#172338;");
+        sv->addWidget(firewallStateValue);
+        firewallStatusHint=label("Consultando al daemon mediante IPC de solo lectura.","font-size:11px;color:#64748b;");
+        firewallStatusHint->setWordWrap(true); sv->addWidget(firewallStatusHint);
+        v->addWidget(status);
+
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        const auto addMetric=[&stats](const QString &heading,QLabel **value) {
+            auto *card=panel(); auto *layout=new QVBoxLayout(card);
+            layout->setContentsMargins(13,11,13,11); layout->setSpacing(5);
+            layout->addWidget(label(heading,"font-size:9px;font-weight:750;color:#64748b;"));
+            *value=label("—","font-size:22px;font-weight:800;color:#172338;");
+            layout->addWidget(*value); stats->addWidget(card,0,stats->count());
+        };
+        addMetric("DIRECCIONES TEMPORALES",&firewallTempValue);
+        addMetric("DIRECCIONES PERMANENTES",&firewallPermValue);
+        v->addLayout(stats);
+
+        auto *rules=panel(); auto *rv=new QVBoxLayout(rules);
+        rv->setContentsMargins(15,12,15,12); rv->setSpacing(8);
+        rv->addWidget(label("REGLAS ACTIVAS EN EL KERNEL","font-size:10px;font-weight:800;color:#64748b;"));
+        firewallRulesStatus=label("Consultando reglas PF reales…","font-size:11px;color:#64748b;");
+        firewallRulesStatus->setWordWrap(true); rv->addWidget(firewallRulesStatus);
+        firewallRulesTable=new QTableWidget(0,7);
+        firewallRulesTable->setHorizontalHeaderLabels({"N.º","ACCIÓN","DIRECCIÓN","FAMILIA","PAQUETES","BYTES","REGLA"});
+        firewallRulesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        firewallRulesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        firewallRulesTable->setAlternatingRowColors(true);
+        firewallRulesTable->verticalHeader()->setVisible(false);
+        firewallRulesTable->horizontalHeader()->setStretchLastSection(true);
+        firewallRulesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        firewallRulesTable->setMinimumHeight(420);
+        firewallRulesTable->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        rv->addWidget(firewallRulesTable,1);
+        auto *rulePager=new QHBoxLayout;
+        firewallRulesPrevious=new QPushButton("Anterior");
+        firewallRulesNext=new QPushButton("Siguiente");
+        firewallRulesPageLabel=label("Página —","font-size:10px;color:#64748b;");
+        rulePager->addWidget(firewallRulesPrevious); rulePager->addWidget(firewallRulesPageLabel);
+        rulePager->addWidget(firewallRulesNext); rulePager->addStretch();
+        rv->addLayout(rulePager);
+        QObject::connect(firewallRulesPrevious,&QPushButton::clicked,this,[this] {
+            if(firewallRulesOffset>=25) { firewallRulesOffset-=25; refreshFirewallRules(); }
+        });
+        QObject::connect(firewallRulesNext,&QPushButton::clicked,this,[this] {
+            if(firewallRulesOffset+25<firewallRulesTotal) { firewallRulesOffset+=25; refreshFirewallRules(); }
+        });
+        v->addWidget(rules);
+
+        auto *note=panel(); auto *nv=new QVBoxLayout(note);
+        nv->setContentsMargins(15,12,15,12);
+        nv->addWidget(label("LECTURA SEGURA","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *description=label("Las reglas y contadores se leen del conjunto activo de PF mediante el daemon. Esta pantalla no carga, modifica ni elimina reglas.","font-size:11px;color:#64748b;");
+        description->setWordWrap(true); nv->addWidget(description);
+        v->addWidget(note);
+        return page;
+    }
+
+    void refreshFirewallRules() {
+        firewallRulesStatus->setText("Leyendo reglas activas del kernel…");
+        requestIpc(QByteArray("PF_RULES_PAGE ")+QByteArray::number(firewallRulesOffset),
+            [this](const QByteArray &line) {
+                if(!line.startsWith("OK schema=1")) {
+                    firewallRulesStatus->setText(QString::fromUtf8(line).trimmed());
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPageLabel->setText("Página —");
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                const auto x=ipcFields(line);
+                bool totalOk=false,offsetOk=false,countOk=false;
+                const qulonglong total=x.value("rules_total").toULongLong(&totalOk);
+                const qulonglong offset=x.value("rules_offset").toULongLong(&offsetOk);
+                const qulonglong count=x.value("rules_count").toULongLong(&countOk);
+                if(!totalOk||!offsetOk||!countOk||count>25) {
+                    firewallRulesStatus->setText("Respuesta de reglas PF inválida.");
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                const QByteArray payload=QByteArray::fromBase64(x.value("rules_b64").toLatin1());
+                const QList<QByteArray> records=payload.split('\n');
+                firewallRulesTable->setRowCount(0);
+                size_t added=0;
+                for(const QByteArray &record:records) {
+                    if(record.isEmpty()) continue;
+                    const QList<QByteArray> fields=record.split('|');
+                    if(fields.size()!=7||added>=count) continue;
+                    const int row=firewallRulesTable->rowCount();
+                    firewallRulesTable->insertRow(row);
+                    for(int col=0;col<7;col++) {
+                        auto *item=new QTableWidgetItem(QString::fromUtf8(fields.at(col)));
+                        if(col==0||col==4||col==5) item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                        firewallRulesTable->setItem(row,col,item);
+                    }
+                    ++added;
+                }
+                if(added!=count) {
+                    firewallRulesStatus->setText("No se pudieron interpretar todas las reglas recibidas.");
+                    firewallRulesTable->setRowCount(0);
+                    firewallRulesPrevious->setEnabled(false);
+                    firewallRulesNext->setEnabled(false);
+                    return;
+                }
+                firewallRulesOffset=static_cast<size_t>(offset);
+                firewallRulesTotal=static_cast<size_t>(total);
+                firewallRulesStatus->setText(total==0?"PF no tiene reglas de filtrado cargadas.":
+                    QString("%1 reglas activas cargadas en PF. Contadores del kernel; lectura de solo consulta.").arg(total));
+                firewallRulesPageLabel->setText(total==0?"Página 0 de 0":
+                    QString("Página %1 de %2").arg(offset/25+1).arg((total+24)/25));
+                firewallRulesPrevious->setEnabled(offset>0);
+                firewallRulesNext->setEnabled(x.value("rules_next")=="more");
+            },32768);
+    }
+
+    void refreshFirewallPage() {
+        firewallStateValue->setText("CONSULTANDO…");
+        firewallTempValue->setText("—"); firewallPermValue->setText("—");
+        firewallStatusHint->setText("Consultando al daemon mediante IPC de solo lectura.");
+        requestIpc("STATUS",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                firewallStateValue->setText("NO DISPONIBLE");
+                firewallStatusHint->setText(QString::fromUtf8(line).trimmed());
+                firewallRulesStatus->setText("No se pueden consultar reglas sin conexión con el daemon.");
+                firewallRulesTable->setRowCount(0);
+                firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
+                return;
+            }
+            const auto x=ipcFields(line);
+            const QString pf=x.value("pf","not-configured");
+            firewallStateValue->setText(pf=="enabled"?"ACTIVO":pf=="disabled"?"DESACTIVADO":
+                pf=="unavailable"?"NO DISPONIBLE":"NO CONFIGURADO");
+            firewallStatusHint->setText(pf=="enabled"?"El kernel informa que PF está habilitado.":
+                pf=="disabled"?"El kernel informa que PF está deshabilitado.":
+                "El estado de PF no está disponible o no está configurado en AirBotz.");
+            firewallTempValue->setText(x.value("pf_temp_entries","—"));
+            firewallPermValue->setText(x.value("pf_perm_entries","—"));
+            if(pf=="enabled") refreshFirewallRules();
+            else {
+                firewallRulesStatus->setText(pf=="disabled"?"PF está desactivado; no se consultan reglas activas.":
+                    "El estado de PF no permite consultar reglas.");
+                firewallRulesTable->setRowCount(0);
+                firewallRulesPageLabel->setText("Página —");
+                firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
+            }
+        });
+    }
+
+    QWidget *servicesDemoPage() {
+        auto *page = new QWidget;
+        auto *root = new QVBoxLayout(page);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(10);
+
+        auto *banner = panel();
+        auto *bannerLayout = new QHBoxLayout(banner);
+        bannerLayout->setContentsMargins(14,9,14,9);
+        servicesStatusLabel = label("DATOS REALES · SOLO LECTURA",
+            "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bannerLayout->addWidget(servicesStatusLabel);
+        servicesBannerText = label("Consultando el inventario de servicios de FreeBSD…",
+            "font-size:10px;color:#64748b;");
+        bannerLayout->addWidget(servicesBannerText,1);
+        root->addWidget(banner);
+
+        auto *tabs = new QTabWidget;
+        tabs->setDocumentMode(true);
+        tabs->setMovable(false);
+        tabs->setStyleSheet(R"(
+            QTabWidget::pane { background:#ffffff; border:1px solid #e6ebf2; border-radius:9px; top:-1px; }
+            QTabBar::tab { background:#edf2f7; color:#526176; padding:9px 16px; margin-right:4px; border:1px solid #e2e8f0; border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px; font-size:10px; font-weight:650; }
+            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; }
+            QTabBar::tab:hover:!selected { background:#e2eaf4; }
+        )");
+
+        // RESUMEN
+        auto *summary = new QWidget;
+        auto *sv = new QVBoxLayout(summary);
+        sv->setContentsMargins(14,14,14,14);
+        sv->setSpacing(12);
+        auto *metrics = new QGridLayout;
+        metrics->setSpacing(9);
+        const QStringList metricNames = {"SERVICIOS DETECTADOS","EN EJECUCIÓN","DETENIDOS","INICIO AUTOMÁTICO"};
+        const QStringList metricValues = {"—","—","—","—"};
+        const QStringList metricHints = {"Esperando datos reales…","Esperando datos reales…","Esperando datos reales…","Esperando datos reales…"};
+        for (int i=0;i<metricNames.size();++i) {
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
+            cv->addWidget(label(metricNames.at(i),"font-size:9px;font-weight:750;color:#64748b;"));
+            servicesMetricValues[i]=label(metricValues.at(i),"font-size:23px;font-weight:800;color:#172338;");
+            servicesMetricHints[i]=label(metricHints.at(i),"font-size:9px;color:#94a3b8;");
+            cv->addWidget(servicesMetricValues[i]);
+            cv->addWidget(servicesMetricHints[i]);
+            metrics->addWidget(card,0,i);
+        }
+        sv->addLayout(metrics);
+
+        auto *charts = new QGridLayout;
+        charts->setSpacing(10);
+        auto *statePanel=panel(); auto *stateLayout=new QVBoxLayout(statePanel);
+        stateLayout->setContentsMargins(14,12,14,12); stateLayout->setSpacing(9);
+        stateLayout->addWidget(label("ESTADO DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList stateNames={"En ejecución","Detenidos","Desconocidos"};
+        const QStringList stateCounts={"0","0","0"};
+        const QStringList stateColors={"#16a34a","#dc8b24","#94a3b8"};
+        for(int i=0;i<stateNames.size();++i) {
+            auto *line=new QHBoxLayout;
+            line->addWidget(label(stateNames.at(i),"font-size:10px;color:#64748b;"),1);
+            auto *bar=new QProgressBar; bar->setRange(0,12); bar->setValue(stateCounts.at(i).toInt());
+            bar->setTextVisible(false); bar->setFixedHeight(10);
+            bar->setStyleSheet(QString("QProgressBar{background:#edf1f5;border:0;border-radius:5px;} QProgressBar::chunk{background:%1;border-radius:5px;}").arg(stateColors.at(i)));
+            servicesStateBars[i]=bar;
+            line->addWidget(bar,2);
+            servicesStateValues[i]=label(stateCounts.at(i),"font-size:10px;font-weight:750;color:#334155;");
+            line->addWidget(servicesStateValues[i]);
+            stateLayout->addLayout(line);
+        }
+        auto *startupPanel=panel(); auto *startupLayout=new QVBoxLayout(startupPanel);
+        startupLayout->setContentsMargins(14,12,14,12); startupLayout->setSpacing(9);
+        startupLayout->addWidget(label("CONFIGURACIÓN DE ARRANQUE","font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList startupNames={"Habilitados","Deshabilitados","Sin definir"};
+        const QStringList startupCounts={"0","0","0"};
+        const QStringList startupColors={"#2563eb","#94a3b8","#d97706"};
+        for(int i=0;i<startupNames.size();++i) {
+            auto *line=new QHBoxLayout;
+            line->addWidget(label(startupNames.at(i),"font-size:10px;color:#64748b;"),1);
+            auto *bar=new QProgressBar; bar->setRange(0,12); bar->setValue(startupCounts.at(i).toInt());
+            bar->setTextVisible(false); bar->setFixedHeight(10);
+            bar->setStyleSheet(QString("QProgressBar{background:#edf1f5;border:0;border-radius:5px;} QProgressBar::chunk{background:%1;border-radius:5px;}").arg(startupColors.at(i)));
+            servicesStartupBars[i]=bar;
+            line->addWidget(bar,2);
+            servicesStartupValues[i]=label(startupCounts.at(i),"font-size:10px;font-weight:750;color:#334155;");
+            line->addWidget(servicesStartupValues[i]);
+            startupLayout->addLayout(line);
+        }
+        charts->addWidget(statePanel,0,0);
+        charts->addWidget(startupPanel,0,1);
+        sv->addLayout(charts);
+
+        auto *resourcePanels=new QHBoxLayout;
+        resourcePanels->setSpacing(10);
+        auto *resourceChartPanel=panel();
+        auto *resourceChartLayout=new QVBoxLayout(resourceChartPanel);
+        resourceChartLayout->setContentsMargins(14,12,14,12);
+        resourceChartLayout->setSpacing(7);
+        resourceChartLayout->addWidget(label("MAYOR CONSUMO DE CPU","font-size:10px;font-weight:800;color:#334155;"));
+        for(int i=0;i<5;i++) {
+            auto *resourceRow=new QHBoxLayout;
+            servicesResourceChartNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceChartNames[i]->setMinimumWidth(92);
+            resourceRow->addWidget(servicesResourceChartNames[i]);
+            servicesResourceBars[i]=new QProgressBar;
+            servicesResourceBars[i]->setRange(0,100);
+            servicesResourceBars[i]->setValue(0);
+            servicesResourceBars[i]->setTextVisible(false);
+            servicesResourceBars[i]->setFixedHeight(9);
+            servicesResourceBars[i]->setStyleSheet("QProgressBar{background:#edf1f5;border:0;border-radius:4px;} QProgressBar::chunk{background:#2563eb;border-radius:4px;}");
+            resourceRow->addWidget(servicesResourceBars[i],1);
+            resourceChartLayout->addLayout(resourceRow);
+        }
+        auto *resourceListPanel=panel();
+        auto *resourceListLayout=new QVBoxLayout(resourceListPanel);
+        resourceListLayout->setContentsMargins(14,12,14,12);
+        resourceListLayout->setSpacing(7);
+        resourceListLayout->addWidget(label("CONSUMO POR SERVICIO","font-size:10px;font-weight:800;color:#334155;"));
+        for(int i=0;i<5;i++) {
+            auto *resourceRow=new QHBoxLayout;
+            servicesResourceListNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceListValues[i]=label("CPU — · RAM —","font-size:9px;font-weight:700;color:#334155;");
+            resourceRow->addWidget(servicesResourceListNames[i],1);
+            resourceRow->addWidget(servicesResourceListValues[i]);
+            resourceListLayout->addLayout(resourceRow);
+        }
+        resourcePanels->addWidget(resourceChartPanel,1);
+        resourcePanels->addWidget(resourceListPanel,1);
+        sv->addLayout(resourcePanels);
+        servicesResourceNote=label("Consumo medido sobre el PID principal comunicado por rc.d; los procesos secundarios no se incluyen.",
+            "font-size:9px;color:#94a3b8;");
+        servicesResourceNote->setWordWrap(true);
+        sv->addWidget(servicesResourceNote);
+
+        auto *summaryNote=panel(); auto *sn=new QVBoxLayout(summaryNote);
+        sn->setContentsMargins(13,10,13,10); sn->setSpacing(3);
+        sn->addWidget(label("LECTURA DEL PANEL","font-size:9px;font-weight:800;color:#64748b;"));
+        auto *snText=label("Los estados desconocidos se mantienen separados de los servicios detenidos. La consulta utiliza exclusivamente las acciones de estado de rc.d.",
+            "font-size:10px;color:#64748b;");
+        snText->setWordWrap(true); sn->addWidget(snText);
+        sv->addWidget(summaryNote);
+        sv->addStretch(1);
+        tabs->addTab(summary,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
+
+        // INVENTARIO
+        auto *inventory=new QWidget;
+        auto *iv=new QVBoxLayout(inventory);
+        iv->setContentsMargins(12,12,12,12); iv->setSpacing(8);
+        auto *inventoryHead=new QHBoxLayout;
+        inventoryHead->addWidget(label("INVENTARIO DE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        inventoryHead->addStretch();
+        servicesInventoryCount=label("Consultando inventario…","font-size:9px;color:#94a3b8;");
+        inventoryHead->addWidget(servicesInventoryCount);
+        iv->addLayout(inventoryHead);
+        auto *inventoryFilters=new QHBoxLayout;
+        inventoryFilters->setSpacing(7);
+        servicesSearch=new QLineEdit;
+        servicesSearch->setPlaceholderText("Buscar servicio, PID o descripción…");
+        inventoryFilters->addWidget(servicesSearch,2);
+        servicesStateFilter=new QComboBox;
+        servicesStateFilter->addItems({"Todos los estados","ACTIVO","DETENIDO","DESCONOCIDO"});
+        inventoryFilters->addWidget(servicesStateFilter,1);
+        servicesStartupFilter=new QComboBox;
+        servicesStartupFilter->addItems({"Todos los arranques","HABILITADO","DESHABILITADO","MANUAL"});
+        inventoryFilters->addWidget(servicesStartupFilter,1);
+        servicesOriginFilter=new QComboBox;
+        servicesOriginFilter->addItems({"Todos los orígenes","Sistema","Terceros","Desconocido"});
+        inventoryFilters->addWidget(servicesOriginFilter,1);
+        auto *clearInventoryFilters=new QPushButton("Limpiar");
+        clearInventoryFilters->setObjectName("quick");
+        inventoryFilters->addWidget(clearInventoryFilters);
+        iv->addLayout(inventoryFilters);
+        servicesTable=new QTableWidget(0,6);
+        auto *table=servicesTable;
+        table->setHorizontalHeaderLabels({"SERVICIO","ESTADO","ARRANQUE","ORIGEN","PID","DESCRIPCIÓN"});
+        table->verticalHeader()->setVisible(false);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setStretchLastSection(true);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setStretchLastSection(true);
+        iv->addWidget(table,1);
+        servicesInventoryNote=label("Los datos se consultan directamente a rc.d; una consulta no concluyente se mostrará como desconocida.",
+            "font-size:9px;color:#94a3b8;");
+        iv->addWidget(servicesInventoryNote);
+        tabs->addTab(inventory,tabIcon(QStyle::SP_FileIcon,QColor("#0f766e")),"Inventario");
+        QObject::connect(servicesSearch,&QLineEdit::textChanged,this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesStateFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesStartupFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(servicesOriginFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesInventory();
+        });
+        QObject::connect(clearInventoryFilters,&QPushButton::clicked,this,[this] {
+            servicesSearch->clear();
+            servicesStateFilter->setCurrentIndex(0);
+            servicesStartupFilter->setCurrentIndex(0);
+            servicesOriginFilter->setCurrentIndex(0);
+        });
+
+        // ACTIVIDAD
+        auto *activity=new QWidget;
+        auto *av=new QVBoxLayout(activity);
+        av->setContentsMargins(14,14,14,14); av->setSpacing(10);
+        av->addWidget(label("HISTORIAL DE ACTIVIDAD · CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
+        auto *activityMetrics=new QGridLayout; activityMetrics->setSpacing(9);
+        const QStringList activityNames={"INICIOS","DETENCIONES","CAMBIOS DE ESTADO"};
+        servicesActivityStarts=label("0","font-size:20px;font-weight:800;color:#172338;");
+        servicesActivityStops=label("0","font-size:20px;font-weight:800;color:#172338;");
+        servicesActivityChanges=label("0","font-size:20px;font-weight:800;color:#172338;");
+        QLabel *activityValues[]={servicesActivityStarts,servicesActivityStops,servicesActivityChanges};
+        for(int i=0;i<3;++i) {
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(12,9,12,9); cv->setSpacing(3);
+            cv->addWidget(label(activityNames.at(i),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(activityValues[i]);
+            activityMetrics->addWidget(card,0,i);
+        }
+        av->addLayout(activityMetrics);
+        av->addWidget(label("ESTADO ACTUAL DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        servicesActivityCurrentSummary=label("Esperando la primera consulta del inventario…",
+            "font-size:9px;color:#94a3b8;");
+        av->addWidget(servicesActivityCurrentSummary);
+        servicesActivityCurrentTable=new QTableWidget(0,4);
+        servicesActivityCurrentTable->setHorizontalHeaderLabels({"SERVICIO","ESTADO ACTUAL","PID","ARRANQUE"});
+        servicesActivityCurrentTable->verticalHeader()->setVisible(false);
+        servicesActivityCurrentTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        servicesActivityCurrentTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        servicesActivityCurrentTable->setAlternatingRowColors(true);
+        servicesActivityCurrentTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        servicesActivityCurrentTable->setMinimumHeight(150);
+        av->addWidget(servicesActivityCurrentTable,2);
+        av->addWidget(label("HISTORIAL DE CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
+        servicesActivityTable=new QTableWidget(0,4);
+        servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
+        servicesActivityTable->verticalHeader()->setVisible(false);
+        servicesActivityTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        servicesActivityTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        servicesActivityTable->setAlternatingRowColors(true);
+        servicesActivityTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        servicesActivityTable->setMinimumHeight(130);
+        av->addWidget(servicesActivityTable,2);
+        servicesActivitySummary=label("El historial se genera desde que AirBotz empieza a observar cambios; no reconstruye eventos anteriores.",
+            "font-size:9px;color:#94a3b8;");
+        servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
+        loadServicesActivity();
+        tabs->addTab(activity,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Actividad");
+
+        // DEPENDENCIAS
+        auto *dependencies=new QWidget;
+        auto *dv=new QVBoxLayout(dependencies);
+        dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
+        dv->addWidget(label("RELACIONES ENTRE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        auto *depTable=new QTableWidget(0,4);
+        depTable->setHorizontalHeaderLabels({"SERVICIO","DEPENDE DE","RELACIÓN","OBSERVACIÓN"});
+        depTable->verticalHeader()->setVisible(false);
+        depTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        depTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        depTable->setAlternatingRowColors(true);
+        depTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        dv->addWidget(depTable,1);
+        auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
+        dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
+        dn->addWidget(label("NOTA SOBRE DEPENDENCIAS","font-size:9px;font-weight:800;color:#64748b;"));
+        auto *depText=label("No se han cargado dependencias verificadas. Se incorporarán cuando AirBotz pueda extraer metadatos REQUIRE, BEFORE y KEYWORD de los scripts rc.d; no se inferirán relaciones por coincidencia de nombres.",
+            "font-size:10px;color:#64748b;");
+        depText->setWordWrap(true); dn->addWidget(depText);
+        dv->addWidget(depNote);
+        tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),"Dependencias");
+
+        root->addWidget(tabs,1);
+        return page;
+    }
+
+    void filterServicesInventory() {
+        if(!servicesTable||!servicesSearch||!servicesStateFilter||
+           !servicesStartupFilter||!servicesOriginFilter) return;
+        const QString query=servicesSearch->text().trimmed();
+        const QString state=servicesStateFilter->currentIndex()==0?
+            QString():servicesStateFilter->currentText();
+        const QString startup=servicesStartupFilter->currentIndex()==0?
+            QString():servicesStartupFilter->currentText();
+        const QString origin=servicesOriginFilter->currentIndex()==0?
+            QString():servicesOriginFilter->currentText();
+        int visible=0;
+        for(int row=0;row<servicesTable->rowCount();++row) {
+            QString joined;
+            for(int col=0;col<servicesTable->columnCount();++col) {
+                const auto *item=servicesTable->item(row,col);
+                if(item) joined+=item->text()+" ";
+            }
+            bool match=query.isEmpty()||joined.contains(query,Qt::CaseInsensitive);
+            const auto *stateItem=servicesTable->item(row,1);
+            const auto *startupItem=servicesTable->item(row,2);
+            const auto *originItem=servicesTable->item(row,3);
+            if(!state.isEmpty()&&(!stateItem||stateItem->text()!=state)) match=false;
+            if(!startup.isEmpty()&&(!startupItem||startupItem->text()!=startup)) match=false;
+            if(!origin.isEmpty()&&(!originItem||originItem->text()!=origin)) match=false;
+            servicesTable->setRowHidden(row,!match);
+            if(match) ++visible;
+        }
+        servicesInventoryCount->setText(QString("%1 de %2 servicios").arg(visible)
+            .arg(servicesTable->rowCount()));
+    }
+
+    void updateServicesActivitySnapshot(const QList<QByteArray> &records) {
+        if(!servicesActivityCurrentTable) return;
+        servicesActivityCurrentTable->setRowCount(0);
+        int running=0,stopped=0,unknown=0;
+        for(const QByteArray &record:records) {
+            const QList<QByteArray> fields=record.split('|');
+            if(fields.size()!=9) continue;
+            const QString name=QString::fromUtf8(fields.at(0));
+            const QString state=QString::fromUtf8(fields.at(1));
+            const QString pid=QString::fromUtf8(fields.at(4));
+            const QString startup=QString::fromUtf8(fields.at(2));
+            if(state=="running") ++running;
+            else if(state=="stopped") ++stopped;
+            else ++unknown;
+            const int row=servicesActivityCurrentTable->rowCount();
+            servicesActivityCurrentTable->insertRow(row);
+            const QString stateText=state=="running"?"ACTIVO":
+                state=="stopped"?"DETENIDO":"DESCONOCIDO";
+            const QString startupText=startup=="enabled"?"HABILITADO":
+                startup=="disabled"?"DESHABILITADO":"MANUAL";
+            const QString values[]={name,stateText,pid=="-"?"—":pid,startupText};
+            for(int col=0;col<4;++col) {
+                auto *item=new QTableWidgetItem(values[col]);
+                if(col==0||col==2)
+                    item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                if(col==1)
+                    item->setForeground(stateText=="ACTIVO"?QColor("#15803d"):
+                        stateText=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                servicesActivityCurrentTable->setItem(row,col,item);
+            }
+        }
+        servicesActivityCurrentSummary->setText(QString(
+            "Última consulta · %1 servicios · %2 activos · %3 detenidos · %4 desconocidos · %5")
+            .arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown)
+            .arg(QDateTime::currentDateTime().toString("HH:mm:ss")));
+    }
+
+    void loadServicesActivity() {
+        if(!servicesActivityTable) return;
+        QSettings settings("AirBotz","AirBotz");
+        const QStringList saved=settings.value("services/activity_events").toStringList();
+        servicesActivityTable->setRowCount(0);
+        int starts=0,stops=0,changes=0;
+        for(auto it=saved.crbegin();it!=saved.crend();++it) {
+            const QStringList fields=it->split('\t');
+            if(fields.size()!=4) continue;
+            const int row=servicesActivityTable->rowCount();
+            servicesActivityTable->insertRow(row);
+            for(int col=0;col<4;++col)
+                servicesActivityTable->setItem(row,col,new QTableWidgetItem(fields.at(col)));
+            if(fields.at(2)=="INICIO" || fields.at(2)=="INICIO DE JAIL") ++starts;
+            else if(fields.at(2)=="DETENCIÓN" || fields.at(2)=="DETENCIÓN DE JAIL") ++stops;
+            else ++changes;
+        }
+        servicesActivityStarts->setText(QString::number(starts));
+        servicesActivityStops->setText(QString::number(stops));
+        servicesActivityChanges->setText(QString::number(changes));
+        servicesActivitySummary->setText(QString("Historial local · %1 eventos conservados (máximo 500). Los cambios se detectan durante la actualización periódica mientras AirBotz está en ejecución.")
+            .arg(servicesActivityTable->rowCount()));
+    }
+
+    void updateServicesActivity(const QList<QByteArray> &records) {
+        QSettings settings("AirBotz","AirBotz");
+        QStringList events=settings.value("services/activity_events").toStringList();
+        settings.beginGroup("services/activity_states");
+
+        QHash<QString,AirBotzServiceActivity::State> states;
+        const QStringList savedNames=settings.childKeys();
+        for(const QString &name:savedNames) {
+            const QStringList fields=settings.value(name).toString().split('|');
+            if(fields.size()!=2) continue;
+            const QString status=fields.at(0);
+            if(status!="running" && status!="stopped" && status!="unknown")
+                continue;
+            states.insert(name,AirBotzServiceActivity::State{
+                status,fields.at(1),status!="unknown"});
+        }
+
+        QList<AirBotzServiceActivity::Event> detected;
+        if(!AirBotzServiceActivity::process(states,records,detected)) {
+            settings.endGroup();
+            return;
+        }
+
+        for(auto it=states.cbegin();it!=states.cend();++it) {
+            settings.setValue(it.key(),it.value().status+"|"+it.value().pid);
+        }
+        settings.endGroup();
+
+        for(const auto &event:detected) {
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\t"+event.name+"\t"+event.type+"\t"+event.result);
+        }
+        if(!detected.isEmpty()) {
+            while(events.size()>500) events.removeFirst();
+            settings.setValue("services/activity_events",events);
+            loadServicesActivity();
+        }
+    }
+
+    void updateJailsActivity(const QList<QByteArray> &records) {
+        QSettings settings("AirBotz","AirBotz");
+        QStringList events=settings.value("services/activity_events").toStringList();
+        settings.beginGroup("services/jail_activity_states");
+
+        QHash<QString,AirBotzJailActivity::State> states;
+        const QStringList savedNames=settings.childKeys();
+        for(const QString &name:savedNames) {
+            const QStringList fields=settings.value(name).toString().split('\t');
+            if(fields.size()!=2 && fields.size()!=3) continue;
+            AirBotzJailActivity::State state;
+            state.path=fields.at(0);
+            state.jid=fields.at(1);
+            state.active=fields.size()==2 || fields.at(2)!="0";
+            states.insert(name,state);
+        }
+
+        QList<AirBotzJailActivity::Event> detected;
+        if(!AirBotzJailActivity::process(states,records,detected)) {
+            settings.endGroup();
+            return;
+        }
+
+        for(auto it=states.cbegin();it!=states.cend();++it) {
+            settings.setValue(it.key(),it.value().path+"\t"+it.value().jid+
+                (it.value().active?"\t1":"\t0"));
+        }
+        settings.endGroup();
+
+        for(const auto &event:detected) {
+            events.append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")
+                +"\t"+event.name+"\t"+event.type+"\t"+event.result);
+        }
+        if(!detected.isEmpty()) {
+            while(events.size()>500) events.removeFirst();
+            settings.setValue("services/activity_events",events);
+            loadServicesActivity();
+        }
+    }
+
+    void refreshServicesPage() {
+        if(!servicesTable || !servicesStatusLabel) return;
+        servicesStatusLabel->setText("CONSULTANDO…");
+        servicesBannerText->setText("Consultando scripts rc.d y estado de los servicios…");
+        requestIpc("SERVICES_PAGE",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                servicesStatusLabel->setText("SIN DATOS");
+                servicesBannerText->setText(QString::fromUtf8(line).trimmed());
+                servicesInventoryCount->setText("Inventario no disponible");
+                servicesInventoryNote->setText("No se ha podido obtener una respuesta completa del daemon. No se mostrarán datos de ejemplo.");
+                servicesTable->setRowCount(0);
+                for(int i=0;i<4;i++) {
+                    servicesMetricValues[i]->setText("—");
+                    servicesMetricHints[i]->setText("No disponible");
+                }
+                for(int i=0;i<3;i++) {
+                    servicesStateValues[i]->setText("—");
+                    servicesStartupValues[i]->setText("—");
+                    servicesStateBars[i]->setValue(0);
+                    servicesStartupBars[i]->setValue(0);
+                }
+                for(int i=0;i<5;i++) {
+                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceBars[i]->setValue(0);
+                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                }
+                servicesResourceNote->setText("No hay métricas disponibles en esta consulta.");
+                return;
+            }
+            const auto x=ipcFields(line);
+            bool totalOk=false,countOk=false,runOk=false,stopOk=false,unknownOk=false;
+            bool enabledOk=false,disabledOk=false,manualOk=false,jailsCountOk=false;
+            const qulonglong jailsCount=x.value("jails_count").toULongLong(&jailsCountOk);
+            const QByteArray decodedJails=QByteArray::fromBase64(x.value("jails_b64").toLatin1());
+            const qulonglong total=x.value("services_total").toULongLong(&totalOk);
+            const qulonglong count=x.value("services_count").toULongLong(&countOk);
+            const qulonglong running=x.value("services_running").toULongLong(&runOk);
+            const qulonglong stopped=x.value("services_stopped").toULongLong(&stopOk);
+            const qulonglong unknown=x.value("services_unknown").toULongLong(&unknownOk);
+            const qulonglong enabled=x.value("services_enabled").toULongLong(&enabledOk);
+            const qulonglong disabled=x.value("services_disabled").toULongLong(&disabledOk);
+            const qulonglong manual=x.value("services_manual").toULongLong(&manualOk);
+            const QByteArray decoded=QByteArray::fromBase64(x.value("services_b64").toLatin1());
+            if(!totalOk||!countOk||!runOk||!stopOk||!unknownOk||!enabledOk||
+               !disabledOk||!manualOk||!jailsCountOk||jailsCount>256||
+               decodedJails.size()>8192||total>512||count!=total||
+               running+stopped+unknown!=total||enabled+disabled+manual!=total||
+               decoded.size()>49152) {
+                servicesStatusLabel->setText("RESPUESTA NO VÁLIDA");
+                servicesBannerText->setText("Los metadatos del inventario no superan la validación; se descartan.");
+                servicesTable->setRowCount(0);
+                servicesInventoryCount->setText("Respuesta descartada");
+                return;
+            }
+            const QList<QByteArray> records=decoded.isEmpty()?QList<QByteArray>{}:decoded.split('\n');
+            if(static_cast<qulonglong>(records.size())!=count) {
+                servicesStatusLabel->setText("RESPUESTA INCOMPLETA");
+                servicesBannerText->setText("El número de registros no coincide con el resumen recibido.");
+                servicesTable->setRowCount(0);
+                return;
+            }
+            const QList<QByteArray> jailRecords=decodedJails.isEmpty()?QList<QByteArray>{}:decodedJails.split('\n');
+            if(static_cast<qulonglong>(jailRecords.size())!=jailsCount) {
+                servicesStatusLabel->setText("INVENTARIO DE JAILS INCOMPLETO");
+                servicesBannerText->setText("El número de jails no coincide con el resumen recibido; no se actualiza su historial.");
+                servicesTable->setRowCount(0);
+                return;
+            }
+            for(const QByteArray &record:jailRecords) {
+                const QList<QByteArray> fields=record.split('|');
+                bool jidOk=false;
+                const qulonglong jid=fields.value(0).toULongLong(&jidOk);
+                if(fields.size()!=3||!jidOk||jid==0||fields.at(1).isEmpty()||
+                   !fields.at(2).startsWith('/')) {
+                    servicesStatusLabel->setText("INVENTARIO DE JAILS NO VÁLIDO");
+                    servicesBannerText->setText("Se ha descartado el inventario de jails por un registro mal formado.");
+                    servicesTable->setRowCount(0);
+                    return;
+                }
+            }
+            servicesTable->setRowCount(0);
+            updateServicesActivity(records);
+            updateServicesActivitySnapshot(records);
+            updateJailsActivity(jailRecords);
+            struct ServiceResource { QString name; double cpu; qulonglong rssKb; };
+            QList<ServiceResource> serviceResources;
+            for(const QByteArray &record:records) {
+                const QList<QByteArray> fields=record.split('|');
+                if(fields.size()!=9) {
+                    servicesTable->setRowCount(0);
+                    servicesStatusLabel->setText("REGISTRO NO VÁLIDO");
+                    servicesBannerText->setText("Se ha descartado el inventario por un registro mal formado.");
+                    return;
+                }
+                bool cpuOk=false, rssOk=false;
+                const double cpu=QString::fromUtf8(fields.at(7)).toDouble(&cpuOk);
+                const qulonglong rssKb=QString::fromUtf8(fields.at(8)).toULongLong(&rssOk);
+                if(fields.at(1)=="running" && fields.at(4)!="-" && cpuOk && rssOk &&
+                   cpu>=0.0 && rssKb>0)
+                    serviceResources.append({QString::fromUtf8(fields.at(0)),cpu,rssKb});
+                const int row=servicesTable->rowCount();
+                servicesTable->insertRow(row);
+                for(int col=0;col<6;col++) {
+                    QString value=QString::fromUtf8(fields.at(col==5?5:col));
+                    if(col==1) {
+                        if(value=="running") value="ACTIVO";
+                        else if(value=="stopped") value="DETENIDO";
+                        else value="DESCONOCIDO";
+                    } else if(col==2) {
+                        if(value=="enabled") value="HABILITADO";
+                        else if(value=="disabled") value="DESHABILITADO";
+                        else value="MANUAL";
+                    } else if(col==3) {
+                        if(value=="system") value="Sistema";
+                        else if(value=="third_party") value="Terceros";
+                        else value="Desconocido";
+                    }
+                    auto *item=new QTableWidgetItem(value);
+                    if(col==0||col==4)
+                        item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    if(col==1) {
+                        item->setForeground(value=="ACTIVO"?QColor("#15803d"):
+                            value=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                        item->setToolTip(QString::fromUtf8(fields.at(6)));
+                    }
+                    if(col==5)
+                        item->setToolTip(value);
+                    servicesTable->setItem(row,col,item);
+                }
+            }
+            std::sort(serviceResources.begin(),serviceResources.end(),
+                [](const ServiceResource &a,const ServiceResource &b) {
+                    if(a.cpu!=b.cpu) return a.cpu>b.cpu;
+                    return a.rssKb>b.rssKb;
+                });
+            const int resourceCount=static_cast<int>(serviceResources.size()<5?serviceResources.size():5);
+            const double maxCpu=resourceCount>0?serviceResources.first().cpu:1.0;
+            const int cpuScale=qMax(100,static_cast<int>(maxCpu*100.0)+1);
+            auto humanMemory=[](qulonglong kb) {
+                const double bytes=static_cast<double>(kb)*1024.0;
+                if(bytes>=1024.0*1024.0*1024.0)
+                    return QString("%1 GB").arg(bytes/(1024.0*1024.0*1024.0),0,'f',2);
+                if(bytes>=1024.0*1024.0)
+                    return QString("%1 MB").arg(bytes/(1024.0*1024.0),0,'f',1);
+                return QString("%1 KB").arg(kb);
+            };
+            for(int i=0;i<5;i++) {
+                if(i<resourceCount) {
+                    const auto &entry=serviceResources.at(i);
+                    servicesResourceChartNames[i]->setText(entry.name);
+                    servicesResourceChartNames[i]->setToolTip(entry.name);
+                    servicesResourceBars[i]->setRange(0,cpuScale);
+                    servicesResourceBars[i]->setValue(qBound(0,qRound(entry.cpu*100.0),cpuScale));
+                    servicesResourceListNames[i]->setText(entry.name);
+                    servicesResourceListNames[i]->setToolTip(entry.name);
+                    servicesResourceListValues[i]->setText(
+                        QString("CPU %1% · RAM %2").arg(entry.cpu,0,'f',1).arg(humanMemory(entry.rssKb)));
+                } else {
+                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceBars[i]->setRange(0,100);
+                    servicesResourceBars[i]->setValue(0);
+                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                }
+            }
+            servicesResourceNote->setText(resourceCount>0
+                ?QString("Top %1 por CPU · medición del PID principal; los procesos secundarios no se incluyen.")
+                    .arg(resourceCount)
+                :"No hay servicios activos con PID y métricas verificables en esta consulta.");
+            const qulonglong maximum=qMax<qulonglong>(1,total);
+            servicesMetricValues[0]->setText(QString::number(total));
+            servicesMetricHints[0]->setText("Scripts rc.d detectados");
+            servicesMetricValues[1]->setText(QString::number(running));
+            servicesMetricHints[1]->setText(QString("%1 % del total").arg(total?running*100/total:0));
+            servicesMetricValues[2]->setText(QString::number(stopped));
+            servicesMetricHints[2]->setText(QString("%1 % del total").arg(total?stopped*100/total:0));
+            servicesMetricValues[3]->setText(QString::number(enabled));
+            servicesMetricHints[3]->setText(QString("%1 % del total").arg(total?enabled*100/total:0));
+            const qulonglong stateCounts[]={running,stopped,unknown};
+            const qulonglong startupCounts[]={enabled,disabled,manual};
+            for(int i=0;i<3;i++) {
+                servicesStateBars[i]->setRange(0,static_cast<int>(maximum));
+                servicesStateBars[i]->setValue(static_cast<int>(stateCounts[i]));
+                servicesStateValues[i]->setText(QString::number(stateCounts[i]));
+                servicesStartupBars[i]->setRange(0,static_cast<int>(maximum));
+                servicesStartupBars[i]->setValue(static_cast<int>(startupCounts[i]));
+                servicesStartupValues[i]->setText(QString::number(startupCounts[i]));
+            }
+            servicesStatusLabel->setText("DATOS REALES · SOLO LECTURA");
+            servicesBannerText->setText(QString("Consulta completada · %1 · %2 servicios").arg(
+                QDateTime::currentDateTime().toString("HH:mm:ss")).arg(total));
+            filterServicesInventory();
+            servicesInventoryNote->setText(QString("Estados: %1 activos · %2 detenidos · %3 desconocidos. "
+                "Arranque: %4 habilitados · %5 deshabilitados · %6 sin definir. "
+                "La columna PID solo se rellena cuando rc.d lo comunica.")
+                .arg(running).arg(stopped).arg(unknown).arg(enabled).arg(disabled).arg(manual));
+        },131072);
+    }
+
+
+    void navigateToPage(int pageIndex,int tabIndex=-1) {
+        if(!pages || pageIndex<0 || pageIndex>=pages->count() || pageIndex>=nav.size()) return;
+        for(int i=0;i<nav.size();++i) nav[i]->setChecked(i==pageIndex);
+        pages->setCurrentIndex(pageIndex);
+        if(pageIndex==PageNetworkFirewall && tabIndex>=0 && networkFirewallTabs)
+            networkFirewallTabs->setCurrentIndex(tabIndex);
+        if(pageIndex==PageSecurity && tabIndex>=0 && securityTabs)
+            securityTabs->setCurrentIndex(tabIndex);
+        const QString titles[]={"Inicio","Red y Firewall","Seguridad","Protección","Servicios","Registros"};
+        pageTitle->setText(titles[pageIndex]);
+        if(pageIndex==PageHome) refreshDashboardSummary();
+        if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
+        if(pageIndex==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==5) refreshFirewallPage();
+        if(pageIndex==PageServices) {
+            refreshServicesPage();
+            if(servicesRefreshTimer) servicesRefreshTimer->start();
+        } else if(servicesRefreshTimer) {
+            servicesRefreshTimer->stop();
+        }
+    }
+
+    void updateLogSourceDetails(int row) {
+        if(row<0 || row>=logsSources.size()) {
+            logsOriginBadge->setText("SIN SELECCION");
+            logsOriginBadge->setStyleSheet("background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+            logsSelectedName->setText("Selecciona un archivo de registro");
+            logsSelectedPath->setText("La ruta completa aparecerá aquí.");
+            logsSelectedInfo->setText("El catálogo muestra archivos detectados en las ubicaciones estándar de registros de FreeBSD.");
+            return;
+        }
+        const QFileInfo info=logsSources.at(row);
+        const QString path=info.absoluteFilePath();
+        const bool thirdParty=path.startsWith("/usr/local/var/log/");
+        logsOriginBadge->setText(thirdParty?"TERCEROS · /usr/local":"SISTEMA · /var");
+        logsOriginBadge->setStyleSheet(thirdParty
+            ?"background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"
+            :"background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        logsSelectedName->setText(info.fileName());
+        logsSelectedPath->setText(path);
+        const QString kind=info.isDir()?"Directorio":"Archivo";
+        const QString owner=info.owner().isEmpty()?"desconocido":info.owner();
+        const QString group=info.group().isEmpty()?"desconocido":info.group();
+        logsSelectedInfo->setText(QString("%1 · %2 bytes\nPropietario: %3 · Grupo: %4\nModificado: %5\nOrigen asignado por ubicación: %6")
+            .arg(kind,QString::number(info.size()),owner,group,
+                 info.lastModified().toString("yyyy-MM-dd HH:mm:ss"),
+                 thirdParty?"Terceros (/usr/local/var/log)":"Sistema (/var/log)"));
+    }
+
+    void refreshLogSources() {
+        if(!logsSourceList) return;
+        logsSourceList->clear();
+        logsSources.clear();
+        const QString roots[]={"/var/log","/usr/local/var/log"};
+        QStringList seen;
+        for(const QString &root:roots) {
+            if(!QDir(root).exists()) continue;
+            QDirIterator iterator(root,
+                QDir::Files|QDir::Hidden|QDir::NoDotAndDotDot|QDir::NoSymLinks,
+                QDirIterator::Subdirectories);
+            while(iterator.hasNext() && logsSources.size()<1000) {
+                iterator.next();
+                const QFileInfo info=iterator.fileInfo();
+                if(!info.isFile() || info.isSymLink()) continue;
+                const QString path=info.absoluteFilePath();
+                if(seen.contains(path)) continue;
+                seen.append(path);
+                logsSources.append(info);
+            }
+        }
+        std::sort(logsSources.begin(),logsSources.end(),[](const QFileInfo &a,const QFileInfo &b) {
+            return a.absoluteFilePath().compare(b.absoluteFilePath(),Qt::CaseInsensitive)<0;
+        });
+        for(const QFileInfo &info:logsSources) {
+            auto *item=new QListWidgetItem(info.fileName()+"\n"+info.absoluteFilePath());
+            item->setToolTip(info.absoluteFilePath());
+            logsSourceList->addItem(item);
+        }
+        logsCatalogStatus->setText(QString("%1 archivos detectados · máximo 1000 · solo lectura")
+            .arg(logsSources.size()));
+        if(logsSources.isEmpty()) updateLogSourceDetails(-1);
+        else {
+            logsSourceList->setCurrentRow(0);
+            updateLogSourceDetails(0);
+        }
+    }
+
+    QWidget *logsPage() {
+        auto *page=new QWidget;
+        auto *layout=new QHBoxLayout(page);
+        layout->setContentsMargins(0,0,0,0);
+        layout->setSpacing(12);
+
+        auto *left=panel();
+        left->setMinimumWidth(310);
+        left->setMaximumWidth(390);
+        auto *leftLayout=new QVBoxLayout(left);
+        leftLayout->setContentsMargins(12,12,12,12);
+        leftLayout->setSpacing(8);
+        leftLayout->addWidget(label("ARCHIVOS DE REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
+        logsCatalogStatus=label("Buscando archivos locales…","font-size:10px;color:#64748b;");
+        leftLayout->addWidget(logsCatalogStatus);
+        logsSourceList=new QListWidget;
+        logsSourceList->setObjectName("logsSourceList");
+        logsSourceList->setSelectionMode(QAbstractItemView::SingleSelection);
+        logsSourceList->setAlternatingRowColors(true);
+        logsSourceList->setSpacing(2);
+        logsSourceList->setWordWrap(true);
+        logsSourceList->setStyleSheet("QListWidget{background:#ffffff;alternate-background-color:#f8fafc;color:#536176;border:1px solid #e6ebf2;outline:0;} QListWidget::item{background:#ffffff;color:#536176;padding:8px 7px;border-bottom:1px solid #edf1f5;} QListWidget::item:alternate{background:#f8fafc;color:#536176;} QListWidget::item:selected{background:#eaf2ff;color:#1d4ed8;} QListWidget::item:selected:active{background:#eaf2ff;color:#1d4ed8;}");
+        leftLayout->addWidget(logsSourceList,1);
+        auto *right=panel();
+        auto *rightLayout=new QVBoxLayout(right);
+        rightLayout->setContentsMargins(16,14,16,14);
+        rightLayout->setSpacing(10);
+        auto *header=new QHBoxLayout;
+        header->addWidget(label("INFORMACION DEL REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
+        header->addStretch();
+        logsOriginBadge=label("SIN SELECCION","background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        header->addWidget(logsOriginBadge);
+        rightLayout->addLayout(header);
+        logsSelectedName=label("Selecciona un archivo","font-size:17px;font-weight:750;color:#172338;");
+        rightLayout->addWidget(logsSelectedName);
+        logsSelectedPath=label("Ruta completa","font-size:10px;color:#475569;");
+        logsSelectedPath->setWordWrap(true);
+        logsSelectedPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        rightLayout->addWidget(logsSelectedPath);
+        auto *separator=new QFrame;
+        separator->setFrameShape(QFrame::HLine);
+        separator->setStyleSheet("color:#e5eaf1;");
+        rightLayout->addWidget(separator);
+        logsSelectedInfo=label("Selecciona un archivo para consultar su procedencia y metadatos.","font-size:11px;color:#64748b;");
+        logsSelectedInfo->setWordWrap(true);
+        logsSelectedInfo->setAlignment(Qt::AlignTop|Qt::AlignLeft);
+        rightLayout->addWidget(logsSelectedInfo);
+        rightLayout->addStretch();
+        auto *notice=label("Visor de contenido pendiente: esta fase solo descubre y clasifica archivos. No abre, modifica ni elimina registros.","font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:7px;padding:10px;");
+        notice->setWordWrap(true);
+        rightLayout->addWidget(notice);
+        layout->addWidget(left);
+        layout->addWidget(right,1);
+        QObject::connect(logsSourceList,&QListWidget::currentRowChanged,this,[this](int row) {
+            updateLogSourceDetails(row);
+        });
+        refreshLogSources();
+        return page;
+    }
+
+    QWidget *protectionPage() {
+        auto *page=new QWidget;
+        auto *root=new QVBoxLayout(page);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(10);
+
+        auto *banner=panel();
+        auto *bannerLayout=new QHBoxLayout(banner);
+        bannerLayout->setContentsMargins(14,10,14,10);
+        auto *demo=label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bannerLayout->addWidget(demo);
+        auto *bannerText=label("Entorno ilustrativo. No se han analizado navegadores, archivos ni permisos de este equipo.",
+            "font-size:10px;color:#64748b;");
+        bannerLayout->addWidget(bannerText,1);
+        root->addWidget(banner);
+
+        auto *tabs=new QTabWidget(page);
+        tabs->setDocumentMode(true);
+        tabs->setAutoFillBackground(true);
+        tabs->setStyleSheet(R"(
+            QTabWidget { background:#f4f6fa; }
+            QTabWidget::pane { background:#f4f6fa; border:0; top:-1px; }
+            QTabBar, QTabBar::tab-bar { background:#f4f6fa; }
+            QTabBar::tab {
+                background:#e9eef5; color:#536176; border:1px solid #dfe6ef;
+                border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px;
+                padding:8px 15px; margin-right:4px; font-size:11px; font-weight:650;
+            }
+            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; border-color:#dfe6ef; }
+            QTabBar::tab:hover:!selected { background:#f8fafc; }
+        )");
+
+        auto makeCard=[](const QString &heading,const QString &value,const QString &hint,
+                         const QString &accent) {
+            auto *card=panel();
+            auto *box=new QVBoxLayout(card);
+            box->setContentsMargins(14,11,14,11);
+            box->setSpacing(4);
+            box->addWidget(label(heading,
+                "font-size:9px;font-weight:800;letter-spacing:0.4px;color:#64748b;"));
+            auto *v=label(value,QString("font-size:22px;font-weight:800;color:%1;").arg(accent));
+            box->addWidget(v);
+            auto *h=label(hint,"font-size:10px;color:#8491a5;");
+            h->setWordWrap(true);
+            box->addWidget(h);
+            card->setMinimumHeight(88);
+            return card;
+        };
+        auto makeTable=[](const QStringList &headers,const QList<QStringList> &rows) {
+            auto *table=new QTableWidget(static_cast<int>(rows.size()),headers.size());
+            table->setHorizontalHeaderLabels(headers);
+            table->verticalHeader()->setVisible(false);
+            table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            table->setSelectionBehavior(QAbstractItemView::SelectRows);
+            table->setSelectionMode(QAbstractItemView::SingleSelection);
+            table->setAlternatingRowColors(true);
+            table->setShowGrid(false);
+            table->setMinimumHeight(190);
+            table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+            for(int r=0;r<rows.size();++r) {
+                for(int c=0;c<headers.size();++c) {
+                    auto *item=new QTableWidgetItem(rows.at(r).value(c));
+                    if(c==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                    table->setItem(r,c,item);
+                }
+            }
+            return table;
+        };
+        auto makeTab=[](const QString &heading,const QString &description) {
+            auto *tab=new QWidget;
+            auto *layout=new QVBoxLayout(tab);
+            layout->setContentsMargins(12,13,12,12);
+            layout->setSpacing(10);
+            auto *intro=panel();
+            auto *introLayout=new QVBoxLayout(intro);
+            introLayout->setContentsMargins(14,11,14,11);
+            introLayout->setSpacing(3);
+            introLayout->addWidget(label(heading,"font-size:14px;font-weight:800;color:#172338;"));
+            auto *desc=label(description,"font-size:10px;color:#64748b;");
+            desc->setWordWrap(true);
+            introLayout->addWidget(desc);
+            layout->addWidget(intro);
+            return std::pair<QWidget*,QVBoxLayout*>(tab,layout);
+        };
+        auto addNote=[](QVBoxLayout *layout,const QString &text) {
+            auto *note=panel();
+            auto *box=new QVBoxLayout(note);
+            box->setContentsMargins(12,9,12,9);
+            auto *body=label(text,"font-size:10px;color:#64748b;");
+            body->setWordWrap(true);
+            box->addWidget(body);
+            layout->addWidget(note);
+        };
+
+        // RESUMEN
+        {
+            auto tab=makeTab("Estado de protección",
+                "Vista consolidada de navegadores, malware, limpieza y privacidad. Todos los valores son de ejemplo.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("NAVEGADORES","3","2 con revisión pendiente","#2563eb"),0,0);
+            metrics->addWidget(makeCard("EXTENSIONES","12","2 requieren revisión","#7c3aed"),0,1);
+            metrics->addWidget(makeCard("ELEMENTOS DE RIESGO","4","2 altos · 2 medios","#dc2626"),0,2);
+            metrics->addWidget(makeCard("ESPACIO RECUPERABLE","1.8 GB","Caché y temporales simulados","#0f766e"),0,3);
+            layout->addLayout(metrics);
+            auto *grid=new QGridLayout;
+            grid->setSpacing(9);
+            auto moduleCard=[&](const QString &name,const QString &state,const QString &detail,
+                                const QString &color) {
+                auto *card=panel();
+                auto *box=new QVBoxLayout(card);
+                box->setContentsMargins(14,12,14,12);
+                box->setSpacing(6);
+                auto *head=new QHBoxLayout;
+                head->addWidget(label(name,"font-size:12px;font-weight:800;color:#172338;"));
+                head->addStretch();
+                head->addWidget(label(state,QString("background:%1;color:#ffffff;border-radius:5px;padding:4px 7px;font-size:9px;font-weight:800;").arg(color)));
+                box->addLayout(head);
+                auto *text=label(detail,"font-size:10px;color:#64748b;");
+                text->setWordWrap(true);
+                box->addWidget(text);
+                return card;
+            };
+            grid->addWidget(moduleCard("Navegadores","REVISAR",
+                "Versiones, perfiles, extensiones y permisos. Se requiere inventario local.","#b45309"),0,0);
+            grid->addWidget(moduleCard("Antivirus y malware","DEMO",
+                "Motor de ejemplo sin escaneo real ni acceso a archivos del sistema.","#64748b"),0,1);
+            grid->addWidget(moduleCard("Limpieza","PENDIENTE",
+                "Cachés y temporales candidatos; cualquier limpieza futura requerirá confirmación.","#64748b"),1,0);
+            grid->addWidget(moduleCard("Privacidad","REVISAR",
+                "Permisos de sitios, rastreo, cámara, micrófono y notificaciones.","#b45309"),1,1);
+            layout->addLayout(grid);
+            auto *activity=panel();
+            auto *activityLayout=new QVBoxLayout(activity);
+            activityLayout->setContentsMargins(12,10,12,10);
+            activityLayout->setSpacing(7);
+            activityLayout->addWidget(label("EVENTOS RECIENTES · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            activityLayout->addWidget(makeTable(
+                {"HORA","MODULO","EVENTO","RESULTADO"},
+                {{"14:32","Navegadores","Extension con permisos amplios","REVISAR"},
+                 {"14:18","Privacidad","Notificaciones de sitio permitidas","INFORMACION"},
+                 {"13:55","Limpieza","Cache temporal identificada","PENDIENTE"}}));
+            layout->addWidget(activity,1);
+            addNote(layout,"Los indicadores y eventos son ficticios. AirBotz no afirma que el equipo esté protegido hasta disponer de comprobaciones reales.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Resumen");
+        }
+
+        // NAVEGADORES
+        {
+            auto tab=makeTab("Seguridad de navegadores",
+                "Inventario de aplicaciones, versiones, perfiles y extensiones. En la fase real se descubriran automaticamente.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("NAVEGADORES DETECTADOS","3","Ejemplo de inventario","#2563eb"),0,0);
+            metrics->addWidget(makeCard("PERFILES","5","Perfiles de usuario simulados","#0f766e"),0,1);
+            metrics->addWidget(makeCard("EXTENSIONES","12","Permisos por evaluar","#7c3aed"),0,2);
+            metrics->addWidget(makeCard("VERSIONES","1","Actualizacion pendiente","#b45309"),0,3);
+            layout->addLayout(metrics);
+            auto *browsers=panel();
+            auto *bv=new QVBoxLayout(browsers);
+            bv->setContentsMargins(12,10,12,10);
+            bv->setSpacing(7);
+            bv->addWidget(label("NAVEGADORES INSTALADOS · DATOS FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            bv->addWidget(makeTable({"NAVEGADOR","VERSION","ORIGEN","PERFILES","EVALUACION"},
+                {{"Firefox","145.0","Terceros","2","REVISION PENDIENTE"},
+                 {"Chromium","143.0","Terceros","2","ACTUALIZADO (DEMO)"},
+                 {"LibreWolf","140.2","Terceros","1","REVISION PENDIENTE"}}));
+            layout->addWidget(browsers,1);
+            auto *extensions=panel();
+            auto *ev=new QVBoxLayout(extensions);
+            ev->setContentsMargins(12,10,12,10);
+            ev->setSpacing(7);
+            ev->addWidget(label("EXTENSIONES Y PERMISOS · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            ev->addWidget(makeTable({"NOMBRE","NAVEGADOR","PERMISOS","ORIGEN","RIESGO"},
+                {{"Example Privacy Guard","Firefox","Leer datos de sitios","Tienda oficial","BAJO"},
+                 {"PDF Helper Pro","Chromium","Leer y modificar todos los sitios","Tienda oficial","ALTO"},
+                 {"Video Tools","LibreWolf","Historial y pestañas","Instalacion manual","MEDIO"}}));
+            layout->addWidget(extensions,1);
+            addNote(layout,"No se leen cookies, contraseñas, historial ni contenido de sesiones. La evaluación real se limitará a metadatos y permisos disponibles.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Navegadores");
+        }
+
+        // ANTIVIRUS
+        {
+            auto tab=makeTab("Antivirus y deteccion de malware",
+                "Espacio previsto para integrar un motor real, firmas, análisis bajo demanda y gestión de cuarentena.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("MOTOR","DEMO AV 1.0","No instalado · simulacion","#64748b"),0,0);
+            metrics->addWidget(makeCard("PROTECCION","SIMULADA","Sin proteccion en tiempo real","#64748b"),0,1);
+            metrics->addWidget(makeCard("ULTIMO ANALISIS","14:20","Ejecucion ficticia","#2563eb"),0,2);
+            metrics->addWidget(makeCard("DETECCIONES","2","Muestras de demostracion","#dc2626"),0,3);
+            layout->addLayout(metrics);
+            auto *results=panel();
+            auto *rv=new QVBoxLayout(results);
+            rv->setContentsMargins(12,10,12,10);
+            rv->setSpacing(7);
+            rv->addWidget(label("RESULTADOS DE ANALISIS · FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            rv->addWidget(makeTable({"OBJETO","RESULTADO","SEVERIDAD","ESTADO"},
+                {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","SIMULADO"},
+                 {"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","SIMULADO"},
+                 {"system-file.txt","SIN AMENAZAS (DEMO)","—","SIMULADO"}}));
+            layout->addWidget(results,1);
+            addNote(layout,"No existe un motor antivirus operativo en esta pantalla. No se escanea, bloquea, mueve ni elimina ningun archivo.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Antivirus");
+        }
+
+        // LIMPIEZA
+        {
+            auto tab=makeTab("Limpieza y mantenimiento",
+                "Identificacion de espacio temporal y residuos. La seleccion y eliminacion se implementaran despues con confirmacion explicita.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("ESPACIO CANDIDATO","1.8 GB","Estimacion ficticia","#0f766e"),0,0);
+            metrics->addWidget(makeCard("CATEGORIAS","4","Sin cambios en disco","#2563eb"),0,1);
+            metrics->addWidget(makeCard("ELEMENTOS","328","Conteo de ejemplo","#7c3aed"),0,2);
+            metrics->addWidget(makeCard("ACCIONES","0","No se ha eliminado nada","#64748b"),0,3);
+            layout->addLayout(metrics);
+            auto *items=panel();
+            auto *iv=new QVBoxLayout(items);
+            iv->setContentsMargins(12,10,12,10);
+            iv->setSpacing(7);
+            iv->addWidget(label("CANDIDATOS DE LIMPIEZA · EJEMPLO",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            iv->addWidget(makeTable({"CATEGORIA","UBICACION DE EJEMPLO","TAMANO","POLITICA"},
+                {{"Cache del navegador","Perfil de usuario","1.2 GB","Revisar antes de limpiar"},
+                 {"Archivos temporales","/tmp","420 MB","Excluir archivos en uso"},
+                 {"Miniaturas","Cache de usuario","96 MB","Limpieza selectiva"},
+                 {"Descargas duplicadas","Carpeta Descargas","82 MB","Nunca borrar automaticamente"}}));
+            layout->addWidget(items,1);
+            addNote(layout,"No se inspeccionan ni eliminan archivos en esta demostracion. Contraseñas, sesiones, documentos personales y descargas quedan fuera de la limpieza automatica.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Limpieza");
+        }
+
+        // PRIVACIDAD
+        {
+            auto tab=makeTab("Privacidad y permisos",
+                "Vista prevista de permisos concedidos a sitios web y controles de privacidad de los navegadores.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("PERMISOS CONCEDIDOS","8","Datos de ejemplo","#2563eb"),0,0);
+            metrics->addWidget(makeCard("PERMISOS SENSIBLES","3","Camara, microfono y ubicacion","#b45309"),0,1);
+            metrics->addWidget(makeCard("SITIOS CON AVISOS","2","Requieren revision","#dc2626"),0,2);
+            metrics->addWidget(makeCard("PROTECCION ANTIRASTREO","ALTA","Configuracion simulada","#0f766e"),0,3);
+            layout->addLayout(metrics);
+            auto *permissions=panel();
+            auto *pv=new QVBoxLayout(permissions);
+            pv->setContentsMargins(12,10,12,10);
+            pv->setSpacing(7);
+            pv->addWidget(label("PERMISOS POR SITIO · FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            pv->addWidget(makeTable({"SITIO","PERMISO","ESTADO","EVALUACION"},
+                {{"meet.example","Camara y microfono","PERMITIDO","REVISAR"},
+                 {"maps.example","Ubicacion","PREGUNTAR","CONTROLADO"},
+                 {"news.example","Notificaciones","PERMITIDO","REVISAR"},
+                 {"shop.example","Ventanas emergentes","BLOQUEADO","CORRECTO"}}));
+            layout->addWidget(permissions,1);
+            addNote(layout,"Los dominios son ficticios. No se han consultado perfiles ni se han cambiado permisos o preferencias.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Privacidad");
+        }
+
+        // HISTORIAL
+        {
+            auto tab=makeTab("Historial de proteccion",
+                "Registro cronologico de analisis, evaluaciones y acciones. En esta fase solo contiene eventos ficticios.");
+            auto *layout=tab.second;
+            auto *metrics=new QGridLayout;
+            metrics->setSpacing(9);
+            metrics->addWidget(makeCard("EVENTOS","24","Historial de ejemplo","#2563eb"),0,0);
+            metrics->addWidget(makeCard("ALERTAS","4","2 altas · 2 medias","#dc2626"),0,1);
+            metrics->addWidget(makeCard("ACCIONES AUTOMATICAS","0","Deshabilitadas por diseno","#0f766e"),0,2);
+            metrics->addWidget(makeCard("RETENCION","30 dias","Politica propuesta","#64748b"),0,3);
+            layout->addLayout(metrics);
+            auto *history=panel();
+            auto *hv=new QVBoxLayout(history);
+            hv->setContentsMargins(12,10,12,10);
+            hv->setSpacing(7);
+            hv->addWidget(label("ACTIVIDAD RECIENTE · DATOS FICTICIOS",
+                "font-size:10px;font-weight:800;color:#334155;"));
+            hv->addWidget(makeTable({"FECHA","MODULO","ACCION","RESULTADO"},
+                {{"2026-12-14 14:32","Navegadores","Evaluacion de extension","REVISAR"},
+                 {"2026-12-14 14:18","Privacidad","Revision de permisos","AVISO"},
+                 {"2026-12-14 13:55","Limpieza","Deteccion de cache","PENDIENTE"},
+                 {"2026-12-14 12:40","Antivirus","Analisis de demostracion","SIMULADO"}}));
+            layout->addWidget(history,1);
+            addNote(layout,"El historial real se habilitara cuando existan modulos operativos. Los eventos simulados no se guardan ni representan actividad del sistema.");
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogDetailedView,QColor("#475569")),"Historial");
+        }
+
+        root->addWidget(tabs,1);
+        return page;
+    }
+
+    QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
+        const QStringList &metrics,const QStringList &columns,
+        const QList<QStringList> &rows,const QString &detail) {
+        auto *page=new QWidget;
+        auto *v=new QVBoxLayout(page);
+        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+
+        auto *banner=panel(); auto *bv=new QHBoxLayout(banner);
+        bv->setContentsMargins(14,10,14,10);
+        auto *demo=label("DEMO · DATOS FICTICIOS",
+            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        bv->addWidget(demo);
+        auto *bannerText=label("Ejemplo visual: no representa el estado real de este equipo.",
+            "font-size:10px;color:#64748b;");
+        bv->addWidget(bannerText,1);
+        v->addWidget(banner);
+
+        auto *intro=panel(); auto *iv=new QVBoxLayout(intro);
+        iv->setContentsMargins(15,12,15,12); iv->setSpacing(4);
+        iv->addWidget(label(heading,"font-size:15px;font-weight:750;color:#172338;"));
+        auto *desc=label(subtitle,"font-size:11px;color:#64748b;");
+        desc->setWordWrap(true); iv->addWidget(desc);
+        v->addWidget(intro);
+
+        auto *stats=new QGridLayout; stats->setSpacing(10);
+        for(int i=0;i<metrics.size();++i) {
+            const QStringList parts=metrics.at(i).split("|");
+            auto *card=panel(); auto *cv=new QVBoxLayout(card);
+            cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
+            cv->addWidget(label(parts.value(0),"font-size:9px;font-weight:750;color:#64748b;"));
+            cv->addWidget(label(parts.value(1),"font-size:21px;font-weight:800;color:#172338;"));
+            stats->addWidget(card,0,i);
+        }
+        v->addLayout(stats);
+
+        auto *tablePanel=panel(); auto *tv=new QVBoxLayout(tablePanel);
+        tv->setContentsMargins(12,11,12,12); tv->setSpacing(8);
+        tv->addWidget(label("INVENTARIO DE EJEMPLO","font-size:11px;font-weight:800;color:#172338;"));
+        auto *table=new QTableWidget(static_cast<int>(rows.size()),columns.size());
+        table->setHorizontalHeaderLabels(columns);
+        table->verticalHeader()->setVisible(false);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        table->setAlternatingRowColors(true);
+        table->setMinimumHeight(220);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        for(int row=0;row<rows.size();++row) {
+            for(int col=0;col<columns.size();++col) {
+                auto *item=new QTableWidgetItem(rows.at(row).value(col));
+                if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                table->setItem(row,col,item);
+            }
+        }
+        tv->addWidget(table);
+        v->addWidget(tablePanel,1);
+
+        auto *note=panel(); auto *nv=new QVBoxLayout(note);
+        nv->setContentsMargins(14,10,14,10); nv->setSpacing(4);
+        nv->addWidget(label("NOTAS","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *noteText=label(detail,"font-size:10px;color:#64748b;");
+        noteText->setWordWrap(true); nv->addWidget(noteText);
+        v->addWidget(note);
+        return page;
+    }
+
+
+
+public:
+    AirBotzDashboard() {
+        setWindowTitle("AirBotz");
+        resize(1440, 900); setMinimumSize(1100, 720);
+        auto *root = new QWidget; auto *outer = new QHBoxLayout(root); outer->setContentsMargins(0,0,0,0); outer->setSpacing(0);
+        auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(224);
+        auto *sv = new QVBoxLayout(side); sv->setContentsMargins(18,22,18,18); sv->setSpacing(7);
+        auto *brand = new QHBoxLayout;
+        auto *mark = label("A", "background:#2563eb;color:white;font-size:19px;font-weight:800;border-radius:9px;padding:8px 12px;");
+        brand->addWidget(mark); auto *bn = new QVBoxLayout; bn->setSpacing(0);
+        bn->addWidget(label("AIRBOTZ", "color:#f8fafc;font-size:15px;font-weight:800;letter-spacing:1px;"));
+        bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
+        brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
+        sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
+        const QString names[] = {"◫   Inicio","⌁   Red y Firewall","▤   Seguridad","⬡   Protección","⚙   Servicios","▣   Registros"};
+        for(int i=0;i<6;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
+        sv->addStretch();
+        sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
+        sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
+        auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
+        auto *top = new QHBoxLayout;
+        auto *titles = new QVBoxLayout; titles->setSpacing(2);
+        pageTitle = label("Inicio", "font-size:22px;font-weight:750;color:#172338;");
+        titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
+        top->addLayout(titles); top->addStretch();
+        daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
+        top->addWidget(daemonBadge); top->addSpacing(12);
+        daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
+        top->addWidget(daemonStateLabel);
+        rv->addLayout(top);
+        auto *line = new QFrame; line->setFixedHeight(1); line->setStyleSheet("background:#e5eaf1;border:0;"); rv->addWidget(line);
+        pages = new QStackedWidget; pages->setObjectName("pages");
+        pages->addWidget(dashboardPage());
+
+        pages->addWidget(networkPage());
+
+        auto *securityPage=new QWidget;
+        auto *securityLayout=new QVBoxLayout(securityPage);
+        securityLayout->setContentsMargins(0,0,0,0);
+        securityTabs=new QTabWidget(securityPage);
+        securityTabs->setDocumentMode(true);
+        securityTabs->setAutoFillBackground(true);
+        securityTabs->setStyleSheet(R"(
+            QTabWidget {
+                background:#f4f6fa;
+            }
+            QTabWidget::pane {
+                background:#f4f6fa;
+                border:0;
+                top:-1px;
+            }
+            QTabBar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab-bar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab {
+                background:#e9eef5;
+                color:#536176;
+                border:1px solid #dfe6ef;
+                border-bottom:0;
+                border-top-left-radius:7px;
+                border-top-right-radius:7px;
+                padding:8px 18px;
+                margin-right:4px;
+                font-size:11px;
+                font-weight:650;
+            }
+            QTabBar::tab:selected {
+                background:#ffffff;
+                color:#1d4ed8;
+                border-color:#dfe6ef;
+            }
+            QTabBar::tab:hover:!selected {
+                background:#f8fafc;
+            }
+        )");
+        securityTabs->addTab(auditPage(),tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Auditoría");
+        securityTabs->addTab(vulnerabilityPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Vulnerabilidades");
+        securityTabs->addTab(integrityPage(),tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Integridad");
+        securityLayout->addWidget(securityTabs);
+        pages->addWidget(securityPage);
+
+        pages->addWidget(protectionPage());
+        pages->addWidget(servicesDemoPage());
+        pages->addWidget(logsPage());
+        rv->addWidget(pages,1);
+        servicesRefreshTimer=new QTimer(this);
+        servicesRefreshTimer->setInterval(30000);
+        QObject::connect(servicesRefreshTimer,&QTimer::timeout,this,[this] {
+            if(pages && pages->currentIndex()==PageServices) refreshServicesPage();
+        });
+        outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
+        for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
+            navigateToPage(i);
+        });
+        QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
+            if(pages && pages->currentIndex()==PageNetworkFirewall && index==5) refreshFirewallPage();
+        });
+        QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
+            if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
+        });
+        setStyleSheet(R"(
+            QMainWindow { background:#f4f6fa; }
+            #sidebar { background:#111c2e; }
+            #workspace { background:#f4f6fa; }
+            #workspace QStackedWidget { background:#f4f6fa; }
+            #workspace QTabWidget::pane { background:#f4f6fa; }
+            #panel { background:#ffffff; border:1px solid #e6ebf2; border-radius:11px; }
+            #areaTile { background:#f8fafc; border:1px solid #edf1f5; border-radius:8px; }
+            QPushButton#filterChip { background:#f8fafc; color:#64748b; border:1px solid #e5eaf1; border-radius:6px; padding:6px 9px; font-size:10px; }
+            QPushButton#filterChip:checked { background:#eaf2ff; color:#1d4ed8; border-color:#bfdbfe; font-weight:700; }
+            QPushButton[nav="true"] { text-align:left; color:#aebbd0; background:transparent; border:0; border-radius:7px; padding:11px 10px; font-size:12px; font-weight:600; }
+            QPushButton[nav="true"]:hover { background:#1e2b40; color:#ffffff; }
+            QPushButton[nav="true"]:checked { background:#263b5b; color:#ffffff; border-left:3px solid #60a5fa; padding-left:7px; }
+            QPushButton#quick { text-align:left; color:#3e526d; background:#f8fafc; border:1px solid #e8edf4; border-radius:7px; padding:10px; font-size:11px; }
+            QPushButton#quick:hover { background:#eff6ff; color:#1d4ed8; }
+            QLineEdit, QComboBox { background:#ffffff; border:1px solid #e1e7ef; border-radius:7px; padding:8px 10px; color:#334155; font-size:11px; }
+            QTableWidget, QTableView { background-color:#ffffff; alternate-background-color:#f8fafc; color:#536176; border:0; font-size:11px; }
+            QTableWidget::item, QTableView::item { background-color:#ffffff; color:#536176; border-bottom:1px solid #f0f3f7; padding-left:7px; }
+            QTableWidget::item:alternate, QTableView::item:alternate { background-color:#f8fafc; }
+            QHeaderView::section { background:#f1f5f9; color:#64748b; border:0; border-bottom:1px solid #e2e8f0; padding:9px 7px; font-size:9px; font-weight:700; }
+            QScrollBar:vertical { background:transparent; width:8px; margin:0; }
+            QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
+        )");
+        loadReputationStore();
+        refreshNetworkData();
+        refreshAuditPage();
+        refreshVulnerabilityPage();
+        refreshDashboardSummary();
+        refreshFirewallPage();
+        firewallRefreshTimer=new QTimer(this);
+        firewallRefreshTimer->setInterval(15000);
+        QObject::connect(firewallRefreshTimer,&QTimer::timeout,this,[this] {
+            if(pages->currentIndex()==PageNetworkFirewall && networkFirewallTabs && networkFirewallTabs->currentIndex()==5) refreshFirewallPage();
+        });
+        firewallRefreshTimer->start();
+        networkRefreshTimer=new QTimer(this);
+        networkRefreshTimer->setInterval(5000);
+        QObject::connect(networkRefreshTimer,&QTimer::timeout,this,[this] { refreshNetworkData(); });
+        networkRefreshTimer->start();
+    }
+};
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    app.setApplicationName("AirBotz");
+    AirBotzDashboard window;
+    window.show();
+    return app.exec();
+}

@@ -1,0 +1,165 @@
+#include "core.h"
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <errno.h>
+
+static int
+test_failed_init_restores_signal_handlers(void)
+{
+    pid_t pid = fork();
+    int status;
+
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        struct sigaction ignored, current;
+        memset(&ignored, 0, sizeof(ignored));
+        ignored.sa_handler = SIG_IGN;
+        sigemptyset(&ignored.sa_mask);
+        if (sigaction(SIGINT, &ignored, NULL) != 0 ||
+            sigaction(SIGTERM, &ignored, NULL) != 0)
+            _exit(2);
+
+        /*
+         * A failed configuration load must roll back both handlers instead
+         * of leaving process-global signal state changed for the caller.
+         */
+        if (core_init("/nonexistent/airbotz-lifecycle-test.conf") == 0)
+            _exit(3);
+        if (sigaction(SIGINT, NULL, &current) != 0 ||
+            current.sa_handler != SIG_IGN)
+            _exit(4);
+        if (sigaction(SIGTERM, NULL, &current) != 0 ||
+            current.sa_handler != SIG_IGN)
+            _exit(5);
+        if (raise(SIGINT) != 0 || raise(SIGTERM) != 0)
+            _exit(6);
+        _exit(0);
+    }
+
+    if (waitpid(pid, &status, 0) != pid)
+        return -1;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return 0;
+}
+
+static int
+test_audit_worker_lifecycle(void)
+{
+    char response[65536];
+    struct timespec pause = { 0, 10000000L };
+    int i, rc;
+
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_launch();
+    if (core_test_audit_worker_start() != 1)
+        return -1;
+    rc = core_test_audit_worker_status(response, sizeof(response));
+    if (rc != 0 || strncmp(response, "RUNNING", 7) != 0)
+        return -1;
+
+    for (i = 0; i < 200; i++) {
+        (void)nanosleep(&pause, NULL);
+        rc = core_test_audit_worker_status(response, sizeof(response));
+        if (strncmp(response, "RUNNING", 7) != 0)
+            break;
+    }
+    if (i == 200 || rc != 0 || strncmp(response, "OK audit selection completed", 28) != 0)
+        return -1;
+
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_launch();
+    if (core_test_audit_worker_cancel(response, sizeof(response)) != 0 ||
+        strncmp(response, "OK audit cancelled", 18) != 0)
+        return -1;
+    if (core_test_audit_worker_status(response, sizeof(response)) == 0 ||
+        strncmp(response, "ERROR audit cancelled", 21) != 0)
+        return -1;
+
+    return 0;
+}
+
+
+static int
+test_core_scan_detection_to_fifo(void)
+{
+    char directory[] = "/tmp/airbotz-core-notify.XXXXXX";
+    char fifo_path[512] = { 0 }, record[512];
+    int reader = -1, rc = -1;
+    ssize_t length;
+
+    if (!mkdtemp(directory) || chmod(directory, 0700) != 0)
+        return -1;
+    if (snprintf(fifo_path, sizeof(fifo_path),
+            "%s/airbotz-notify.fifo", directory) < 0 ||
+        strlen(fifo_path) >= sizeof(fifo_path) ||
+        mkfifo(fifo_path, 0600) != 0)
+        goto done;
+    reader = open(fifo_path, O_RDONLY | O_NONBLOCK);
+    if (reader < 0)
+        goto done;
+    if (core_test_notify_scan_event(fifo_path, getuid()) != 0)
+        goto done;
+    length = read(reader, record, sizeof(record) - 1);
+    if (length <= 0)
+        goto done;
+    record[length] = '\0';
+    if (strcmp(record,
+        "SCAN_ALERT|syn_scan_compatible|medium|198.51.100.10|192.0.2.20|2223|tcp|test0\n") != 0)
+        goto done;
+    rc = 0;
+
+done:
+    if (reader >= 0)
+        close(reader);
+    if (fifo_path[0])
+        (void)unlink(fifo_path);
+    (void)rmdir(directory);
+    return rc;
+}
+
+int
+main(int argc, char **argv)
+{
+    if (argc == 3 && strcmp(argv[1], "--notify-live") == 0) {
+        if (core_test_notify_scan_event(argv[2], getuid()) != 0) {
+            fprintf(stderr, "FAIL: synthetic packet did not reach notification FIFO\n");
+            return 1;
+        }
+        puts("PASS: synthetic TCP SYN scan traversed packet parser, detector and notification publisher");
+        return 0;
+    }
+    if (argc != 1) {
+        fprintf(stderr, "usage: %s [--notify-live FIFO_PATH]\n", argv[0]);
+        return 2;
+    }
+    if (test_core_scan_detection_to_fifo() != 0) {
+        fprintf(stderr, "FAIL: core scan detection to FIFO integration\n");
+        return 1;
+    }
+    puts("PASS: synthetic TCP SYN scan traversed packet parser, detector and notification FIFO");
+    if (test_failed_init_restores_signal_handlers() != 0) {
+        fprintf(stderr, "FAIL: failed core_init restores prior SIGINT/SIGTERM handlers\n");
+        return 1;
+    }
+    puts("PASS: failed core_init restores prior SIGINT/SIGTERM dispositions");
+
+    if (test_audit_worker_lifecycle() != 0) {
+        fprintf(stderr, "FAIL: audit worker start, single-job guard, status, completion and cancel\n");
+        return 1;
+    }
+    puts("PASS: audit worker start, single-job guard, status, completion and cancel");
+    return 0;
+}

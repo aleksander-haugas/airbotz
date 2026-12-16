@@ -1,36 +1,290 @@
 #!/bin/sh
-
+#
 # PROVIDE: airbotz
-# REQUIRE: DAEMON
+# REQUIRE: LOGIN
 # KEYWORD: shutdown
+#
+# Add airbotz_enable="YES" to /etc/rc.conf to enable this service.
 
 . /etc/rc.subr
 
 name="airbotz"
-rcvar=airbotz_enable
-pidfile="/var/run/${name}.pid"
-command="/usr/local/sbin/airbotz"
+rcvar="airbotz_enable"
 
-load_rc_config $name   # <--- Mover esta línea aquí 👈
+# The Makefile substitutes the installation PREFIX into this template.
+airbotz_prefix="@PREFIX@"
+airbotz_binary="${airbotz_prefix}/sbin/airbotz"
 
-command_args="${airbotz_args}"
-procname="/usr/local/sbin/airbotz"
-start_cmd="${name}_start"
-stop_cmd="${name}_stop"
+load_rc_config "$name"
+: ${airbotz_enable:="NO"}
+: ${airbotz_config:="${airbotz_prefix}/etc/airbotz/airbotz.conf"}
+: ${airbotz_pidfile:="/var/run/airbotz.pid"}
 
-airbotz_start() {
-    echo "Iniciando airbotz con args: ${command_args}"
-    daemon -c -p ${pidfile} -o /var/log/airbotz.log ${command} ${command_args}
-}
+# daemon(8) owns the child PID file; rc.subr uses it to find the AirBotz child.
+command="/usr/sbin/daemon"
+pidfile="${airbotz_pidfile}"
+procname="${airbotz_binary}"
 
-airbotz_stop() {
-    if [ -f "${pidfile}" ]; then
-        kill $(cat ${pidfile}) 2>/dev/null && rm -f ${pidfile}
-        echo "airbotz detenido."
-    else
-        echo "airbotz no está corriendo."
+airbotz_validate_pidfile_parent()
+{
+    [ "${#airbotz_pidfile}" -lt 1024 ] || {
+        warn "airbotz: PID file path is too long"
+        return 1
+    }
+    pid_dir=${airbotz_pidfile%/*}
+    pid_name=${airbotz_pidfile##*/}
+    uid=$(/usr/bin/id -u) || return 1
+
+    [ -n "${pid_dir}" ] || pid_dir="/"
+    case "${pid_name}" in
+    ""|"."|"..")
+        warn "airbotz: invalid PID file name"
+        return 1
+        ;;
+    esac
+
+    # Walk each component without following symlinks. Every directory must
+    # belong to root or the invoking UID. Writable ancestors are accepted
+    # only when root-owned and sticky (for example /tmp); the final parent
+    # must never be writable, because daemon(8)'s pidfile(3) follows symlinks.
+    info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+    set -- ${info}
+    root_mode=$((0$2))
+    if [ "$1" != "0" ] || [ "$3" != "Directory" ] ||
+       { [ $((root_mode & 0022)) -ne 0 ] && [ $((root_mode & 01000)) -eq 0 ]; }; then
+        warn "airbotz: root directory is not a trusted PID ancestor"
+        return 1
     fi
+
+    current="/"
+    remaining=${pid_dir#/}
+    while [ -n "${remaining}" ]; do
+        component=${remaining%%/*}
+        if [ "${component}" = "${remaining}" ]; then
+            remaining=""
+        else
+            remaining=${remaining#*/}
+        fi
+        [ -z "${component}" ] && continue
+        case "${component}" in
+        "."|"..")
+            warn "airbotz: PID file path may not contain dot components"
+            return 1
+            ;;
+        esac
+
+        current="${current%/}/${component}"
+        if [ -L "${current}" ]; then
+            warn "airbotz: PID path contains a symbolic link: ${current}"
+            return 1
+        fi
+        info=$(/usr/bin/stat -f '%u %p %HT' "${current}") || {
+            warn "airbotz: cannot inspect PID directory: ${current}"
+            return 1
+        }
+        set -- ${info}
+        [ "$#" -eq 3 ] && [ "$3" = "Directory" ] || {
+            warn "airbotz: PID path contains a non-directory or symlink: ${current}"
+            return 1
+        }
+        owner=$1
+        mode=$((0$2))
+        write_bits=$((mode & 0022))
+        sticky_bit=$((mode & 01000))
+        [ "$owner" = "0" ] || [ "$owner" = "${uid}" ] || {
+            warn "airbotz: PID directory has an untrusted owner: ${current}"
+            return 1
+        }
+
+        rest=${remaining}
+        while [ -n "${rest}" ] && [ "${rest#/}" != "${rest}" ]; do
+            rest=${rest#/}
+        done
+        if [ -z "${rest}" ]; then
+            if [ "$write_bits" -ne 0 ] || [ "$sticky_bit" -ne 0 ]; then
+                warn "airbotz: final PID directory must not be writable by group/other or sticky: ${current}"
+                return 1
+            fi
+        elif [ "$write_bits" -ne 0 ] &&
+             { [ "$owner" != "0" ] || [ "$sticky_bit" -eq 0 ]; }; then
+            warn "airbotz: writable PID ancestor must be root-owned and sticky: ${current}"
+            return 1
+        fi
+    done
+
+    if [ "${current}" = "/" ]; then
+        info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+        set -- ${info}
+        mode=$((0$2))
+        if [ "$1" != "0" ] || [ "$3" != "Directory" ] ||
+           [ $((mode & 0022)) -ne 0 ] || [ $((mode & 01000)) -ne 0 ]; then
+            warn "airbotz: root directory is not a trusted PID parent"
+            return 1
+        fi
+        pidfile="/${pid_name}"
+    else
+        pidfile="${current}/${pid_name}"
+    fi
+    airbotz_pidfile=${pidfile}
+    if [ -L "${airbotz_pidfile}" ]; then
+        warn "airbotz: PID file must not be a symbolic link"
+        return 1
+    fi
+    if [ -e "${airbotz_pidfile}" ]; then
+        # -L is checked first, so -f cannot silently accept a symlink target.
+        [ -f "${airbotz_pidfile}" ] || {
+            warn "airbotz: existing PID path is not a regular file"
+            return 1
+        }
+        owner=$(/usr/bin/stat -f '%u' "${airbotz_pidfile}") || return 1
+        [ "${owner}" = "0" ] || [ "${owner}" = "${uid}" ] || {
+            warn "airbotz: existing PID file has an untrusted owner"
+            return 1
+        }
+    fi
+    return 0
 }
+
+airbotz_validate_binary_path()
+{
+    [ "${#airbotz_binary}" -lt 1024 ] || {
+        warn "airbotz: executable path is too long"
+        return 1
+    }
+    binary_dir=${airbotz_binary%/*}
+    binary_name=${airbotz_binary##*/}
+    uid=$(/usr/bin/id -u) || return 1
+    [ -n "${binary_dir}" ] || binary_dir="/"
+    case "${binary_name}" in
+    ""|"."|"..")
+        warn "airbotz: invalid executable name"
+        return 1
+        ;;
+    esac
+
+    info=$(/usr/bin/stat -f '%u %p %HT' /) || return 1
+    set -- ${info}
+    root_mode=$((0$2))
+    if [ "$1" != "0" ] || [ "$3" != "Directory" ] ||
+       [ $((root_mode & 0022)) -ne 0 ]; then
+        warn "airbotz: filesystem root is not trusted"
+        return 1
+    fi
+
+    current="/"
+    remaining=${binary_dir#/}
+    while [ -n "${remaining}" ]; do
+        component=${remaining%%/*}
+        if [ "${component}" = "${remaining}" ]; then
+            remaining=""
+        else
+            remaining=${remaining#*/}
+        fi
+        [ -z "${component}" ] && continue
+        case "${component}" in
+        "."|"..")
+            warn "airbotz: executable path may not contain dot components"
+            return 1
+            ;;
+        esac
+
+        current="${current%/}/${component}"
+        if [ -L "${current}" ]; then
+            warn "airbotz: executable path contains a symbolic link: ${current}"
+            return 1
+        fi
+        info=$(/usr/bin/stat -f '%u %p %HT' "${current}") || {
+            warn "airbotz: cannot inspect executable directory: ${current}"
+            return 1
+        }
+        set -- ${info}
+        [ "$#" -eq 3 ] && [ "$3" = "Directory" ] || {
+            warn "airbotz: executable path contains a non-directory: ${current}"
+            return 1
+        }
+        owner=$1
+        mode=$((0$2))
+        write_bits=$((mode & 0022))
+        sticky_bit=$((mode & 01000))
+        [ "$owner" = "0" ] || [ "$owner" = "${uid}" ] || {
+            warn "airbotz: executable directory has an untrusted owner: ${current}"
+            return 1
+        }
+
+        rest=${remaining}
+        while [ -n "${rest}" ] && [ "${rest#/}" != "${rest}" ]; do
+            rest=${rest#/}
+        done
+        if [ -z "${rest}" ]; then
+            if [ "$write_bits" -ne 0 ] || [ "$sticky_bit" -ne 0 ]; then
+                warn "airbotz: final executable directory must not be writable or sticky: ${current}"
+                return 1
+            fi
+        elif [ "$write_bits" -ne 0 ] &&
+             { [ "$owner" != "0" ] || [ "$sticky_bit" -eq 0 ]; }; then
+            warn "airbotz: writable executable ancestor must be root-owned and sticky: ${current}"
+            return 1
+        fi
+    done
+
+    if [ -L "${airbotz_binary}" ] || [ ! -f "${airbotz_binary}" ] ||
+       [ ! -x "${airbotz_binary}" ]; then
+        warn "airbotz: executable must be a regular, non-symlink executable"
+        return 1
+    fi
+    info=$(/usr/bin/stat -f '%u %p' "${airbotz_binary}") || return 1
+    set -- ${info}
+    mode=$((0$2))
+    if { [ "$1" != "0" ] && [ "$1" != "${uid}" ]; } ||
+       [ $((mode & 0022)) -ne 0 ]; then
+        warn "airbotz: executable has an untrusted owner or is group/other writable"
+        return 1
+    fi
+    return 0
+}
+
+airbotz_prestart()
+{
+    # Restrict all service paths to a conservative
+    # absolute-path alphabet so whitespace and shell metacharacters cannot alter
+    # the daemon command line. The config itself is opened with O_NOFOLLOW by
+    # AirBotz; this check is only an early service-manager diagnostic.
+    case "${airbotz_binary}" in
+    /*) ;;
+    *) warn "airbotz: executable path must be absolute"; return 1 ;;
+    esac
+    case "${airbotz_config}" in
+    /*) ;;
+    *) warn "airbotz: configuration path must be absolute"; return 1 ;;
+    esac
+    case "${airbotz_pidfile}" in
+    /*) ;;
+    *) warn "airbotz: PID file path must be absolute"; return 1 ;;
+    esac
+    case "${airbotz_binary}${airbotz_config}${airbotz_pidfile}" in
+    *[!A-Za-z0-9_./+-]*)
+        warn "airbotz: paths may contain only letters, digits, slash, dot, underscore, plus and hyphen"
+        return 1
+        ;;
+    esac
+    airbotz_validate_binary_path || return 1
+    airbotz_validate_pidfile_parent || return 1
+    if [ ! -f "${airbotz_config}" ]; then
+        warn "airbotz: configuration file not found: ${airbotz_config}"
+        return 1
+    fi
+    return 0
+}
+
+# Keep rc.conf-derived paths out of rc.subr's eval-based argument string.
+# The explicit start method passes both paths as quoted argv elements.
+airbotz_start()
+{
+    airbotz_prestart || return 1
+    check_startmsgs && echo "Starting ${name}."
+    /usr/sbin/daemon -f -p "${pidfile}" "${airbotz_binary}" -c "${airbotz_config}"
+}
+
+start_cmd="airbotz_start"
 
 run_rc_command "$1"
-
