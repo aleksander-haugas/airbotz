@@ -70,6 +70,10 @@ main(void)
     CHECK(!ip_rep_feed_approval_valid(&a, 1500),
         "directory cannot be approved as a feed");
     a = valid_record();
+    snprintf(a.source_id, sizeof(a.source_id), "%s", "uceprotect");
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500),
+        "DNSBL operator is not an HTTP feed");
+    a = valid_record();
     snprintf(a.independence_group, sizeof(a.independence_group), "%s",
         "unreviewed");
     CHECK(!ip_rep_feed_approval_valid(&a, 1500),
