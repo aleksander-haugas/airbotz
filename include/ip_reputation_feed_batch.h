@@ -8,6 +8,7 @@
 
 #define IP_REP_FEED_BATCH_MAX_SOURCES 32U
 #define IP_REP_FEED_BATCH_MAX_DISPATCH 8U
+#define IP_REP_FEED_BATCH_MAX_RETRY_SECONDS (30U * 24U * 60U * 60U)
 
 struct ip_rep_feed_batch_entry {
     const struct ip_rep_feed_approval *approval;
@@ -16,6 +17,15 @@ struct ip_rep_feed_batch_entry {
     unsigned refresh_interval_seconds;
     time_t retry_after;
 };
+
+/*
+ * Computes deterministic exponential retry delay. failure_count=1 uses
+ * base_delay_seconds; subsequent failures double the delay up to the
+ * bounded maximum. No sleeping, persistence, jitter or network activity.
+ */
+int ip_rep_feed_retry_deadline(time_t now, unsigned failure_count,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    time_t *retry_after);
 
 /*
  * Selects due source indexes in caller order. retry_after suppresses a
