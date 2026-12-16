@@ -117,24 +117,24 @@ ip_rep_feed_cycle_store_restore(
     const struct ip_rep_feed_batch_entry *entries,
     struct ip_rep_feed_cycle_state *states, size_t entry_count)
 {
+    char encoded[IP_REP_FEED_CYCLE_STATE_MAX_BYTES];
     struct ip_rep_feed_cycle_persisted_state persisted[
         IP_REP_FEED_CYCLE_STATE_MAX_SOURCES];
     struct ip_rep_feed_cycle_state restored[
         IP_REP_FEED_CYCLE_STATE_MAX_SOURCES];
-    size_t persisted_count = 0, i, j;
+    size_t persisted_count = 0, encoded_length = 0, i, j;
     int load_result;
 
     if (!store_entries_valid(entries, states, entry_count))
         return -1;
     load_result = storage_load_ip_reputation_feed_snapshot_optional(
-        CYCLE_STORE_KEY, (char *)persisted, sizeof(persisted),
-        &persisted_count);
+        CYCLE_STORE_KEY, encoded, sizeof(encoded), &encoded_length);
     if (load_result == 1) {
         memset(states, 0, entry_count * sizeof(states[0]));
         return 1;
     }
-    if (load_result != 0 || ip_rep_feed_cycle_state_decode(persisted,
-            persisted_count, persisted, IP_REP_FEED_CYCLE_STATE_MAX_SOURCES,
+    if (load_result != 0 || ip_rep_feed_cycle_state_decode(encoded,
+            encoded_length, persisted, IP_REP_FEED_CYCLE_STATE_MAX_SOURCES,
             &persisted_count) != 0)
         return -1;
     memset(restored, 0, sizeof(restored));
