@@ -66,7 +66,43 @@ Spamhaus DQS remains opt-in and unavailable until a valid DQS key, permitted usa
 
 New providers enter the catalogue only after their actual endpoint, data type, address-family support, update cadence, terms/licence, attribution and independence have been reviewed. Do not promote an arbitrary GitHub list to an independent source merely because it has a separate repository.
 
-## 5. Source kinds and collection boundaries
+## 5. Candidate sources and reference services
+
+The following resources were requested for evaluation and are recorded as **candidates**, not as activated providers. A link in this section does not imply that AirBotz currently downloads from it, supports its format, has verified its licence, or counts it in the multisource denominator.
+
+### Community and GitHub threat feeds
+
+| Resource | Intended evaluation | Important caveat |
+|---|---|---|
+| [stamparm/ipsum](https://github.com/stamparm/ipsum) | Aggregated IP threat feed; inspect source attribution, confidence/level semantics and update history. | Aggregated indicators may overlap with other feeds; preserve upstream provenance and avoid double counting. |
+| [bitwire-it/ipblocklist](https://github.com/bitwire-it/ipblocklist) | Candidate IP blocklist for local matching. | Verify generation method, upstreams, IPv4/IPv6 coverage, update cadence and licence before use. |
+| [iamshab/Malicious-IPs-Feed](https://github.com/iamshab/Malicious-IPs-Feed) | Candidate malicious-IP feed. | Validate provenance, freshness, format, false-positive policy and licence. |
+| [criminalip/C2-Daily-Feed](https://github.com/criminalip/C2-Daily-Feed) | Candidate daily command-and-control indicator feed. | Treat as C2-specific evidence; verify access terms, update cadence, format and attribution. |
+
+GitHub is only a transport for these resources. Feed collection must use an explicit allowlist, HTTPS certificate validation, bounded downloads and parsing, and local IP matching. Never execute repository content. If a feed republishes another source, retain that original source's attribution and independence group.
+
+### IP information and enrichment services
+
+| Resource | Intended evaluation | Important caveat |
+|---|---|---|
+| [ipwhois.net](https://ipwhois.net/) | IP registration/network information and possible enrichment. | Enrichment is not a malicious-list verdict. Verify API availability, terms, privacy implications and rate limits before integration. |
+| [ip-db.com](https://ip-db.com/) | Candidate IP lookup/geolocation or network enrichment. | Treat returned location/ownership as contextual metadata, not threat evidence; verify accuracy, API terms and privacy implications. |
+
+These services, if integrated, belong in a separate enrichment field or category. Their geographic or registration metadata must not increment `listed_sources`.
+
+### DNSBL directories and operators
+
+| Resource | Intended evaluation | Important caveat |
+|---|---|---|
+| [DNSBL.info list](https://www.dnsbl.info/dnsbl-list.php) | Directory for discovering DNSBL operators and their published policies. | A directory is not itself a DNSBL and must never count as a source. Verify each listed operator independently. |
+| [UCEPROTECT](https://www.uceprotect.net/) | Candidate DNSBL/policy source. | Review listing levels, semantics, delisting policy, reputation and operational impact. Do not interpret network/provider-wide listings as proof that an individual host is malicious. |
+| [PSBL](https://www.psbl.org/) | Candidate DNSBL source. | Verify current operational status, query contract, listing meaning, IPv6 support and terms before activation. |
+| [DroneBL](https://www.dronebl.org/) | Candidate DNSBL source for compromised hosts/bot-related indicators. | Verify current service availability, return codes, query contract and listing semantics before activation. |
+| [Spamhaus IP/domain reputation check](https://check.spamhaus.org/results/?query=1.2.3.4) | Manual operator-facing lookup and investigation reference. | This URL is a web lookup page, not a DNSBL endpoint or feed. Do not automate scraping or count the page as an independent source; use documented Spamhaus query products only after credentials and terms are confirmed. |
+
+DNSBL candidate onboarding requires checking the operator's current documentation and live service status. Record exact response codes, whether the result is host-specific or network/policy-wide, IPv4/IPv6 support, resolver behavior, TTL/freshness, terms and delisting process. A DNSBL directory entry alone is insufficient evidence to enable a provider.
+
+## 6. Source kinds and collection boundaries
 
 ### DNSBL
 
@@ -97,7 +133,7 @@ New providers enter the catalogue only after their actual endpoint, data type, a
 
 A failed refresh preserves the last good snapshot. Once its TTL expires, its observations become STALE; a failed refresh must never create NOT_LISTED results.
 
-## 6. Persistence and freshness
+## 7. Persistence and freshness
 
 Persist observations by IP and logical source, including status, checked time and freshness deadline. Feed metadata additionally records source version and successful validation/update times.
 
@@ -108,7 +144,7 @@ Persist observations by IP and logical source, including status, checked time an
 - Bound history, feed snapshots, record counts and per-cycle work.
 - Use the existing secure storage and atomic-write mechanisms.
 
-## 7. Aggregation and interpretation
+## 8. Aggregation and interpretation
 
 Aggregate each category independently. A malicious ratio must not mix in policy or general-reputation providers.
 
@@ -120,7 +156,7 @@ Keep the following concepts separate:
 4. **Risk interpretation:** a later policy layer may interpret corroboration, recency and source quality; it must not relabel a ratio as probability.
 5. **Response:** no DNSBL or feed result automatically blocks an IP or changes PF. Any response remains governed by the existing explicit operator policy and approval boundaries.
 
-## 8. Implementation sequence and gates
+## 9. Implementation sequence and gates
 
 1. **Catalogue audit:** reconcile every existing source ID, provider state, category, independence group, refresh interval and actual adapter support.
 2. **Aggregation contract tests:** cover duplicates, shared provenance, category separation, expired observations, clock bounds, errors, unsupported families and partial coverage.
@@ -132,7 +168,7 @@ Keep the following concepts separate:
 
 Each step must be implemented and tested independently. Provider activation, credentials, runtime configuration changes, daemon installation and service restart require separate operator authorization. No production service should be restarted as part of catalogue or parser development.
 
-## 9. Explicit non-goals
+## 10. Explicit non-goals
 
 - Treating a source count as a probability or guaranteed verdict.
 - Counting mirrors, sublists or aggregator copies as independent evidence.
