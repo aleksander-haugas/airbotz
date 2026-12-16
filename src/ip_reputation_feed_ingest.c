@@ -99,6 +99,9 @@ ip_rep_feed_restore_approved(
         *prefix_count = 0;
     if (metadata)
         memset(metadata, 0, sizeof(*metadata));
+    if (prefixes && prefix_capacity > 0 &&
+        prefix_capacity <= IP_REP_FEED_MAX_PREFIXES)
+        memset(prefixes, 0, prefix_capacity * sizeof(*prefixes));
     if (!approval || !metadata || !prefixes || !prefix_count ||
         prefix_capacity == 0 ||
         prefix_capacity > IP_REP_FEED_MAX_PREFIXES ||
@@ -110,7 +113,6 @@ ip_rep_feed_restore_approved(
         now <= 0)
         return -1;
 
-    memset(prefixes, 0, prefix_capacity * sizeof(*prefixes));
     feed = malloc(approval->max_bytes);
     if (!feed)
         return -1;
