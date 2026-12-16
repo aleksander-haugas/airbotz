@@ -25,6 +25,26 @@ make_approval(struct ip_rep_feed_approval *a, const char *id)
     a->state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
 }
 
+
+struct executor_context {
+    enum ip_rep_feed_cycle_result outcomes[4];
+    size_t calls[4];
+    size_t call_count;
+};
+
+static enum ip_rep_feed_cycle_result
+fake_executor(size_t index, const struct ip_rep_feed_batch_entry *entry,
+    time_t now, void *opaque)
+{
+    struct executor_context *ctx = opaque;
+    (void)entry;
+    (void)now;
+    if (!ctx || index >= 4 || ctx->call_count >= 4)
+        return IP_REP_FEED_CYCLE_INVALID;
+    ctx->calls[ctx->call_count++] = index;
+    return ctx->outcomes[index];
+}
+
 int
 main(void)
 {
@@ -32,6 +52,8 @@ main(void)
     struct ip_rep_feed_batch_entry entries[4];
     struct ip_rep_feed_cycle_state states[4] = {{0}};
     size_t selected[3], selected_count = 99, next_cursor = 99;
+    struct executor_context executor = {{0}, {0}, 0};
+    size_t executed = 99;
 
     make_approval(&approvals[0], "stamparm_ipsum");
     make_approval(&approvals[1], "bitwire_ipblocklist");
@@ -88,6 +110,30 @@ main(void)
     CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1300, 3, 99,
         selected, 3, &selected_count, &next_cursor) == 0,
         "cursor is safely normalized to active source count");
+
+
+    for (size_t i = 0; i < 4; i++)
+        CHECK(ip_rep_feed_cycle_reset(&states[i]) == 0,
+            "reset cycle state before executor batch");
+    executor.outcomes[0] = IP_REP_FEED_CYCLE_SUCCESS;
+    executor.outcomes[1] = IP_REP_FEED_CYCLE_RETRY;
+    executor.outcomes[2] = IP_REP_FEED_CYCLE_BLOCKED;
+    executor.outcomes[3] = IP_REP_FEED_CYCLE_SUCCESS;
+    CHECK(ip_rep_feed_cycle_run_batch(entries, states, 4, 2000, 3, 0,
+        fake_executor, &executor, 60, 3600, &executed, &next_cursor) == 0 &&
+        executed == 3 && executor.call_count == 3 &&
+        executor.calls[0] == 0 && executor.calls[1] == 1 &&
+        executor.calls[2] == 2 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        states[1].last_result == IP_REP_FEED_CYCLE_RETRY &&
+        states[2].last_result == IP_REP_FEED_CYCLE_BLOCKED,
+        "executor runs selected sources once and records each outcome");
+    CHECK(ip_rep_feed_cycle_run_batch(entries, states, 4, 2001, 3,
+        next_cursor, fake_executor, &executor, 60, 3600, &executed,
+        &next_cursor) == 0 && executed == 1 &&
+        executor.calls[3] == 3 &&
+        states[3].last_result == IP_REP_FEED_CYCLE_SUCCESS,
+        "next batch skips retry cooldown and terminal source");
 
     puts("PASS: feed cycle outcome tracking, terminal gates, bounded retry and fair planning");
     return 0;
