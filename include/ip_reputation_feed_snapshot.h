@@ -13,5 +13,10 @@ int ip_rep_feed_snapshot_encode(const struct ip_rep_feed_metadata *metadata,
 int ip_rep_feed_snapshot_decode(const void *snapshot, size_t snapshot_length,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length);
+int ip_rep_feed_snapshot_save(const struct ip_rep_feed_metadata *metadata,
+    const void *feed, size_t feed_length);
+int ip_rep_feed_snapshot_load(const char *source_id,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length);
 
 #endif
