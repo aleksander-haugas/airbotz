@@ -73,7 +73,7 @@ main(void)
     CHECK(ip_rep_feed_cycle_reset(&states[3]) == 0,
         "explicit reset re-enables an invalid source");
 
-    CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1300, 3, 0,
+    CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1200, 3, 0,
         selected, 3, &selected_count, &next_cursor) == 0 &&
         selected_count == 3 && selected[0] == 0 &&
         selected[1] == 2 && selected[2] == 3,
