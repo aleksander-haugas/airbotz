@@ -1,5 +1,6 @@
 #include "ip_reputation_feed_validate.h"
 
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
