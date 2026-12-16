@@ -38,4 +38,9 @@ int ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
                                            long limit, long remaining,
                                            time_t reset_at, time_t now);
 
+/* Pace automatic checks across the remaining quota window, reserving half. */
+unsigned ip_rep_scheduler_quota_interval(long limit, long remaining,
+                                         time_t reset_at, time_t now,
+                                         unsigned minimum_interval_seconds);
+
 #endif
