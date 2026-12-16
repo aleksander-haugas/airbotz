@@ -36,7 +36,7 @@ safe_https_url(const char *url, size_t capacity)
     for (p = authority; p < url + length; p++) {
         unsigned char ch = (unsigned char)*p;
         if (ch <= 0x20 || ch >= 0x7f || ch == '@' ||
-            ch == '?' || ch == '#' || ch == '\\\\')
+            ch == '?' || ch == '#' || ch == '\\')
             return 0;
     }
 
@@ -53,9 +53,13 @@ safe_https_url(const char *url, size_t capacity)
             for (digit = p + 1; digit < authority_end; digit++) {
                 if (*digit < '0' || *digit > '9')
                     return 0;
-                port = port * 10U + (unsigned long)(*digit - '0');
-                if (port > 65535U)
-                    return 0;
+                {
+                    unsigned long value =
+                        (unsigned long)(*digit - '0');
+                    if (port > (65535U - value) / 10U)
+                        return 0;
+                    port = port * 10U + value;
+                }
             }
             if (port == 0)
                 return 0;
