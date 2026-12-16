@@ -1,0 +1,94 @@
+#include "ip_reputation_feed_cycle.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", m); return 1; } } while (0)
+
+static void
+make_approval(struct ip_rep_feed_approval *a, const char *id)
+{
+    memset(a, 0, sizeof(*a));
+    snprintf(a->source_id, sizeof(a->source_id), "%s", id);
+    snprintf(a->endpoint, sizeof(a->endpoint), "https://example.net/feed.txt");
+    snprintf(a->independence_group, sizeof(a->independence_group), "%s", id);
+    snprintf(a->license, sizeof(a->license), "CC-BY-4.0");
+    snprintf(a->attribution, sizeof(a->attribution), "feed attribution");
+    snprintf(a->reviewer, sizeof(a->reviewer), "reviewer");
+    snprintf(a->evidence_url, sizeof(a->evidence_url), "https://example.net/license");
+    a->reviewed_at = 900;
+    a->next_review_at = 5000;
+    a->max_bytes = 4096;
+    a->max_prefixes = 128;
+    a->ttl_seconds = 86400;
+    a->download_approved = 1;
+    a->state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+}
+
+int
+main(void)
+{
+    struct ip_rep_feed_approval approvals[4];
+    struct ip_rep_feed_batch_entry entries[4];
+    struct ip_rep_feed_cycle_state states[4] = {{0}};
+    size_t selected[3], selected_count = 99, next_cursor = 99;
+
+    make_approval(&approvals[0], "stamparm_ipsum");
+    make_approval(&approvals[1], "bitwire_ipblocklist");
+    make_approval(&approvals[2], "iamshab_malicious_ips");
+    make_approval(&approvals[3], "criminalip_c2_daily");
+    memset(entries, 0, sizeof(entries));
+    for (size_t i = 0; i < 4; i++) {
+        entries[i].approval = &approvals[i];
+        entries[i].refresh_interval_seconds = 3600;
+    }
+
+    CHECK(ip_rep_feed_cycle_record(&states[1], IP_REP_FEED_CYCLE_RETRY,
+        1000, 60, 3600) == 0 && states[1].consecutive_failures == 1 &&
+        states[1].retry_after == 1060,
+        "retry outcome records bounded first backoff");
+    CHECK(ip_rep_feed_cycle_record(&states[1], IP_REP_FEED_CYCLE_RETRY,
+        1100, 60, 3600) == 0 && states[1].consecutive_failures == 2 &&
+        states[1].retry_after == 1220,
+        "consecutive retry outcome doubles delay");
+    CHECK(ip_rep_feed_cycle_record(&states[2], IP_REP_FEED_CYCLE_BLOCKED,
+        1000, 60, 3600) == 0,
+        "blocked result is recorded");
+    CHECK(ip_rep_feed_cycle_record(&states[3], IP_REP_FEED_CYCLE_INVALID,
+        1000, 60, 3600) == 0,
+        "invalid result is recorded");
+
+    CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1000, 3, 0,
+        selected, 3, &selected_count, &next_cursor) == 0 &&
+        selected_count == 1 && selected[0] == 0,
+        "cycle excludes blocked and invalid sources and honors retry deadline");
+
+    CHECK(ip_rep_feed_cycle_record(&states[0], IP_REP_FEED_CYCLE_SUCCESS,
+        1050, 60, 3600) == 0 && states[0].last_success_at == 1050 &&
+        states[0].consecutive_failures == 0 && states[0].retry_after == 0,
+        "success clears retry state and records success time");
+    CHECK(ip_rep_feed_cycle_reset(&states[2]) == 0 &&
+        states[2].last_result == IP_REP_FEED_CYCLE_NONE,
+        "explicit reset re-enables a blocked source");
+    CHECK(ip_rep_feed_cycle_reset(&states[3]) == 0,
+        "explicit reset re-enables an invalid source");
+
+    CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1300, 3, 0,
+        selected, 3, &selected_count, &next_cursor) == 0 &&
+        selected_count == 3 && selected[0] == 0 &&
+        selected[1] == 2 && selected[2] == 3,
+        "reset sources return to fair bounded scheduling");
+
+    CHECK(ip_rep_feed_cycle_record(&states[0], IP_REP_FEED_CYCLE_RETRY,
+        1200, 60, 3600) == -1,
+        "out-of-order result timestamp is rejected");
+    CHECK(ip_rep_feed_cycle_record(&states[0], IP_REP_FEED_CYCLE_RETRY,
+        1300, 0, 3600) == -1,
+        "invalid retry policy is rejected without state mutation");
+    CHECK(ip_rep_feed_cycle_plan(entries, states, 4, 1300, 3, 99,
+        selected, 3, &selected_count, &next_cursor) == 0,
+        "cursor is safely normalized to active source count");
+
+    puts("PASS: feed cycle outcome tracking, terminal gates, bounded retry and fair planning");
+    return 0;
+}
