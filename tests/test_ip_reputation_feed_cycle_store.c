@@ -13,6 +13,7 @@ main(void)
 {
     char directory[] = "/tmp/airbotz-feed-cycle-store.XXXXXX";
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
+    static const char malformed[] = "ABFC1\\t1\\nmalformed\\n";
     size_t count = 0;
 
     memset(input, 0, sizeof(input));
