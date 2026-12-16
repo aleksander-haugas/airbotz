@@ -1,5 +1,7 @@
 #include "ip_reputation_feed_snapshot.h"
 
+#include "storage.h"
+
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <openssl/sha.h>
@@ -239,4 +241,68 @@ ip_rep_feed_snapshot_decode(const void *snapshot, size_t snapshot_length,
     *metadata = candidate;
     *feed_length = content_length;
     return 0;
+}
+
+int
+ip_rep_feed_snapshot_save(const struct ip_rep_feed_metadata *metadata,
+    const void *feed, size_t feed_length)
+{
+    unsigned char *snapshot;
+    size_t snapshot_length = 0;
+    int result;
+
+    if (!metadata)
+        return -1;
+    snapshot = malloc(IP_REP_FEED_SNAPSHOT_MAX_BYTES);
+    if (!snapshot)
+        return -1;
+    result = ip_rep_feed_snapshot_encode(metadata, feed, feed_length,
+        snapshot, IP_REP_FEED_SNAPSHOT_MAX_BYTES, &snapshot_length);
+    if (result == 0)
+        result = storage_save_ip_reputation_feed_snapshot(metadata->source_id,
+            snapshot, snapshot_length);
+    free(snapshot);
+    return result;
+}
+
+int
+ip_rep_feed_snapshot_load(const char *source_id,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length)
+{
+    unsigned char *snapshot, *restored;
+    struct ip_rep_feed_metadata candidate;
+    size_t snapshot_length = 0, restored_length = 0;
+    int result = -1;
+
+    if (feed_length)
+        *feed_length = 0;
+    if (!source_id || !metadata || !feed || !feed_length ||
+        feed_capacity > IP_REP_FEED_MAX_BYTES)
+        return -1;
+
+    snapshot = malloc(IP_REP_FEED_SNAPSHOT_MAX_BYTES);
+    restored = malloc(IP_REP_FEED_MAX_BYTES);
+    if (!snapshot || !restored)
+        goto done;
+
+    if (storage_load_ip_reputation_feed_snapshot(source_id, snapshot,
+            IP_REP_FEED_SNAPSHOT_MAX_BYTES, &snapshot_length) != 0)
+        goto done;
+    if (ip_rep_feed_snapshot_decode(snapshot, snapshot_length, &candidate,
+            restored, IP_REP_FEED_MAX_BYTES, &restored_length) != 0)
+        goto done;
+    if (strcmp(candidate.source_id, source_id) != 0 ||
+        restored_length > feed_capacity)
+        goto done;
+
+    memcpy(feed, restored, restored_length);
+    *metadata = candidate;
+    *feed_length = restored_length;
+    result = 0;
+
+done:
+    free(snapshot);
+    free(restored);
+    return result;
 }
