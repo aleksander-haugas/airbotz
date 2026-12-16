@@ -167,8 +167,8 @@ tests/test_ip_reputation_feed: tests/test_ip_reputation_feed.c src/ip_reputation
 tests/test_ip_reputation_feed_metadata: tests/test_ip_reputation_feed_metadata.c src/ip_reputation_feed_metadata.c include/ip_reputation_feed_metadata.h include/ip_reputation_feed.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_metadata.c src/ip_reputation_feed_metadata.c
 
-tests/test_ip_reputation_feed_snapshot: tests/test_ip_reputation_feed_snapshot.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
-	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_snapshot.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
+tests/test_ip_reputation_feed_snapshot: tests/test_ip_reputation_feed_snapshot.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_snapshot.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
 
 tests/test_ip_reputation_feed_catalog: tests/test_ip_reputation_feed_catalog.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_catalog.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_catalog.c src/ip_reputation_feed_catalog.c
@@ -176,8 +176,8 @@ tests/test_ip_reputation_feed_catalog: tests/test_ip_reputation_feed_catalog.c s
 tests/test_ip_reputation_feed_approval: tests/test_ip_reputation_feed_approval.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_approval.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c
 
-tests/test_ip_reputation_feed_snapshot_store: tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
-	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
+tests/test_ip_reputation_feed_snapshot_store: tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
 
 tests/test_ip_reputation_feed_store: tests/test_ip_reputation_feed_store.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/storage.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_store.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
