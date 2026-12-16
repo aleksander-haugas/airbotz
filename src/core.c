@@ -12418,6 +12418,19 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         }
         return;
     }
+    if (strcmp(source_id, "abuseipdb") == 0 &&
+        effective_interval == UINT_MAX) {
+        if (ip_rep_abuseipdb_quota_pause_last_log == 0 ||
+            (now >= ip_rep_abuseipdb_quota_pause_last_log &&
+             now - ip_rep_abuseipdb_quota_pause_last_log >= 300)) {
+            logger_log("INFO",
+                "AbuseIPDB scheduler quota_pause remaining=%ld reset_epoch=%ld reason=manual_reserve",
+                ip_rep_abuseipdb_quota_remaining,
+                (long)ip_rep_abuseipdb_quota_reset);
+            ip_rep_abuseipdb_quota_pause_last_log = now;
+        }
+        return;
+    }
     if (!ip_rep_scheduler_can_dispatch(*last_dispatch, now,
             effective_interval))
         return;
