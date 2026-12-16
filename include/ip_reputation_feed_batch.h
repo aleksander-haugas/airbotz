@@ -1,0 +1,31 @@
+#ifndef AIRBOTZ_IP_REPUTATION_FEED_BATCH_H
+#define AIRBOTZ_IP_REPUTATION_FEED_BATCH_H
+
+#include "ip_reputation_feed_scheduler.h"
+
+#include <stddef.h>
+#include <time.h>
+
+#define IP_REP_FEED_BATCH_MAX_SOURCES 32U
+#define IP_REP_FEED_BATCH_MAX_DISPATCH 8U
+
+struct ip_rep_feed_batch_entry {
+    const struct ip_rep_feed_approval *approval;
+    const struct ip_rep_feed_metadata *metadata;
+    int snapshot_present;
+    unsigned refresh_interval_seconds;
+    time_t retry_after;
+};
+
+/*
+ * Selects due source indexes in caller order. retry_after suppresses a
+ * source until that time. max_dispatch bounds this planning batch; it does
+ * not create workers or perform downloads. Invalid/duplicate entries reject
+ * the complete plan and leave output_count zero.
+ */
+int ip_rep_feed_scheduler_plan_batch(
+    const struct ip_rep_feed_batch_entry *entries, size_t entry_count,
+    time_t now, size_t max_dispatch, size_t *selected_indexes,
+    size_t selected_capacity, size_t *selected_count);
+
+#endif
