@@ -1,4 +1,5 @@
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_approval.h"
 
 #include <openssl/sha.h>
 #include <stdio.h>
@@ -26,18 +27,19 @@ main(void)
     char directory[] = "/tmp/airbotz-feed-snapshot.XXXXXX";
     const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
     struct ip_rep_feed_metadata metadata, loaded;
+    struct ip_rep_feed_approval approval;
     unsigned char digest[SHA256_DIGEST_LENGTH];
     unsigned char *raw;
     char restored[128];
     size_t raw_length = 0, restored_length = 0;
 
     memset(&metadata, 0, sizeof(metadata));
-    snprintf(metadata.source_id, sizeof(metadata.source_id), "snapshot_test");
-    snprintf(metadata.source_name, sizeof(metadata.source_name), "Snapshot Test");
+    snprintf(metadata.source_id, sizeof(metadata.source_id), "stamparm_ipsum");
+    snprintf(metadata.source_name, sizeof(metadata.source_name), "stamparm/ipsum");
     snprintf(metadata.source_url, sizeof(metadata.source_url),
-        "https://example.org/feeds/snapshot.txt");
+        "https://example.net/feeds/ipsum.txt");
     snprintf(metadata.license, sizeof(metadata.license), "CC-BY-4.0");
-    snprintf(metadata.attribution, sizeof(metadata.attribution), "AirBotz tests");
+    snprintf(metadata.attribution, sizeof(metadata.attribution), "stamparm/ipsum");
     snprintf(metadata.version, sizeof(metadata.version), "v1");
     SHA256((const unsigned char *)feed, sizeof(feed) - 1U, digest);
     hex_digest(digest, metadata.sha256);
@@ -46,12 +48,39 @@ main(void)
     metadata.expires_at = 2000;
     metadata.prefix_count = 2;
 
+    memset(&approval, 0, sizeof(approval));
+    snprintf(approval.source_id, sizeof(approval.source_id), "stamparm_ipsum");
+    snprintf(approval.endpoint, sizeof(approval.endpoint),
+        "https://example.net/feeds/ipsum.txt");
+    snprintf(approval.independence_group, sizeof(approval.independence_group),
+        "stamparm_original");
+    snprintf(approval.license, sizeof(approval.license), "CC-BY-4.0");
+    snprintf(approval.attribution, sizeof(approval.attribution), "stamparm/ipsum");
+    snprintf(approval.reviewer, sizeof(approval.reviewer), "security-review");
+    snprintf(approval.evidence_url, sizeof(approval.evidence_url),
+        "https://example.net/license");
+    approval.reviewed_at = 900;
+    approval.next_review_at = 2000;
+    approval.max_bytes = 4096;
+    approval.max_prefixes = 8;
+    approval.ttl_seconds = 86400;
+    approval.download_approved = 1;
+    approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+
     CHECK(mkdtemp(directory) != NULL, "create temporary storage directory");
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
 
-    CHECK(ip_rep_feed_snapshot_save(&metadata, feed, sizeof(feed) - 1U) == 0,
-        "save validated snapshot");
+    approval.download_approved = 0;
+    approval.state = IP_REP_FEED_APPROVAL_REVIEWED;
+    CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
+        sizeof(feed) - 1U, 1100) == -1, "reject unapproved source");
+    approval.download_approved = 1;
+    approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
+        sizeof(feed) - 1U, 1100) == 0, "save explicitly approved snapshot");
+    CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
+        sizeof(feed) - 1U, 2000) == -1, "reject expired approval");
     CHECK(ip_rep_feed_snapshot_load(metadata.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == 0, "load validated snapshot");
     CHECK(restored_length == sizeof(feed) - 1U &&
