@@ -91,6 +91,10 @@ success must never promote a source automatically.
 - Source suspension or license withdrawal prevents new use; retention and
   deletion follow the recorded license and operator terms.
 
+## Refresh cycle contract
+
+The future scheduling, recovery and per-source persistence boundary is defined in [IP_REPUTATION_FEED_CYCLE.md](IP_REPUTATION_FEED_CYCLE.md). In particular, a daemon adapter must distinguish a missing first-run cycle-state file from corrupt or inaccessible state, restore by source ID, and persist each execution result before dispatching another source. The existing cycle executor is not itself a durable transaction boundary.
+
 ## Current implementation boundary
 
 The current catalogue is inert. All candidate entries have
