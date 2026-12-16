@@ -99,8 +99,10 @@ main(void)
     CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == -1,
         "withdrawn reputation approval rejects reload");
     CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
-        &matches) == 0 && matches == 1,
-        "failed reload does not silently replace existing memory entry");
+        &matches) == 0 && matches == 0 &&
+        ip_rep_feed_store_source_count(&store) == 0 &&
+        ip_rep_feed_store_prefix_count(&store) == 0,
+        "withdrawn reputation approval immediately removes active source");
 
     CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 87450,
         &matches) == 0 && matches == 0,
