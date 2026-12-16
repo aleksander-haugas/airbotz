@@ -1,11 +1,12 @@
 #include "ip_reputation_feed_download.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\n", message); \
+        fprintf(stderr, "FAIL: %s\\n", message); \
         return 1; \
     } \
 } while (0)
@@ -34,6 +35,73 @@ valid_approval(void)
     a.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
     a.download_approved = 1;
     return a;
+}
+
+static int
+run_https_case(struct ip_rep_feed_approval *approval, const char *base,
+    const char *path, size_t capacity, int expect_success)
+{
+    unsigned char output[4096];
+    size_t length = 99;
+    int n, rc;
+
+    if (capacity > sizeof(output))
+        return 1;
+    n = snprintf(approval->endpoint, sizeof(approval->endpoint),
+        "%s%s", base, path);
+    if (n < 0 || (size_t)n >= sizeof(approval->endpoint))
+        return 1;
+    approval->max_bytes = capacity;
+    memset(output, 0xa5, sizeof(output));
+    rc = ip_rep_feed_download_https(approval, 1500, output, capacity,
+        &length);
+    if (expect_success) {
+        static const char expected[] =
+            "192.0.2.10\n198.51.100.0/24\n";
+        if (rc != 0 || length != sizeof(expected) - 1 ||
+            memcmp(output, expected, sizeof(expected) - 1) != 0)
+            return 1;
+    } else if (rc == 0 || length != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static int
+run_https_integration(void)
+{
+    const char *base = getenv("AIRBOTZ_TEST_HTTPS_BASE");
+    const char *reject_tls = getenv("AIRBOTZ_TEST_TLS_REJECT");
+    struct ip_rep_feed_approval approval = valid_approval();
+
+    if (!base || base[0] == '\0')
+        return 0;
+    if (reject_tls && strcmp(reject_tls, "1") == 0) {
+        if (run_https_case(&approval, base, "/ok", 4096, 0) != 0) {
+            fprintf(stderr, "FAIL: reject untrusted HTTPS certificate\\n");
+            return 1;
+        }
+        puts("PASS: HTTPS rejects an untrusted certificate");
+        return 0;
+    }
+    if (run_https_case(&approval, base, "/ok", 4096, 1) != 0) {
+        fprintf(stderr, "FAIL: trusted local HTTPS response\\n");
+        return 1;
+    }
+    if (run_https_case(&approval, base, "/notfound", 4096, 0) != 0) {
+        fprintf(stderr, "FAIL: reject HTTP 404\\n");
+        return 1;
+    }
+    if (run_https_case(&approval, base, "/redirect", 4096, 0) != 0) {
+        fprintf(stderr, "FAIL: reject HTTP redirect\\n");
+        return 1;
+    }
+    if (run_https_case(&approval, base, "/large", 64, 0) != 0) {
+        fprintf(stderr, "FAIL: reject response above approved byte limit\\n");
+        return 1;
+    }
+    puts("PASS: local HTTPS 200, HTTP status, redirect and response-size enforcement");
+    return 0;
 }
 
 int
@@ -85,6 +153,8 @@ main(void)
         "reject suspended source");
     CHECK(length == 0, "suspended request clears output length");
 
+    if (run_https_integration() != 0)
+        return 1;
     puts("PASS: bounded feed download chunks, approval preflight and failure handling");
     return 0;
 }
