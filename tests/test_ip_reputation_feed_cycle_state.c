@@ -14,7 +14,7 @@ int main(void)
     in[0].state.retry_after = 1300;
     in[0].state.last_attempt_at = 1000;
     in[0].state.last_success_at = 900;
-    strcpy(in[1].source_id, "malicious_feed");
+    strcpy(in[1].source_id, "evil_feed01");
     in[1].state.last_result = IP_REP_FEED_CYCLE_SUCCESS;
     in[1].state.last_attempt_at = 1200;
     in[1].state.last_success_at = 1200;
@@ -33,7 +33,7 @@ int main(void)
         "unknown version rejected");
     memcpy(altered, data, length);
     {
-        char *p = strstr(altered, "malicious_feed");
+        char *p = strstr(altered, "evil_feed01");
         CHECK(p != NULL, "second record exists");
         memcpy(p, "ipsum_daily", strlen("ipsum_daily"));
     }
