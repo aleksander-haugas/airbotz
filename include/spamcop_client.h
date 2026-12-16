@@ -15,6 +15,9 @@ int spamcop_build_query(const char *address, char *query, unsigned long query_si
 /* Maps resolver errors without treating transient failures as clean results. */
 enum spamcop_result spamcop_classify_resolver_error(int resolver_error);
 
+/* Only the documented SCBL response is accepted as a listing. */
+enum spamcop_result spamcop_classify_a_record(const char *address);
+
 /* Performs a bounded DNS A lookup. This is read-only and never blocks an address. */
 enum spamcop_result spamcop_check(const char *address, char *listing_code,
                                   unsigned long code_size);
