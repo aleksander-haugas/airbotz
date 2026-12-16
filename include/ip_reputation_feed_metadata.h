@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <time.h>
 
+#include "ip_reputation_feed.h"
+
 #define IP_REP_FEED_SOURCE_ID_LEN 32U
 #define IP_REP_FEED_SOURCE_NAME_LEN 64U
 #define IP_REP_FEED_URL_LEN 256U
