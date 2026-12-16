@@ -1,4 +1,3 @@
-#define _BSD_VISIBLE 1
 #define _POSIX_C_SOURCE 200809L
 #include "spamcop_client.h"
 #include "abuseipdb_client.h"
@@ -7,6 +6,12 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+
+/* FreeBSD hides these legacy BSD typedefs in strict POSIX mode. */
+typedef unsigned char u_char;
+typedef unsigned int u_int;
+typedef unsigned long u_long;
+
 #include <arpa/nameser.h>
 #include <resolv.h>
 #include <stdio.h>
