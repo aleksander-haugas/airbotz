@@ -67,14 +67,15 @@ main(void)
 
     {
         struct ip_rep_observation future[] = {
-            { "spamcop_scbl", IP_REP_STATUS_LISTED, 300, 1000 }
+            { "spamcop_scbl", IP_REP_STATUS_LISTED, 200, 1000 },
+            { "spamcop_scbl", IP_REP_STATUS_NOT_LISTED, 300, 1000 }
         };
 
-        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, future, 1,
-            250, &summary) == 0, "aggregate future-dated observation");
-        CHECK(summary.listed_sources == 0 &&
-              summary.evaluated_sources == 0,
-            "future-dated observation is not counted");
+        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, future, 2,
+            250, &summary) == 0, "aggregate valid and future-dated observations");
+        CHECK(summary.listed_sources == 1 &&
+              summary.evaluated_sources == 1,
+            "future-dated observation cannot suppress the latest valid result");
     }
 
     observations[0].fresh_until = 1000;
