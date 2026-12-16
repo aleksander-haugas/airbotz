@@ -5,7 +5,7 @@
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\n", message); \
+        fprintf(stderr, "FAIL: %s\\n", message); \
         return 1; \
     } \
 } while (0)
@@ -47,6 +47,35 @@ main(void)
         200, &summary) == 0, "aggregate expired observation");
     CHECK(summary.stale_sources == 1, "expired result is stale, not clean");
     CHECK(summary.evaluated_sources == 0, "stale result excluded from denominator");
+
+    {
+        struct ip_rep_observation duplicates[] = {
+            { "spamcop_scbl", IP_REP_STATUS_ERROR, 150, 0 },
+            { "spamcop_scbl", IP_REP_STATUS_LISTED, 200, 1000 },
+            { "spamcop_scbl", IP_REP_STATUS_NOT_LISTED, 180, 1000 }
+        };
+
+        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, duplicates, 3,
+            250, &summary) == 0, "aggregate repeated source observations");
+        CHECK(summary.listed_sources == 1,
+            "newest successful observation wins over older error and clean result");
+        CHECK(summary.evaluated_sources == 1,
+            "repeated records from one source count once");
+        CHECK(summary.error_sources == 0,
+            "superseded error does not hide newer successful observation");
+    }
+
+    {
+        struct ip_rep_observation future[] = {
+            { "spamcop_scbl", IP_REP_STATUS_LISTED, 300, 1000 }
+        };
+
+        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, future, 1,
+            250, &summary) == 0, "aggregate future-dated observation");
+        CHECK(summary.listed_sources == 0 &&
+              summary.evaluated_sources == 0,
+            "future-dated observation is not counted");
+    }
 
     observations[0].fresh_until = 1000;
     CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
