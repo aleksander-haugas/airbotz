@@ -60,11 +60,15 @@ main(void)
         strcmp(loaded.sha256, metadata.sha256) == 0 &&
         loaded.prefix_count == metadata.prefix_count, "restored metadata");
 
-    CHECK(ip_rep_feed_snapshot_load("wrong_source", &loaded, restored,
-        sizeof(restored), &restored_length) == -1, "reject wrong source id");
-
     raw = malloc(IP_REP_FEED_SNAPSHOT_MAX_BYTES);
     CHECK(raw != NULL, "allocate raw snapshot buffer");
+    CHECK(ip_rep_feed_snapshot_encode(&metadata, feed, sizeof(feed) - 1U,
+        raw, IP_REP_FEED_SNAPSHOT_MAX_BYTES, &raw_length) == 0,
+        "encode source-bound envelope");
+    CHECK(storage_save_ip_reputation_feed_snapshot("wrong_source", raw,
+        raw_length) == 0, "store envelope under mismatched source key");
+    CHECK(ip_rep_feed_snapshot_load("wrong_source", &loaded, restored,
+        sizeof(restored), &restored_length) == -1, "reject wrong source id");
     CHECK(storage_load_ip_reputation_feed_snapshot(metadata.source_id, raw,
         IP_REP_FEED_SNAPSHOT_MAX_BYTES, &raw_length) == 0,
         "read stored envelope for tamper test");
