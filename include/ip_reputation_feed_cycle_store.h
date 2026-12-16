@@ -10,4 +10,16 @@ int ip_rep_feed_cycle_store_load(
     struct ip_rep_feed_cycle_persisted_state *entries,
     size_t capacity, size_t *count);
 
+/* Maps persisted state by approved source ID, not array position. Unknown
+ * stored IDs are ignored; newly configured sources start with zero state.
+ * Restore is all-or-nothing and performs no network activity. */
+int ip_rep_feed_cycle_store_restore(
+    const struct ip_rep_feed_batch_entry *entries,
+    struct ip_rep_feed_cycle_state *states, size_t entry_count);
+
+/* Saves a state snapshot associated with the current approved source IDs. */
+int ip_rep_feed_cycle_store_save_for_entries(
+    const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t entry_count);
+
 #endif
