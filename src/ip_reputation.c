@@ -91,6 +91,13 @@ ip_rep_aggregate(enum ip_rep_category category,
                 strcmp(other_source->independence_group,
                        source->independence_group) != 0)
                 continue;
+            /*
+             * Ignore invalid timestamps when choosing the latest result:
+             * a future-dated record must not suppress a valid observation.
+             */
+            if (observations[j].checked_at <= 0 ||
+                observations[j].checked_at > now)
+                continue;
             if (observations[j].checked_at > observation->checked_at ||
                 (observations[j].checked_at == observation->checked_at &&
                  j < i)) {
