@@ -1,6 +1,8 @@
 #include "ip_reputation_feed_ingest.h"
 #include "ip_reputation_feed_snapshot.h"
 
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +38,8 @@ main(void)
     const char invalid[] = "192.0.2.1\nhttps://invalid.example/feed\n";
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
+    struct ip_rep_feed_prefix prefixes[8];
+    unsigned char expected_v4[16] = {0}, expected_v6[16] = {0};
     char restored[128];
     size_t count = 0, restored_length = 0;
 
@@ -58,6 +62,29 @@ main(void)
     CHECK(strcmp(loaded.sha256, metadata.sha256) == 0,
         "snapshot metadata digest matches");
 
+    CHECK(inet_pton(AF_INET, "192.0.2.0", expected_v4) == 1 &&
+        inet_pton(AF_INET6, "2001:db8::", expected_v6) == 1,
+        "prepare expected canonical network addresses");
+    CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
+        8, &count) == 0, "restore approved snapshot as parsed prefixes");
+    CHECK(count == 2 && loaded.prefix_count == 2,
+        "restored prefix count matches provenance");
+    CHECK(prefixes[0].family == AF_INET &&
+        prefixes[0].prefix_length == 24 &&
+        memcmp(prefixes[0].address, expected_v4, 4) == 0,
+        "restore canonical IPv4 network prefix");
+    CHECK(prefixes[1].family == AF_INET6 &&
+        prefixes[1].prefix_length == 32 &&
+        memcmp(prefixes[1].address, expected_v6, 16) == 0,
+        "restore canonical IPv6 network prefix");
+
+    memset(prefixes, 0xa5, sizeof(prefixes));
+    CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
+        1, &count) == -1 && count == 0 &&
+        loaded.source_id[0] == '\0' &&
+        prefixes[0].family == 0 && prefixes[0].prefix_length == 0,
+        "reject insufficient restore capacity and clear outputs");
+
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, invalid,
         sizeof(invalid) - 1U, &metadata, &count) == -1,
         "reject invalid feed without replacing snapshot");
@@ -74,8 +101,12 @@ main(void)
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, valid,
         sizeof(valid) - 1U, &metadata, &count) == -1,
         "reject ingestion without download approval");
+    CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
+        8, &count) == -1 && count == 0 &&
+        loaded.source_id[0] == '\0',
+        "reject prefix restore without current download approval");
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
-    puts("PASS: approved feed ingestion, validation, atomic snapshot persistence and rejection preservation");
+    puts("PASS: approved feed ingestion, snapshot recovery, IPv4/IPv6 prefix restoration and rejection preservation");
     return 0;
 }
