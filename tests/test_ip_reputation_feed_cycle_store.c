@@ -58,12 +58,6 @@ main(void)
         !strcmp(output[1].source_id, "evil_feed01"),
         "failed save preserves previous snapshot");
 
-    CHECK(storage_save_ip_reputation_feed_snapshot("cycle_state",
-        malformed, sizeof(malformed) - 1U) == 0, "write malformed stored state");
-    memset(output, 0xA5, sizeof(output));
-    CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
-        "corrupt state rejected");
-
     memset(approvals, 0, sizeof(approvals));
     strcpy(approvals[0].source_id, "evil_feed01");
     strcpy(approvals[1].source_id, "ipsum_daily");
@@ -91,6 +85,12 @@ main(void)
         states[2].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         states[2].last_success_at == 1300,
         "source-keyed state round trip");
+
+    CHECK(storage_save_ip_reputation_feed_snapshot("cycle_state",
+        malformed, sizeof(malformed) - 1U) == 0, "write malformed stored state");
+    memset(output, 0xA5, sizeof(output));
+    CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
+        "corrupt state rejected");
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
