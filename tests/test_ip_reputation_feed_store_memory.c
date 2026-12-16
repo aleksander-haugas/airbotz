@@ -7,7 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", m); return 1; } } while (0)
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", m); return 1; } } while (0)
 
 static void
 make_approval(struct ip_rep_feed_approval *approval)
@@ -37,7 +37,7 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-memory.XXXXXX";
-    const char feed[] = "192.0.2.0/24\\n2001:db8::/32\\n";
+    const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
     struct ip_rep_feed_approval approval, second_approval;
     struct ip_rep_feed_metadata metadata;
     struct ip_rep_feed_store store;
