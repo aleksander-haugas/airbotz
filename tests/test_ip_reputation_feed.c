@@ -91,8 +91,8 @@ main(void)
     }
 
     count = 99;
-    CHECK(ip_rep_feed_parse("192.0.2.1\n", 11, prefixes, 0,
-        &count) == -1, "reject insufficient output capacity");
+    CHECK(ip_rep_feed_parse("192.0.2.1\n", sizeof("192.0.2.1\n") - 1U,
+        prefixes, 0, &count) == -1, "reject insufficient output capacity");
     CHECK(count == 0, "capacity failure leaves count empty");
 
     count = 99;
