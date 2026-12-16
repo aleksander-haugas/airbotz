@@ -130,6 +130,24 @@ https_url_valid(const char *value)
     return 1;
 }
 
+
+static int
+sha256_valid(const char *value)
+{
+    size_t i;
+
+    if (!value || strnlen(value, IP_REP_FEED_SHA256_LEN) != 64U)
+        return 0;
+    for (i = 0; i < 64U; i++) {
+        unsigned char ch = (unsigned char)value[i];
+        if (!((ch >= '0' && ch <= '9') ||
+              (ch >= 'a' && ch <= 'f') ||
+              (ch >= 'A' && ch <= 'F')))
+            return 0;
+    }
+    return 1;
+}
+
 int
 ip_rep_feed_metadata_valid(const struct ip_rep_feed_metadata *metadata)
 {
