@@ -276,8 +276,8 @@ ip_rep_feed_snapshot_save_approved(
     if (!approval || !metadata || !feed || now <= 0 ||
         !ip_rep_feed_approval_valid(approval, now) ||
         approval->download_approved != 1 ||
-        approval->state != IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED &&
-            approval->state != IP_REP_FEED_APPROVAL_REPUTATION_APPROVED ||
+        (approval->state != IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED &&
+            approval->state != IP_REP_FEED_APPROVAL_REPUTATION_APPROVED) ||
         !ip_rep_feed_metadata_valid(metadata))
         return -1;
 
