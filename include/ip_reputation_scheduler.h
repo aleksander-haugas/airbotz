@@ -11,6 +11,13 @@
 #define IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS 15U
 #define IP_REP_SCHEDULER_ABUSEIPDB_MIN_INTERVAL_SECONDS 300U
 
+enum ip_rep_quota_state {
+    IP_REP_QUOTA_UNKNOWN = 0,
+    IP_REP_QUOTA_AVAILABLE,
+    IP_REP_QUOTA_MANUAL_RESERVE,
+    IP_REP_QUOTA_EXHAUSTED
+};
+
 struct ip_rep_schedule_batch {
     char source_id[STORAGE_IP_REPUTATION_SOURCE_ID_LEN];
     char ips[IP_REP_SCHEDULER_BATCH_MAX][STORAGE_IP_LEN];
@@ -32,6 +39,11 @@ int ip_rep_scheduler_plan(const char *source_id, time_t now,
 /* Conservative provider pacing; separate from per-IP freshness intervals. */
 int ip_rep_scheduler_can_dispatch(time_t last_dispatch, time_t now,
                                   unsigned min_interval_seconds);
+
+/* Classify only complete, valid quota snapshots; incomplete data is unknown. */
+enum ip_rep_quota_state ip_rep_scheduler_quota_state(
+    unsigned headers_present, long limit, long remaining,
+    time_t reset_at, time_t now);
 
 /* Refuse dispatch while a complete, valid provider quota snapshot is exhausted. */
 int ip_rep_scheduler_quota_allows_dispatch(unsigned headers_present,
