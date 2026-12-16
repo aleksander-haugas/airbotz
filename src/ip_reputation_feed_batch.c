@@ -15,6 +15,15 @@ ip_rep_feed_scheduler_plan_batch_cursor(
         return -1;
     *selected_count = 0;
     *next_cursor = start_cursor;
+    /*
+     * Clear a bounded output buffer even when another input is invalid.
+     * Never trust an unbounded caller-supplied capacity for memset().
+     */
+    if (selected_indexes &&
+        selected_capacity <= IP_REP_FEED_BATCH_MAX_SOURCES)
+        memset(selected_indexes, 0,
+            selected_capacity * sizeof(*selected_indexes));
+
     if (!entries || entry_count == 0 ||
         entry_count > IP_REP_FEED_BATCH_MAX_SOURCES ||
         now <= 0 || max_dispatch == 0 ||
@@ -23,7 +32,6 @@ ip_rep_feed_scheduler_plan_batch_cursor(
         !selected_indexes || selected_capacity < max_dispatch ||
         selected_capacity > IP_REP_FEED_BATCH_MAX_SOURCES)
         return -1;
-    memset(selected_indexes, 0, selected_capacity * sizeof(*selected_indexes));
 
     /* Validate the entire input before producing any partial plan. */
     for (i = 0; i < entry_count; i++) {
