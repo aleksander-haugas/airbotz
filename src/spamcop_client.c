@@ -3,10 +3,11 @@
 #include "abuseipdb_client.h"
 
 #include <sys/types.h>
-#include <sys/socket.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <arpa/nameser.h>
+#include <resolv.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -32,11 +33,24 @@ spamcop_build_query(const char *address, char *query, unsigned long query_size)
 }
 
 enum spamcop_result
+spamcop_classify_resolver_error(int resolver_error)
+{
+    if (resolver_error == HOST_NOT_FOUND || resolver_error == NO_DATA)
+        return SPAMCOP_NOT_LISTED;
+    return SPAMCOP_DNS_ERROR;
+}
+
+enum spamcop_result
 spamcop_check(const char *address, char *listing_code, unsigned long code_size)
 {
-    struct addrinfo hints, *answers = NULL, *it;
+    struct __res_state resolver_state;
+    ns_msg message;
+    ns_rr record;
+    struct in_addr listed_address;
+    unsigned char answer[4096];
     char query[128];
-    int rc, listed = 0, unexpected = 0;
+    int answer_length, answer_count, i;
+    int listed = 0, unexpected = 0;
 
     if (listing_code && code_size)
         listing_code[0] = '\0';
@@ -47,41 +61,52 @@ spamcop_check(const char *address, char *listing_code, unsigned long code_size)
     if (spamcop_build_query(address, query, sizeof(query)) != 0)
         return SPAMCOP_INVALID_IP;
 
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_DGRAM;
-    rc = getaddrinfo(query, NULL, &hints, &answers);
-    if (rc != 0) {
-#ifdef EAI_NONAME
-        if (rc == EAI_NONAME)
-            return SPAMCOP_NOT_LISTED;
-#endif
-#ifdef EAI_NODATA
-        if (rc == EAI_NODATA)
-            return SPAMCOP_NOT_LISTED;
-#endif
+    memset(&resolver_state, 0, sizeof(resolver_state));
+    if (res_ninit(&resolver_state) != 0)
+        return SPAMCOP_DNS_ERROR;
+
+    /* Keep a failed DNSBL lookup bounded; errors remain inconclusive. */
+    resolver_state.retrans = 2;
+    resolver_state.retry = 1;
+    answer_length = res_nquery(&resolver_state, query, ns_c_in, ns_t_a,
+        answer, (int)sizeof(answer));
+    if (answer_length < 0) {
+        enum spamcop_result result =
+            spamcop_classify_resolver_error(resolver_state.res_h_errno);
+        res_ndestroy(&resolver_state);
+        return result;
+    }
+
+    if (answer_length > (int)sizeof(answer) ||
+        ns_initparse(answer, answer_length, &message) < 0) {
+        res_ndestroy(&resolver_state);
         return SPAMCOP_DNS_ERROR;
     }
 
-    for (it = answers; it; it = it->ai_next) {
-        const struct sockaddr_in *sin;
-        char value[INET_ADDRSTRLEN];
-        if (it->ai_family != AF_INET ||
-            it->ai_addrlen < (socklen_t)sizeof(struct sockaddr_in)) {
+    answer_count = ns_msg_count(message, ns_s_an);
+    for (i = 0; i < answer_count; i++) {
+        if (ns_parserr(&message, ns_s_an, i, &record) < 0) {
+            unexpected = 1;
+            break;
+        }
+        if (ns_rr_type(record) != ns_t_a)
+            continue;
+        if (ns_rr_rdlen(record) != sizeof(listed_address)) {
             unexpected = 1;
             continue;
         }
-        sin = (const struct sockaddr_in *)it->ai_addr;
-        if (sin->sin_addr.s_addr == htonl(0x7f000002U)) {
+        memcpy(&listed_address.s_addr, ns_rr_rdata(record),
+            sizeof(listed_address.s_addr));
+        if (listed_address.s_addr == htonl(0x7f000002U)) {
             listed = 1;
             if (listing_code && code_size)
                 (void)snprintf(listing_code, (size_t)code_size, "127.0.0.2");
-        } else if (!inet_ntop(AF_INET, &sin->sin_addr, value, sizeof(value)) ||
-                   (ntohl(sin->sin_addr.s_addr) >> 24) != 127U) {
+        } else if ((ntohl(listed_address.s_addr) >> 24) != 127U) {
             unexpected = 1;
         }
     }
-    freeaddrinfo(answers);
+
+    res_ndestroy(&resolver_state);
     if (unexpected)
         return SPAMCOP_DNS_ERROR;
     return listed ? SPAMCOP_LISTED : SPAMCOP_NOT_LISTED;
