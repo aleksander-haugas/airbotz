@@ -108,6 +108,10 @@ ip_rep_aggregate(enum ip_rep_category category,
         if (superseded)
             continue;
 
+        /* Invalid/future timestamps must not contribute even to diagnostics. */
+        if (observation->checked_at <= 0 || observation->checked_at > now)
+            continue;
+
         for (j = 0; j < counted_count; j++) {
             if (strcmp(counted_groups[j], source->independence_group) == 0) {
                 already_counted = 1;
