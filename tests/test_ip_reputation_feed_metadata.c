@@ -40,6 +40,22 @@ main(void)
 
     CHECK(ip_rep_feed_metadata_valid(&metadata), "accept complete HTTPS metadata");
 
+    snprintf(metadata.source_url, sizeof(metadata.source_url),
+        "https://127.0.0.1:8443/feed.txt");
+    CHECK(ip_rep_feed_metadata_valid(&metadata),
+        "accept HTTPS URL with a valid explicit port");
+    snprintf(metadata.source_url, sizeof(metadata.source_url),
+        "https://example.org:65536/feed.txt");
+    CHECK(!ip_rep_feed_metadata_valid(&metadata), "reject port above 65535");
+    snprintf(metadata.source_url, sizeof(metadata.source_url),
+        "https://example.org:0/feed.txt");
+    CHECK(!ip_rep_feed_metadata_valid(&metadata), "reject zero port");
+    snprintf(metadata.source_url, sizeof(metadata.source_url),
+        "https://example.org:abc/feed.txt");
+    CHECK(!ip_rep_feed_metadata_valid(&metadata),
+        "reject nonnumeric port");
+
+    metadata = valid_metadata();
     metadata.source_id[0] = 'A';
     CHECK(!ip_rep_feed_metadata_valid(&metadata), "reject noncanonical source id");
     metadata = valid_metadata();
