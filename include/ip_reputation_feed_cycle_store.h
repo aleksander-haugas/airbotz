@@ -12,6 +12,8 @@ int ip_rep_feed_cycle_store_load(
 
 /* Maps persisted state by approved source ID, not array position. Unknown
  * stored IDs are ignored; newly configured sources start with zero state.
+ * Returns 0 when restored, 1 when no state exists (first run; states zeroed),
+ * and -1 for corrupt/inaccessible state (caller state remains unchanged).
  * Restore is all-or-nothing and performs no network activity. */
 int ip_rep_feed_cycle_store_restore(
     const struct ip_rep_feed_batch_entry *entries,
