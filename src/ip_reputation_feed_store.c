@@ -105,7 +105,8 @@ ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
     if (store->total_prefixes < old_count)
         goto done;
     new_total = store->total_prefixes - old_count;
-    if (count > IP_REP_FEED_STORE_MAX_PREFIXES - new_total)
+    if (new_total > IP_REP_FEED_STORE_MAX_PREFIXES ||
+        count > IP_REP_FEED_STORE_MAX_PREFIXES - new_total)
         goto done;
     new_total += count;
 
