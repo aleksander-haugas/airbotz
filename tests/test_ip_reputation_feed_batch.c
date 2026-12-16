@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", m); return 1; } } while (0)
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", m); return 1; } } while (0)
 
 static void
 make_approval(struct ip_rep_feed_approval *a, const char *id)
@@ -111,12 +111,35 @@ main(void)
             next_cursor == 2,
             "successive batches rotate without starving later sources");
 
+        selected[0] = 77;
+        selected[1] = 88;
+        selected[2] = 99;
         CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 1000, 2,
             4, selected, 3, &selected_count, &next_cursor) == -1 &&
-            selected_count == 0 && next_cursor == 4,
-            "out-of-range cursor is rejected without changing cursor");
+            selected_count == 0 && next_cursor == 4 &&
+            selected[0] == 0 && selected[1] == 0 && selected[2] == 0,
+            "invalid cursor clears bounded output and does not advance");
+
+        selected[0] = 77;
+        selected[1] = 88;
+        selected[2] = 99;
+        CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 0, 2,
+            2, selected, 3, &selected_count, &next_cursor) == -1 &&
+            selected_count == 0 && next_cursor == 2 &&
+            selected[0] == 0 && selected[1] == 0 && selected[2] == 0,
+            "invalid time clears output and preserves cursor");
+
+        entries[3].retry_after = -1;
+        selected[0] = 77;
+        selected[1] = 88;
+        selected[2] = 99;
+        CHECK(ip_rep_feed_scheduler_plan_batch_cursor(entries, 4, 1000, 2,
+            2, selected, 3, &selected_count, &next_cursor) == -1 &&
+            selected_count == 0 && next_cursor == 2 &&
+            selected[0] == 0 && selected[1] == 0 && selected[2] == 0,
+            "invalid late entry rejects whole batch without partial indexes");
     }
 
-    puts("PASS: fair bounded feed refresh batches, approval filtering, retry cooldown and duplicate rejection");
+    puts("PASS: fair bounded feed refresh batches, approval filtering, retry cooldown and fail-closed output handling");
     return 0;
 }
