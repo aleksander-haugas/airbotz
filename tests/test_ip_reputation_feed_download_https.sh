@@ -47,13 +47,13 @@ port=$(cat "$tmpdir/ready")
 base="https://127.0.0.1:$port"
 
 AIRBOTZ_TEST_HTTPS_BASE="$base" \
-CURL_CA_BUNDLE="$tmpdir/server.crt" \
+AIRBOTZ_TEST_CAINFO="$tmpdir/server.crt" \
     "$test_binary"
 
 : > "$tmpdir/untrusted-ca.pem"
 AIRBOTZ_TEST_HTTPS_BASE="$base" \
 AIRBOTZ_TEST_TLS_REJECT=1 \
-CURL_CA_BUNDLE="$tmpdir/untrusted-ca.pem" \
+AIRBOTZ_TEST_CAINFO="$tmpdir/untrusted-ca.pem" \
     "$test_binary"
 
 echo "PASS: local HTTPS fixture lifecycle and TLS trust enforcement"
