@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "spamcop_client.h"
 
+#include <netdb.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -29,6 +30,18 @@ main(void)
         SPAMCOP_UNSUPPORTED_IP, "report IPv6 as unsupported, not clean");
     CHECK(spamcop_check("192.168.1.1", code, sizeof(code)) ==
         SPAMCOP_INVALID_IP, "reject private address before DNS");
-    puts("PASS: SpamCop SCBL query construction and address validation");
+
+    CHECK(spamcop_classify_resolver_error(HOST_NOT_FOUND) ==
+        SPAMCOP_NOT_LISTED, "authoritative NXDOMAIN is not listed");
+    CHECK(spamcop_classify_resolver_error(NO_DATA) ==
+        SPAMCOP_NOT_LISTED, "successful DNS response without A data is not listed");
+    CHECK(spamcop_classify_resolver_error(TRY_AGAIN) ==
+        SPAMCOP_DNS_ERROR, "temporary resolver failure remains inconclusive");
+    CHECK(spamcop_classify_resolver_error(NO_RECOVERY) ==
+        SPAMCOP_DNS_ERROR, "non-recoverable resolver failure remains inconclusive");
+    CHECK(spamcop_classify_resolver_error(NETDB_INTERNAL) ==
+        SPAMCOP_DNS_ERROR, "internal resolver failure remains inconclusive");
+
+    puts("PASS: SpamCop SCBL query construction, resolver classification and address validation");
     return 0;
 }
