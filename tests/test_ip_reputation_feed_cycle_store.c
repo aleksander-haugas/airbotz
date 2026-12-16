@@ -110,6 +110,13 @@ main(void)
     CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) != 0 &&
         memcmp(states, states_before, sizeof(states)) == 0,
         "corrupt snapshot rejected without modifying caller state");
+    CHECK(unlink(snapshot_path) == 0, "remove corrupt snapshot fixture");
+    CHECK(symlink("/etc/passwd", snapshot_path) == 0,
+        "create symlinked snapshot fixture");
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == -1 &&
+        memcmp(states, states_before, sizeof(states)) == 0,
+        "inaccessible symlink snapshot is not treated as first run");
+    CHECK(unlink(snapshot_path) == 0, "remove symlinked snapshot fixture");
     memset(output, 0xA5, sizeof(output));
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "corrupt state rejected");
