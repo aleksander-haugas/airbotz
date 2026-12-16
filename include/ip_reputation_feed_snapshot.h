@@ -30,4 +30,10 @@ int ip_rep_feed_snapshot_load(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length);
 
+/* Restore only while the matching download approval remains current. */
+int ip_rep_feed_snapshot_load_approved(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length);
+
 #endif
