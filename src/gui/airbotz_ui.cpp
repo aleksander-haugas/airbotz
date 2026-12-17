@@ -1088,7 +1088,6 @@ class AirBotzDashboard final : public QMainWindow {
         feedTable->verticalHeader()->setDefaultSectionSize(27);
         feedTable->setMinimumHeight(72);
         feedLayout->addWidget(feedTable);
-        reputationLayout->addWidget(feedPanel);
 
         auto refreshFeedStatus=[this,feedTable,feedStatus] {
             feedStatus->setText("Actualizando…");
@@ -1227,8 +1226,16 @@ class AirBotzDashboard final : public QMainWindow {
         feedAdminDialog->setModal(true);
         feedAdminDialog->resize(980,620);
         auto *dialogLayout=new QVBoxLayout(feedAdminDialog);
-        dialogLayout->addWidget(adminPanel);
+        auto *adminTabs=new QTabWidget(feedAdminDialog);
+        adminTabs->setDocumentMode(true);
+        adminTabs->addTab(adminPanel,"Administración");
+        adminTabs->addTab(feedPanel,"Fuentes de reputación IP · Feeds");
+        dialogLayout->addWidget(adminTabs);
         QObject::connect(adminRefresh,&QPushButton::clicked,this,refreshAdminStatus);
+        QObject::connect(adminTabs,&QTabWidget::currentChanged,this,
+            [feedRefresh](int index) {
+                if(index==1) feedRefresh->click();
+            });
 
         auto selectedFeedId=[adminTable]() -> QString {
             const int row=adminTable->currentRow();
