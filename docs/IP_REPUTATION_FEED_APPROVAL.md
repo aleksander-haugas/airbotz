@@ -41,7 +41,7 @@ unbounded content are rejection conditions, not defaults to permissive behavior.
 - If upstream provenance cannot be established, mark the source unreviewed and
   exclude it from independent-source counts.
 
-## Download contract (future implementation gate)
+## Download contract (implemented)
 
 An approved endpoint must be fetched only by a bounded downloader with:
 
@@ -71,15 +71,16 @@ retrieval is source-level only; matching happens locally.
 
 1. `UNREVIEWED`: catalogue reference only; no download or reputation use.
 2. `REVIEWED`: evidence and contract recorded; still inactive.
-3. `DOWNLOAD_APPROVED`: exact endpoint may be fetched by a future bounded
-   downloader; no reputation contribution implied.
+3. `DOWNLOAD_APPROVED`: the daemon may fetch the exact endpoint through the
+   bounded HTTPS downloader; no reputation contribution is implied.
 4. `REPUTATION_APPROVED`: validated snapshots may contribute under the
    documented independence group and freshness policy.
 5. `SUSPENDED`: no new fetch or contribution; retain prior snapshot only for
    audit and apply its expiry policy.
 
-Transitions require an explicit code/configuration change and tests. A network
-success must never promote a source automatically.
+Transitions require an explicit authenticated administrative request and
+must pass the transition validator and durable audit path. A network success
+never promotes a source automatically.
 
 ## Explicit transition policy
 
@@ -122,8 +123,9 @@ approval records, or provide tamper-evident remote storage. The actor identity
 must come from a separately authenticated administrative boundary, not from
 untrusted command text. The shared logger destination must be configured as a
 private, owner-only file. The dedicated test verifies durable writes and
-rejection of malformed tokens. Administrative workflow and daemon integration
-remain separate work.
+rejection of malformed tokens. The daemon exposes the narrow `FEED_REVIEW` and
+`FEED_TRANSITION` operations on the separate peer-UID-validated feed-admin
+socket; the GUI uses that socket and does not bypass the transition validator.
 
 ## Failure and expiry
 
@@ -179,6 +181,26 @@ candidate catalogue and must not infer approval from catalogue metadata.
 The bounded versioned codec, durable store, recovery path and explicit daemon
 administration operations are implemented. The GUI is an operator client for
 that narrowly scoped socket; it does not bypass the approval transition policy.
+
+## IPsum format and resource contract
+
+The `stamparm_ipsum` candidate uses the complete upstream `ipsum.txt` file,
+not a filtered subset. The parser accepts comment lines beginning with `#`
+and tab-separated IPv4 address plus positive decimal occurrence count. It
+normalizes each address to `/32`, rejects malformed records, and deduplicates
+addresses. The upstream occurrence count is preserved in the exact raw
+snapshot for provenance but is not interpreted as independent provider votes
+or added to AirBotz's reputation score. IPsum remains one logical source and
+one independence group.
+
+The global feed limits are 16 MiB per download and 262,144 parsed prefixes.
+An approval with smaller per-source limits remains bounded by those smaller
+limits. Existing approvals are not silently expanded when compiled limits
+increase. An IPsum approval previously reviewed with the former 1 MiB / 8,192
+limits must be explicitly suspended, re-reviewed with the intended limits, and
+then separately granted download and reputation permissions. Until that
+operator action is complete, the old approval must not be treated as approval
+for the full feed.
 
 ## Current implementation boundary
 
