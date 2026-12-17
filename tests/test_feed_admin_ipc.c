@@ -165,7 +165,7 @@ main(void)
         address.sun_family = AF_UNIX;
         (void)snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
         if (connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-            write(fd, "FEED_ADMIN_STATUS\\n", 18) != 18 || shutdown(fd, SHUT_WR) != 0 ||
+            write(fd, "FEED_ADMIN_STATUS\n", 18) != 18 || shutdown(fd, SHUT_WR) != 0 ||
             feed_admin_ipc_process() != 0) {
             close(fd);
             feed_admin_ipc_shutdown();
