@@ -36,6 +36,8 @@ main(void)
 {
     const char feed[] = "# reviewed feed\n192.0.2.0/24\n2001:db8::/32\n192.0.2.1/24\n";
     const char invalid[] = "192.0.2.1\nhttps://bad.example/list\n";
+    const char ipsum[] = "# IPsum Threat Intelligence Feed\n# IP\tnumber of (black)lists\n192.0.2.10\t8\n192.0.2.11\t3\n192.0.2.10\t5\n";
+    const char ipsum_invalid[] = "# header\n192.0.2.10\t0\n";
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata;
     struct ip_rep_feed_prefix prefixes[8];
@@ -63,6 +65,19 @@ main(void)
     CHECK(strlen(metadata.sha256) == 64 &&
         strncmp(metadata.version, "sha256-", 7) == 0,
         "content digest and derived version");
+
+
+    make_approval(&approval);
+    CHECK(ip_rep_feed_validate_acquired(&approval, 1100, 1050, ipsum,
+        sizeof(ipsum) - 1U, prefixes, 8, &count, &metadata) == 0,
+        "validate IPsum address plus tab-separated occurrence count");
+    CHECK(count == 2 && prefixes[0].family == AF_INET &&
+        prefixes[0].prefix_length == 32,
+        "IPsum rows normalize to deduplicated IPv4 host prefixes");
+    CHECK(ip_rep_feed_validate_acquired(&approval, 1100, 1050,
+        ipsum_invalid, sizeof(ipsum_invalid) - 1U, prefixes, 8,
+        &count, &metadata) == -1 && count == 0,
+        "reject IPsum rows with zero occurrence count");
 
     CHECK(ip_rep_feed_validate_acquired(&approval, 1100, 1050, invalid,
         sizeof(invalid) - 1U, prefixes, 8, &count, &metadata) == -1,
