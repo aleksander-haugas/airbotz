@@ -43,8 +43,8 @@ int ip_rep_feed_store_load_approved(
     const struct ip_rep_feed_approval *approval, time_t now);
 
 /* Optional recovery: 0 loaded, 1 snapshot absent, -1 invalid/expired/I/O.
- * Non-success leaves an existing source entry unchanged, except an invalid
- * or withdrawn approval, which retains the normal immediate-revocation gate. */
+ * Absence or invalid snapshot revokes an already loaded source. A valid
+ * snapshot that cannot be installed for resource reasons leaves it unchanged. */
 int ip_rep_feed_store_restore_approved_optional(
     struct ip_rep_feed_store *store,
     const struct ip_rep_feed_approval *approval, time_t now);
