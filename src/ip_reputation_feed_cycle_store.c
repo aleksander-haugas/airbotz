@@ -150,3 +150,14 @@ ip_rep_feed_cycle_store_restore(
     memcpy(states, restored, entry_count * sizeof(restored[0]));
     return 0;
 }
+
+int
+ip_rep_feed_cycle_store_persist_callback(
+    const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    void *context)
+{
+    (void)context;
+    return ip_rep_feed_cycle_store_save_for_entries(entries, states,
+        entry_count);
+}
