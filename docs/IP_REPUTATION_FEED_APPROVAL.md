@@ -131,3 +131,12 @@ The current catalogue is inert. All candidate entries have
 `download_enabled=0` and `reputation_enabled=0`. No feed downloader,
 scheduler integration, automatic activation, or new reputation contribution
 is enabled by this policy document.
+
+The initial approval-store implementation validates source IDs and candidate
+kinds against the current catalogue and preserves the reviewed endpoint and
+independence-group values in each record. The current catalogue does not yet
+contain an independently reviewed endpoint/group contract for each candidate,
+so this implementation cannot detect a semantic endpoint or independence-group
+change by comparing the saved record with an authoritative catalogue contract.
+That comparison is a required prerequisite for daemon integration or any
+activation path. Until then, approval records remain inert review data only.
