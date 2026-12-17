@@ -11803,6 +11803,73 @@ feed_admin_transition(const char *request, char *response,
     return 0;
 }
 
+
+static const char *
+feed_admin_cycle_result_name(enum ip_rep_feed_cycle_result result)
+{
+    switch (result) {
+    case IP_REP_FEED_CYCLE_SUCCESS: return "SUCCESS";
+    case IP_REP_FEED_CYCLE_RETRY: return "RETRY";
+    case IP_REP_FEED_CYCLE_BLOCKED: return "BLOCKED";
+    case IP_REP_FEED_CYCLE_INVALID: return "INVALID";
+    default: return "NEVER";
+    }
+}
+
+static int
+feed_admin_refresh_now(const char *request, char *response,
+    size_t response_size)
+{
+    char copy[128], *fields[3], actor[32];
+    enum ip_rep_feed_cycle_result result = IP_REP_FEED_CYCLE_NONE;
+    size_t prefix_count = 0;
+    time_t now = time(NULL);
+    int n;
+
+    if (!response || response_size == 0)
+        return -1;
+    (void)snprintf(response, response_size,
+        "ERROR invalid manual feed refresh request
+");
+    if (!request || strlen(request) >= sizeof(copy) || now <= 0 ||
+        !ip_rep_feed_policy_restored || !ip_rep_feed_recovery_ready)
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    if (feed_admin_split_fields(copy, fields, 3) != 0 ||
+        strcmp(fields[0], "FEED_REFRESH_NOW") != 0 ||
+        !feed_admin_token_valid(fields[1], IP_REP_FEED_CATALOG_ID_LEN) ||
+        strcmp(fields[2], "v1") != 0)
+        return -1;
+
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor))
+        return -1;
+    if (ip_rep_feed_recovery_refresh_source_durable(&ip_rep_feed_recovery,
+            fields[1], now, &result, &prefix_count) != 0) {
+        (void)ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
+            fields[1], IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
+            IP_REP_FEED_APPROVAL_REPUTATION_APPROVED, "REJECTED_OR_FAILED");
+        (void)snprintf(response, response_size,
+            "ERROR manual refresh rejected or could not be persisted
+");
+        return -1;
+    }
+    if (ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
+            fields[1], IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
+            IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
+            feed_admin_cycle_result_name(result)) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR refresh completed but audit record failed
+");
+        return -1;
+    }
+    (void)snprintf(response, response_size,
+        "OK refresh source=%s cycle=%s prefixes=%zu
+",
+        fields[1], feed_admin_cycle_result_name(result), prefix_count);
+    return 0;
+}
+
 /* Dedicated authenticated endpoint; only closed, validated feed-policy
  * operations are accepted here. It is not the dashboard read-only channel. */
 static int
@@ -11819,6 +11886,8 @@ handle_feed_admin_request(const char *request, char *response,
         return feed_admin_review(request, response, response_size);
     if (strncmp(request, "FEED_TRANSITION|", 16) == 0)
         return feed_admin_transition(request, response, response_size);
+    if (strncmp(request, "FEED_REFRESH_NOW|", 17) == 0)
+        return feed_admin_refresh_now(request, response, response_size);
     if (strcmp(request, "FEED_ADMIN_STATUS") != 0)
         return -1;
 
