@@ -1,4 +1,5 @@
 #include "ip_reputation_feed_cycle.h"
+#include "ip_reputation_feed_catalog.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,7 @@ make_approval(struct ip_rep_feed_approval *a, const char *id)
 {
     memset(a, 0, sizeof(*a));
     snprintf(a->source_id, sizeof(a->source_id), "%s", id);
+    a->catalog_contract_revision = ip_rep_feed_catalog_find(id)->approval_contract_revision;
     snprintf(a->endpoint, sizeof(a->endpoint), "https://example.net/feed.txt");
     snprintf(a->independence_group, sizeof(a->independence_group), "%s", id);
     snprintf(a->license, sizeof(a->license), "CC-BY-4.0");
