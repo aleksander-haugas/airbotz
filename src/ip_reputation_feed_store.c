@@ -102,9 +102,9 @@ ip_rep_feed_store_destroy(struct ip_rep_feed_store *store)
     memset(store, 0, sizeof(*store));
 }
 
-int
-ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
-    const struct ip_rep_feed_approval *approval, time_t now)
+static int
+store_load_approved_internal(struct ip_rep_feed_store *store,
+    const struct ip_rep_feed_approval *approval, time_t now, int optional)
 {
     struct ip_rep_feed_store_entry replacement;
     struct ip_rep_feed_prefix *prefixes;
@@ -133,11 +133,17 @@ ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
     if (!prefixes)
         return -1;
 
-    if (ip_rep_feed_restore_approved(approval, now, &metadata, prefixes,
-            approval->max_prefixes, &count) != 0 ||
-        count == 0 || count != metadata.prefix_count ||
-        metadata.expires_at <= now)
+    result = optional ? ip_rep_feed_restore_approved_optional(approval,
+        now, &metadata, prefixes, approval->max_prefixes, &count) :
+        ip_rep_feed_restore_approved(approval, now, &metadata, prefixes,
+            approval->max_prefixes, &count);
+    if (result == 1 && optional)
         goto done;
+    if (result != 0 || count == 0 || count != metadata.prefix_count ||
+        metadata.expires_at <= now) {
+        result = -1;
+        goto done;
+    }
 
     for (i = 0; i < IP_REP_FEED_STORE_MAX_SOURCES; i++) {
         const struct ip_rep_feed_store_entry *entry = &store->entries[i];
@@ -192,6 +198,21 @@ done:
         free(prefixes);
     }
     return result;
+}
+
+
+int
+ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
+    const struct ip_rep_feed_approval *approval, time_t now)
+{
+    return store_load_approved_internal(store, approval, now, 0);
+}
+
+int
+ip_rep_feed_store_restore_approved_optional(struct ip_rep_feed_store *store,
+    const struct ip_rep_feed_approval *approval, time_t now)
+{
+    return store_load_approved_internal(store, approval, now, 1);
 }
 
 int
