@@ -29,6 +29,7 @@ enum ip_rep_feed_approval_state {
  */
 struct ip_rep_feed_approval {
     char source_id[IP_REP_FEED_CATALOG_ID_LEN];
+    unsigned int catalog_contract_revision;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char independence_group[IP_REP_FEED_CATALOG_GROUP_LEN];
     char license[IP_REP_FEED_APPROVAL_LICENSE_LEN];
