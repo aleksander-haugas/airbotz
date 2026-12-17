@@ -440,8 +440,25 @@ ip_rep_feed_snapshot_load_approved_optional(
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length)
 {
-    return snapshot_load_approved_internal(approval, now, metadata, feed,
+    int result;
+
+    if (metadata)
+        memset(metadata, 0, sizeof(*metadata));
+    if (feed && feed_capacity > 0)
+        memset(feed, 0, feed_capacity);
+    if (feed_length)
+        *feed_length = 0;
+    result = snapshot_load_approved_internal(approval, now, metadata, feed,
         feed_capacity, feed_length, 1);
+    if (result != 0) {
+        if (metadata)
+            memset(metadata, 0, sizeof(*metadata));
+        if (feed && feed_capacity > 0)
+            memset(feed, 0, feed_capacity);
+        if (feed_length)
+            *feed_length = 0;
+    }
+    return result;
 }
 
 int
