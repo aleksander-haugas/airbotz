@@ -133,7 +133,7 @@ main(void)
         "legacy acquisition rejects missing download approval");
 
     memset(approval.endpoint, 0, sizeof(approval.endpoint));
-    CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/ok",
+    CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/ipsum",
         base) < (int)sizeof(approval.endpoint), "restore approved endpoint");
     approval.download_approved = 1;
     approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
