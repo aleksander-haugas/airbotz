@@ -29,6 +29,7 @@
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
 #include "ip_reputation_discovery.h"
+#include "ip_reputation_feed_recovery.h"
 #include "abuseipdb_parse.h"
 
 #include <sys/types.h>
@@ -79,6 +80,8 @@ static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
+static struct ip_rep_feed_recovery ip_rep_feed_recovery;
+static int ip_rep_feed_recovery_ready;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
@@ -12648,6 +12651,7 @@ core_init(const char *path)
     logger_ready = 0;
     storage_ready = 0;
     ip_rep_history_ready = 0;
+    ip_rep_feed_recovery_ready = 0;
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
@@ -12759,6 +12763,26 @@ core_init(const char *path)
         return -1;
     }
     ip_rep_history_ready = 1;
+    ip_rep_feed_recovery_init(&ip_rep_feed_recovery);
+    ip_rep_feed_recovery_ready = 1;
+    {
+        int feed_recovery_rc = ip_rep_feed_recovery_restore(
+            &ip_rep_feed_recovery, time(NULL), 3600U);
+        if (feed_recovery_rc < 0) {
+            logger_log("ERROR",
+                "Cannot restore approved IP reputation feed policy/state; automatic feed refresh remains disabled");
+            core_shutdown();
+            return -1;
+        }
+        if (feed_recovery_rc == 1) {
+            logger_log("INFO",
+                "No approved IP reputation feed policy found; feed candidates remain inactive");
+        } else {
+            logger_log("INFO",
+                "Restored %zu approved IP reputation feed policy records",
+                ip_rep_feed_recovery.approval_count);
+        }
+    }
     if (network_device_inventory_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent network device inventory");
         core_shutdown();
@@ -12999,6 +13023,10 @@ core_shutdown(void)
     if (pf_ready) {
         pf_shutdown();
         pf_ready = 0;
+    }
+    if (ip_rep_feed_recovery_ready) {
+        ip_rep_feed_recovery_destroy(&ip_rep_feed_recovery);
+        ip_rep_feed_recovery_ready = 0;
     }
     if (ip_rep_history_ready) {
         ip_rep_history_shutdown();
