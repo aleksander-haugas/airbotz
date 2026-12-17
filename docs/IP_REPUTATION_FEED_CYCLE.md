@@ -3,9 +3,10 @@
 ## Status and scope
 
 This document defines the boundary between the implemented feed components and
-any future daemon integration. The cycle planner, executor callback, state
-codec, and atomic state store exist and have dedicated tests. They are not
-currently connected to the daemon maintenance loop.
+any future daemon integration. The cycle planner, executor callbacks, state
+codec, and atomic state store exist and have dedicated tests. The durable batch
+runner persists each outcome before dispatching the next source. None of these
+components is connected to the daemon maintenance loop.
 
 The built-in candidate catalogue remains inert. Every candidate has download
 and reputation activation disabled. This document does not approve any source,
@@ -78,9 +79,9 @@ The future daemon integration must follow this order:
 
 The cycle-store restore API now distinguishes a missing first-run snapshot
 (return 1 and zero-initialized state) from a corrupt or inaccessible snapshot
-(return -1 without modifying caller state). The daemon does not yet have an
-approval-policy store or a per-source durable executor. Those remain
-prerequisites, not reasons to weaken the restore API.
+(return -1 without modifying caller state). The daemon does not yet load the approval-policy store or invoke the durable
+runner. Those integrations remain prerequisites, not reasons to weaken the
+restore APIs.
 
 ## Per-tick execution and persistence
 
@@ -101,12 +102,17 @@ A future maintenance tick must:
 - Keep diagnostic output bounded and omit credentials, tokens and sensitive
   response bodies.
 
-The cycle executor callback is explicit and sequential, but the current
-`ip_rep_feed_cycle_run_batch()` updates in-memory state for the whole selected
-batch and does not persist between callbacks. A daemon adapter must therefore
-not treat that helper as a durable transaction boundary. It must persist each
-outcome before continuing, or introduce a separately tested per-source
-execution API.
+The basic `ip_rep_feed_cycle_run_batch()` callback is explicit and sequential,
+but updates in-memory state without persistence between callbacks; it is not a
+durable transaction boundary. The new
+`ip_rep_feed_cycle_run_batch_durable()` variant accepts an explicit atomic
+full-state persistence callback. After each executor outcome it records the
+result and requires a successful durable save before invoking the next source.
+If persistence fails, it rolls back that source's in-memory state and stops;
+previously persisted outcomes remain committed. Its `executed_count` counts
+only outcomes whose state was durably persisted. The caller must connect this
+callback to `ip_rep_feed_cycle_store_save_for_entries()` and treat every
+nonzero storage result, including uncertain durability, as a stop condition.
 
 A crash after a feed snapshot is atomically saved but before cycle state is
 saved must be safe: on restart, the refresh scheduler must inspect the valid
@@ -154,8 +160,9 @@ operator decisions.
 
 1. Define and test an explicit, private approval-policy storage/configuration
    format with source-ID uniqueness and atomic replacement.
-2. Add a per-source durable executor adapter that persists each outcome before
-   proceeding to the next source.
+2. Connect the durable runner to the approval store, cycle-state store and
+   approved acquisition path, with explicit handling of uncertain storage
+   durability.
 3. Test restart recovery, crash windows, approval withdrawal, review expiry,
    duplicate IDs, corrupt state, storage failures and no-network behavior.
 4. Only after those gates pass, propose a separate daemon integration change.
