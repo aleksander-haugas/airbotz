@@ -37,7 +37,7 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-ingest.XXXXXX";
-    const char valid[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char valid[] = "192.0.2.7\t3\n198.51.100.9\t2\n";
     const char invalid[] = "192.0.2.1\nhttps://invalid.example/feed\n";
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
@@ -45,7 +45,7 @@ main(void)
     struct ip_rep_feed_batch_entry cycle_entry;
     struct ip_rep_feed_cycle_state cycle_state; 
     struct ip_rep_feed_refresh_plan refresh_plan;
-    unsigned char expected_v4[16] = {0}, expected_v6[16] = {0};
+    unsigned char expected_v4[16] = {0}, expected_v4_second[16] = {0};
     char restored[128];
     size_t count = 0, restored_length = 0;
 
@@ -90,9 +90,9 @@ main(void)
     CHECK(strcmp(loaded.sha256, metadata.sha256) == 0,
         "snapshot metadata digest matches");
 
-    CHECK(inet_pton(AF_INET, "192.0.2.0", expected_v4) == 1 &&
-        inet_pton(AF_INET6, "2001:db8::", expected_v6) == 1,
-        "prepare expected canonical network addresses");
+    CHECK(inet_pton(AF_INET, "192.0.2.7", expected_v4) == 1 &&
+        inet_pton(AF_INET, "198.51.100.9", expected_v4_second) == 1,
+        "prepare expected IPsum addresses");
     CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
         8, &count) == 0, "restore approved snapshot as parsed prefixes");
     CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
@@ -101,13 +101,13 @@ main(void)
     CHECK(count == 2 && loaded.prefix_count == 2,
         "restored prefix count matches provenance");
     CHECK(prefixes[0].family == AF_INET &&
-        prefixes[0].prefix_length == 24 &&
+        prefixes[0].prefix_length == 32 &&
         memcmp(prefixes[0].address, expected_v4, 4) == 0,
-        "restore canonical IPv4 network prefix");
-    CHECK(prefixes[1].family == AF_INET6 &&
+        "restore first IPsum IPv4 address");
+    CHECK(prefixes[1].family == AF_INET &&
         prefixes[1].prefix_length == 32 &&
-        memcmp(prefixes[1].address, expected_v6, 16) == 0,
-        "restore canonical IPv6 network prefix");
+        memcmp(prefixes[1].address, expected_v4_second, 4) == 0,
+        "restore second IPsum IPv4 address");
 
     memset(prefixes, 0xa5, sizeof(prefixes));
     CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
