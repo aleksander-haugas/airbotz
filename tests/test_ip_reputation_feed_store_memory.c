@@ -13,8 +13,8 @@ static void
 make_approval(struct ip_rep_feed_approval *approval)
 {
     memset(approval, 0, sizeof(*approval));
-    snprintf(approval->source_id, sizeof(approval->source_id), "stamparm_ipsum");
-    approval->catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
+    snprintf(approval->source_id, sizeof(approval->source_id), "bitwire_ipblocklist");
+    approval->catalog_contract_revision = ip_rep_feed_catalog_find("bitwire_ipblocklist")->approval_contract_revision;
     snprintf(approval->endpoint, sizeof(approval->endpoint),
         "https://example.net/ipsum.txt");
     snprintf(approval->independence_group,
@@ -50,17 +50,17 @@ main(void)
     make_approval(&approval);
     second_approval = approval;
     snprintf(second_approval.source_id, sizeof(second_approval.source_id),
-        "bitwire_ipblocklist");
+        "iamshab_malicious_ips");
     snprintf(second_approval.endpoint, sizeof(second_approval.endpoint),
-        "https://example.net/bitwire.txt");
+        "https://example.net/iamshab.txt");
     snprintf(second_approval.attribution, sizeof(second_approval.attribution),
-        "bitwire-it/ipblocklist");
+        "iamshab/malicious-ips");
 
     CHECK(mkdtemp(directory) != NULL, "create temporary storage directory");
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize snapshot storage");
     CHECK(snprintf(feed_snapshot_path, sizeof(feed_snapshot_path),
-        "%s/ip_feed_stamparm_ipsum.snapshot", directory) <
+        "%s/ip_feed_bitwire_ipblocklist.snapshot", directory) <
         (int)sizeof(feed_snapshot_path), "build feed snapshot path");
 
     ip_rep_feed_store_init(&store);
@@ -237,7 +237,7 @@ main(void)
         1300) == 0 &&
         ip_rep_feed_store_source_count(&store) == 2,
         "restore both current sources before optional failure tests");
-    CHECK(storage_save_ip_reputation_feed_snapshot("stamparm_ipsum",
+    CHECK(storage_save_ip_reputation_feed_snapshot("bitwire_ipblocklist",
         malformed_snapshot, sizeof(malformed_snapshot) - 1U) == 0,
         "replace one source snapshot with corrupt data");
     CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
