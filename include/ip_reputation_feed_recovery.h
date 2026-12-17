@@ -53,6 +53,16 @@ int ip_rep_feed_recovery_restore(struct ip_rep_feed_recovery *recovery,
     time_t now, unsigned refresh_interval_seconds);
 
 /* Run a bounded durable batch from successfully restored policy/state. */
+/*
+ * Force one explicitly selected, currently download-approved source through
+ * the normal HTTPS/validation/snapshot pipeline, then durably record its cycle.
+ * The refresh interval and prior terminal cycle result do not suppress this
+ * explicit administrator request.
+ */
+int ip_rep_feed_recovery_refresh_source_durable(
+    struct ip_rep_feed_recovery *recovery, const char *source_id, time_t now,
+    enum ip_rep_feed_cycle_result *cycle_result, size_t *prefix_count);
+
 int ip_rep_feed_recovery_run_batch_durable(
     struct ip_rep_feed_recovery *recovery, time_t now,
     size_t max_dispatch, size_t start_cursor,
