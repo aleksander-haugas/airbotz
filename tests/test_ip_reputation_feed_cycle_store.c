@@ -313,6 +313,11 @@ main(void)
         (unsigned char)restored_approvals[0].source_id[0] == 0x5A,
         "expired review fails closed without exposing stale approval for cycle restore");
 
+    memset(restored_approvals, 0, sizeof(restored_approvals));
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
+        &restored_approval_count, 2002) == 0 &&
+        restored_approval_count == 1,
+        "restore current approval before review-expiry revocation test");
     ip_rep_feed_store_init(&reputation_store);
     CHECK(ip_rep_feed_store_load_approved(&reputation_store,
         &restored_approvals[0], 2002) == 0 &&
