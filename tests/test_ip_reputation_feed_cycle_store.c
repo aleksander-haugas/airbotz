@@ -202,6 +202,13 @@ main(void)
         restored_states[0].last_success_at == 2000,
         "restore cycle state against source IDs from restored approval policy");
 
+    memset(restored_approvals, 0x5A, sizeof(restored_approvals));
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 1,
+        &restored_approval_count, 9000) == -1 &&
+        restored_approval_count == 0 &&
+        (unsigned char)restored_approvals[0].source_id[0] == 0x5A,
+        "expired review fails closed without exposing stale approval for cycle restore");
+
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
     return 0;
