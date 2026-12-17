@@ -184,10 +184,12 @@ main(void)
     CHECK(ip_rep_feed_store_contains(&store, "203.0.113.77", 1200,
         &groups) == 0 && groups == 1,
         "reused trie slot matches only the replacement source prefix");
-    CHECK(ip_rep_feed_store_remove(&store, second_approval.source_id) == 0 &&
-        ip_rep_feed_store_source_count(&store) == 0 &&
-        ip_rep_feed_store_prefix_count(&store) == 0,
-        "remove final source and release remaining memory");
+    CHECK(ip_rep_feed_store_remove(&store, second_approval.source_id) == 0,
+        "remove final source after trie slot reuse");
+    CHECK(ip_rep_feed_store_source_count(&store) == 0,
+        "final source removal clears active source count");
+    CHECK(ip_rep_feed_store_prefix_count(&store) == 0,
+        "final source removal clears prefix count");
     CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
         &groups) == 0 && groups == 0,
         "empty index no longer reports removed prefixes");
