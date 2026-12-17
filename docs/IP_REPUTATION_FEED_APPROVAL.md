@@ -104,8 +104,9 @@ explicit transition is still required for activation.
 
 The validator is deliberately pure: it does not write the approval store,
 create an operator identity, authenticate a caller, log an audit event, or
-activate a source. Those controls are required in a future administrative
-interface. Its dedicated test is included in `make test`.
+activate a source. The daemon's separate authenticated handler supplies those
+controls and uses this validator before each transition. Its dedicated test
+is included in `make test`.
 
 ## Durable decision audit
 
@@ -140,7 +141,7 @@ The scheduling, recovery and per-source persistence boundary is defined in [IP_R
 
 ## Durable approval-state contract
 
-The future approval store is a separate, versioned record set; it is not the
+The approval store is a separate, versioned record set; it is not the
 candidate catalogue and must not infer approval from catalogue metadata.
 
 - Persist records keyed by stable `source_id`, never by catalogue array index.
