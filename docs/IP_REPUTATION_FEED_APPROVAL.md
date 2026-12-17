@@ -102,8 +102,19 @@ candidate catalogue and must not infer approval from catalogue metadata.
 
 - Persist records keyed by stable `source_id`, never by catalogue array index.
 - Reject duplicate IDs, unknown IDs, unsupported candidate kinds, malformed
-  records, and records whose endpoint or independence group no longer matches
-  the reviewed contract.
+  records, and records whose compiled approval-contract revision is stale.
+- Each community candidate must expose a monotonically increasing
+  `approval_contract_revision` in the built-in catalogue. The approval record
+  stores the revision it was reviewed against. Any change to the approved
+  endpoint, independence group, upstream attribution, or feed semantics must
+  increment that candidate's revision in the same reviewed code change.
+- Restore compares the persisted revision with the current catalogue revision.
+  A mismatch rejects the complete approval set; it never silently migrates or
+  renews the approval. The operator must explicitly review and save a new
+  approval against the new contract.
+- The catalogue's `reference_url` is evidence/discovery metadata, not the
+  approved download endpoint. It must not be compared directly with the
+  approval record's `endpoint`.
 - Persist download permission and reputation permission as separate booleans.
   Reputation permission is valid only when download permission is also valid.
 - A missing store is a first-run condition: every source remains inactive.
