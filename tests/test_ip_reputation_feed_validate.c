@@ -56,8 +56,8 @@ main(void)
         "canonical prefix count and deduplication");
     CHECK(prefixes[0].family == AF_INET &&
         prefixes[1].family == AF_INET6, "parsed address families");
-    CHECK(strcmp(metadata.source_id, "stamparm_ipsum") == 0 &&
-        strcmp(metadata.source_name, "stamparm/ipsum") == 0,
+    CHECK(strcmp(metadata.source_id, "bitwire_ipblocklist") == 0 &&
+        strcmp(metadata.source_name, "bitwire-it/ipblocklist") == 0,
         "catalogue provenance");
     CHECK(strcmp(metadata.source_url, approval.endpoint) == 0 &&
         strcmp(metadata.license, approval.license) == 0 &&
