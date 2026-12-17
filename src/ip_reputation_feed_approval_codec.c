@@ -16,7 +16,7 @@
     IP_REP_FEED_APPROVAL_EVIDENCE_URL_LEN)
 
 _Static_assert(FIELD_BYTES == 848U, "approval codec field layout changed");
-_Static_assert(IP_REP_FEED_APPROVAL_CODEC_RECORD_BYTES == 880U,
+_Static_assert(IP_REP_FEED_APPROVAL_CODEC_RECORD_BYTES == 888U,
     "approval codec record layout changed");
 
 static void
@@ -169,7 +169,7 @@ decode_record(const unsigned char *p, struct ip_rep_feed_approval *r,
     if (reviewed_signed <= 0 || next_review_signed <= 0 ||
         (uint64_t)(size_t)max_bytes != max_bytes ||
         (uint64_t)(size_t)max_prefixes != max_prefixes ||
-        p[offset + 7U] != 0)
+        p[offset + 39U] != 0)
         return 0;
 
     r->reviewed_at = (time_t)reviewed_signed;
