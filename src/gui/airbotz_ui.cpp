@@ -1313,42 +1313,50 @@ class AirBotzDashboard final : public QMainWindow {
                         "No hay fuentes comunitarias sin revisar.");
                     return;
                 }
-                if(dialog.exec()!=QDialog::Accepted) return;
-                const QStringList values={source->currentText(),endpoint->text().trimmed(),
-                    group->text().trimmed(),license->text().trimmed(),
-                    attribution->text().trimmed(),reviewer->text().trimmed(),
-                    evidence->text().trimmed(),nextReview->text().trimmed(),
-                    maxBytes->text().trimmed(),maxPrefixes->text().trimmed(),
-                    ttl->text().trimmed()};
-                const QRegularExpression safe("^[A-Za-z0-9_.:/-]+$");
-                for(const QString &value:values) {
-                    if(value.isEmpty() || !safe.match(value).hasMatch()) {
+                for(;;) {
+                    if(dialog.exec()!=QDialog::Accepted) return;
+                    const QStringList values={source->currentText(),endpoint->text().trimmed(),
+                        group->text().trimmed(),license->text().trimmed(),
+                        attribution->text().trimmed(),reviewer->text().trimmed(),
+                        evidence->text().trimmed(),nextReview->text().trimmed(),
+                        maxBytes->text().trimmed(),maxPrefixes->text().trimmed(),
+                        ttl->text().trimmed()};
+                    const QRegularExpression safe("^[A-Za-z0-9_.:/-]+$");
+                    bool valuesValid=true;
+                    for(const QString &value:values) {
+                        if(value.isEmpty() || !safe.match(value).hasMatch()) {
+                            valuesValid=false;
+                            break;
+                        }
+                    }
+                    if(!valuesValid) {
                         QMessageBox::warning(this,"Revisión no válida",
                             "Todos los campos son obligatorios y deben usar caracteres alfanuméricos, punto, guion, guion bajo, dos puntos o barra.");
-                        return;
+                        continue;
                     }
-                }
-                const QByteArray request=("FEED_REVIEW|"+values.join('|')+"|v1").toUtf8();
-                QEventLoop requestLoop;
-                bool requestFinished=false;
-                bool requestSucceeded=false;
-                requestFeedAdmin(request,[&](const QByteArray &line) {
-                    requestFinished=true;
-                    requestSucceeded=line.startsWith("OK ");
-                    adminStatus->setText(QString::fromUtf8(line).trimmed());
-                    if(requestSucceeded) refreshAdminStatus();
-                    requestLoop.quit();
-                });
-                requestLoop.exec();
-                if(!requestFinished) {
-                    QMessageBox::warning(this,"Revisión de feed",
-                        "No se recibió respuesta del daemon. Los datos del formulario se conservan; puedes reintentar.");
-                    return;
-                }
-                if(!requestSucceeded) {
-                    QMessageBox::warning(this,"Revisión de feed",
-                        adminStatus->text()+"\\nLos datos se conservan. Corrige el problema o vuelve a intentarlo.");
-                    return;
+                    const QByteArray request=("FEED_REVIEW|"+values.join('|')+"|v1").toUtf8();
+                    QEventLoop requestLoop;
+                    bool requestFinished=false;
+                    bool requestSucceeded=false;
+                    requestFeedAdmin(request,[&](const QByteArray &line) {
+                        requestFinished=true;
+                        requestSucceeded=line.startsWith("OK ");
+                        adminStatus->setText(QString::fromUtf8(line).trimmed());
+                        if(requestSucceeded) refreshAdminStatus();
+                        requestLoop.quit();
+                    });
+                    requestLoop.exec();
+                    if(!requestFinished) {
+                        QMessageBox::warning(this,"Revisión de feed",
+                            "No se recibió respuesta del daemon. Los datos del formulario se conservan; puedes reintentar.");
+                        continue;
+                    }
+                    if(!requestSucceeded) {
+                        QMessageBox::warning(this,"Revisión de feed",
+                            adminStatus->text()+"\\nLos datos se conservan. Corrige el problema o vuelve a intentarlo.");
+                        continue;
+                    }
+                    break;
                 }
             });
 
