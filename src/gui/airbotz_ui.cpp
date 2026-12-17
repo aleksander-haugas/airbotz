@@ -1169,7 +1169,7 @@ class AirBotzDashboard final : public QMainWindow {
                     [feedStatus,refreshFeedStatus](const QByteArray &line) {
                         feedStatus->setText(QString::fromUtf8(line).trimmed());
                         if(line.startsWith("OK ")) refreshFeedStatus();
-                    });
+                    },32768,30000);
             });
         refreshFeedStatus();
 
@@ -1697,14 +1697,14 @@ class AirBotzDashboard final : public QMainWindow {
         });
         // Startup can issue STATUS, AUDIT_PAGE and VULN_PAGE together.
         // Allow enough time for the daemon to service the initial read-only requests.
-        timer->start(10000);
+        timer->start(timeoutMs);
         const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
 
     void requestFeedAdmin(const QByteArray &command,
         const std::function<void(const QByteArray &)> &done,
-        qsizetype limit=32768) {
+        qsizetype limit=32768, int timeoutMs=10000) {
         auto *sock=new QLocalSocket(this);
         auto *timer=new QTimer(sock);
         timer->setSingleShot(true);
