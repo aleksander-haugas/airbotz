@@ -199,8 +199,8 @@ ip_rep_feed_restore_approved(
         goto done;
 
     if (restored_metadata.prefix_count > prefix_capacity ||
-        ip_rep_feed_parse((const char *)feed, feed_length, prefixes,
-            prefix_capacity, &parsed_count) != 0 ||
+        ip_rep_feed_parse_source(approval->source_id, (const char *)feed,
+            feed_length, prefixes, prefix_capacity, &parsed_count) != 0 ||
         parsed_count != restored_metadata.prefix_count)
         goto done;
 
@@ -261,8 +261,8 @@ ip_rep_feed_restore_approved_optional(
 
     result = -1;
     if (restored_metadata.prefix_count > prefix_capacity ||
-        ip_rep_feed_parse((const char *)feed, feed_length, prefixes,
-            prefix_capacity, &parsed_count) != 0 ||
+        ip_rep_feed_parse_source(approval->source_id, (const char *)feed,
+            feed_length, prefixes, prefix_capacity, &parsed_count) != 0 ||
         parsed_count != restored_metadata.prefix_count)
         goto done;
 
