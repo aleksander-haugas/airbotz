@@ -47,6 +47,30 @@ fake_executor(size_t index, const struct ip_rep_feed_batch_entry *entry,
     return ctx->outcomes[index];
 }
 
+
+struct persist_context {
+    size_t calls;
+    size_t fail_on_call;
+    struct ip_rep_feed_cycle_state durable[4];
+    size_t count;
+};
+
+static int
+fake_persist(const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t count, void *opaque)
+{
+    struct persist_context *ctx = opaque;
+    (void)entries;
+    if (!ctx || !states || count > 4)
+        return -1;
+    ctx->calls++;
+    if (ctx->calls == ctx->fail_on_call)
+        return -1;
+    memcpy(ctx->durable, states, count * sizeof(states[0]));
+    ctx->count = count;
+    return 0;
+}
+
 int
 main(void)
 {
@@ -55,6 +79,7 @@ main(void)
     struct ip_rep_feed_cycle_state states[4] = {{0}};
     size_t selected[3], selected_count = 99, next_cursor = 99;
     struct executor_context executor = {{0}, {0}, 0};
+    struct persist_context persistence = {0};
     size_t executed = 99;
 
     make_approval(&approvals[0], "stamparm_ipsum");
@@ -136,6 +161,27 @@ main(void)
         executor.calls[3] == 3 &&
         states[3].last_result == IP_REP_FEED_CYCLE_SUCCESS,
         "next batch skips retry cooldown and terminal source");
+
+
+    for (size_t i = 0; i < 4; i++)
+        CHECK(ip_rep_feed_cycle_reset(&states[i]) == 0,
+            "reset cycle state before durable batch");
+    executor.call_count = 0;
+    persistence.fail_on_call = 2;
+    executor.outcomes[0] = IP_REP_FEED_CYCLE_SUCCESS;
+    executor.outcomes[1] = IP_REP_FEED_CYCLE_RETRY;
+    executor.outcomes[2] = IP_REP_FEED_CYCLE_SUCCESS;
+    CHECK(ip_rep_feed_cycle_run_batch_durable(entries, states, 4, 3000,
+        3, 0, fake_executor, &executor, fake_persist, &persistence,
+        60, 3600, &executed, &next_cursor) == -1 &&
+        executed == 1 && executor.call_count == 2 &&
+        persistence.calls == 2 && persistence.count == 4 &&
+        persistence.durable[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        persistence.durable[1].last_result == IP_REP_FEED_CYCLE_NONE &&
+        states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        states[1].last_result == IP_REP_FEED_CYCLE_NONE &&
+        states[2].last_result == IP_REP_FEED_CYCLE_NONE,
+        "durable runner stops on persistence failure and rolls back uncommitted outcome");
 
     puts("PASS: feed cycle outcome tracking, terminal gates, bounded retry and fair planning");
     return 0;
