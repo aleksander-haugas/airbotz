@@ -7,7 +7,20 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\n", m); return 1; } } while (0)
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "FAIL: %s\\n", m); return 1; } } while (0)
+
+static enum ip_rep_feed_cycle_result
+integration_executor(size_t index, const struct ip_rep_feed_batch_entry *entry,
+    time_t now, void *context)
+{
+    size_t *calls = context;
+    (void)entry;
+    (void)now;
+    if (index != 0 || !calls)
+        return IP_REP_FEED_CYCLE_INVALID;
+    (*calls)++;
+    return IP_REP_FEED_CYCLE_SUCCESS;
+}
 
 int
 main(void)
@@ -19,7 +32,7 @@ main(void)
     struct ip_rep_feed_approval approvals[3];
     struct ip_rep_feed_batch_entry entries[3];
     struct ip_rep_feed_cycle_state states[3], states_before[3];
-    size_t count = 0;
+    size_t count = 0, executed = 0, next_cursor = 0, executor_calls = 0;
 
     memset(input, 0, sizeof(input));
     strcpy(input[0].source_id, "ipsum_daily");
@@ -134,6 +147,40 @@ main(void)
     memset(output, 0xA5, sizeof(output));
     CHECK(ip_rep_feed_cycle_store_load(output, 2, &count) != 0 && count == 0,
         "corrupt state rejected");
+
+    memset(&approvals[0], 0, sizeof(approvals[0]));
+    strcpy(approvals[0].source_id, "stamparm_ipsum");
+    approvals[0].catalog_contract_revision =
+        ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
+    strcpy(approvals[0].endpoint, "https://example.net/feed.txt");
+    strcpy(approvals[0].independence_group, "ipsum");
+    strcpy(approvals[0].license, "CC-BY-4.0");
+    strcpy(approvals[0].attribution, "feed attribution");
+    strcpy(approvals[0].reviewer, "test reviewer");
+    strcpy(approvals[0].evidence_url, "https://example.net/license");
+    approvals[0].reviewed_at = 1000;
+    approvals[0].next_review_at = 9000;
+    approvals[0].max_bytes = 4096;
+    approvals[0].max_prefixes = 128;
+    approvals[0].ttl_seconds = 3600;
+    approvals[0].download_approved = 1;
+    approvals[0].state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    memset(&entries[0], 0, sizeof(entries[0]));
+    entries[0].approval = &approvals[0];
+    entries[0].refresh_interval_seconds = 1800;
+    memset(&states[0], 0, sizeof(states[0]));
+    CHECK(ip_rep_feed_cycle_run_batch_durable(&entries[0], &states[0], 1,
+        2000, 1, 0, integration_executor, &executor_calls,
+        ip_rep_feed_cycle_store_persist_callback, NULL, 60, 3600,
+        &executed, &next_cursor) == 0 &&
+        executed == 1 && executor_calls == 1 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS,
+        "durable runner commits executor outcome through production store adapter");
+    memset(&states[0], 0, sizeof(states[0]));
+    CHECK(ip_rep_feed_cycle_store_restore(&entries[0], &states[0], 1) == 0 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        states[0].last_success_at == 2000,
+        "durable runner outcome survives a fresh source-keyed restore");
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
