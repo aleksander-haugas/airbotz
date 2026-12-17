@@ -73,7 +73,17 @@ main(void)
     proposed.download_approved = 1;
     CHECK(ip_rep_feed_approval_transition_valid(&current, &proposed, 1500),
         "reviewed record can be explicitly approved for download");
-    proposed.endpoint[0] = 'x';
+    proposed = current;
+    proposed.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
+    proposed.download_approved = 1;
+    proposed.reputation_approved = 1;
+    CHECK(!ip_rep_feed_approval_transition_valid(&current, &proposed, 1500),
+        "reviewed record cannot skip download approval");
+    proposed = current;
+    proposed.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    proposed.download_approved = 1;
+    snprintf(proposed.endpoint, sizeof(proposed.endpoint), "%s",
+        "https://other.example/feed.txt");
     CHECK(!ip_rep_feed_approval_transition_valid(&current, &proposed, 1500),
         "activation cannot silently change reviewed endpoint");
 
