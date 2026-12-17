@@ -169,13 +169,15 @@ main(void)
 
     /*
      * Approval restore normalizes sources to catalogue order:
-     * stamparm_ipsum, iamshab_malicious_ips, criminalip_c2_daily.
-     * Fail the second cycle-state commit: the second source snapshot remains,
-     * while the third source must never be dispatched.
+     * bitwire_ipblocklist, iamshab_malicious_ips, criminalip_c2_daily.
+     * Use generic-format sources so this durable-batch fixture is independent
+     * of the IPsum-specific TSV parser and earlier IPsum cycle state.
      */
+    CHECK(snprintf(endpoint, sizeof(endpoint), "%s/ok", base) <
+        (int)sizeof(endpoint), "build generic batch fixture endpoint");
     batch_approval_init(&batch_approvals[0], "criminalip_c2_daily",
         endpoint, now + 5);
-    batch_approval_init(&batch_approvals[1], "stamparm_ipsum",
+    batch_approval_init(&batch_approvals[1], "bitwire_ipblocklist",
         endpoint, now + 5);
     batch_approval_init(&batch_approvals[2], "iamshab_malicious_ips",
         endpoint, now + 5);
