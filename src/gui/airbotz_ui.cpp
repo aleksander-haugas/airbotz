@@ -1073,6 +1073,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *feedRefresh=new QPushButton("Actualizar");
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
+        auto *adminModeButton=new QPushButton("Administración avanzada");
+        adminModeButton->setCheckable(true);
+        feedHeader->addWidget(adminModeButton);
         feedLayout->addLayout(feedHeader);
         auto *feedTable=new QTableWidget(0,10);
         feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
@@ -1147,11 +1150,8 @@ class AirBotzDashboard final : public QMainWindow {
         adminLayout->setContentsMargins(11,9,11,9);
         adminLayout->setSpacing(6);
         auto *adminHeader=new QHBoxLayout;
-        auto *adminModeButton=new QPushButton("Administración avanzada");
-        adminModeButton->setCheckable(true);
         auto *adminStatus=label("Modo avanzado desactivado",
             "font-size:9px;color:#64748b;");
-        adminHeader->addWidget(adminModeButton);
         adminHeader->addWidget(adminStatus,1);
         auto *adminRefresh=new QPushButton("Actualizar");
         adminHeader->addWidget(adminRefresh);
