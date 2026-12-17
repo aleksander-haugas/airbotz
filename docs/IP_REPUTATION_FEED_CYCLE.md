@@ -2,11 +2,12 @@
 
 ## Status and scope
 
-This document defines the boundary between the implemented feed components and
-any future daemon integration. The cycle planner, executor callbacks, state
-codec, and atomic state store exist and have dedicated tests. The durable batch
-runner persists each outcome before dispatching the next source. None of these
-components is connected to the daemon maintenance loop.
+The cycle planner, executor callbacks, state codec, atomic state store, offline
+recovery coordinator, and durable recovery-to-acquisition batch wrapper exist
+and have dedicated tests. The durable batch runner persists each outcome
+before dispatching the next source. The wrapper connects restored approvals,
+cycle state and snapshot metadata to the approved HTTPS acquisition path.
+None of these components is connected to the daemon maintenance loop.
 
 The built-in candidate catalogue remains inert. Every candidate has download
 and reputation activation disabled. This document does not approve any source,
@@ -77,11 +78,10 @@ The future daemon integration must follow this order:
    Expired, suspended, download-only, malformed or tampered snapshots do not
    contribute.
 
-The cycle-store restore API now distinguishes a missing first-run snapshot
-(return 1 and zero-initialized state) from a corrupt or inaccessible snapshot
-(return -1 without modifying caller state). The daemon does not yet load the approval-policy store or invoke the durable
-runner. Those integrations remain prerequisites, not reasons to weaken the
-restore APIs.
+The recovery coordinator implements this ordered offline restore. The daemon
+does not yet load the approval-policy store or invoke the recovery coordinator
+or durable runner. Those integrations remain prerequisites, not reasons to
+weaken the restore APIs.
 
 ## Per-tick execution and persistence
 
@@ -104,16 +104,25 @@ A future maintenance tick must:
 
 The basic `ip_rep_feed_cycle_run_batch()` callback is explicit and sequential,
 but updates in-memory state without persistence between callbacks; it is not a
-durable transaction boundary. The new
+durable transaction boundary. The
 `ip_rep_feed_cycle_run_batch_durable()` variant accepts an explicit atomic
 full-state persistence callback. After each executor outcome it records the
 result and requires a successful durable save before invoking the next source.
 If persistence fails, it rolls back that source's in-memory state and stops;
 previously persisted outcomes remain committed. Its `executed_count` counts
-only outcomes whose state was durably persisted. The provided `ip_rep_feed_cycle_store_persist_callback()` adapter connects
-the durable runner directly to `ip_rep_feed_cycle_store_save_for_entries()`.
-It passes through every nonzero storage result, including uncertain
-durability, so the runner stops rather than dispatching another source.
+only outcomes whose state was durably persisted. The provided
+`ip_rep_feed_cycle_store_persist_callback()` adapter connects the durable
+runner directly to `ip_rep_feed_cycle_store_save_for_entries()`. It passes
+through every nonzero storage result, including uncertain durability, so the
+runner stops rather than dispatching another source.
+
+The recovery coordinator now also exposes
+`ip_rep_feed_recovery_run_batch_durable()`. It plans from the restored
+approval, cycle and snapshot state, executes the approved acquisition callback,
+updates in-memory snapshot metadata only after successful snapshot persistence,
+and uses the cycle-store persistence adapter for each result. A persistence
+failure stops the batch. This is a callable component-level integration, not
+daemon startup or maintenance-loop integration.
 
 A crash after a feed snapshot is atomically saved but before cycle state is
 saved must be safe: on restart, the refresh scheduler must inspect the valid
@@ -159,13 +168,16 @@ operator decisions.
 
 ## Implementation gates remaining
 
-1. Define and test an explicit, private approval-policy storage/configuration
-   format with source-ID uniqueness and atomic replacement.
-2. Connect the durable runner to the approval store, cycle-state store and
+1. ~~Define and test an explicit, private approval-policy storage/configuration
+   format with source-ID uniqueness and atomic replacement.~~
+2. ~~Connect the durable runner to the approval store, cycle-state store and
    approved acquisition path, with explicit handling of uncertain storage
-   durability.
-3. Test restart recovery, crash windows, approval withdrawal, review expiry,
-   duplicate IDs, corrupt state, storage failures and no-network behavior.
+   durability.~~ The callable recovery batch wrapper is covered by the local
+   HTTPS acquisition integration test.
+3. Complete the combined restart/recovery matrix for approval withdrawal,
+   review expiry, duplicate IDs, corrupt state, storage failures and no-network
+   behavior. Existing focused tests cover the underlying stores, transitions,
+   recovery and failure contracts; any missing combined cases remain here.
 4. Only after those gates pass, propose a separate daemon integration change.
    That change must keep every catalogue candidate inactive unless an operator
    explicitly configures both required approval decisions.
