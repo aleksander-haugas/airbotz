@@ -201,6 +201,8 @@ enum storage_test_crash {
 };
 #ifdef AIRBOTZ_STORAGE_TESTING
 void storage_test_fail_stage(int stage);
+/* Skip matching stage occurrences, then fail once; test builds only. */
+void storage_test_fail_stage_after(int stage, unsigned occurrences);
 void storage_test_crash_stage(int stage);
 #endif
 
