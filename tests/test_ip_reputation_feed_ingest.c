@@ -15,6 +15,7 @@ make_approval(struct ip_rep_feed_approval *a)
 {
     memset(a, 0, sizeof(*a));
     snprintf(a->source_id, sizeof(a->source_id), "stamparm_ipsum");
+    a->catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(a->endpoint, sizeof(a->endpoint), "https://example.net/ipsum.txt");
     snprintf(a->independence_group, sizeof(a->independence_group), "stamparm_original");
     snprintf(a->license, sizeof(a->license), "CC-BY-4.0");
