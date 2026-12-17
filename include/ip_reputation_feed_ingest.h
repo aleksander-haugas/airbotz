@@ -33,4 +33,12 @@ int ip_rep_feed_restore_approved(
     struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
     size_t *prefix_count);
 
+/* Optional restore: 0 loaded, 1 snapshot absent, -1 invalid, expired or I/O.
+ * Outputs are cleared for both non-success results. */
+int ip_rep_feed_restore_approved_optional(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata,
+    struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
+    size_t *prefix_count);
+
 #endif
