@@ -1026,7 +1026,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBannerLayout->addWidget(label("CONSULTA REAL · FASE 1",
             "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
         auto *reputationBannerText=label(
-            "GeoIP, RDAP, DNS inverso y WHOIS clásico. DNSBL, Tor e I2P aún están pendientes de integración.",
+            "GeoIP, RDAP, DNS inverso y WHOIS clásico, junto con feeds IP aprobados y su estado de actualización.",
             "font-size:10px;color:#64748b;");
         reputationBannerText->setWordWrap(true);
         reputationBannerLayout->addWidget(reputationBannerText,1);
@@ -1055,6 +1055,78 @@ class AirBotzDashboard final : public QMainWindow {
         addReputationMetric(2,"TOR EXIT NODES","—","Integración pendiente","#7c3aed");
         addReputationMetric(3,"I2P","—","Integración pendiente","#0f766e");
         reputationLayout->addLayout(reputationMetrics);
+
+        auto *feedPanel=panel();
+        auto *feedLayout=new QVBoxLayout(feedPanel);
+        feedLayout->setContentsMargins(11,9,11,9);
+        feedLayout->setSpacing(5);
+        auto *feedHeader=new QHBoxLayout;
+        feedHeader->addWidget(label("FUENTES DE REPUTACIÓN IP · FEEDS",
+            "font-size:10px;font-weight:800;color:#334155;"));
+        feedHeader->addStretch();
+        auto *feedStatus=label("Consultando estado local…",
+            "font-size:9px;color:#64748b;");
+        feedHeader->addWidget(feedStatus);
+        feedLayout->addLayout(feedHeader);
+        auto *feedTable=new QTableWidget(0,8);
+        feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
+            "ÚLTIMO CICLO","FALLOS","ÚLTIMO ÉXITO","SNAPSHOT"});
+        feedTable->verticalHeader()->hide();
+        feedTable->setShowGrid(false);
+        feedTable->setAlternatingRowColors(true);
+        feedTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        feedTable->setSelectionMode(QAbstractItemView::NoSelection);
+        feedTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+        feedTable->horizontalHeader()->setStretchLastSection(true);
+        feedTable->verticalHeader()->setDefaultSectionSize(27);
+        feedTable->setMinimumHeight(72);
+        feedLayout->addWidget(feedTable);
+        reputationLayout->addWidget(feedPanel);
+
+        auto refreshFeedStatus=[this,feedTable,feedStatus] {
+            feedStatus->setText("Actualizando…");
+            requestIpc("IP_REPUTATION_FEEDS_PAGE",
+                [feedTable,feedStatus](const QByteArray &line) {
+                    if(!line.startsWith("OK ")) {
+                        feedStatus->setText(QString::fromUtf8(line).trimmed());
+                        feedTable->setRowCount(0);
+                        return;
+                    }
+                    const auto fields=ipcFields(line);
+                    bool countOk=false;
+                    const int count=fields.value("feed_count").toInt(&countOk);
+                    if(!countOk || count<0 || count>32) {
+                        feedStatus->setText("Respuesta IPC no válida");
+                        feedTable->setRowCount(0);
+                        return;
+                    }
+                    feedTable->setRowCount(0);
+                    for(int i=0;i<count;i++) {
+                        const QString raw=fields.value(QString("feed%1").arg(i));
+                        const QStringList values=raw.split(',');
+                        if(values.size()!=11) continue;
+                        const int row=feedTable->rowCount();
+                        feedTable->insertRow(row);
+                        const QStringList display={
+                            values.at(0),values.at(1),
+                            values.at(2)=="1"?"Sí":"No",
+                            values.at(3)=="1"?"Sí":"No",
+                            values.at(4),values.at(5),
+                            values.at(7)=="0"?"Nunca":
+                                QDateTime::fromSecsSinceEpoch(values.at(7).toLongLong()).toString("yyyy-MM-dd HH:mm"),
+                            values.at(9)=="VALID"?
+                                QString("Válido · %1 prefijos").arg(values.at(10)):
+                                values.at(9)
+                        };
+                        for(int col=0;col<display.size();col++)
+                            feedTable->setItem(row,col,new QTableWidgetItem(display.at(col)));
+                    }
+                    feedStatus->setText(count==0?
+                        "Sin política de feeds aprobada":
+                        QString("%1 fuente(s) · solo lectura").arg(count));
+                },16384);
+        };
+        refreshFeedStatus();
 
         auto *lookupPanel=panel();
         auto *lookupLayout=new QVBoxLayout(lookupPanel);
@@ -4283,6 +4355,11 @@ public:
         QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageNetworkFirewall && index==5) refreshFirewallPage();
         });
+        QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,
+            [this,refreshFeedStatus](int index) {
+                if(pages && pages->currentIndex()==PageNetworkFirewall && index==4)
+                    refreshFeedStatus();
+            });
         QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
         });
