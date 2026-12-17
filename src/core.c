@@ -7,6 +7,7 @@
 #include "address_manager.h"
 #include "ipc.h"
 #include "readonly_ipc.h"
+#include "feed_admin_ipc.h"
 #include "logger.h"
 #include "pf.h"
 #include "ssh.h"
@@ -30,6 +31,8 @@
 #include "ip_reputation_pending.h"
 #include "ip_reputation_discovery.h"
 #include "ip_reputation_feed_recovery.h"
+#include "ip_reputation_feed_catalog.h"
+#include "ip_reputation_feed_approval.h"
 #include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
 
@@ -77,6 +80,7 @@ static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
 static int readonly_ipc_ready;
+static int feed_admin_ipc_ready;
 static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
@@ -11464,6 +11468,91 @@ readonly_ip_reputation_feeds(char *response, size_t response_size)
     return 0;
 }
 
+static const char *
+feed_admin_approval_state_name(enum ip_rep_feed_approval_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_APPROVAL_REVIEWED: return "REVIEWED";
+    case IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED: return "DOWNLOAD_APPROVED";
+    case IP_REP_FEED_APPROVAL_REPUTATION_APPROVED: return "REPUTATION_APPROVED";
+    case IP_REP_FEED_APPROVAL_SUSPENDED: return "SUSPENDED";
+    default: return "UNREVIEWED";
+    }
+}
+
+/* This endpoint is deliberately separate from the dashboard's read-only IPC.
+ * Mutating commands are added only through the explicit approval workflow. */
+static int
+handle_feed_admin_request(const char *request, char *response,
+                          size_t response_size, void *context)
+{
+    size_t i, j, count = 0, used;
+    int n;
+
+    (void)context;
+    if (!request || strcmp(request, "FEED_ADMIN_STATUS") != 0 ||
+        !response || response_size == 0)
+        return -1;
+
+    n = snprintf(response, response_size, "OK admin=1 policy=%s feed_count=",
+        ip_rep_feed_policy_restored ? "RESTORED" : "NOT_CONFIGURED");
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+    for (i = 0; i < ip_rep_feed_catalog_count(); i++) {
+        const struct ip_rep_feed_candidate *candidate =
+            ip_rep_feed_catalog_get(i);
+        const struct ip_rep_feed_approval *approval = NULL;
+        const char *state = "UNREVIEWED";
+        int download = 0, reputation = 0;
+
+        if (!candidate ||
+            candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+            continue;
+        for (j = 0; j < ip_rep_feed_recovery.approval_count; j++) {
+            if (strcmp(ip_rep_feed_recovery.approvals[j].source_id,
+                       candidate->source_id) == 0) {
+                approval = &ip_rep_feed_recovery.approvals[j];
+                break;
+            }
+        }
+        if (approval) {
+            state = feed_admin_approval_state_name(approval->state);
+            download = approval->download_approved;
+            reputation = approval->reputation_approved;
+        }
+        n = snprintf(response + used, response_size - used,
+            "%sfeed%zu=%s,%s,%d,%d",
+            count == 0 ? "" : " ", count, candidate->source_id, state,
+            download, reputation);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+        count++;
+    }
+    n = snprintf(response + used, response_size - used, "\n");
+    if (n < 0 || (size_t)n >= response_size - used)
+        return -1;
+
+    /* Insert the count into the reserved field without moving the records. */
+    {
+        char *field = strstr(response, "feed_count=");
+        char *records = strstr(response, " feed0=");
+        char count_text[16];
+        size_t prefix, suffix;
+        int count_length = snprintf(count_text, sizeof(count_text), "%zu", count);
+        if (!field || count_length < 0 ||
+            (size_t)count_length >= sizeof(count_text))
+            return -1;
+        prefix = (size_t)(field - response) + strlen("feed_count=");
+        suffix = records ? (size_t)(records - response) : strlen(response) - 1U;
+        memmove(response + prefix + (size_t)count_length,
+                response + suffix, strlen(response + suffix) + 1U);
+        memcpy(response + prefix, count_text, (size_t)count_length);
+    }
+    return 0;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
@@ -12796,7 +12885,8 @@ core_init(const char *path)
 
     /* A second initialization would overwrite saved handlers and live state. */
     if (sigint_handler_ready || sigterm_handler_ready || logger_ready ||
-        pf_ready || ssh_ready || ipc_ready || readonly_ipc_ready)
+        pf_ready || ssh_ready || ipc_ready || readonly_ipc_ready ||
+        feed_admin_ipc_ready)
         return -1;
 
     stopping = 0;
@@ -12823,6 +12913,7 @@ core_init(const char *path)
     ssh_ready = 0;
     ipc_ready = 0;
     readonly_ipc_ready = 0;
+    feed_admin_ipc_ready = 0;
     abuseipdb_worker_ready = 0;
     spamhaus_dqs_worker_ready = 0;
     network_capture_shutdown();
@@ -13072,6 +13163,23 @@ core_init(const char *path)
         logger_log("INFO", "Dashboard read-only socket ready for UID %u",
                    cfg.readonly_socket_uid);
     }
+    if (cfg.feed_admin_uid != 0) {
+        char admin_path[104];
+        int path_length = snprintf(admin_path, sizeof(admin_path),
+            "/var/run/airbotz-feed-admin-%u.sock", cfg.feed_admin_uid);
+        if (path_length < 0 || (size_t)path_length >= sizeof(admin_path) ||
+            feed_admin_ipc_init(admin_path, (uid_t)cfg.feed_admin_uid,
+                handle_feed_admin_request, NULL) != 0) {
+            logger_log("ERROR",
+                "Cannot create feed administration socket for configured UID %u",
+                cfg.feed_admin_uid);
+            core_shutdown();
+            return -1;
+        }
+        feed_admin_ipc_ready = 1;
+        logger_log("INFO", "Feed administration socket ready for UID %u",
+                   cfg.feed_admin_uid);
+    }
 
     logger_log("INFO",
         "Persistence restored: %zu permanent, %zu temporary IPs",
@@ -13103,6 +13211,8 @@ core_run(void)
             logger_log("ERROR", "Control socket processing failed");
         if (readonly_ipc_ready && readonly_ipc_process() != 0)
             logger_log("ERROR", "Dashboard read-only socket processing failed");
+        if (feed_admin_ipc_ready && feed_admin_ipc_process() != 0)
+            logger_log("ERROR", "Feed administration socket processing failed");
         audit_worker_launch_pending();
         if (ip_rep_history_ready) {
             ip_reputation_discovery_tick();
@@ -13157,6 +13267,10 @@ core_shutdown(void)
     if (readonly_ipc_ready) {
         readonly_ipc_shutdown();
         readonly_ipc_ready = 0;
+    }
+    if (feed_admin_ipc_ready) {
+        feed_admin_ipc_shutdown();
+        feed_admin_ipc_ready = 0;
     }
     if (abuseipdb_worker_ready) {
         abuseipdb_worker_shutdown();
