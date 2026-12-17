@@ -275,14 +275,22 @@ requires an intentional daemon restart. Do not copy a sample UID: obtain the
 account's actual value with `id -u`.
 
 The closed request surface is limited to `FEED_ADMIN_STATUS`, `FEED_REVIEW`,
-and `FEED_TRANSITION`. Review records start with no permissions. The only
-transitions exposed are download approval, reputation approval, withdrawal,
-and suspension. Re-review is allowed only from SUSPENDED and creates a fresh
-review record with permissions cleared. Each accepted mutation is audited and
-persisted through the approval store; policy recovery is then reloaded. The
-GUI cannot select arbitrary commands, edit the daemon configuration, or
-change PF. All feeds remain unapproved until an operator explicitly reviews
-and approves them.
+`FEED_TRANSITION` and `FEED_REFRESH_NOW`. Review records start with no
+permissions. The only transitions exposed are download approval, reputation
+approval, withdrawal, and suspension. Re-review is allowed only from SUSPENDED
+and creates a fresh review record with permissions cleared. Each accepted
+policy mutation is audited and persisted through the approval store; policy
+recovery is then reloaded.
+
+The Reputation IP feed table allows selecting one source and pressing
+**Actualizar ahora** beside the read-only **Actualizar** button. This explicit
+administrator request bypasses the normal refresh interval and previous
+terminal cycle result for that source only, but still requires a current,
+valid download approval. It runs the same bounded HTTPS download, validation,
+snapshot persistence and durable cycle-state recording as automatic refresh.
+The result is audited and returned to the GUI. It does not grant approval,
+activate unapproved sources, change PF or refresh other feeds. The GUI cannot
+select arbitrary commands or edit daemon configuration.
 
 ### 12.4 Operations deliberately unavailable to the GUI
 
