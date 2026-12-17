@@ -56,7 +56,7 @@ main(void)
     char batch_feed[256];
     size_t batch_feed_length = 0;
     size_t executed = 0, cursor = 0;
-    int batch_result;
+    int batch_result, third_snapshot_result;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char restored[256];
     size_t count = 0, restored_length = 0;
@@ -208,8 +208,13 @@ main(void)
         batch_feed, sizeof(batch_feed), &batch_feed_length) == 0 &&
         batch_feed_length > 0,
         "second source snapshot remains recoverable despite cycle-state commit failure");
-    CHECK(ip_rep_feed_snapshot_load("iamshab_malicious_ips", &loaded,
-        batch_feed, sizeof(batch_feed), &batch_feed_length) == -1,
+    third_snapshot_result = ip_rep_feed_snapshot_load(
+        "iamshab_malicious_ips", &loaded, batch_feed, sizeof(batch_feed),
+        &batch_feed_length);
+    if (third_snapshot_result != -1)
+        fprintf(stderr, "feed batch diagnostic: third_snapshot_result=%d length=%zu source=%s\\n",
+            third_snapshot_result, batch_feed_length, loaded.source_id);
+    CHECK(third_snapshot_result == -1,
         "third source was not dispatched after persistence failure");
     memset(batch_persisted, 0, sizeof(batch_persisted));
     CHECK(ip_rep_feed_cycle_store_restore(recovery.entries, batch_persisted,
