@@ -1706,8 +1706,25 @@ class AirBotzDashboard final : public QMainWindow {
                 if(newline>=0) finish(data->left(newline));
             });
         QObject::connect(sock,&QLocalSocket::errorOccurred,sock,
-            [finish](QLocalSocket::LocalSocketError) {
-                finish("ERROR feed administration unavailable; check feed_admin_uid");
+            [sock,data,finish,completed](QLocalSocket::LocalSocketError error) {
+                if(error==QLocalSocket::RemoteHostClosedError) {
+                    if(!*completed) {
+                        data->append(sock->readAll());
+                        const qsizetype newline=data->indexOf('\\n');
+                        if(newline>=0) finish(data->left(newline));
+                    }
+                    return;
+                }
+                finish(QByteArray("ERROR conexión administrativa: ")+
+                    sock->errorString().toUtf8());
+            });
+        QObject::connect(sock,&QLocalSocket::disconnected,sock,
+            [sock,data,finish,completed] {
+                if(*completed) return;
+                data->append(sock->readAll());
+                const qsizetype newline=data->indexOf('\\n');
+                if(newline>=0) finish(data->left(newline));
+                else finish("ERROR el daemon cerró el canal sin enviar respuesta");
             });
         QObject::connect(timer,&QTimer::timeout,sock,[sock,finish] {
             finish("ERROR feed administration timeout");
