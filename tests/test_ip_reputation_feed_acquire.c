@@ -172,7 +172,7 @@ main(void)
      * snapshot write + cycle save for source 1, snapshot write + failed
      * cycle save for source 2. Source 3 must never be dispatched.
      */
-    batch_approval_init(&batch_approvals[0], "stamparm_ipsum",
+    batch_approval_init(&batch_approvals[0], "criminalip_c2_daily",
         endpoint, now + 5);
     batch_approval_init(&batch_approvals[1], "bitwire_ipblocklist",
         endpoint, now + 5);
@@ -191,7 +191,7 @@ main(void)
     batch_result = ip_rep_feed_recovery_run_batch_durable(&recovery,
         now + 10, 3, 0, 30, 3600, &executed, &cursor);
     if (batch_result != -1 || executed != 1)
-        fprintf(stderr, "feed batch diagnostic: result=%d executed=%zu cursor=%zu states=%d,%d,%d snapshots=%d,%d,%d\\n",
+        fprintf(stderr, "feed batch diagnostic: result=%d executed=%zu cursor=%zu states=%d,%d,%d snapshots=%d,%d,%d\n",
             batch_result, executed, cursor,
             recovery.cycle_states[0].last_result,
             recovery.cycle_states[1].last_result,
