@@ -90,6 +90,20 @@ main(void)
         states[2].last_success_at == 1300,
         "source-keyed state round trip");
 
+    states[0].last_result = IP_REP_FEED_CYCLE_RETRY;
+    states[0].consecutive_failures = 1;
+    states[0].last_attempt_at = 1400;
+    states[0].retry_after = 1460;
+    CHECK(ip_rep_feed_cycle_store_persist_callback(entries, states, 3,
+        NULL) == 0,
+        "durable runner adapter saves full cycle state through atomic store");
+    memset(states, 0, sizeof(states));
+    CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == 0 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_RETRY &&
+        states[0].retry_after == 1460 &&
+        states[2].last_result == IP_REP_FEED_CYCLE_SUCCESS,
+        "durable runner adapter state survives store restore");
+
     CHECK(unlink(snapshot_path) == 0, "remove cycle state for first-run test");
     memset(states, 0x5A, sizeof(states));
     CHECK(ip_rep_feed_cycle_store_restore(entries, states, 3) == 1 &&
