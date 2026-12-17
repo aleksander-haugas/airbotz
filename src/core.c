@@ -11822,7 +11822,9 @@ feed_admin_refresh_now(const char *request, char *response,
 {
     char copy[128], *fields[3], actor[32];
     enum ip_rep_feed_cycle_result result = IP_REP_FEED_CYCLE_NONE;
-    size_t prefix_count = 0;
+    size_t prefix_count = 0, i;
+    enum ip_rep_feed_approval_state approval_state =
+        IP_REP_FEED_APPROVAL_UNREVIEWED;
     time_t now = time(NULL);
     int n;
 
@@ -11840,21 +11842,25 @@ feed_admin_refresh_now(const char *request, char *response,
         strcmp(fields[2], "v1") != 0)
         return -1;
 
+    for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+        if (strcmp(ip_rep_feed_recovery.approvals[i].source_id, fields[1]) == 0) {
+            approval_state = ip_rep_feed_recovery.approvals[i].state;
+            break;
+        }
+    }
     n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
     if (n < 0 || (size_t)n >= sizeof(actor))
         return -1;
     if (ip_rep_feed_recovery_refresh_source_durable(&ip_rep_feed_recovery,
             fields[1], now, &result, &prefix_count) != 0) {
         (void)ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
-            fields[1], IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
-            IP_REP_FEED_APPROVAL_REPUTATION_APPROVED, "REJECTED_OR_FAILED");
+            fields[1], approval_state, approval_state, "REJECTED_OR_FAILED");
         (void)snprintf(response, response_size,
             "ERROR manual refresh rejected or could not be persisted\n");
         return -1;
     }
     if (ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
-            fields[1], IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
-            IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
+            fields[1], approval_state, approval_state,
             feed_admin_cycle_result_name(result)) != 0) {
         (void)snprintf(response, response_size,
             "ERROR refresh completed but audit record failed\n");
