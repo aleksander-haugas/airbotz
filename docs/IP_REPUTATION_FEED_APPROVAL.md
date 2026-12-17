@@ -107,6 +107,23 @@ create an operator identity, authenticate a caller, log an audit event, or
 activate a source. Those controls are required in a future administrative
 interface. Its dedicated test is included in `make test`.
 
+## Durable decision audit
+
+The approval audit writer emits structured `AUDIT` records through the
+configured logger's synchronous write path. Each event records the actor token,
+action, source ID, old state, new state and outcome. Fields are restricted to
+ASCII token characters so newline or delimiter injection cannot forge records.
+The logger flushes and calls `fsync`; a failed write is returned to the caller
+and must prevent the associated approval mutation.
+
+This component does not authenticate the actor, authorize an action, mutate
+approval records, or provide tamper-evident remote storage. The actor identity
+must come from a separately authenticated administrative boundary, not from
+untrusted command text. The shared logger destination must be configured as a
+private, owner-only file. The dedicated test verifies durable writes and
+rejection of malformed tokens. Administrative workflow and daemon integration
+remain separate work.
+
 ## Failure and expiry
 
 - A failed refresh never overwrites a valid snapshot.
