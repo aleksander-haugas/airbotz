@@ -51,7 +51,7 @@ main(void)
     size_t restored_approval_count = 0, reputation_groups = 0;
     struct ip_rep_feed_metadata feed_metadata;
     struct ip_rep_feed_store reputation_store;
-    const char recovered_feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char recovered_feed[] = "192.0.2.7\t3\n192.0.2.8\t2\n";
     const char withdrawn_feed[] = "198.51.100.0/24\n";
 
     memset(input, 0, sizeof(input));
