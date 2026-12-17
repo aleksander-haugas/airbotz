@@ -54,6 +54,14 @@ main(void)
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
 
+    memset(&loaded, 0xa5, sizeof(loaded));
+    memset(prefixes, 0xa5, sizeof(prefixes));
+    count = 99;
+    CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
+        prefixes, 8, &count) == 1 && count == 0 &&
+        loaded.source_id[0] == '\\0' && prefixes[0].family == 0,
+        "distinguish absent first-run snapshot and clear outputs");
+
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, valid,
         sizeof(valid) - 1U, &metadata, &count) == 0,
         "validate and persist approved feed");
@@ -87,6 +95,9 @@ main(void)
         "prepare expected canonical network addresses");
     CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
         8, &count) == 0, "restore approved snapshot as parsed prefixes");
+    CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
+        prefixes, 8, &count) == 0,
+        "optional restore loads a valid approved snapshot");
     CHECK(count == 2 && loaded.prefix_count == 2,
         "restored prefix count matches provenance");
     CHECK(prefixes[0].family == AF_INET &&
