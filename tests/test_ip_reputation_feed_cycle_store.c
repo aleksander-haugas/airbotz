@@ -227,6 +227,22 @@ main(void)
         restored_states[1].last_success_at == 2000,
         "joint approval and cycle recovery remains correct after entry reorder");
 
+    CHECK(ip_rep_feed_approval_store_save(&approvals[0], 1, 2001) == 0,
+        "persist explicit withdrawal of the second feed approval");
+    memset(restored_approvals, 0, sizeof(restored_approvals));
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
+        &restored_approval_count, 2002) == 0 &&
+        restored_approval_count == 1 &&
+        !strcmp(restored_approvals[0].source_id, "stamparm_ipsum"),
+        "withdrawn feed is absent from restored approval policy");
+    memset(restored_entries, 0, sizeof(restored_entries));
+    restored_entries[0].approval = &restored_approvals[0];
+    memset(restored_states, 0x5A, sizeof(restored_states));
+    CHECK(ip_rep_feed_cycle_store_restore(restored_entries, restored_states, 1) == 0 &&
+        restored_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        restored_states[0].last_success_at == 2000,
+        "withdrawn feed cycle state is not restored into remaining approved set");
+
     memset(restored_approvals, 0x5A, sizeof(restored_approvals));
     CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
         &restored_approval_count, 9000) == -1 &&
