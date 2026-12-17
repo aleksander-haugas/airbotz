@@ -52,8 +52,9 @@ main(void)
     struct ip_rep_feed_approval approvals[2];
     struct ip_rep_feed_batch_entry entries[2];
     struct ip_rep_feed_cycle_state states[2];
-    struct ip_rep_feed_recovery recovery;
+    struct ip_rep_feed_recovery recovery, blocked_recovery;
     struct ip_rep_feed_refresh_plan plan;
+    size_t blocked_executed = 0, blocked_cursor = 0;
     struct ip_rep_feed_metadata metadata;
     size_t prefixes = 0, groups = 0;
     int result;
@@ -187,12 +188,32 @@ main(void)
             IP_REP_FEED_RECOVERY_SNAPSHOT_INVALID,
         "corrupt cycle state aborts recovery without replacing prior result");
 
+    ip_rep_feed_recovery_init(&blocked_recovery);
+    CHECK(ip_rep_feed_recovery_restore(&blocked_recovery, 2103, 1800) == -1 &&
+        blocked_recovery.approval_count == 0,
+        "fresh recovery rejects corrupt cycle state before batch setup");
+    CHECK(ip_rep_feed_recovery_run_batch_durable(&blocked_recovery, 2103,
+        2, 0, 30, 3600, &blocked_executed, &blocked_cursor) == -1 &&
+        blocked_executed == 0 && blocked_cursor == 0,
+        "corrupt cycle state cannot dispatch acquisition after restart");
+    ip_rep_feed_recovery_destroy(&blocked_recovery);
+
     CHECK(storage_save_ip_reputation_feed_snapshot("approvals",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "corrupt persisted approval policy");
     CHECK(ip_rep_feed_recovery_restore(&recovery, 2104, 1800) == -1 &&
         recovery.approval_count == 2,
         "corrupt approval policy aborts recovery without replacing prior result");
+
+    ip_rep_feed_recovery_init(&blocked_recovery);
+    CHECK(ip_rep_feed_recovery_restore(&blocked_recovery, 2104, 1800) == -1 &&
+        blocked_recovery.approval_count == 0,
+        "fresh recovery rejects corrupt approval policy before batch setup");
+    CHECK(ip_rep_feed_recovery_run_batch_durable(&blocked_recovery, 2104,
+        2, 0, 30, 3600, &blocked_executed, &blocked_cursor) == -1 &&
+        blocked_executed == 0 && blocked_cursor == 0,
+        "corrupt approval policy cannot dispatch acquisition after restart");
+    ip_rep_feed_recovery_destroy(&blocked_recovery);
 
     CHECK(unlink(approval_path) == 0, "remove approval file for first-run case");
     CHECK(ip_rep_feed_recovery_restore(&recovery, 2105, 1800) == 1 &&
