@@ -11694,13 +11694,13 @@ feed_admin_review(const char *request, char *response, size_t response_size)
                 ip_rep_feed_recovery.approval_count) != 0) {
             ip_rep_feed_policy_restored = 0;
             (void)snprintf(response, response_size,
-                "ERROR review saved but cycle reset could not be persisted; refresh disabled\\n");
+                "ERROR review saved but cycle reset could not be persisted; refresh disabled\n");
             return -1;
         }
     }
     ip_rep_feed_policy_restored = 1;
     (void)snprintf(response, response_size,
-        "OK reviewed source=%s state=REVIEWED permissions=NONE\\n",
+        "OK reviewed source=%s state=REVIEWED permissions=NONE\n",
         proposed.source_id);
     return 0;
 }
