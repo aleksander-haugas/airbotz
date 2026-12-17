@@ -46,6 +46,7 @@ nav:
       - SSH security: SSH_SECURITY_GUIDE.md
       - IP reputation feed approval: IP_REPUTATION_FEED_APPROVAL.md
       - IP reputation feed cycle: IP_REPUTATION_FEED_CYCLE.md
+      - IP reputation feed recovery: IP_REPUTATION_FEED_RECOVERY.md
       - PF operations: PF_OPERATOR_CONTRACT.md
       - Service discovery: SERVICE_DISCOVERY.md
       - BSM audit inventory: BSM_AUDIT_INVENTORY.md
