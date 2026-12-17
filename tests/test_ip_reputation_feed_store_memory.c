@@ -150,6 +150,20 @@ main(void)
         "reload first current approved snapshot for removal test");
     CHECK(ip_rep_feed_store_load_approved(&store, &second_approval, 1100) == 0,
         "reload second current approved snapshot for removal test");
+
+    approval.next_review_at = 1150;
+    CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1100) == 0,
+        "load source with a near-term approval review deadline");
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1150,
+        &groups) == 0 && groups == 1,
+        "expired approval is excluded from lookups even before cleanup");
+    CHECK(ip_rep_feed_store_expire(&store, 1150) == 1 &&
+        ip_rep_feed_store_source_count(&store) == 1 &&
+        ip_rep_feed_store_prefix_count(&store) == 2,
+        "approval expiry removes its source and releases its prefixes");
+    approval.next_review_at = 5000;
+    CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1150) == 0,
+        "reload source after explicit approval renewal");
     CHECK(ip_rep_feed_store_remove(&store, approval.source_id) == 0 &&
         ip_rep_feed_store_source_count(&store) == 1 &&
         ip_rep_feed_store_prefix_count(&store) == 2,
