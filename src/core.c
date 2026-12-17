@@ -35,6 +35,7 @@
 #include "ip_reputation_feed_approval.h"
 #include "ip_reputation_feed_approval_store.h"
 #include "ip_reputation_feed_approval_audit.h"
+#include "ip_reputation_feed_approval_transition.h"
 #include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
 
@@ -11636,6 +11637,110 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     return 0;
 }
 
+static int
+feed_admin_transition(const char *request, char *response,
+    size_t response_size)
+{
+    char copy[256], *fields[3], *saveptr = NULL, *token;
+    struct ip_rep_feed_approval records[IP_REP_FEED_RECOVERY_MAX_SOURCES];
+    struct ip_rep_feed_approval proposed;
+    const char *action;
+    enum ip_rep_feed_approval_state old_state, new_state;
+    size_t count, i;
+    time_t now = time(NULL);
+    char actor[32];
+    int n;
+
+    if (!request || strlen(request) >= sizeof(copy) || now <= 0)
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    token = strtok_r(copy, "|", &saveptr);
+    for (i = 0; i < 3; i++) {
+        fields[i] = strtok_r(NULL, "|", &saveptr);
+        if (!fields[i])
+            return -1;
+    }
+    if (strtok_r(NULL, "|", &saveptr) != NULL ||
+        !token || strcmp(token, "FEED_TRANSITION") != 0 ||
+        !feed_admin_token_valid(fields[0], IP_REP_FEED_CATALOG_ID_LEN) ||
+        !feed_admin_token_valid(fields[1], 32) ||
+        strcmp(fields[2], "v1") != 0 || !ip_rep_feed_policy_restored)
+        return -1;
+
+    count = ip_rep_feed_recovery.approval_count;
+    if (count == 0 || count > IP_REP_FEED_RECOVERY_MAX_SOURCES)
+        return -1;
+    memcpy(records, ip_rep_feed_recovery.approvals,
+        count * sizeof(records[0]));
+    for (i = 0; i < count; i++)
+        if (strcmp(records[i].source_id, fields[0]) == 0)
+            break;
+    if (i == count) {
+        (void)snprintf(response, response_size, "ERROR source not reviewed\n");
+        return -1;
+    }
+
+    proposed = records[i];
+    old_state = proposed.state;
+    action = fields[1];
+    if (strcmp(action, "APPROVE_DOWNLOAD") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "APPROVE_REPUTATION") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 1;
+    } else if (strcmp(action, "WITHDRAW_REPUTATION") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "WITHDRAW_ALL") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_REVIEWED;
+        proposed.download_approved = 0;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "SUSPEND") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_SUSPENDED;
+        proposed.download_approved = 0;
+        proposed.reputation_approved = 0;
+    } else {
+        return -1;
+    }
+    proposed.state = new_state;
+    if (!ip_rep_feed_approval_transition_valid(&records[i], &proposed, now)) {
+        (void)snprintf(response, response_size,
+            "ERROR transition not permitted from %s\n",
+            feed_admin_approval_state_name(old_state));
+        return -1;
+    }
+
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor) ||
+        ip_rep_feed_approval_audit_log(actor, action, proposed.source_id,
+            old_state, new_state, "REQUESTED") != 0) {
+        (void)snprintf(response, response_size, "ERROR audit unavailable\n");
+        return -1;
+    }
+    records[i] = proposed;
+    if (ip_rep_feed_approval_store_save(records, count, now) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR approval persistence failed\n");
+        return -1;
+    }
+    if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
+        ip_rep_feed_policy_restored = 0;
+        (void)snprintf(response, response_size,
+            "ERROR policy saved but recovery failed; refresh disabled\n");
+        return -1;
+    }
+    ip_rep_feed_policy_restored = 1;
+    (void)snprintf(response, response_size,
+        "OK source=%s state=%s download=%d reputation=%d\n",
+        proposed.source_id, feed_admin_approval_state_name(new_state),
+        proposed.download_approved, proposed.reputation_approved);
+    return 0;
+}
+
 /* Dedicated authenticated endpoint; only closed, validated feed-policy
  * operations are accepted here. It is not the dashboard read-only channel. */
 static int
@@ -11650,6 +11755,8 @@ handle_feed_admin_request(const char *request, char *response,
         return -1;
     if (strncmp(request, "FEED_REVIEW|", 12) == 0)
         return feed_admin_review(request, response, response_size);
+    if (strncmp(request, "FEED_TRANSITION|", 16) == 0)
+        return feed_admin_transition(request, response, response_size);
     if (strcmp(request, "FEED_ADMIN_STATUS") != 0)
         return -1;
 
