@@ -59,6 +59,28 @@ int ip_rep_feed_cycle_run_batch(
     unsigned base_delay_seconds, unsigned max_delay_seconds,
     size_t *executed_count, size_t *next_cursor);
 
+/*
+ * Durable variant: after each executor outcome, persist the complete state
+ * set before dispatching the next source. The persistence callback must use
+ * an atomic full-set replacement and return zero only when durable. On a
+ * persistence error, the current in-memory source state is rolled back and
+ * the batch stops; earlier committed outcomes remain intact. executed_count
+ * counts only outcomes whose state was durably persisted.
+ */
+typedef int (*ip_rep_feed_cycle_persist_fn)(
+    const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    void *context);
+
+int ip_rep_feed_cycle_run_batch_durable(
+    const struct ip_rep_feed_batch_entry *entries,
+    struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    time_t now, size_t max_dispatch, size_t start_cursor,
+    ip_rep_feed_cycle_executor_fn executor, void *executor_context,
+    ip_rep_feed_cycle_persist_fn persist, void *persist_context,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    size_t *executed_count, size_t *next_cursor);
+
 /* Explicitly re-enables a terminal source after its policy/configuration changes. */
 int ip_rep_feed_cycle_reset(struct ip_rep_feed_cycle_state *state);
 
