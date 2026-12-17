@@ -113,6 +113,7 @@ store_load_approved_internal(struct ip_rep_feed_store *store,
     size_t count = 0, i, slot = IP_REP_FEED_STORE_MAX_SOURCES;
     size_t old_count = 0, new_total;
     int result = -1;
+    int snapshot_result = 0;
 
     if (!store || !approval || now <= 0 ||
         !source_id_valid(approval->source_id))
@@ -133,14 +134,19 @@ store_load_approved_internal(struct ip_rep_feed_store *store,
     if (!prefixes)
         return -1;
 
-    result = optional ? ip_rep_feed_restore_approved_optional(approval,
-        now, &metadata, prefixes, approval->max_prefixes, &count) :
+    snapshot_result = optional ? ip_rep_feed_restore_approved_optional(
+        approval, now, &metadata, prefixes, approval->max_prefixes, &count) :
         ip_rep_feed_restore_approved(approval, now, &metadata, prefixes,
             approval->max_prefixes, &count);
-    if (result == 1 && optional)
+    if (optional && snapshot_result != 0) {
+        (void)ip_rep_feed_store_remove(store, approval->source_id);
+        result = snapshot_result;
         goto done;
-    if (result != 0 || count == 0 || count != metadata.prefix_count ||
-        metadata.expires_at <= now) {
+    }
+    if (snapshot_result != 0 || count == 0 ||
+        count != metadata.prefix_count || metadata.expires_at <= now) {
+        if (optional)
+            (void)ip_rep_feed_store_remove(store, approval->source_id);
         result = -1;
         goto done;
     }
