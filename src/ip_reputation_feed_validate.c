@@ -7,6 +7,7 @@
 #include <openssl/sha.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/socket.h>
 
 static void
 write_sha256_hex(const unsigned char digest[SHA256_DIGEST_LENGTH],
