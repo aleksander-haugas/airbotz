@@ -143,11 +143,14 @@ The current catalogue is inert. All candidate entries have
 scheduler integration, automatic activation, or new reputation contribution
 is enabled by this policy document.
 
-The initial approval-store implementation validates source IDs and candidate
-kinds against the current catalogue and preserves the reviewed endpoint and
-independence-group values in each record. The current catalogue does not yet
-contain an independently reviewed endpoint/group contract for each candidate,
-so this implementation cannot detect a semantic endpoint or independence-group
-change by comparing the saved record with an authoritative catalogue contract.
-That comparison is a required prerequisite for daemon integration or any
-activation path. Until then, approval records remain inert review data only.
+The approval record now stores `catalog_contract_revision`, and each built-in
+candidate exposes a nonzero `approval_contract_revision`. Validation, codec
+encoding/decoding, and store restoration reject records whose revision differs
+from the current catalogue. A reviewed change to an approved endpoint,
+independence group, attribution, or feed semantics must increment the matching
+catalogue revision; old records then fail closed and require explicit re-review.
+The catalogue `reference_url` remains discovery/evidence metadata and is not
+mistaken for the approved feed endpoint. This is a deliberate review-time
+invalidation contract: maintainers must increment the revision whenever the
+approved contract changes. The store remains inert review data; daemon
+integration and activation are still separate work.
