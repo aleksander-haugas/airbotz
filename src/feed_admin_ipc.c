@@ -21,7 +21,7 @@
 int getpeereid(int, uid_t *, gid_t *);
 #endif
 
-#define ADMIN_REQUEST_MAX 64U
+#define ADMIN_REQUEST_MAX 2048U
 #define ADMIN_RESPONSE_MAX 131072U
 #define ADMIN_TIMEOUT_MS 1000
 
