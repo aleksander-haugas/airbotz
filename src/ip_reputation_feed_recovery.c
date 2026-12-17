@@ -1,4 +1,5 @@
 #include "ip_reputation_feed_recovery.h"
+#include "ip_reputation_feed_ingest.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -129,4 +130,54 @@ ip_rep_feed_recovery_restore(struct ip_rep_feed_recovery *recovery,
             &recovery->metadata[i] : NULL;
     }
     return 0;
+}
+
+static enum ip_rep_feed_cycle_result
+recovery_cycle_executor(size_t source_index,
+    const struct ip_rep_feed_batch_entry *entry, time_t now, void *context)
+{
+    struct ip_rep_feed_recovery *recovery = context;
+    enum ip_rep_feed_cycle_result result;
+
+    if (!recovery || source_index >= recovery->approval_count ||
+        entry != &recovery->entries[source_index])
+        return IP_REP_FEED_CYCLE_INVALID;
+
+    result = ip_rep_feed_acquire_cycle_executor(source_index, entry, now,
+        &recovery->metadata[source_index]);
+    if (result == IP_REP_FEED_CYCLE_SUCCESS) {
+        recovery->entries[source_index].metadata =
+            &recovery->metadata[source_index];
+        recovery->entries[source_index].snapshot_present = 1;
+        recovery->snapshot_states[source_index] =
+            IP_REP_FEED_RECOVERY_SNAPSHOT_VALID;
+    }
+    return result;
+}
+
+int
+ip_rep_feed_recovery_run_batch_durable(
+    struct ip_rep_feed_recovery *recovery, time_t now,
+    size_t max_dispatch, size_t start_cursor,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    size_t *executed_count, size_t *next_cursor)
+{
+    size_t i;
+
+    if (!recovery || now <= 0 || recovery->approval_count == 0 ||
+        recovery->approval_count > IP_REP_FEED_RECOVERY_MAX_SOURCES ||
+        (recovery->cycle_state_result != 0 &&
+         recovery->cycle_state_result != 1) ||
+        !executed_count || !next_cursor)
+        return -1;
+
+    for (i = 0; i < recovery->approval_count; i++)
+        if (recovery->entries[i].approval != &recovery->approvals[i])
+            return -1;
+
+    return ip_rep_feed_cycle_run_batch_durable(recovery->entries,
+        recovery->cycle_states, recovery->approval_count, now, max_dispatch,
+        start_cursor, recovery_cycle_executor, recovery,
+        ip_rep_feed_cycle_store_persist_callback, NULL,
+        base_delay_seconds, max_delay_seconds, executed_count, next_cursor);
 }

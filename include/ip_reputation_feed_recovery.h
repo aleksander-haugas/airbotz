@@ -5,6 +5,7 @@
 #include "ip_reputation_feed_cycle_store.h"
 #include "ip_reputation_feed_store.h"
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_cycle.h"
 
 #define IP_REP_FEED_RECOVERY_MAX_SOURCES IP_REP_FEED_APPROVAL_CODEC_MAX_RECORDS
 
@@ -50,5 +51,12 @@ void ip_rep_feed_recovery_destroy(struct ip_rep_feed_recovery *recovery);
  */
 int ip_rep_feed_recovery_restore(struct ip_rep_feed_recovery *recovery,
     time_t now, unsigned refresh_interval_seconds);
+
+/* Run a bounded durable batch from successfully restored policy/state. */
+int ip_rep_feed_recovery_run_batch_durable(
+    struct ip_rep_feed_recovery *recovery, time_t now,
+    size_t max_dispatch, size_t start_cursor,
+    unsigned base_delay_seconds, unsigned max_delay_seconds,
+    size_t *executed_count, size_t *next_cursor);
 
 #endif

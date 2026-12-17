@@ -97,8 +97,9 @@ ip_rep_feed_acquire_cycle_executor(
     enum ip_rep_feed_cycle_result result = IP_REP_FEED_CYCLE_INVALID;
     int save_result;
 
+    struct ip_rep_feed_metadata *metadata_out = context;
+
     (void)source_index;
-    (void)context;
     if (!entry || !entry->approval || now <= 0)
         return IP_REP_FEED_CYCLE_INVALID;
     approval = entry->approval;
@@ -146,6 +147,8 @@ ip_rep_feed_acquire_cycle_executor(
         feed, feed_length, now);
     result = save_result == 0 ? IP_REP_FEED_CYCLE_SUCCESS :
         IP_REP_FEED_CYCLE_RETRY;
+    if (result == IP_REP_FEED_CYCLE_SUCCESS && metadata_out)
+        *metadata_out = metadata;
 
 done:
     if (feed) {

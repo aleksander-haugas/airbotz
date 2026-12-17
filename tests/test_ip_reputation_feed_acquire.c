@@ -1,5 +1,6 @@
 #include "ip_reputation_feed_ingest.h"
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_recovery.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,9 @@ main(void)
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
     struct ip_rep_feed_batch_entry entry;
+    struct ip_rep_feed_recovery recovery;
+    struct ip_rep_feed_cycle_state persisted_cycle[1];
+    size_t executed = 0, cursor = 0;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char restored[256];
     size_t count = 0, restored_length = 0;
@@ -92,6 +96,38 @@ main(void)
         "cycle executor blocks missing download approval");
     CHECK(ip_rep_feed_acquire_approved(&approval, now, &metadata, &count) == -1,
         "legacy acquisition rejects missing download approval");
+
+    CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/ok",
+        base) < (int)sizeof(approval.endpoint), "restore approved endpoint");
+    approval.download_approved = 1;
+    approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    approval.next_review_at = now + 3600;
+    CHECK(ip_rep_feed_approval_store_save(&approval, 1, now + 1) == 0,
+        "persist explicit approval policy");
+
+    ip_rep_feed_recovery_init(&recovery);
+    CHECK(ip_rep_feed_recovery_restore(&recovery, now + 1, 1) == 0,
+        "restore approval, cycle and snapshot state before execution");
+    CHECK(recovery.approval_count == 1 &&
+        recovery.snapshot_states[0] == IP_REP_FEED_RECOVERY_SNAPSHOT_VALID,
+        "recovery binds approved source and existing snapshot");
+
+    CHECK(ip_rep_feed_recovery_run_batch_durable(&recovery, now + 2, 1, 0,
+        30, 3600, &executed, &cursor) == 0,
+        "run approved acquisition through durable recovery batch");
+    CHECK(executed == 1 &&
+        recovery.cycle_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS,
+        "durable batch records successful acquisition");
+    CHECK(recovery.entries[0].snapshot_present == 1 &&
+        recovery.entries[0].metadata == &recovery.metadata[0],
+        "successful acquisition updates in-memory snapshot freshness");
+
+    memset(persisted_cycle, 0, sizeof(persisted_cycle));
+    CHECK(ip_rep_feed_cycle_store_restore(recovery.entries, persisted_cycle,
+        1) == 0 &&
+        persisted_cycle[0].last_result == IP_REP_FEED_CYCLE_SUCCESS,
+        "cycle outcome persisted by source ID before batch completion");
+    ip_rep_feed_recovery_destroy(&recovery);
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: approved HTTPS acquisition, validation, persistence and cycle outcome mapping");
