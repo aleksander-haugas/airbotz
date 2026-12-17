@@ -17,6 +17,7 @@ main(void)
     const char *ca = getenv("AIRBOTZ_TEST_CAINFO");
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
+    struct ip_rep_feed_batch_entry entry;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char restored[256];
     size_t count = 0, restored_length = 0;
@@ -63,12 +64,36 @@ main(void)
     CHECK(strcmp(metadata.sha256, loaded.sha256) == 0,
         "persisted digest matches acquired metadata");
 
+    memset(&entry, 0, sizeof(entry));
+    entry.approval = &approval;
+    entry.metadata = &metadata;
+    entry.snapshot_present = 1;
+    entry.refresh_interval_seconds = 3600;
+    CHECK(ip_rep_feed_acquire_cycle_executor(0, &entry, now, NULL) ==
+        IP_REP_FEED_CYCLE_SUCCESS,
+        "cycle executor maps successful acquisition and persistence");
+
+    CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/retry",
+        base) < (int)sizeof(approval.endpoint), "build retry endpoint");
+    CHECK(ip_rep_feed_acquire_cycle_executor(0, &entry, now + 1, NULL) ==
+        IP_REP_FEED_CYCLE_RETRY,
+        "cycle executor maps transient HTTP failure to retry");
+
+    CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/notfound",
+        base) < (int)sizeof(approval.endpoint), "build invalid endpoint");
+    CHECK(ip_rep_feed_acquire_cycle_executor(0, &entry, now + 2, NULL) ==
+        IP_REP_FEED_CYCLE_INVALID,
+        "cycle executor maps deterministic HTTP failure to invalid");
+
     approval.download_approved = 0;
     approval.state = IP_REP_FEED_APPROVAL_REVIEWED;
+    CHECK(ip_rep_feed_acquire_cycle_executor(0, &entry, now + 3, NULL) ==
+        IP_REP_FEED_CYCLE_BLOCKED,
+        "cycle executor blocks missing download approval");
     CHECK(ip_rep_feed_acquire_approved(&approval, now, &metadata, &count) == -1,
-        "reject acquisition without download approval");
+        "legacy acquisition rejects missing download approval");
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
-    puts("PASS: approved HTTPS acquisition, validation and snapshot persistence");
+    puts("PASS: approved HTTPS acquisition, validation, persistence and cycle outcome mapping");
     return 0;
 }

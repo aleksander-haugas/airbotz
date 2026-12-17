@@ -3,6 +3,7 @@
 
 #include "ip_reputation_feed_validate.h"
 #include "ip_reputation_feed.h"
+#include "ip_reputation_feed_cycle.h"
 
 #include <stddef.h>
 #include <time.h>
@@ -21,6 +22,17 @@ int ip_rep_feed_ingest_approved(
     const struct ip_rep_feed_approval *approval,
     time_t now, time_t fetched_at, const void *feed, size_t feed_length,
     struct ip_rep_feed_metadata *metadata, size_t *prefix_count);
+
+/*
+ * Executor adapter for ip_rep_feed_cycle_run_batch_durable(). It performs one
+ * approved HTTPS acquisition, validates the response, and saves the snapshot.
+ * Transport failures map to RETRY, policy denial to BLOCKED, deterministic
+ * response/validation failures to INVALID, and snapshot storage failures to
+ * RETRY. It never activates prefixes or changes PF.
+ */
+enum ip_rep_feed_cycle_result ip_rep_feed_acquire_cycle_executor(
+    size_t source_index, const struct ip_rep_feed_batch_entry *entry,
+    time_t now, void *context);
 
 /*
  * Restore canonical prefixes only from a current, matching approved snapshot.
