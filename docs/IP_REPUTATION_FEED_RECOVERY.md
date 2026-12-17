@@ -8,7 +8,14 @@ The offline recovery coordinator is implemented in:
 - `src/ip_reputation_feed_recovery.c`
 - `tests/test_ip_reputation_feed_recovery.c`
 
-It is deliberately **not connected to the daemon startup or maintenance loop**. Calling it does not download feeds, execute callbacks, run a refresh batch, change PF, or alter host configuration.
+It is deliberately **not connected to the daemon startup or maintenance loop**.
+The component-level `ip_rep_feed_recovery_run_batch_durable()` wrapper can
+execute a bounded approved refresh batch after recovery when called explicitly.
+Neither recovery nor this wrapper is invoked automatically by the daemon.
+
+Recovery itself does not download feeds, execute callbacks, change PF, or alter
+host configuration. The explicit batch wrapper performs only the approved
+HTTPS acquisition and private snapshot/cycle-state persistence paths.
 
 ## Recovery order
 
@@ -51,21 +58,41 @@ For scheduler integration, an absent snapshot is represented as `snapshot_presen
 - Invalid snapshots are reported per source and do not activate prefixes.
 - A source not currently reputation-approved is not loaded into the reputation store, even if a persisted snapshot exists.
 - Recovery performs no network access and never promotes approval state.
+- The durable batch wrapper persists each cycle outcome before dispatching the next source. A cycle-state persistence failure stops the batch; a successful snapshot write remains independently recoverable after a crash.
+
+## Explicit durable batch wrapper
+
+After successful recovery, `ip_rep_feed_recovery_run_batch_durable()` connects
+the restored approval records, cycle states and snapshot metadata to the
+approved acquisition executor. It uses the existing fair batch planner and
+durable cycle runner. Each outcome is persisted through the cycle-store adapter
+before the next source is dispatched. On successful acquisition and snapshot
+persistence, the in-memory metadata and snapshot-present state are updated.
+
+This API is an explicit component-level entry point. It is not called by daemon
+startup or the maintenance loop, and it does not activate candidate sources:
+the persisted operator approval policy remains the gate.
 
 ## Validation
 
-The dedicated test covers ordered restoration, source-ID cycle-state mapping, reputation-approval gating, absent versus invalid snapshots, scheduler treatment of those states, corrupt approval/cycle files, preservation of the prior result on top-level failure, and ownership of internal pointers after transfer.
+The dedicated recovery test covers ordered restoration, source-ID cycle-state mapping, reputation-approval gating, absent versus invalid snapshots, scheduler treatment of those states, corrupt approval/cycle files, preservation of the prior result on top-level failure, and ownership of internal pointers after transfer.
+
+The acquisition integration test additionally exercises explicit approval persistence, recovery, a local HTTPS acquisition, snapshot persistence, durable cycle outcome persistence, and refreshed in-memory snapshot metadata.
 
 Run:
 
 ```sh
 make tests/test_ip_reputation_feed_recovery
 ./tests/test_ip_reputation_feed_recovery
+make tests/test_ip_reputation_feed_acquire
 make test
 ```
 
-The test is included in the ordinary `make test` target. Root-only integration tests may still report `SKIP` when the suite is run without root.
+The tests are included in the ordinary `make test` target. Root-only integration tests may still report `SKIP` when the suite is run without root.
 
 ## Remaining integration boundary
 
-This module is a recovery primitive, not a daemon feature. Before daemon integration, the project still needs an explicit operator-facing approval-policy lifecycle and a separately reviewed change connecting recovery, durable cycle execution and approved acquisition to daemon startup/maintenance. Such integration must preserve the inactive-by-default candidate catalogue and must not enable PF enforcement or service changes.
+The remaining work is the combined failure/restart matrix documented in
+`IP_REPUTATION_FEED_CYCLE.md`, followed by a separately reviewed daemon
+integration change. Daemon integration must preserve the inactive-by-default
+candidate catalogue and must not enable PF enforcement or service changes.
