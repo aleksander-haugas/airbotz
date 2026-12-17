@@ -1295,11 +1295,11 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *reviewer=addField("Revisor","identificador_del_revisor");
                 auto *evidence=addField("Evidencia HTTPS","https://host/documentacion");
                 auto *nextReview=addField("Próxima revisión (Unix)","timestamp futuro");
-                auto *maxBytes=addField("Máximo bytes","10485760");
-                auto *maxPrefixes=addField("Máximo prefijos","8192");
+                auto *maxBytes=addField("Máximo bytes","16777216");
+                auto *maxPrefixes=addField("Máximo prefijos","262144");
                 auto *ttl=addField("TTL segundos","86400");
-                maxBytes->setText("10485760");
-                maxPrefixes->setText("8192");
+                maxBytes->setText("16777216");
+                maxPrefixes->setText("262144");
                 ttl->setText("86400");
                 nextReview->setText(QString::number(
                     QDateTime::currentSecsSinceEpoch()+30LL*24LL*60LL*60LL));
