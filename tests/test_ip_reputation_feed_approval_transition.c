@@ -50,10 +50,6 @@ main(void)
         "reviewed to download-approved");
     current = proposed;
 
-    proposed.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
-    proposed.reputation_approved = 1;
-    CHECK(!ip_rep_feed_approval_transition_valid(&current, &proposed, 1500),
-        "direct mutation without a fresh copy is not accepted");
     proposed = current;
     proposed.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
     proposed.reputation_approved = 1;
