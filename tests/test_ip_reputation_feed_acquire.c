@@ -56,6 +56,7 @@ main(void)
     char batch_feed[256];
     size_t batch_feed_length = 0;
     size_t executed = 0, cursor = 0;
+    int batch_result;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char restored[256];
     size_t count = 0, restored_length = 0;
@@ -187,8 +188,17 @@ main(void)
     storage_test_fail_stage_after(STORAGE_TEST_FAIL_RENAME, 3);
     executed = 0;
     cursor = 0;
-    CHECK(ip_rep_feed_recovery_run_batch_durable(&recovery, now + 10, 3, 0,
-        30, 3600, &executed, &cursor) == -1 && executed == 1,
+    batch_result = ip_rep_feed_recovery_run_batch_durable(&recovery,
+        now + 10, 3, 0, 30, 3600, &executed, &cursor);
+    if (batch_result != -1 || executed != 1)
+        fprintf(stderr, "feed batch diagnostic: result=%d executed=%zu cursor=%zu states=%d,%d,%d snapshots=%d,%d,%d\\n",
+            batch_result, executed, cursor,
+            recovery.cycle_states[0].last_result,
+            recovery.cycle_states[1].last_result,
+            recovery.cycle_states[2].last_result,
+            recovery.snapshot_states[0], recovery.snapshot_states[1],
+            recovery.snapshot_states[2]);
+    CHECK(batch_result == -1 && executed == 1,
         "durable recovery batch stops after second cycle-state persistence failure");
     CHECK(recovery.cycle_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         recovery.cycle_states[1].last_result == IP_REP_FEED_CYCLE_NONE &&
