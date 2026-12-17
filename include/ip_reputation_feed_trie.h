@@ -7,8 +7,8 @@
 #include <stdint.h>
 #include <sys/socket.h>
 
-#define IP_REP_FEED_TRIE_MAX_NODES 1048576U
-#define IP_REP_FEED_TRIE_MAX_PREFIXES 32768U
+#define IP_REP_FEED_TRIE_MAX_NODES 8388608U
+#define IP_REP_FEED_TRIE_MAX_PREFIXES 262144U
 
 struct ip_rep_feed_trie_item {
     struct ip_rep_feed_prefix prefix;
