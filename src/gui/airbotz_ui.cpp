@@ -1067,6 +1067,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *feedStatus=label("Consultando estado local…",
             "font-size:9px;color:#64748b;");
         feedHeader->addWidget(feedStatus);
+        auto *feedRefresh=new QPushButton("Actualizar");
+        feedRefresh->setCursor(Qt::PointingHandCursor);
+        feedHeader->addWidget(feedRefresh);
         feedLayout->addLayout(feedHeader);
         auto *feedTable=new QTableWidget(0,8);
         feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
@@ -1126,6 +1129,7 @@ class AirBotzDashboard final : public QMainWindow {
                         QString("%1 fuente(s) · solo lectura").arg(count));
                 },16384);
         };
+        QObject::connect(feedRefresh,&QPushButton::clicked,this,refreshFeedStatus);
         refreshFeedStatus();
 
         auto *lookupPanel=panel();
@@ -4355,11 +4359,6 @@ public:
         QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageNetworkFirewall && index==5) refreshFirewallPage();
         });
-        QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,
-            [this,refreshFeedStatus](int index) {
-                if(pages && pages->currentIndex()==PageNetworkFirewall && index==4)
-                    refreshFeedStatus();
-            });
         QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
         });
