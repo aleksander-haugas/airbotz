@@ -163,6 +163,9 @@ decode_record(const unsigned char *p, struct ip_rep_feed_approval *r,
     offset += 8U;
     max_prefixes = get_u64(p + offset);
     offset += 8U;
+    if (reviewed > (uint64_t)INT64_MAX ||
+        next_review > (uint64_t)INT64_MAX)
+        return 0;
     reviewed_signed = (int64_t)reviewed;
     next_review_signed = (int64_t)next_review;
 
