@@ -11536,11 +11536,11 @@ feed_admin_split_fields(char *input, char **fields, size_t expected)
         return -1;
     start = input;
     for (;;) {
-        if (*start == '\\0' || count >= expected)
+        if (*start == '\0' || count >= expected)
             return -1;
         separator = strchr(start, '|');
         if (separator)
-            *separator = '\\0';
+            *separator = '\0';
         fields[count++] = start;
         if (!separator)
             break;
