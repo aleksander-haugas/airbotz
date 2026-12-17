@@ -3,6 +3,7 @@
 #include "ip_reputation_feed_catalog.h"
 
 #include <arpa/inet.h>
+#include <limits.h>
 #include <openssl/sha.h>
 #include <stdint.h>
 #include <string.h>
