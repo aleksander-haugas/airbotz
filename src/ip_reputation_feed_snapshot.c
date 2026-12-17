@@ -398,6 +398,8 @@ snapshot_load_approved_internal(
             result = -1;
         goto done;
     }
+    /* The envelope was read; approval/provenance validation is still pending. */
+    result = -1;
 
     if (strcmp(restored_metadata.source_id, approval->source_id) != 0 ||
         strcmp(restored_metadata.source_name, catalogue->name) != 0 ||
