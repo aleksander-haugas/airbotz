@@ -11829,8 +11829,7 @@ feed_admin_refresh_now(const char *request, char *response,
     if (!response || response_size == 0)
         return -1;
     (void)snprintf(response, response_size,
-        "ERROR invalid manual feed refresh request
-");
+        "ERROR invalid manual feed refresh request\n");
     if (!request || strlen(request) >= sizeof(copy) || now <= 0 ||
         !ip_rep_feed_policy_restored || !ip_rep_feed_recovery_ready)
         return -1;
@@ -11850,8 +11849,7 @@ feed_admin_refresh_now(const char *request, char *response,
             fields[1], IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
             IP_REP_FEED_APPROVAL_REPUTATION_APPROVED, "REJECTED_OR_FAILED");
         (void)snprintf(response, response_size,
-            "ERROR manual refresh rejected or could not be persisted
-");
+            "ERROR manual refresh rejected or could not be persisted\n");
         return -1;
     }
     if (ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
@@ -11859,13 +11857,11 @@ feed_admin_refresh_now(const char *request, char *response,
             IP_REP_FEED_APPROVAL_REPUTATION_APPROVED,
             feed_admin_cycle_result_name(result)) != 0) {
         (void)snprintf(response, response_size,
-            "ERROR refresh completed but audit record failed
-");
+            "ERROR refresh completed but audit record failed\n");
         return -1;
     }
     (void)snprintf(response, response_size,
-        "OK refresh source=%s cycle=%s prefixes=%zu
-",
+        "OK refresh source=%s cycle=%s prefixes=%zu\n",
         fields[1], feed_admin_cycle_result_name(result), prefix_count);
     return 0;
 }
