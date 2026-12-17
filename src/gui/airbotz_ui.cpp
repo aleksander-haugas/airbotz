@@ -1166,9 +1166,11 @@ class AirBotzDashboard final : public QMainWindow {
                 feedStatus->setText(QString("Solicitando actualización de %1…").arg(source));
                 requestFeedAdmin(QString("FEED_REFRESH_NOW|%1|v1")
                     .arg(source).toUtf8(),
-                    [feedStatus,refreshFeedStatus](const QByteArray &line) {
+                    [feedTable,feedRefreshNow,feedStatus,refreshFeedStatus](
+                        const QByteArray &line) {
                         feedStatus->setText(QString::fromUtf8(line).trimmed());
                         if(line.startsWith("OK ")) refreshFeedStatus();
+                        else feedRefreshNow->setEnabled(feedTable->currentRow()>=0);
                     },32768,30000);
             });
         refreshFeedStatus();
