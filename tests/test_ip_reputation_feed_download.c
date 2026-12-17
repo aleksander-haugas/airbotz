@@ -86,6 +86,8 @@ run_https_integration(void)
     if (!base || base[0] == '\0')
         return 0;
     if (reject_tls && strcmp(reject_tls, "1") == 0) {
+        snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/ok",
+            base);
         if (ip_rep_feed_download_https_result(&approval, 1500,
                 (unsigned char[4096]){0}, 4096, &(size_t){0}) !=
                 IP_REP_FEED_DOWNLOAD_INVALID) {
