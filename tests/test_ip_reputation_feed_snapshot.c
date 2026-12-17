@@ -23,6 +23,7 @@ int
 main(void)
 {
     const char feed[] = "# test feed\n192.0.2.0/24\n2001:db8::/32\n";
+    const char ipsum_feed[] = "# IPsum\n192.0.2.10\t8\n192.0.2.11\t3\n";
     struct ip_rep_feed_metadata metadata, decoded;
     unsigned char digest[SHA256_DIGEST_LENGTH];
     unsigned char *snapshot, *restored;
@@ -59,6 +60,29 @@ main(void)
         strcmp(decoded.sha256, metadata.sha256) == 0 &&
         decoded.prefix_count == metadata.prefix_count &&
         decoded.expires_at == metadata.expires_at, "round-trip provenance");
+
+    memset(&metadata, 0, sizeof(metadata));
+    snprintf(metadata.source_id, sizeof(metadata.source_id), "stamparm_ipsum");
+    snprintf(metadata.source_name, sizeof(metadata.source_name), "stamparm/ipsum");
+    snprintf(metadata.source_url, sizeof(metadata.source_url),
+        "https://raw.githubusercontent.com/stamparm/ipsum/master/ipsum.txt");
+    snprintf(metadata.license, sizeof(metadata.license), "Unlicense");
+    snprintf(metadata.attribution, sizeof(metadata.attribution), "stamparm/ipsum");
+    snprintf(metadata.version, sizeof(metadata.version), "v2");
+    SHA256((const unsigned char *)ipsum_feed, sizeof(ipsum_feed) - 1U, digest);
+    hex_digest(digest, metadata.sha256);
+    metadata.fetched_at = 1000;
+    metadata.validated_at = 1001;
+    metadata.expires_at = 2000;
+    metadata.prefix_count = 2;
+    CHECK(ip_rep_feed_snapshot_encode(&metadata, ipsum_feed,
+        sizeof(ipsum_feed) - 1U, snapshot, IP_REP_FEED_SNAPSHOT_MAX_BYTES,
+        &snapshot_length) == 0, "encode full-format IPsum snapshot");
+    CHECK(ip_rep_feed_snapshot_decode(snapshot, snapshot_length, &decoded,
+        restored, IP_REP_FEED_MAX_BYTES, &restored_length) == 0 &&
+        restored_length == sizeof(ipsum_feed) - 1U &&
+        memcmp(restored, ipsum_feed, restored_length) == 0,
+        "restore IPsum snapshot using source-specific parser");
 
     snapshot[snapshot_length - 1U] ^= 1U;
     CHECK(ip_rep_feed_snapshot_decode(snapshot, snapshot_length, &decoded,
