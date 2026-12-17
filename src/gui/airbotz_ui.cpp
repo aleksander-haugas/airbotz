@@ -49,6 +49,7 @@
 #include <QFile>
 #include <QHostInfo>
 #include <QHostAddress>
+#include <QEventLoop>
 #include <QDialog>
 #include <QFormLayout>
 #include <QDialogButtonBox>
@@ -1328,12 +1329,27 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
                 const QByteArray request=("FEED_REVIEW|"+values.join('|')+"|v1").toUtf8();
-                requestFeedAdmin(request,[adminStatus,refreshAdminStatus](const QByteArray &line) {
+                QEventLoop requestLoop;
+                bool requestFinished=false;
+                bool requestSucceeded=false;
+                requestFeedAdmin(request,[&](const QByteArray &line) {
+                    requestFinished=true;
+                    requestSucceeded=line.startsWith("OK ");
                     adminStatus->setText(QString::fromUtf8(line).trimmed());
-                    if(line.startsWith("OK ")) refreshAdminStatus();
-                    else QMessageBox::warning(nullptr,"Revisión de feed",
-                        QString::fromUtf8(line).trimmed());
+                    if(requestSucceeded) refreshAdminStatus();
+                    requestLoop.quit();
                 });
+                requestLoop.exec();
+                if(!requestFinished) {
+                    QMessageBox::warning(this,"Revisión de feed",
+                        "No se recibió respuesta del daemon. Los datos del formulario se conservan; puedes reintentar.");
+                    return;
+                }
+                if(!requestSucceeded) {
+                    QMessageBox::warning(this,"Revisión de feed",
+                        adminStatus->text()+"\\nLos datos se conservan. Corrige el problema o vuelve a intentarlo.");
+                    return;
+                }
             });
 
         auto *lookupPanel=panel();
