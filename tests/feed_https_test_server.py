@@ -14,6 +14,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/notfound":
             body = b"not found"
             self.send_response(404)
+        elif self.path == "/retry":
+            body = b"temporarily unavailable"
+            self.send_response(503)
+        elif self.path == "/rate-limit":
+            body = b"rate limited"
+            self.send_response(429)
         elif self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/ok")
