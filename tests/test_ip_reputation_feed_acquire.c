@@ -68,13 +68,13 @@ main(void)
         (int)sizeof(endpoint), "build fixture endpoint");
 
     memset(&approval, 0, sizeof(approval));
-    snprintf(approval.source_id, sizeof(approval.source_id), "stamparm_ipsum");
-    approval.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
+    snprintf(approval.source_id, sizeof(approval.source_id), "bitwire_ipblocklist");
+    approval.catalog_contract_revision = ip_rep_feed_catalog_find("bitwire_ipblocklist")->approval_contract_revision;
     snprintf(approval.endpoint, sizeof(approval.endpoint), "%s", endpoint);
     snprintf(approval.independence_group, sizeof(approval.independence_group),
-        "stamparm_original");
+        "bitwire_original");
     snprintf(approval.license, sizeof(approval.license), "CC-BY-4.0");
-    snprintf(approval.attribution, sizeof(approval.attribution), "stamparm/ipsum");
+    snprintf(approval.attribution, sizeof(approval.attribution), "bitwire-it/ipblocklist");
     snprintf(approval.reviewer, sizeof(approval.reviewer), "test-reviewer");
     snprintf(approval.evidence_url, sizeof(approval.evidence_url),
         "https://example.net/license");
