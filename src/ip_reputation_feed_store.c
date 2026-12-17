@@ -198,7 +198,6 @@ int
 ip_rep_feed_store_remove(struct ip_rep_feed_store *store,
     const char *source_id)
 {
-    struct ip_rep_feed_trie *new_index = NULL;
     size_t i;
 
     if (!store || !source_id_valid(source_id))
@@ -207,16 +206,17 @@ ip_rep_feed_store_remove(struct ip_rep_feed_store *store,
         struct ip_rep_feed_store_entry *entry = &store->entries[i];
 
         if (entry->active && strcmp(entry->source_id, source_id) == 0) {
-            if (store_build_index(store, IP_REP_FEED_STORE_MAX_SOURCES,
-                    NULL, i, 0, &new_index) != 0)
-                return -1;
+            /*
+             * Invalidate the source before any optional index maintenance.
+             * The trie stores slot bits; contains() also checks entry.active,
+             * so stale bits are harmless until the next successful rebuild.
+             * Revocation must not depend on allocating memory.
+             */
             if (store->total_prefixes >= entry->prefix_count)
                 store->total_prefixes -= entry->prefix_count;
             else
                 store->total_prefixes = 0;
             entry_clear(entry);
-            ip_rep_feed_trie_destroy(store->index);
-            store->index = new_index;
             return 0;
         }
     }
