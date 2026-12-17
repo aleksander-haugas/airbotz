@@ -175,7 +175,8 @@ class AirBotzDashboard final : public QMainWindow {
     QTimer *networkLanFilterTimer{};
     QLabel *networkConnectionsStatus{}, *networkInterfacesStatus{};
     bool networkConnectionsQueryActive=false;
-    QDialog *networkHistoryDialog{};
+    QDialog *networkHistoryDialog{}, *feedAdminDialog{};
+    QPushButton *feedAdminRefreshButton{};
     QLabel *networkHistoryStatus{}, *networkHistoryPageLabel{};
     QPushButton *networkPrevious{}, *networkNext{}, *networkHistoryButton{};
     QPushButton *historyPrevious{}, *historyNext{};
@@ -1073,9 +1074,6 @@ class AirBotzDashboard final : public QMainWindow {
         auto *feedRefresh=new QPushButton("Actualizar");
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
-        auto *adminModeButton=new QPushButton("Administración avanzada");
-        adminModeButton->setCheckable(true);
-        feedHeader->addWidget(adminModeButton);
         feedLayout->addLayout(feedHeader);
         auto *feedTable=new QTableWidget(0,10);
         feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
@@ -1150,10 +1148,11 @@ class AirBotzDashboard final : public QMainWindow {
         adminLayout->setContentsMargins(11,9,11,9);
         adminLayout->setSpacing(6);
         auto *adminHeader=new QHBoxLayout;
-        auto *adminStatus=label("Modo avanzado desactivado",
+        auto *adminStatus=label("Catálogo administrativo sin consultar",
             "font-size:9px;color:#64748b;");
         adminHeader->addWidget(adminStatus,1);
         auto *adminRefresh=new QPushButton("Actualizar");
+        feedAdminRefreshButton=adminRefresh;
         adminHeader->addWidget(adminRefresh);
         adminLayout->addLayout(adminHeader);
         auto *adminTable=new QTableWidget(0,4);
@@ -1167,7 +1166,6 @@ class AirBotzDashboard final : public QMainWindow {
         adminTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         adminTable->horizontalHeader()->setStretchLastSection(true);
         adminTable->setMinimumHeight(90);
-        adminTable->hide();
         adminLayout->addWidget(adminTable);
 
         auto refreshAdminStatus=[this,adminTable,adminStatus,refreshFeedStatus] {
@@ -1221,21 +1219,15 @@ class AirBotzDashboard final : public QMainWindow {
         adminActions->addWidget(withdrawAllButton);
         adminActions->addWidget(suspendButton);
         adminLayout->addLayout(adminActions);
-        adminActions->setEnabled(false);
-        adminPanel->hide();
-        reputationLayout->addWidget(adminPanel);
         adminLayout->addWidget(label(
             "Las decisiones requieren una revisión explícita. Aprobar descarga no activa reputación; aprobar reputación es una autorización independiente.",
             "font-size:9px;color:#64748b;"));
-
-        QObject::connect(adminModeButton,&QPushButton::toggled,this,
-            [adminPanel,adminTable,adminActions,adminStatus,refreshAdminStatus](bool enabled) {
-                adminPanel->setVisible(enabled);
-                adminTable->setVisible(enabled);
-                adminActions->setEnabled(enabled);
-                if(enabled) refreshAdminStatus();
-                else adminStatus->setText("Modo avanzado desactivado");
-            });
+        feedAdminDialog=new QDialog(this);
+        feedAdminDialog->setWindowTitle("Administración avanzada · Fuentes de reputación IP");
+        feedAdminDialog->setModal(true);
+        feedAdminDialog->resize(980,620);
+        auto *dialogLayout=new QVBoxLayout(feedAdminDialog);
+        dialogLayout->addWidget(adminPanel);
         QObject::connect(adminRefresh,&QPushButton::clicked,this,refreshAdminStatus);
 
         auto selectedFeedId=[adminTable]() -> QString {
@@ -4536,8 +4528,10 @@ public:
         pageTitle = label("Inicio", "font-size:22px;font-weight:750;color:#172338;");
         titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
-        daemonBadge = label("RED · CONECTANDO", "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:700;");
-        top->addWidget(daemonBadge); top->addSpacing(12);
+        auto *feedAdminTopButton=new QPushButton("Administración avanzada");
+        feedAdminTopButton->setCursor(Qt::PointingHandCursor);
+        feedAdminTopButton->setToolTip("Abrir la administración de fuentes de reputación IP");
+        top->addWidget(feedAdminTopButton); top->addSpacing(12);
         daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
         top->addWidget(daemonStateLabel);
         rv->addLayout(top);
@@ -4607,6 +4601,10 @@ public:
         outer->addWidget(side); outer->addWidget(right,1); setCentralWidget(root);
         for(int i=0;i<nav.size();i++) QObject::connect(nav[i],&QPushButton::clicked,this,[this,i]{
             navigateToPage(i);
+        });
+        QObject::connect(feedAdminTopButton,&QPushButton::clicked,this,[this] {
+            if(feedAdminRefreshButton) feedAdminRefreshButton->click();
+            if(feedAdminDialog) feedAdminDialog->exec();
         });
         QObject::connect(networkFirewallTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageNetworkFirewall && index==5) refreshFirewallPage();
