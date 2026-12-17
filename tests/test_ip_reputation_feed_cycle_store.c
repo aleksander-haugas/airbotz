@@ -2,6 +2,8 @@
 #include "storage.h"
 #include "ip_reputation_feed_approval.h"
 #include "ip_reputation_feed_approval_store.h"
+#include "ip_reputation_feed_ingest.h"
+#include "ip_reputation_feed_store.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,7 +47,10 @@ main(void)
     struct ip_rep_feed_batch_entry entries[3], restored_entries[2], reordered_entries[2];
     struct ip_rep_feed_cycle_state states[3], states_before[3], restored_states[2];
     size_t count = 0, executed = 0, next_cursor = 0, executor_calls = 0;
-    size_t restored_approval_count = 0;
+    size_t restored_approval_count = 0, reputation_groups = 0;
+    struct ip_rep_feed_metadata feed_metadata;
+    struct ip_rep_feed_store reputation_store;
+    const char recovered_feed[] = "192.0.2.0/24\n2001:db8::/32\n";
 
     memset(input, 0, sizeof(input));
     strcpy(input[0].source_id, "ipsum_daily");
@@ -177,7 +182,8 @@ main(void)
     approvals[0].max_prefixes = 128;
     approvals[0].ttl_seconds = 3600;
     approvals[0].download_approved = 1;
-    approvals[0].state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    approvals[0].reputation_approved = 1;
+    approvals[0].state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
     approvals[1] = approvals[0];
     strcpy(approvals[1].source_id, "bitwire_ipblocklist");
     approvals[1].catalog_contract_revision =
@@ -224,6 +230,19 @@ main(void)
         restored_approvals[0].download_approved == 1 &&
         restored_approvals[1].download_approved == 1,
         "restore both reviewed approvals into fresh startup memory");
+
+    CHECK(ip_rep_feed_ingest_approved(&approvals[0], 2000, 2000,
+        recovered_feed, sizeof(recovered_feed) - 1U, &feed_metadata,
+        &reputation_groups) == 0 && reputation_groups == 2,
+        "persist snapshot for explicitly reputation-approved source");
+    ip_rep_feed_store_init(&reputation_store);
+    CHECK(ip_rep_feed_store_load_approved(&reputation_store,
+        &restored_approvals[0], 2001) == 0 &&
+        ip_rep_feed_store_source_count(&reputation_store) == 1 &&
+        ip_rep_feed_store_contains(&reputation_store, "192.0.2.7", 2001,
+            &reputation_groups) == 0 && reputation_groups == 1,
+        "startup recovery restores only current reputation-approved snapshot");
+    ip_rep_feed_store_destroy(&reputation_store);
     memset(restored_entries, 0, sizeof(restored_entries));
     restored_entries[0].approval = &restored_approvals[0];
     restored_entries[0].refresh_interval_seconds = 1800;
