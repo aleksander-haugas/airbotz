@@ -98,8 +98,12 @@ The tests are included in the ordinary `make test` target. Root-only integration
 
 Daemon startup recovery, maintenance scheduling, read-only feed status IPC,
 and the advanced GUI feed administration workflow are integrated. The ordinary
-Reputation IP view displays feed status; approval and transition actions remain
-in the separate advanced-administration modal and use the dedicated
-peer-UID-validated admin socket. The catalogue still has no default approvals.
+Reputation IP view displays feed status and offers a selected-source
+**Actualizar ahora** action through the same dedicated peer-UID-validated
+admin socket. It bypasses interval/terminal-cycle suppression for that one
+source while retaining current download-approval, HTTPS, validation and
+durable-persistence gates. Approval and transition actions remain in the
+separate advanced-administration modal. The catalogue still has no default
+approvals.
 No feed operation changes PF rules, blocks addresses, or modifies service
 configuration.
