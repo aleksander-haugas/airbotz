@@ -4,9 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define IP_REP_FEED_MAX_BYTES (1024U * 1024U)
+#define IP_REP_FEED_MAX_BYTES (16U * 1024U * 1024U)
 #define IP_REP_FEED_MAX_LINE 128U
-#define IP_REP_FEED_MAX_PREFIXES 8192U
+#define IP_REP_FEED_MAX_PREFIXES 262144U
 
 struct ip_rep_feed_prefix {
     int family;
