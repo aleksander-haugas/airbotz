@@ -136,7 +136,7 @@ remain separate work.
 
 ## Refresh cycle contract
 
-The future scheduling, recovery and per-source persistence boundary is defined in [IP_REPUTATION_FEED_CYCLE.md](IP_REPUTATION_FEED_CYCLE.md). In particular, a daemon adapter must distinguish a missing first-run cycle-state file from corrupt or inaccessible state, restore by source ID, and persist each execution result before dispatching another source. The existing cycle executor is not itself a durable transaction boundary.
+The scheduling, recovery and per-source persistence boundary is defined in [IP_REPUTATION_FEED_CYCLE.md](IP_REPUTATION_FEED_CYCLE.md). The daemon restores approvals and cycle state by source ID, and persists each execution result before dispatching another source.
 
 ## Durable approval-state contract
 
@@ -175,16 +175,17 @@ candidate catalogue and must not infer approval from catalogue metadata.
 - No approval-store operation performs network access, downloads a feed,
   activates a source, changes PF, or modifies daemon runtime configuration.
 
-The first implementation should provide a bounded versioned codec and isolated
-storage tests. Daemon integration and any operator-facing approval command are
-separate later steps and require their own review.
+The bounded versioned codec, durable store, recovery path and explicit daemon
+administration operations are implemented. The GUI is an operator client for
+that narrowly scoped socket; it does not bypass the approval transition policy.
 
 ## Current implementation boundary
 
-The current catalogue is inert. All candidate entries have
-`download_enabled=0` and `reputation_enabled=0`. No feed downloader,
-scheduler integration, automatic activation, or new reputation contribution
-is enabled by this policy document.
+The built-in candidate catalogue remains inert: no source is approved by
+default. The daemon refreshes only sources with a valid persisted download
+approval; a source contributes to reputation only after the separate
+reputation approval. The scheduler is bounded and retry-aware. This policy
+never enables PF blocking or changes PF configuration.
 
 The approval record now stores `catalog_contract_revision`, and each built-in
 candidate exposes a nonzero `approval_contract_revision`. Validation, codec
@@ -195,5 +196,6 @@ catalogue revision; old records then fail closed and require explicit re-review.
 The catalogue `reference_url` remains discovery/evidence metadata and is not
 mistaken for the approved feed endpoint. This is a deliberate review-time
 invalidation contract: maintainers must increment the revision whenever the
-approved contract changes. The store remains inert review data; daemon
-integration and activation are still separate work.
+approved contract changes. Review expiry and suspension disable use; re-review of a suspended source
+creates a fresh REVIEWED record without permissions, after which each
+permission must be granted through its own explicit transition.
