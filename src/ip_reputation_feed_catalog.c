@@ -113,6 +113,7 @@ ip_rep_feed_catalog_valid(void)
                 sizeof(entry->reference_url)) ||
             !bounded_nonempty(entry->independence_group,
                 sizeof(entry->independence_group)) ||
+            entry->approval_contract_revision == 0 ||
             strncmp(entry->reference_url, "https://", 8) != 0 ||
             entry->kind < IP_REP_FEED_CANDIDATE_COMMUNITY ||
             entry->kind > IP_REP_FEED_CANDIDATE_MANUAL_REFERENCE ||
