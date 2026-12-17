@@ -155,6 +155,108 @@ recovery_cycle_executor(size_t source_index,
     return result;
 }
 
+
+int
+ip_rep_feed_recovery_refresh_source_durable(
+    struct ip_rep_feed_recovery *recovery, const char *source_id, time_t now,
+    enum ip_rep_feed_cycle_result *cycle_result, size_t *prefix_count)
+{
+    struct ip_rep_feed_cycle_state previous_state;
+    struct ip_rep_feed_metadata previous_metadata;
+    enum ip_rep_feed_recovery_snapshot_state previous_snapshot_state;
+    int previous_prefix_result, previous_snapshot_present;
+    struct ip_rep_feed_metadata refreshed_metadata;
+    enum ip_rep_feed_cycle_result result;
+    size_t i;
+    int persist_result;
+
+    if (cycle_result)
+        *cycle_result = IP_REP_FEED_CYCLE_NONE;
+    if (prefix_count)
+        *prefix_count = 0;
+    if (!recovery || !source_id || !*source_id || now <= 0 ||
+        !cycle_result || !prefix_count || recovery->approval_count == 0 ||
+        recovery->approval_count > IP_REP_FEED_RECOVERY_MAX_SOURCES ||
+        (recovery->cycle_state_result != 0 &&
+         recovery->cycle_state_result != 1))
+        return -1;
+
+    for (i = 0; i < recovery->approval_count; i++)
+        if (strcmp(recovery->approvals[i].source_id, source_id) == 0)
+            break;
+    if (i == recovery->approval_count ||
+        recovery->entries[i].approval != &recovery->approvals[i])
+        return -1;
+    if (!ip_rep_feed_approval_valid(&recovery->approvals[i], now) ||
+        recovery->approvals[i].download_approved != 1 ||
+        (recovery->approvals[i].state !=
+            IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED &&
+         recovery->approvals[i].state !=
+            IP_REP_FEED_APPROVAL_REPUTATION_APPROVED))
+        return -1;
+
+    previous_state = recovery->cycle_states[i];
+    previous_metadata = recovery->metadata[i];
+    previous_snapshot_state = recovery->snapshot_states[i];
+    previous_prefix_result = recovery->prefix_restore_results[i];
+    previous_snapshot_present = recovery->entries[i].snapshot_present;
+
+    if (ip_rep_feed_cycle_reset(&recovery->cycle_states[i]) != 0)
+        return -1;
+    result = recovery_cycle_executor(i, &recovery->entries[i], now,
+        &refreshed_metadata);
+    if (ip_rep_feed_cycle_record(&recovery->cycle_states[i], result, now,
+            300U, IP_REP_FEED_BATCH_MAX_RETRY_SECONDS) != 0) {
+        recovery->cycle_states[i] = previous_state;
+        recovery->metadata[i] = previous_metadata;
+        recovery->snapshot_states[i] = previous_snapshot_state;
+        recovery->prefix_restore_results[i] = previous_prefix_result;
+        recovery->entries[i].snapshot_present = previous_snapshot_present;
+        recovery->entries[i].metadata =
+            previous_snapshot_state == IP_REP_FEED_RECOVERY_SNAPSHOT_VALID ?
+            &recovery->metadata[i] : NULL;
+        return -1;
+    }
+    if (previous_state.last_success_at >
+        recovery->cycle_states[i].last_success_at)
+        recovery->cycle_states[i].last_success_at =
+            previous_state.last_success_at;
+    recovery->entries[i].retry_after = recovery->cycle_states[i].retry_after;
+
+    persist_result = ip_rep_feed_cycle_store_save_for_entries(
+        recovery->entries, recovery->cycle_states, recovery->approval_count);
+    if (persist_result != 0) {
+        recovery->cycle_states[i] = previous_state;
+        recovery->metadata[i] = previous_metadata;
+        recovery->snapshot_states[i] = previous_snapshot_state;
+        recovery->prefix_restore_results[i] = previous_prefix_result;
+        recovery->entries[i].snapshot_present = previous_snapshot_present;
+        recovery->entries[i].metadata =
+            previous_snapshot_state == IP_REP_FEED_RECOVERY_SNAPSHOT_VALID ?
+            &recovery->metadata[i] : NULL;
+        recovery->entries[i].retry_after = previous_state.retry_after;
+        return -1;
+    }
+    recovery->cycle_state_result = 0;
+    if (result == IP_REP_FEED_CYCLE_SUCCESS) {
+        recovery->metadata[i] = refreshed_metadata;
+        recovery->entries[i].metadata = &recovery->metadata[i];
+        recovery->entries[i].snapshot_present = 1;
+        recovery->snapshot_states[i] =
+            IP_REP_FEED_RECOVERY_SNAPSHOT_VALID;
+        recovery->prefix_restore_results[i] =
+            recovery->approvals[i].reputation_approved == 1 ?
+            ip_rep_feed_store_restore_approved_optional(
+                &recovery->reputation_store, &recovery->approvals[i], now) : 1;
+        if (recovery->approvals[i].reputation_approved == 1 &&
+            recovery->prefix_restore_results[i] != 0)
+            recovery->prefix_restore_results[i] = -1;
+        *prefix_count = refreshed_metadata.prefix_count;
+    }
+    *cycle_result = result;
+    return 0;
+}
+
 int
 ip_rep_feed_recovery_run_batch_durable(
     struct ip_rep_feed_recovery *recovery, time_t now,
