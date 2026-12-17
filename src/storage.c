@@ -25,10 +25,17 @@ static int db_dir_fd = -1;
 
 #ifdef AIRBOTZ_STORAGE_TESTING
 static int test_fail_stage;
+static unsigned test_fail_stage_skip;
 static int test_crash_stage;
 void storage_test_fail_stage(int stage)
 {
     test_fail_stage = stage;
+    test_fail_stage_skip = 0;
+}
+void storage_test_fail_stage_after(int stage, unsigned occurrences)
+{
+    test_fail_stage = stage;
+    test_fail_stage_skip = occurrences;
 }
 void storage_test_crash_stage(int stage)
 {
@@ -41,7 +48,14 @@ static void storage_test_maybe_crash(int stage)
 }
 static int storage_test_should_fail(int stage)
 {
-    return test_fail_stage == stage;
+    if (test_fail_stage != stage)
+        return 0;
+    if (test_fail_stage_skip > 0) {
+        test_fail_stage_skip--;
+        return 0;
+    }
+    test_fail_stage = STORAGE_TEST_FAIL_NONE;
+    return 1;
 }
 #else
 static void storage_test_maybe_crash(int stage)
