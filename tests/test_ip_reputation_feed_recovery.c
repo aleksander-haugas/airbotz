@@ -150,7 +150,7 @@ main(void)
     CHECK(storage_save_ip_reputation_feed_snapshot("stamparm_ipsum",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "replace feed snapshot with corrupt data");
-    CHECK(ip_rep_feed_recovery_restore(&recovery, 2002, 1800) == 0 &&
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2102, 1800) == 0 &&
         recovery.snapshot_states[0] ==
             IP_REP_FEED_RECOVERY_SNAPSHOT_INVALID &&
         recovery.prefix_restore_results[0] == 1 &&
@@ -165,7 +165,7 @@ main(void)
     CHECK(storage_save_ip_reputation_feed_snapshot("cycle_state",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "corrupt persisted cycle state");
-    CHECK(ip_rep_feed_recovery_restore(&recovery, 2003, 1800) == -1 &&
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2103, 1800) == -1 &&
         recovery.approval_count == 2 &&
         recovery.snapshot_states[0] ==
             IP_REP_FEED_RECOVERY_SNAPSHOT_INVALID,
@@ -174,12 +174,12 @@ main(void)
     CHECK(storage_save_ip_reputation_feed_snapshot("approvals",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "corrupt persisted approval policy");
-    CHECK(ip_rep_feed_recovery_restore(&recovery, 2004, 1800) == -1 &&
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2104, 1800) == -1 &&
         recovery.approval_count == 2,
         "corrupt approval policy aborts recovery without replacing prior result");
 
     CHECK(unlink(approval_path) == 0, "remove approval file for first-run case");
-    CHECK(ip_rep_feed_recovery_restore(&recovery, 2005, 1800) == 1 &&
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2105, 1800) == 1 &&
         recovery.approval_count == 2,
         "absent approval policy is distinct and leaves previous result untouched");
 
