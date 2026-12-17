@@ -113,7 +113,7 @@ main(void)
         "allocate large IPsum parser test");
     for (i = 0; i < large_entries; i++) {
         int written = snprintf(large_feed + large_used,
-            large_capacity - large_used, "10.%u.%u.%u\\t3\\n",
+            large_capacity - large_used, "10.%u.%u.%u\t3\n",
             (unsigned)((i >> 16) & 255U),
             (unsigned)((i >> 8) & 255U), (unsigned)(i & 255U));
         CHECK(written > 0 && (size_t)written < large_capacity - large_used,
