@@ -42,7 +42,8 @@ store_build_index(const struct ip_rep_feed_store *store,
             continue;
         entry = i == override_slot ? override_entry : &store->entries[i];
         if (!entry || !entry->active ||
-            (now > 0 && entry->expires_at <= now))
+            (now > 0 && (entry->expires_at <= now ||
+                entry->approval_expires_at <= now)))
             continue;
         if (entry->prefix_count > IP_REP_FEED_STORE_MAX_PREFIXES - count)
             goto fail;
@@ -167,6 +168,7 @@ ip_rep_feed_store_load_approved(struct ip_rep_feed_store *store,
     memcpy(replacement.independence_group, approval->independence_group,
         strlen(approval->independence_group) + 1U);
     replacement.expires_at = metadata.expires_at;
+    replacement.approval_expires_at = approval->next_review_at;
     replacement.prefix_count = count;
     replacement.prefixes = prefixes;
     prefixes = NULL;
@@ -231,7 +233,8 @@ ip_rep_feed_store_expire(struct ip_rep_feed_store *store, time_t now)
         return 0;
     for (i = 0; i < IP_REP_FEED_STORE_MAX_SOURCES; i++) {
         const struct ip_rep_feed_store_entry *entry = &store->entries[i];
-        if (entry->active && entry->expires_at <= now)
+        if (entry->active && (entry->expires_at <= now ||
+                entry->approval_expires_at <= now))
             removed++;
     }
     if (removed == 0)
@@ -243,7 +246,8 @@ ip_rep_feed_store_expire(struct ip_rep_feed_store *store, time_t now)
     removed = 0;
     for (i = 0; i < IP_REP_FEED_STORE_MAX_SOURCES; i++) {
         struct ip_rep_feed_store_entry *entry = &store->entries[i];
-        if (entry->active && entry->expires_at <= now) {
+        if (entry->active && (entry->expires_at <= now ||
+                entry->approval_expires_at <= now)) {
             if (store->total_prefixes >= entry->prefix_count)
                 store->total_prefixes -= entry->prefix_count;
             else
@@ -290,7 +294,8 @@ ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
         int already_counted = 0;
 
         if ((source_mask & (uint16_t)(1U << i)) == 0 ||
-            !entry->active || entry->expires_at <= now)
+            !entry->active || entry->expires_at <= now ||
+            entry->approval_expires_at <= now)
             continue;
         for (j = 0; j < group_count; j++) {
             if (strcmp(matched_groups[j], entry->independence_group) == 0) {
