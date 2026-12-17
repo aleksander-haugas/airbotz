@@ -1071,9 +1071,9 @@ class AirBotzDashboard final : public QMainWindow {
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
         feedLayout->addLayout(feedHeader);
-        auto *feedTable=new QTableWidget(0,8);
+        auto *feedTable=new QTableWidget(0,10);
         feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
-            "ÚLTIMO CICLO","FALLOS","ÚLTIMO ÉXITO","SNAPSHOT"});
+            "ÚLTIMO CICLO","FALLOS","ÚLTIMO INTENTO","PRÓXIMO REINTENTO","ÚLTIMO ÉXITO","SNAPSHOT"});
         feedTable->verticalHeader()->hide();
         feedTable->setShowGrid(false);
         feedTable->setAlternatingRowColors(true);
@@ -1110,13 +1110,20 @@ class AirBotzDashboard final : public QMainWindow {
                         if(values.size()!=11) continue;
                         const int row=feedTable->rowCount();
                         feedTable->insertRow(row);
+                        auto formatFeedTime=[](const QString &raw) {
+                            bool ok=false;
+                            const qlonglong timestamp=raw.toLongLong(&ok);
+                            return !ok || timestamp<=0?QString("—"):
+                                QDateTime::fromSecsSinceEpoch(timestamp).toString("yyyy-MM-dd HH:mm");
+                        };
                         const QStringList display={
                             values.at(0),values.at(1),
                             values.at(2)=="1"?"Sí":"No",
                             values.at(3)=="1"?"Sí":"No",
                             values.at(4),values.at(5),
-                            values.at(7)=="0"?"Nunca":
-                                QDateTime::fromSecsSinceEpoch(values.at(7).toLongLong()).toString("yyyy-MM-dd HH:mm"),
+                            formatFeedTime(values.at(6)),
+                            formatFeedTime(values.at(8)),
+                            formatFeedTime(values.at(7)),
                             values.at(9)=="VALID"?
                                 QString("Válido · %1 prefijos").arg(values.at(10)):
                                 values.at(9)
