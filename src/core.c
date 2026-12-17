@@ -11529,61 +11529,54 @@ feed_admin_token_valid(const char *value, size_t capacity)
 static int
 feed_admin_review(const char *request, char *response, size_t response_size)
 {
-    char copy[2048], *fields[12], *saveptr = NULL, *token;
+    char copy[2048], *fields[13];
     struct ip_rep_feed_approval proposed;
     struct ip_rep_feed_approval records[IP_REP_FEED_RECOVERY_MAX_SOURCES];
     const struct ip_rep_feed_candidate *candidate;
+    enum ip_rep_feed_approval_state old_state = IP_REP_FEED_APPROVAL_UNREVIEWED;
     size_t count = 0, i, bytes, prefixes;
     unsigned long ttl;
     char *end = NULL;
     time_t now = time(NULL), next_review;
     char actor[32];
-    int n;
+    int n, found = 0;
 
     if (!request || strlen(request) >= sizeof(copy))
         return -1;
     (void)snprintf(copy, sizeof(copy), "%s", request);
-    token = strtok_r(copy, "|", &saveptr);
-    for (i = 0; i < 12; i++) {
-        fields[i] = strtok_r(NULL, "|", &saveptr);
-        if (!fields[i])
-            return -1;
-    }
-    if (strtok_r(NULL, "|", &saveptr) != NULL ||
-        strcmp(token, "FEED_REVIEW") != 0 ||
-        !feed_admin_token_valid(fields[0], sizeof(proposed.source_id)) ||
-        !feed_admin_token_valid(fields[1], sizeof(proposed.endpoint)) ||
-        !feed_admin_token_valid(fields[2], sizeof(proposed.independence_group)) ||
-        !feed_admin_token_valid(fields[3], sizeof(proposed.license)) ||
-        !feed_admin_token_valid(fields[4], sizeof(proposed.attribution)) ||
-        !feed_admin_token_valid(fields[5], sizeof(proposed.reviewer)) ||
-        !feed_admin_token_valid(fields[6], sizeof(proposed.evidence_url)) ||
-        now <= 0 || feed_admin_parse_time(fields[7], &next_review) != 0 ||
-        feed_admin_parse_size(fields[8], &bytes) != 0 ||
-        feed_admin_parse_size(fields[9], &prefixes) != 0)
+    if (feed_admin_split_fields(copy, fields, 13) != 0 ||
+        strcmp(fields[0], "FEED_REVIEW") != 0 ||
+        !feed_admin_token_valid(fields[1], sizeof(proposed.source_id)) ||
+        !feed_admin_token_valid(fields[2], sizeof(proposed.endpoint)) ||
+        !feed_admin_token_valid(fields[3], sizeof(proposed.independence_group)) ||
+        !feed_admin_token_valid(fields[4], sizeof(proposed.license)) ||
+        !feed_admin_token_valid(fields[5], sizeof(proposed.attribution)) ||
+        !feed_admin_token_valid(fields[6], sizeof(proposed.reviewer)) ||
+        !feed_admin_token_valid(fields[7], sizeof(proposed.evidence_url)) ||
+        now <= 0 || feed_admin_parse_time(fields[8], &next_review) != 0 ||
+        feed_admin_parse_size(fields[9], &bytes) != 0 ||
+        feed_admin_parse_size(fields[10], &prefixes) != 0)
         return -1;
 
     errno = 0;
-    ttl = strtoul(fields[10], &end, 10);
-    if (errno || !end || *end || ttl == 0 || ttl > UINT_MAX)
-        return -1;
-    /* Field 11 is reserved to keep the request versioned and must be "v1". */
-    if (strcmp(fields[11], "v1") != 0)
+    ttl = strtoul(fields[11], &end, 10);
+    if (errno || !end || *end || ttl == 0 || ttl > UINT_MAX ||
+        strcmp(fields[12], "v1") != 0)
         return -1;
 
-    candidate = ip_rep_feed_catalog_find(fields[0]);
+    candidate = ip_rep_feed_catalog_find(fields[1]);
     if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
         return -1;
 
     memset(&proposed, 0, sizeof(proposed));
-    (void)snprintf(proposed.source_id, sizeof(proposed.source_id), "%s", fields[0]);
+    (void)snprintf(proposed.source_id, sizeof(proposed.source_id), "%s", fields[1]);
     proposed.catalog_contract_revision = candidate->approval_contract_revision;
-    (void)snprintf(proposed.endpoint, sizeof(proposed.endpoint), "%s", fields[1]);
-    (void)snprintf(proposed.independence_group, sizeof(proposed.independence_group), "%s", fields[2]);
-    (void)snprintf(proposed.license, sizeof(proposed.license), "%s", fields[3]);
-    (void)snprintf(proposed.attribution, sizeof(proposed.attribution), "%s", fields[4]);
-    (void)snprintf(proposed.reviewer, sizeof(proposed.reviewer), "%s", fields[5]);
-    (void)snprintf(proposed.evidence_url, sizeof(proposed.evidence_url), "%s", fields[6]);
+    (void)snprintf(proposed.endpoint, sizeof(proposed.endpoint), "%s", fields[2]);
+    (void)snprintf(proposed.independence_group, sizeof(proposed.independence_group), "%s", fields[3]);
+    (void)snprintf(proposed.license, sizeof(proposed.license), "%s", fields[4]);
+    (void)snprintf(proposed.attribution, sizeof(proposed.attribution), "%s", fields[5]);
+    (void)snprintf(proposed.reviewer, sizeof(proposed.reviewer), "%s", fields[6]);
+    (void)snprintf(proposed.evidence_url, sizeof(proposed.evidence_url), "%s", fields[7]);
     proposed.reviewed_at = now;
     proposed.next_review_at = next_review;
     proposed.max_bytes = bytes;
@@ -11603,20 +11596,30 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     }
     for (i = 0; i < count; i++) {
         if (strcmp(records[i].source_id, proposed.source_id) == 0) {
-            (void)snprintf(response, response_size,
-                "ERROR source already reviewed; use an explicit transition\n");
-            return -1;
+            found = 1;
+            old_state = records[i].state;
+            if (old_state != IP_REP_FEED_APPROVAL_SUSPENDED ||
+                !ip_rep_feed_approval_transition_valid(&records[i],
+                    &proposed, now)) {
+                (void)snprintf(response, response_size,
+                    "ERROR source already reviewed; only a suspended source can be freshly reviewed\n");
+                return -1;
+            }
+            records[i] = proposed;
+            break;
         }
     }
-    if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES)
-        return -1;
-    records[count++] = proposed;
+    if (!found) {
+        if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES)
+            return -1;
+        records[count++] = proposed;
+    }
 
     n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
     if (n < 0 || (size_t)n >= sizeof(actor) ||
         ip_rep_feed_approval_audit_log(actor, "REVIEW",
-            proposed.source_id, IP_REP_FEED_APPROVAL_UNREVIEWED,
-            IP_REP_FEED_APPROVAL_REVIEWED, "REQUESTED") != 0) {
+            proposed.source_id, old_state, IP_REP_FEED_APPROVAL_REVIEWED,
+            "REQUESTED") != 0) {
         (void)snprintf(response, response_size, "ERROR audit unavailable\n");
         return -1;
     }
