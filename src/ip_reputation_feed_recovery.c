@@ -116,5 +116,17 @@ ip_rep_feed_recovery_restore(struct ip_rep_feed_recovery *recovery,
 
     ip_rep_feed_recovery_destroy(recovery);
     *recovery = restored;
+    /*
+     * The batch entries contain pointers into the temporary aggregate. Rebind
+     * them after the structure copy so every pointer targets caller-owned
+     * storage rather than this function's stack frame.
+     */
+    for (i = 0; i < recovery->approval_count; i++) {
+        recovery->entries[i].approval = &recovery->approvals[i];
+        recovery->entries[i].metadata =
+            recovery->snapshot_states[i] ==
+                IP_REP_FEED_RECOVERY_SNAPSHOT_VALID ?
+            &recovery->metadata[i] : NULL;
+    }
     return 0;
 }
