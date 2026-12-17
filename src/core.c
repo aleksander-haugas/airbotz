@@ -11672,12 +11672,35 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
         ip_rep_feed_policy_restored = 0;
         (void)snprintf(response, response_size,
-            "ERROR policy saved but recovery failed; refresh disabled\n");
+            "ERROR policy saved but recovery failed; refresh disabled\\n");
         return -1;
+    }
+    /*
+     * A fresh review after SUSPENDED is an explicit policy reset. Clear only
+     * this source's terminal cycle outcome so a prior INVALID/BLOCKED result
+     * cannot suppress the newly reviewed configuration.
+     */
+    if (found && old_state == IP_REP_FEED_APPROVAL_SUSPENDED) {
+        for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+            if (strcmp(ip_rep_feed_recovery.approvals[i].source_id,
+                    proposed.source_id) == 0)
+                break;
+        }
+        if (i == ip_rep_feed_recovery.approval_count ||
+            ip_rep_feed_cycle_reset(&ip_rep_feed_recovery.cycle_states[i]) != 0 ||
+            ip_rep_feed_cycle_store_save_for_entries(
+                ip_rep_feed_recovery.entries,
+                ip_rep_feed_recovery.cycle_states,
+                ip_rep_feed_recovery.approval_count) != 0) {
+            ip_rep_feed_policy_restored = 0;
+            (void)snprintf(response, response_size,
+                "ERROR review saved but cycle reset could not be persisted; refresh disabled\\n");
+            return -1;
+        }
     }
     ip_rep_feed_policy_restored = 1;
     (void)snprintf(response, response_size,
-        "OK reviewed source=%s state=REVIEWED permissions=NONE\n",
+        "OK reviewed source=%s state=REVIEWED permissions=NONE\\n",
         proposed.source_id);
     return 0;
 }
