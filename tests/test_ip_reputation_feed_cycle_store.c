@@ -30,9 +30,9 @@ main(void)
     char snapshot_path[256];
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
-    struct ip_rep_feed_approval approvals[3], restored_approvals[1];
-    struct ip_rep_feed_batch_entry entries[3], restored_entries[1];
-    struct ip_rep_feed_cycle_state states[3], states_before[3], restored_states[1];
+    struct ip_rep_feed_approval approvals[3], restored_approvals[2];
+    struct ip_rep_feed_batch_entry entries[3], restored_entries[2], reordered_entries[2];
+    struct ip_rep_feed_cycle_state states[3], states_before[3], restored_states[2];
     size_t count = 0, executed = 0, next_cursor = 0, executor_calls = 0;
     size_t restored_approval_count = 0;
 
@@ -167,11 +167,19 @@ main(void)
     approvals[0].ttl_seconds = 3600;
     approvals[0].download_approved = 1;
     approvals[0].state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+    approvals[1] = approvals[0];
+    strcpy(approvals[1].source_id, "bitwire_ipblocklist");
+    approvals[1].catalog_contract_revision =
+        ip_rep_feed_catalog_find("bitwire_ipblocklist")->approval_contract_revision;
+    strcpy(approvals[1].independence_group, "bitwire");
     memset(&entries[0], 0, sizeof(entries[0]));
+    memset(&entries[1], 0, sizeof(entries[1]));
     entries[0].approval = &approvals[0];
     entries[0].refresh_interval_seconds = 1800;
-    CHECK(ip_rep_feed_approval_store_save(&approvals[0], 1, 2000) == 0,
-        "persist reviewed approval policy before recovery integration test");
+    entries[1].approval = &approvals[1];
+    entries[1].refresh_interval_seconds = 1800;
+    CHECK(ip_rep_feed_approval_store_save(approvals, 2, 2000) == 0,
+        "persist two reviewed approvals before recovery integration test");
     memset(&states[0], 0, sizeof(states[0]));
     CHECK(ip_rep_feed_cycle_run_batch_durable(&entries[0], &states[0], 1,
         2000, 1, 0, integration_executor, &executor_calls,
@@ -187,23 +195,40 @@ main(void)
         "durable runner outcome survives a fresh source-keyed restore");
 
     memset(restored_approvals, 0, sizeof(restored_approvals));
-    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 1,
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
         &restored_approval_count, 2001) == 0 &&
-        restored_approval_count == 1 &&
-        !strcmp(restored_approvals[0].source_id, "stamparm_ipsum") &&
-        restored_approvals[0].download_approved == 1,
-        "restore reviewed approval policy into fresh startup memory");
+        restored_approval_count == 2 &&
+        restored_approvals[0].download_approved == 1 &&
+        restored_approvals[1].download_approved == 1,
+        "restore both reviewed approvals into fresh startup memory");
     memset(restored_entries, 0, sizeof(restored_entries));
     restored_entries[0].approval = &restored_approvals[0];
     restored_entries[0].refresh_interval_seconds = 1800;
+    restored_entries[1].approval = &restored_approvals[1];
+    restored_entries[1].refresh_interval_seconds = 1800;
+    memset(restored_states, 0, sizeof(restored_states));
+    restored_states[0].last_result = IP_REP_FEED_CYCLE_SUCCESS;
+    restored_states[0].last_attempt_at = 2000;
+    restored_states[0].last_success_at = 2000;
+    restored_states[1].last_result = IP_REP_FEED_CYCLE_RETRY;
+    restored_states[1].consecutive_failures = 2;
+    restored_states[1].last_attempt_at = 1990;
+    restored_states[1].retry_after = 2050;
+    CHECK(ip_rep_feed_cycle_store_save_for_entries(restored_entries,
+        restored_states, 2) == 0,
+        "persist distinct cycle states for both approved sources");
+    reordered_entries[0] = restored_entries[1];
+    reordered_entries[1] = restored_entries[0];
     memset(restored_states, 0x5A, sizeof(restored_states));
-    CHECK(ip_rep_feed_cycle_store_restore(restored_entries, restored_states, 1) == 0 &&
-        restored_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
-        restored_states[0].last_success_at == 2000,
-        "restore cycle state against source IDs from restored approval policy");
+    CHECK(ip_rep_feed_cycle_store_restore(reordered_entries, restored_states, 2) == 0 &&
+        restored_states[0].last_result == IP_REP_FEED_CYCLE_RETRY &&
+        restored_states[0].retry_after == 2050 &&
+        restored_states[1].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        restored_states[1].last_success_at == 2000,
+        "joint approval and cycle recovery remains correct after entry reorder");
 
     memset(restored_approvals, 0x5A, sizeof(restored_approvals));
-    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 1,
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
         &restored_approval_count, 9000) == -1 &&
         restored_approval_count == 0 &&
         (unsigned char)restored_approvals[0].source_id[0] == 0x5A,
