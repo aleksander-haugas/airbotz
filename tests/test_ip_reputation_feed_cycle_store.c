@@ -1,6 +1,7 @@
 #include "ip_reputation_feed_cycle_store.h"
 #include "storage.h"
 #include "ip_reputation_feed_approval.h"
+#include "ip_reputation_feed_approval_store.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,10 +30,11 @@ main(void)
     char snapshot_path[256];
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
-    struct ip_rep_feed_approval approvals[3];
-    struct ip_rep_feed_batch_entry entries[3];
-    struct ip_rep_feed_cycle_state states[3], states_before[3];
+    struct ip_rep_feed_approval approvals[3], restored_approvals[1];
+    struct ip_rep_feed_batch_entry entries[3], restored_entries[1];
+    struct ip_rep_feed_cycle_state states[3], states_before[3], restored_states[1];
     size_t count = 0, executed = 0, next_cursor = 0, executor_calls = 0;
+    size_t restored_approval_count = 0;
 
     memset(input, 0, sizeof(input));
     strcpy(input[0].source_id, "ipsum_daily");
@@ -168,6 +170,8 @@ main(void)
     memset(&entries[0], 0, sizeof(entries[0]));
     entries[0].approval = &approvals[0];
     entries[0].refresh_interval_seconds = 1800;
+    CHECK(ip_rep_feed_approval_store_save(&approvals[0], 1, 2000) == 0,
+        "persist reviewed approval policy before recovery integration test");
     memset(&states[0], 0, sizeof(states[0]));
     CHECK(ip_rep_feed_cycle_run_batch_durable(&entries[0], &states[0], 1,
         2000, 1, 0, integration_executor, &executor_calls,
@@ -181,6 +185,22 @@ main(void)
         states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         states[0].last_success_at == 2000,
         "durable runner outcome survives a fresh source-keyed restore");
+
+    memset(restored_approvals, 0, sizeof(restored_approvals));
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 1,
+        &restored_approval_count, 2001) == 0 &&
+        restored_approval_count == 1 &&
+        !strcmp(restored_approvals[0].source_id, "stamparm_ipsum") &&
+        restored_approvals[0].download_approved == 1,
+        "restore reviewed approval policy into fresh startup memory");
+    memset(restored_entries, 0, sizeof(restored_entries));
+    restored_entries[0].approval = &restored_approvals[0];
+    restored_entries[0].refresh_interval_seconds = 1800;
+    memset(restored_states, 0x5A, sizeof(restored_states));
+    CHECK(ip_rep_feed_cycle_store_restore(restored_entries, restored_states, 1) == 0 &&
+        restored_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
+        restored_states[0].last_success_at == 2000,
+        "restore cycle state against source IDs from restored approval policy");
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
