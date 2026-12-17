@@ -47,7 +47,7 @@ main(void)
 {
     char directory[] = "/tmp/airbotz-feed-recovery.XXXXXX";
     char approval_path[256], cycle_path[256];
-    static const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    static const char feed[] = "192.0.2.7\t3\n198.51.100.9\t2\n";
     static const char corrupt[] = "not-a-valid-snapshot";
     struct ip_rep_feed_approval approvals[2];
     struct ip_rep_feed_batch_entry entries[2];
