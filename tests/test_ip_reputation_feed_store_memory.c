@@ -38,6 +38,8 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-memory.XXXXXX";
+    char feed_snapshot_path[256];
+    static const char malformed_snapshot[] = "ABF1\\ncorrupt";
     const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
     const char replacement_feed[] = "203.0.113.0/24\n";
     struct ip_rep_feed_approval approval, second_approval;
@@ -57,6 +59,9 @@ main(void)
     CHECK(mkdtemp(directory) != NULL, "create temporary storage directory");
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize snapshot storage");
+    CHECK(snprintf(feed_snapshot_path, sizeof(feed_snapshot_path),
+        "%s/ip_feed_stamparm_ipsum.snapshot", directory) <
+        (int)sizeof(feed_snapshot_path), "build feed snapshot path");
 
     ip_rep_feed_store_init(&store);
     CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
@@ -220,6 +225,41 @@ main(void)
         "empty index no longer reports replacement prefixes");
     CHECK(ip_rep_feed_store_remove(&store, approval.source_id) == -1,
         "removing absent source is reported");
+
+    CHECK(ip_rep_feed_ingest_approved(&approval, 1300, 1250, feed,
+        sizeof(feed) - 1U, &metadata, &prefixes) == 0 &&
+        ip_rep_feed_ingest_approved(&second_approval, 1300, 1250, feed,
+        sizeof(feed) - 1U, &metadata, &prefixes) == 0,
+        "persist current snapshots before optional recovery failure tests");
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1300) == 0 &&
+        ip_rep_feed_store_restore_approved_optional(&store, &second_approval,
+        1300) == 0 &&
+        ip_rep_feed_store_source_count(&store) == 2,
+        "restore both current sources before optional failure tests");
+    CHECK(storage_save_ip_reputation_feed_snapshot("stamparm_ipsum",
+        malformed_snapshot, sizeof(malformed_snapshot) - 1U) == 0,
+        "replace one source snapshot with corrupt data");
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1300) == -1 &&
+        ip_rep_feed_store_source_count(&store) == 1 &&
+        ip_rep_feed_store_contains(&store, "192.0.2.77", 1300,
+            &groups) == 0 && groups == 1,
+        "corrupt optional snapshot revokes only its source");
+    CHECK(ip_rep_feed_ingest_approved(&approval, 1300, 1250, feed,
+        sizeof(feed) - 1U, &metadata, &prefixes) == 0 &&
+        ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1300) == 0 &&
+        ip_rep_feed_store_source_count(&store) == 2,
+        "valid replacement snapshot restores explicitly approved source");
+    CHECK(unlink(feed_snapshot_path) == 0,
+        "remove one source snapshot to simulate absence");
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1300) == 1 &&
+        ip_rep_feed_store_source_count(&store) == 1 &&
+        ip_rep_feed_store_contains(&store, "192.0.2.77", 1300,
+            &groups) == 0 && groups == 1,
+        "absent optional snapshot revokes only its stale source");
 
     ip_rep_feed_store_destroy(&store);
     CHECK(storage_shutdown() == 0, "shutdown snapshot storage");
