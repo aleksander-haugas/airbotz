@@ -1,6 +1,11 @@
 #include "ip_reputation_feed.h"
 
 #include <arpa/inet.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -183,4 +188,120 @@ ip_rep_feed_parse(const char *data, size_t data_length,
 
     *prefix_count = count;
     return 0;
+}
+
+
+int
+ip_rep_feed_parse_ipsum(const char *data, size_t data_length,
+    struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
+    size_t *prefix_count)
+{
+    uint64_t *slots = NULL;
+    size_t table_capacity = 1U, offset = 0, count = 0, mask;
+    int result = -1;
+
+    if (prefix_count)
+        *prefix_count = 0;
+    if (!data || !prefix_count || !prefixes || prefix_capacity == 0 ||
+        prefix_capacity > IP_REP_FEED_MAX_PREFIXES ||
+        data_length == 0 || data_length > IP_REP_FEED_MAX_BYTES ||
+        prefix_capacity > SIZE_MAX / 2U)
+        return -1;
+
+    while (table_capacity < prefix_capacity * 2U) {
+        if (table_capacity > SIZE_MAX / 2U)
+            return -1;
+        table_capacity *= 2U;
+    }
+    if (table_capacity > SIZE_MAX / sizeof(*slots))
+        return -1;
+    slots = calloc(table_capacity, sizeof(*slots));
+    if (!slots)
+        return -1;
+    mask = table_capacity - 1U;
+
+    while (offset < data_length) {
+        char line[IP_REP_FEED_MAX_LINE + 1U];
+        char *tab, *p;
+        size_t used = 0, slot;
+        uint32_t address_value;
+        uint32_t score = 0;
+        uint64_t key;
+        struct ip_rep_feed_prefix parsed;
+
+        while (offset < data_length && data[offset] != '\\n') {
+            unsigned char ch = (unsigned char)data[offset++];
+            if (ch == '\\0' || used >= IP_REP_FEED_MAX_LINE)
+                goto done;
+            line[used++] = (char)ch;
+        }
+        if (offset < data_length)
+            offset++;
+        if (used && line[used - 1U] == '\\r')
+            used--;
+        line[used] = '\\0';
+        if (used == 0 || line[0] == '#')
+            continue;
+
+        tab = strchr(line, '\\t');
+        if (!tab || strchr(tab + 1, '\\t'))
+            goto done;
+        *tab++ = '\\0';
+        if (inet_pton(AF_INET, line, parsed.address) != 1 || *tab == '\\0')
+            goto done;
+        for (p = tab; *p; p++) {
+            unsigned digit;
+            if (*p < '0' || *p > '9')
+                goto done;
+            digit = (unsigned)(*p - '0');
+            if (score > (UINT32_MAX - digit) / 10U)
+                goto done;
+            score = score * 10U + digit;
+        }
+        if (score == 0)
+            goto done;
+
+        memcpy(&address_value, parsed.address, sizeof(address_value));
+        key = (uint64_t)address_value + 1U;
+        slot = (size_t)(((uint64_t)address_value *
+            UINT64_C(11400714819323198485)) & mask);
+        while (slots[slot] != 0 && slots[slot] != key)
+            slot = (slot + 1U) & mask;
+        if (slots[slot] == key)
+            continue;
+        if (count >= prefix_capacity || count >= IP_REP_FEED_MAX_PREFIXES)
+            goto done;
+        slots[slot] = key;
+        parsed.family = AF_INET;
+        parsed.prefix_length = 32U;
+        memset(parsed.address + 4U, 0, 12U);
+        prefixes[count++] = parsed;
+    }
+
+    if (count == 0)
+        goto done;
+    *prefix_count = count;
+    result = 0;
+
+done:
+    free(slots);
+    if (result != 0) {
+        memset(prefixes, 0, prefix_capacity * sizeof(*prefixes));
+        *prefix_count = 0;
+    }
+    return result;
+}
+
+int
+ip_rep_feed_parse_source(const char *source_id, const char *data,
+    size_t data_length, struct ip_rep_feed_prefix *prefixes,
+    size_t prefix_capacity, size_t *prefix_count)
+{
+    if (!source_id)
+        return -1;
+    if (strcmp(source_id, "stamparm_ipsum") == 0)
+        return ip_rep_feed_parse_ipsum(data, data_length, prefixes,
+            prefix_capacity, prefix_count);
+    return ip_rep_feed_parse(data, data_length, prefixes, prefix_capacity,
+        prefix_count);
 }
