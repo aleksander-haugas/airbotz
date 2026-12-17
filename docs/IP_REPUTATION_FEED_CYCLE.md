@@ -110,9 +110,10 @@ full-state persistence callback. After each executor outcome it records the
 result and requires a successful durable save before invoking the next source.
 If persistence fails, it rolls back that source's in-memory state and stops;
 previously persisted outcomes remain committed. Its `executed_count` counts
-only outcomes whose state was durably persisted. The caller must connect this
-callback to `ip_rep_feed_cycle_store_save_for_entries()` and treat every
-nonzero storage result, including uncertain durability, as a stop condition.
+only outcomes whose state was durably persisted. The provided `ip_rep_feed_cycle_store_persist_callback()` adapter connects
+the durable runner directly to `ip_rep_feed_cycle_store_save_for_entries()`.
+It passes through every nonzero storage result, including uncertain
+durability, so the runner stops rather than dispatching another source.
 
 A crash after a feed snapshot is atomically saved but before cycle state is
 saved must be safe: on restart, the refresh scheduler must inspect the valid
