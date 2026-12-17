@@ -44,6 +44,10 @@ main(void)
     size_t count = 0;
 
     make_approval(&approval);
+    snprintf(approval.source_id, sizeof(approval.source_id),
+        "bitwire_ipblocklist");
+    approval.catalog_contract_revision =
+        ip_rep_feed_catalog_find("bitwire_ipblocklist")->approval_contract_revision;
     memset(&metadata, 0xa5, sizeof(metadata));
     CHECK(ip_rep_feed_validate_acquired(&approval, 1100, 1050, feed,
         sizeof(feed) - 1U, prefixes, 8, &count, &metadata) == 0,
