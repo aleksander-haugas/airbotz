@@ -1223,6 +1223,7 @@ class AirBotzDashboard final : public QMainWindow {
         adminLayout->addLayout(adminActions);
         adminActions->setEnabled(false);
         adminPanel->hide();
+        reputationLayout->addWidget(adminPanel);
         adminLayout->addWidget(label(
             "Las decisiones requieren una revisión explícita. Aprobar descarga no activa reputación; aprobar reputación es una autorización independiente.",
             "font-size:9px;color:#64748b;"));
