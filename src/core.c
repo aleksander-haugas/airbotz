@@ -33,6 +33,8 @@
 #include "ip_reputation_feed_recovery.h"
 #include "ip_reputation_feed_catalog.h"
 #include "ip_reputation_feed_approval.h"
+#include "ip_reputation_feed_approval_store.h"
+#include "ip_reputation_feed_approval_audit.h"
 #include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
 
@@ -11480,8 +11482,162 @@ feed_admin_approval_state_name(enum ip_rep_feed_approval_state state)
     }
 }
 
-/* This endpoint is deliberately separate from the dashboard's read-only IPC.
- * Mutating commands are added only through the explicit approval workflow. */
+static int
+feed_admin_parse_size(const char *text, size_t *value)
+{
+    char *end = NULL;
+    unsigned long long parsed;
+    if (!text || !*text || !value || *text == '+' || *text == '-')
+        return -1;
+    errno = 0;
+    parsed = strtoull(text, &end, 10);
+    if (errno || !end || *end || parsed == 0 || parsed > SIZE_MAX)
+        return -1;
+    *value = (size_t)parsed;
+    return 0;
+}
+
+static int
+feed_admin_parse_time(const char *text, time_t *value)
+{
+    size_t parsed;
+    if (feed_admin_parse_size(text, &parsed) != 0 ||
+        (uintmax_t)parsed > (uintmax_t)LLONG_MAX)
+        return -1;
+    *value = (time_t)parsed;
+    return *value > 0 && (uintmax_t)*value == (uintmax_t)parsed ? 0 : -1;
+}
+
+static int
+feed_admin_token_valid(const char *value, size_t capacity)
+{
+    size_t i, length;
+    if (!value || (length = strnlen(value, capacity)) == 0 ||
+        length >= capacity)
+        return 0;
+    for (i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)value[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+              c == '.' || c == ':' || c == '/'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
+feed_admin_review(const char *request, char *response, size_t response_size)
+{
+    char copy[2048], *fields[12], *saveptr = NULL, *token;
+    struct ip_rep_feed_approval proposed;
+    struct ip_rep_feed_approval records[IP_REP_FEED_RECOVERY_MAX_SOURCES];
+    const struct ip_rep_feed_candidate *candidate;
+    size_t count = 0, i, bytes, prefixes;
+    unsigned long ttl;
+    char *end = NULL;
+    time_t now = time(NULL), next_review;
+    char actor[32];
+    int n;
+
+    if (!request || strlen(request) >= sizeof(copy))
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    token = strtok_r(copy, "|", &saveptr);
+    for (i = 0; i < 12; i++) {
+        fields[i] = strtok_r(NULL, "|", &saveptr);
+        if (!fields[i])
+            return -1;
+    }
+    if (strtok_r(NULL, "|", &saveptr) != NULL ||
+        strcmp(token, "FEED_REVIEW") != 0 ||
+        !feed_admin_token_valid(fields[0], sizeof(proposed.source_id)) ||
+        !feed_admin_token_valid(fields[1], sizeof(proposed.endpoint)) ||
+        !feed_admin_token_valid(fields[2], sizeof(proposed.independence_group)) ||
+        !feed_admin_token_valid(fields[3], sizeof(proposed.license)) ||
+        !feed_admin_token_valid(fields[4], sizeof(proposed.attribution)) ||
+        !feed_admin_token_valid(fields[5], sizeof(proposed.reviewer)) ||
+        !feed_admin_token_valid(fields[6], sizeof(proposed.evidence_url)) ||
+        now <= 0 || feed_admin_parse_time(fields[7], &next_review) != 0 ||
+        feed_admin_parse_size(fields[8], &bytes) != 0 ||
+        feed_admin_parse_size(fields[9], &prefixes) != 0)
+        return -1;
+
+    errno = 0;
+    ttl = strtoul(fields[10], &end, 10);
+    if (errno || !end || *end || ttl == 0 || ttl > UINT_MAX)
+        return -1;
+    /* Field 11 is reserved to keep the request versioned and must be "v1". */
+    if (strcmp(fields[11], "v1") != 0)
+        return -1;
+
+    candidate = ip_rep_feed_catalog_find(fields[0]);
+    if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+        return -1;
+
+    memset(&proposed, 0, sizeof(proposed));
+    (void)snprintf(proposed.source_id, sizeof(proposed.source_id), "%s", fields[0]);
+    proposed.catalog_contract_revision = candidate->approval_contract_revision;
+    (void)snprintf(proposed.endpoint, sizeof(proposed.endpoint), "%s", fields[1]);
+    (void)snprintf(proposed.independence_group, sizeof(proposed.independence_group), "%s", fields[2]);
+    (void)snprintf(proposed.license, sizeof(proposed.license), "%s", fields[3]);
+    (void)snprintf(proposed.attribution, sizeof(proposed.attribution), "%s", fields[4]);
+    (void)snprintf(proposed.reviewer, sizeof(proposed.reviewer), "%s", fields[5]);
+    (void)snprintf(proposed.evidence_url, sizeof(proposed.evidence_url), "%s", fields[6]);
+    proposed.reviewed_at = now;
+    proposed.next_review_at = next_review;
+    proposed.max_bytes = bytes;
+    proposed.max_prefixes = prefixes;
+    proposed.ttl_seconds = (unsigned int)ttl;
+    proposed.state = IP_REP_FEED_APPROVAL_REVIEWED;
+
+    if (!ip_rep_feed_approval_valid(&proposed, now))
+        return -1;
+
+    if (ip_rep_feed_policy_restored) {
+        count = ip_rep_feed_recovery.approval_count;
+        if (count > IP_REP_FEED_RECOVERY_MAX_SOURCES)
+            return -1;
+        memcpy(records, ip_rep_feed_recovery.approvals,
+            count * sizeof(records[0]));
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(records[i].source_id, proposed.source_id) == 0) {
+            (void)snprintf(response, response_size,
+                "ERROR source already reviewed; use an explicit transition\n");
+            return -1;
+        }
+    }
+    if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES)
+        return -1;
+    records[count++] = proposed;
+
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor) ||
+        ip_rep_feed_approval_audit_log(actor, "REVIEW",
+            proposed.source_id, IP_REP_FEED_APPROVAL_UNREVIEWED,
+            IP_REP_FEED_APPROVAL_REVIEWED, "REQUESTED") != 0) {
+        (void)snprintf(response, response_size, "ERROR audit unavailable\n");
+        return -1;
+    }
+    if (ip_rep_feed_approval_store_save(records, count, now) != 0) {
+        (void)snprintf(response, response_size, "ERROR approval persistence failed\n");
+        return -1;
+    }
+    if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
+        ip_rep_feed_policy_restored = 0;
+        (void)snprintf(response, response_size,
+            "ERROR policy saved but recovery failed; refresh disabled\n");
+        return -1;
+    }
+    ip_rep_feed_policy_restored = 1;
+    (void)snprintf(response, response_size,
+        "OK reviewed source=%s state=REVIEWED permissions=NONE\n",
+        proposed.source_id);
+    return 0;
+}
+
+/* Dedicated authenticated endpoint; only closed, validated feed-policy
+ * operations are accepted here. It is not the dashboard read-only channel. */
 static int
 handle_feed_admin_request(const char *request, char *response,
                           size_t response_size, void *context)
@@ -11490,8 +11646,11 @@ handle_feed_admin_request(const char *request, char *response,
     int n;
 
     (void)context;
-    if (!request || strcmp(request, "FEED_ADMIN_STATUS") != 0 ||
-        !response || response_size == 0)
+    if (!request || !response || response_size == 0)
+        return -1;
+    if (strncmp(request, "FEED_REVIEW|", 12) == 0)
+        return feed_admin_review(request, response, response_size);
+    if (strcmp(request, "FEED_ADMIN_STATUS") != 0)
         return -1;
 
     n = snprintf(response, response_size, "OK admin=1 policy=%s feed_count=",
@@ -11506,8 +11665,7 @@ handle_feed_admin_request(const char *request, char *response,
         const char *state = "UNREVIEWED";
         int download = 0, reputation = 0;
 
-        if (!candidate ||
-            candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+        if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
             continue;
         for (j = 0; j < ip_rep_feed_recovery.approval_count; j++) {
             if (strcmp(ip_rep_feed_recovery.approvals[j].source_id,
@@ -11522,9 +11680,8 @@ handle_feed_admin_request(const char *request, char *response,
             reputation = approval->reputation_approved;
         }
         n = snprintf(response + used, response_size - used,
-            " feed%zu=%s,%s,%d,%d",
-            count, candidate->source_id, state,
-            download, reputation);
+            " feed%zu=%s,%s,%d,%d", count, candidate->source_id,
+            state, download, reputation);
         if (n < 0 || (size_t)n >= response_size - used)
             return -1;
         used += (size_t)n;
@@ -11533,11 +11690,9 @@ handle_feed_admin_request(const char *request, char *response,
     n = snprintf(response + used, response_size - used, "\n");
     if (n < 0 || (size_t)n >= response_size - used)
         return -1;
-
-    /* Insert the count into the reserved field without moving the records. */
     {
         char *field = strstr(response, "feed_count=");
-        char *records = strstr(response, " feed0=");
+        char *records_start = strstr(response, " feed0=");
         char count_text[16];
         size_t prefix, suffix;
         int count_length = snprintf(count_text, sizeof(count_text), "%zu", count);
@@ -11545,9 +11700,10 @@ handle_feed_admin_request(const char *request, char *response,
             (size_t)count_length >= sizeof(count_text))
             return -1;
         prefix = (size_t)(field - response) + strlen("feed_count=");
-        suffix = records ? (size_t)(records - response) : strlen(response) - 1U;
+        suffix = records_start ? (size_t)(records_start - response) :
+            strlen(response) - 1U;
         memmove(response + prefix + (size_t)count_length,
-                response + suffix, strlen(response + suffix) + 1U);
+            response + suffix, strlen(response + suffix) + 1U);
         memcpy(response + prefix, count_text, (size_t)count_length);
     }
     return 0;
