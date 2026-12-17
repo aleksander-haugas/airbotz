@@ -2,12 +2,11 @@
 
 ## Status and scope
 
-The cycle planner, executor callbacks, state codec, atomic state store, offline
-recovery coordinator, and durable recovery-to-acquisition batch wrapper exist
-and have dedicated tests. The durable batch runner persists each outcome
-before dispatching the next source. The wrapper connects restored approvals,
-cycle state and snapshot metadata to the approved HTTPS acquisition path.
-None of these components is connected to the daemon maintenance loop.
+The cycle planner, executor callbacks, state codec, atomic state store,
+recovery coordinator, and durable recovery-to-acquisition batch wrapper are
+connected to the daemon. Startup restores the persisted approval policy,
+cycle state and eligible snapshots; the maintenance loop runs a bounded refresh
+batch and persists each outcome before dispatching another source.
 
 The built-in candidate catalogue remains inert. Every candidate has download
 and reputation activation disabled. This document does not approve any source,
@@ -56,7 +55,7 @@ approval record.
 
 ## Startup and recovery contract
 
-The future daemon integration must follow this order:
+The daemon startup recovery follows this order:
 
 1. Initialize the existing private storage layer.
 2. Load the explicit operator approval policy. Do not synthesize approvals
@@ -78,14 +77,14 @@ The future daemon integration must follow this order:
    Expired, suspended, download-only, malformed or tampered snapshots do not
    contribute.
 
-The recovery coordinator implements this ordered offline restore. The daemon
-does not yet load the approval-policy store or invoke the recovery coordinator
-or durable runner. Those integrations remain prerequisites, not reasons to
-weaken the restore APIs.
+The daemon implements this ordered restore during `core_init()`. A missing
+approval store is a first-run inactive state; corrupt or inaccessible policy
+or cycle state prevents feed processing. Snapshot outcomes remain per-source
+and only reputation-approved snapshots enter the in-memory reputation store.
 
 ## Per-tick execution and persistence
 
-A future maintenance tick must:
+The daemon maintenance tick:
 
 - Use a monotonic bounded work budget and a small maximum dispatch count.
 - Plan from validated approvals and current snapshot metadata.
@@ -121,8 +120,8 @@ The recovery coordinator now also exposes
 approval, cycle and snapshot state, executes the approved acquisition callback,
 updates in-memory snapshot metadata only after successful snapshot persistence,
 and uses the cycle-store persistence adapter for each result. A persistence
-failure stops the batch. This is a callable component-level integration, not
-daemon startup or maintenance-loop integration.
+failure stops the batch. The daemon invokes this durable wrapper from its
+maintenance loop only after successful policy recovery.
 
 A crash after a feed snapshot is atomically saved but before cycle state is
 saved must be safe: on restart, the refresh scheduler must inspect the valid
@@ -184,7 +183,8 @@ operator decisions.
    offline path: it restores local policy, cycle state and snapshots and does
    not invoke the downloader or acquisition executor. The dedicated tests and
    full `make test` suite pass on the target FreeBSD environment.
-4. A separate daemon integration change remains outside this completed gate.
-   It must be separately reviewed and must keep every catalogue candidate
-   inactive unless an operator explicitly configures both required approval
-   decisions. No daemon integration is included in this work.
+4. ~~Integrate startup recovery, bounded maintenance scheduling, status IPC,
+   and the advanced GUI approval workflow.~~ The daemon and GUI integration is
+   implemented. Candidate sources remain inactive unless an operator records
+   explicit download and reputation approvals. No PF enforcement or service
+   configuration changes are part of this integration.
