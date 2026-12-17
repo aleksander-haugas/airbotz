@@ -45,8 +45,8 @@ main(void)
         "https://example.net/license");
     approval.reviewed_at = now - 60;
     approval.next_review_at = now + 3600;
-    approval.max_bytes = 4096;
-    approval.max_prefixes = 8;
+    approval.max_bytes = 65536;
+    approval.max_prefixes = 4096;
     approval.ttl_seconds = 3600;
     approval.download_approved = 1;
     approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
@@ -102,6 +102,8 @@ main(void)
     approval.download_approved = 1;
     approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
     approval.next_review_at = now + 3600;
+    CHECK(ip_rep_feed_approval_valid(&approval, now + 1),
+        "approval policy remains valid before persistence");
     CHECK(ip_rep_feed_approval_store_save(&approval, 1, now + 1) == 0,
         "persist explicit approval policy");
 
