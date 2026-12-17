@@ -195,6 +195,8 @@ ip_rep_feed_recovery_refresh_source_durable(
         return -1;
 
     previous_state = recovery->cycle_states[i];
+    if (now < previous_state.last_attempt_at)
+        return -1;
     previous_metadata = recovery->metadata[i];
     previous_snapshot_state = recovery->snapshot_states[i];
     previous_prefix_result = recovery->prefix_restore_results[i];
