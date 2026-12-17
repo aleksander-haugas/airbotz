@@ -92,7 +92,9 @@ The tests are included in the ordinary `make test` target. Root-only integration
 
 ## Remaining integration boundary
 
-The remaining work is the combined failure/restart matrix documented in
-`IP_REPUTATION_FEED_CYCLE.md`, followed by a separately reviewed daemon
-integration change. Daemon integration must preserve the inactive-by-default
-candidate catalogue and must not enable PF enforcement or service changes.
+The combined failure/restart matrix documented in
+`IP_REPUTATION_FEED_CYCLE.md` is complete and validated by the dedicated tests
+and the full `make test` suite. The daemon startup/maintenance-loop integration
+is still separate and has not been started. Any such change requires its own
+review and must preserve the inactive-by-default candidate catalogue; it must
+not enable PF enforcement or service changes.
