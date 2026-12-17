@@ -79,7 +79,7 @@ main(void)
         &loaded, approved_restored, sizeof(approved_restored),
         &approved_length) == 1,
         "report absent approved snapshot distinctly");
-    CHECK(approved_length == 0 && loaded.source_id[0] == '\\0',
+    CHECK(approved_length == 0 && loaded.source_id[0] == 0,
         "absent snapshot clears metadata and length");
     {
         size_t i;
@@ -158,7 +158,7 @@ main(void)
         &loaded, approved_restored, sizeof(approved_restored),
         &approved_length) == -1,
         "report tampered snapshot as an error, not absence");
-    CHECK(approved_length == 0 && loaded.source_id[0] == '\\0' &&
+    CHECK(approved_length == 0 && loaded.source_id[0] == 0 &&
         approved_restored[0] == 0,
         "corrupt snapshot clears optional restore outputs");
 
