@@ -97,6 +97,7 @@ main(void)
     CHECK(ip_rep_feed_acquire_approved(&approval, now, &metadata, &count) == -1,
         "legacy acquisition rejects missing download approval");
 
+    memset(approval.endpoint, 0, sizeof(approval.endpoint));
     CHECK(snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/ok",
         base) < (int)sizeof(approval.endpoint), "restore approved endpoint");
     approval.download_approved = 1;
