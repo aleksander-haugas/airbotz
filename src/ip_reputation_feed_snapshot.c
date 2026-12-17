@@ -108,7 +108,8 @@ static int digest_matches(const char *expected, const void *data, size_t length)
     return expected[64] == '\0';
 }
 
-static int prefix_count_matches(const void *feed, size_t length, size_t expected)
+static int prefix_count_matches(const char *source_id, const void *feed,
+    size_t length, size_t expected)
 {
     struct ip_rep_feed_prefix *prefixes;
     size_t count = 0;
@@ -117,7 +118,7 @@ static int prefix_count_matches(const void *feed, size_t length, size_t expected
     prefixes = calloc(IP_REP_FEED_MAX_PREFIXES, sizeof(*prefixes));
     if (!prefixes)
         return 0;
-    result = ip_rep_feed_parse(feed, length, prefixes,
+    result = ip_rep_feed_parse_source(source_id, feed, length, prefixes,
         IP_REP_FEED_MAX_PREFIXES, &count);
     free(prefixes);
     return result == 0 && count == expected && count != 0;
@@ -137,7 +138,8 @@ ip_rep_feed_snapshot_encode(const struct ip_rep_feed_metadata *metadata,
         feed_length == 0 || feed_length > IP_REP_FEED_MAX_BYTES ||
         !ip_rep_feed_metadata_valid(metadata) ||
         !digest_matches(metadata->sha256, feed, feed_length) ||
-        !prefix_count_matches(feed, feed_length, metadata->prefix_count) ||
+        !prefix_count_matches(metadata->source_id, feed, feed_length,
+            metadata->prefix_count) ||
         output_capacity > IP_REP_FEED_SNAPSHOT_MAX_BYTES ||
         output_capacity < FIXED_HEADER_SIZE + feed_length)
         return -1;
@@ -234,7 +236,8 @@ ip_rep_feed_snapshot_decode(const void *snapshot, size_t snapshot_length,
     if (!ip_rep_feed_metadata_valid(&candidate))
         return -1;
     if (!digest_matches(candidate.sha256, in + offset, content_length) ||
-        !prefix_count_matches(in + offset, content_length, prefix_count))
+        !prefix_count_matches(candidate.source_id, in + offset, content_length,
+            prefix_count))
         return -1;
 
     memcpy(feed, in + offset, content_length);
