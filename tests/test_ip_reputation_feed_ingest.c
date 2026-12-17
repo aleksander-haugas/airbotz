@@ -59,7 +59,7 @@ main(void)
     count = 99;
     CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
         prefixes, 8, &count) == 1 && count == 0 &&
-        loaded.source_id[0] == '\\0' && prefixes[0].family == 0,
+        loaded.source_id[0] == '\0' && prefixes[0].family == 0,
         "distinguish absent first-run snapshot and clear outputs");
 
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, valid,
