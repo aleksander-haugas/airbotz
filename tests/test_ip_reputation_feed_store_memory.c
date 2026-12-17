@@ -185,14 +185,22 @@ main(void)
         &groups) == 0 && groups == 1,
         "reused trie slot matches only the replacement source prefix");
     CHECK(ip_rep_feed_store_remove(&store, second_approval.source_id) == 0,
-        "remove final source after trie slot reuse");
+        "remove remaining original source after trie slot reuse");
+    CHECK(ip_rep_feed_store_source_count(&store) == 1 &&
+        ip_rep_feed_store_prefix_count(&store) == 1,
+        "replacement source remains active after original source removal");
+    CHECK(ip_rep_feed_store_remove(&store, approval.source_id) == 0,
+        "remove replacement source after trie slot reuse");
     CHECK(ip_rep_feed_store_source_count(&store) == 0,
         "final source removal clears active source count");
     CHECK(ip_rep_feed_store_prefix_count(&store) == 0,
         "final source removal clears prefix count");
-    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1200,
         &groups) == 0 && groups == 0,
-        "empty index no longer reports removed prefixes");
+        "empty index no longer reports revoked prefixes");
+    CHECK(ip_rep_feed_store_contains(&store, "203.0.113.77", 1200,
+        &groups) == 0 && groups == 0,
+        "empty index no longer reports replacement prefixes");
     CHECK(ip_rep_feed_store_remove(&store, approval.source_id) == -1,
         "removing absent source is reported");
 
