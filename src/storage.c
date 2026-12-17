@@ -545,7 +545,7 @@ static int atomic_writer(const char *name,
                          int (*write_data)(FILE *, const void *), const void *data)
 {
     char temp[NAME_MAX + 1];
-    int fd = -1, dirfd = -1, saved = 0, attempt;
+    int fd = -1, dirfd = -1, saved = 0, attempt, fail_rename;
     FILE *f = NULL;
 
     if (db_dir_fd < 0) {
@@ -660,9 +660,9 @@ static int atomic_writer(const char *name,
     /* Test-only hard stop simulates process death before replacement. */
     storage_test_maybe_crash(STORAGE_TEST_CRASH_BEFORE_RENAME);
 
-    if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME) ||
-        renameat(dirfd, temp, dirfd, name) != 0) {
-        if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME)) errno = EIO;
+    fail_rename = storage_test_should_fail(STORAGE_TEST_FAIL_RENAME);
+    if (fail_rename || renameat(dirfd, temp, dirfd, name) != 0) {
+        if (fail_rename) errno = EIO;
         saved = errno ? errno : EIO;
         (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
