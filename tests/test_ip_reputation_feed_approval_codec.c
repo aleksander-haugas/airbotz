@@ -66,7 +66,7 @@ main(void)
     input[0].catalog_contract_revision--;
 
     memcpy(damaged, encoded, encoded_length);
-    damaged[4] = 2;
+    damaged[4] = 3;
     count = 99;
     CHECK(ip_rep_feed_approval_codec_decode(damaged, encoded_length, 1500,
         output, 2, &count) != 0 && count == 0,
