@@ -16,7 +16,7 @@
     IP_REP_FEED_APPROVAL_EVIDENCE_URL_LEN)
 
 _Static_assert(FIELD_BYTES == 848U, "approval codec field layout changed");
-_Static_assert(IP_REP_FEED_APPROVAL_CODEC_RECORD_BYTES == 888U,
+_Static_assert(IP_REP_FEED_APPROVAL_CODEC_RECORD_BYTES == 892U,
     "approval codec record layout changed");
 
 static void
@@ -117,6 +117,8 @@ encode_record(const struct ip_rep_feed_approval *r, unsigned char *p)
     COPY_FIELD(evidence_url);
 #undef COPY_FIELD
 
+    put_u32(p + offset, r->catalog_contract_revision);
+    offset += 4U;
     put_u64(p + offset, (uint64_t)(int64_t)r->reviewed_at);
     offset += 8U;
     put_u64(p + offset, (uint64_t)(int64_t)r->next_review_at);
@@ -155,6 +157,8 @@ decode_record(const unsigned char *p, struct ip_rep_feed_approval *r,
     READ_FIELD(evidence_url);
 #undef READ_FIELD
 
+    r->catalog_contract_revision = get_u32(p + offset);
+    offset += 4U;
     reviewed = get_u64(p + offset);
     offset += 8U;
     next_review = get_u64(p + offset);
