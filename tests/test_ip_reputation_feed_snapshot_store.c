@@ -25,7 +25,7 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-snapshot.XXXXXX";
-    const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char feed[] = "192.0.2.1\t3\n192.0.2.2\t2\n";
     struct ip_rep_feed_metadata metadata, loaded;
     struct ip_rep_feed_approval approval;
     unsigned char digest[SHA256_DIGEST_LENGTH];
