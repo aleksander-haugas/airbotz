@@ -174,10 +174,17 @@ operator decisions.
    approved acquisition path, with explicit handling of uncertain storage
    durability.~~ The callable recovery batch wrapper is covered by the local
    HTTPS acquisition integration test.
-3. Complete the combined restart/recovery matrix for approval withdrawal,
+3. ~~Complete the combined restart/recovery matrix for approval withdrawal,
    review expiry, duplicate IDs, corrupt state, storage failures and no-network
-   behavior. Existing focused tests cover the underlying stores, transitions,
-   recovery and failure contracts; any missing combined cases remain here.
-4. Only after those gates pass, propose a separate daemon integration change.
-   That change must keep every catalogue candidate inactive unless an operator
-   explicitly configures both required approval decisions.
+   behavior.~~ The recovery test covers withdrawal, review expiry, duplicate
+   IDs, corrupt approval and cycle state, and fail-closed batch dispatch. The
+   acquisition integration test covers a mid-batch cycle-state persistence
+   failure, stopping later dispatch, and restart recovery of both the committed
+   cycle outcome and the independently persisted snapshot. Recovery remains an
+   offline path: it restores local policy, cycle state and snapshots and does
+   not invoke the downloader or acquisition executor. The dedicated tests and
+   full `make test` suite pass on the target FreeBSD environment.
+4. A separate daemon integration change remains outside this completed gate.
+   It must be separately reviewed and must keep every catalogue candidate
+   inactive unless an operator explicitly configures both required approval
+   decisions. No daemon integration is included in this work.
