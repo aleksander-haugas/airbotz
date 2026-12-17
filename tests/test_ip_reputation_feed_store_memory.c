@@ -58,6 +58,20 @@ main(void)
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize snapshot storage");
 
+    ip_rep_feed_store_init(&store);
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1100) == -1,
+        "download-only approval cannot enter optional reputation recovery");
+    approval.reputation_approved = 1;
+    approval.state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1100) == 1 &&
+        ip_rep_feed_store_source_count(&store) == 0 &&
+        ip_rep_feed_store_prefix_count(&store) == 0,
+        "absent snapshot is a clean first-run result without activation");
+    approval.reputation_approved = 0;
+    approval.state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, feed,
         sizeof(feed) - 1U, &metadata, &prefixes) == 0 && prefixes == 2,
         "persist validated first feed");
@@ -83,6 +97,9 @@ main(void)
         "load first snapshot after explicit reputation approval");
     CHECK(ip_rep_feed_store_load_approved(&store, &second_approval, 1100) == 0,
         "load second snapshot after explicit reputation approval");
+    CHECK(ip_rep_feed_store_restore_approved_optional(&store, &approval,
+        1100) == 0,
+        "optional recovery restores an existing approved snapshot");
     CHECK(ip_rep_feed_store_source_count(&store) == 2 &&
         ip_rep_feed_store_prefix_count(&store) == 4,
         "track loaded sources and bounded prefix total");
