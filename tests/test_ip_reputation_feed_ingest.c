@@ -1,5 +1,7 @@
 #include "ip_reputation_feed_ingest.h"
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_scheduler.h"
+#include "ip_reputation_feed_cycle_store.h"
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -40,6 +42,9 @@ main(void)
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
     struct ip_rep_feed_prefix prefixes[8];
+    struct ip_rep_feed_batch_entry cycle_entry;
+    struct ip_rep_feed_cycle_state cycle_state; 
+    struct ip_rep_feed_refresh_plan refresh_plan;
     unsigned char expected_v4[16] = {0}, expected_v6[16] = {0};
     char restored[128];
     size_t count = 0, restored_length = 0;
@@ -54,6 +59,20 @@ main(void)
         "validate and persist approved feed");
     CHECK(count == 2 && metadata.prefix_count == 2,
         "return validated prefix count");
+
+    memset(&cycle_entry, 0, sizeof(cycle_entry));
+    cycle_entry.approval = &approval;
+    cycle_entry.refresh_interval_seconds = 500;
+    memset(&cycle_state, 0x5A, sizeof(cycle_state));
+    CHECK(ip_rep_feed_cycle_store_restore(&cycle_entry, &cycle_state, 1) == 1 &&
+        cycle_state.last_result == IP_REP_FEED_CYCLE_NONE,
+        "simulate restart after snapshot commit but before cycle-state commit");
+    CHECK(ip_rep_feed_scheduler_plan(&approval, &metadata, 1, 1100, 500,
+        &refresh_plan) == 0 && refresh_plan.eligible && !refresh_plan.due &&
+        refresh_plan.reason == IP_REP_FEED_REFRESH_NOT_DUE &&
+        refresh_plan.due_at == 1550,
+        "recovered snapshot timestamp prevents an immediate duplicate fetch");
+
     CHECK(ip_rep_feed_snapshot_load(approval.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == 0,
         "load ingested snapshot");
