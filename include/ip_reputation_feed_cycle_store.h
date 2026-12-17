@@ -24,4 +24,10 @@ int ip_rep_feed_cycle_store_save_for_entries(
     const struct ip_rep_feed_batch_entry *entries,
     const struct ip_rep_feed_cycle_state *states, size_t entry_count);
 
+/* Adapter for ip_rep_feed_cycle_run_batch_durable(); context is unused. */
+int ip_rep_feed_cycle_store_persist_callback(
+    const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t entry_count,
+    void *context);
+
 #endif
