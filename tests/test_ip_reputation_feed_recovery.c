@@ -147,6 +147,22 @@ main(void)
     CHECK(ip_rep_feed_recovery_restore(&recovery, 2101, 1800) == 0,
         "restore valid policy after review renewal");
 
+    {
+        struct ip_rep_feed_approval duplicate_approvals[2];
+
+        duplicate_approvals[0] = approvals[0];
+        duplicate_approvals[1] = approvals[0];
+        CHECK(ip_rep_feed_approval_store_save(duplicate_approvals, 2,
+            2101) == -1,
+            "duplicate source IDs are rejected before policy persistence");
+        CHECK(ip_rep_feed_recovery_restore(&recovery, 2101, 1800) == 0 &&
+            recovery.approval_count == 2 &&
+            strcmp(recovery.approvals[0].source_id, "stamparm_ipsum") == 0 &&
+            strcmp(recovery.approvals[1].source_id,
+                "bitwire_ipblocklist") == 0,
+            "duplicate approval attempt preserves the prior durable policy");
+    }
+
     CHECK(storage_save_ip_reputation_feed_snapshot("stamparm_ipsum",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "replace feed snapshot with corrupt data");
