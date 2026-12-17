@@ -23,6 +23,17 @@ integration_executor(size_t index, const struct ip_rep_feed_batch_entry *entry,
     return IP_REP_FEED_CYCLE_SUCCESS;
 }
 
+static int
+integration_persist_failure(const struct ip_rep_feed_batch_entry *entries,
+    const struct ip_rep_feed_cycle_state *states, size_t count, void *context)
+{
+    (void)entries;
+    (void)states;
+    (void)count;
+    (void)context;
+    return -1;
+}
+
 int
 main(void)
 {
@@ -193,6 +204,18 @@ main(void)
         states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         states[0].last_success_at == 2000,
         "durable runner outcome survives a fresh source-keyed restore");
+
+    memset(states, 0, sizeof(states));
+    executor_calls = 0;
+    executed = 99;
+    CHECK(ip_rep_feed_cycle_run_batch_durable(entries, states, 2,
+        2000, 2, 0, integration_executor, &executor_calls,
+        integration_persist_failure, NULL, 60, 3600,
+        &executed, &next_cursor) == -1 &&
+        executed == 0 && executor_calls == 1 &&
+        states[0].last_result == IP_REP_FEED_CYCLE_NONE &&
+        states[1].last_result == IP_REP_FEED_CYCLE_NONE,
+        "persistence failure rolls back current state and stops before next source");
 
     memset(restored_approvals, 0, sizeof(restored_approvals));
     CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
