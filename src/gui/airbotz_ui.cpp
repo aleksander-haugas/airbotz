@@ -155,7 +155,7 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *networkPacketsValue{}, *networkOnlineValue{}, *networkOfflineValue{}, *networkIpRecordsValue{};
     QLabel *networkFindingsValue{}, *networkKernelValue{}, *networkReadErrorsValue{};
     QLabel *networkLanSummary{}, *networkLanHint{}, *networkPageLabel{};
-    QLabel *daemonBadge{}, *daemonStateLabel{};
+    QLabel *daemonStateLabel{};
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
