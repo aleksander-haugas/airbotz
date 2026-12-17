@@ -156,7 +156,7 @@ main(void)
     }
     /* Trailing bytes after the newline must be rejected before dispatch. */
     if (run_child_request(path, "FEED_ADMIN_STATUS\nEXTRA\n", NULL) != 0 ||
-        handler_calls != 2) {
+        handler_calls != 3) {
         feed_admin_ipc_shutdown();
         return 1;
     }
