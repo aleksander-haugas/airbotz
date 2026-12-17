@@ -1075,6 +1075,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *feedRefresh=new QPushButton("Actualizar");
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
+        auto *feedRefreshNow=new QPushButton("Actualizar ahora");
+        feedRefreshNow->setCursor(Qt::PointingHandCursor);
+        feedRefreshNow->setToolTip("Descarga y valida inmediatamente la fuente seleccionada, si tiene aprobación vigente");
+        feedRefreshNow->setEnabled(false);
+        feedHeader->addWidget(feedRefreshNow);
         feedLayout->addLayout(feedHeader);
         auto *feedTable=new QTableWidget(0,10);
         feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
@@ -1083,7 +1088,8 @@ class AirBotzDashboard final : public QMainWindow {
         feedTable->setShowGrid(false);
         feedTable->setAlternatingRowColors(true);
         feedTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        feedTable->setSelectionMode(QAbstractItemView::NoSelection);
+        feedTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        feedTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         feedTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         feedTable->horizontalHeader()->setStretchLastSection(true);
         feedTable->verticalHeader()->setDefaultSectionSize(27);
@@ -1141,6 +1147,30 @@ class AirBotzDashboard final : public QMainWindow {
                 },16384);
         };
         QObject::connect(feedRefresh,&QPushButton::clicked,this,refreshFeedStatus);
+        QObject::connect(feedTable->selectionModel(),
+            &QItemSelectionModel::selectionChanged,this,
+            [feedTable,feedRefreshNow] {
+                feedRefreshNow->setEnabled(
+                    feedTable->currentRow() >= 0 &&
+                    feedTable->item(feedTable->currentRow(),0) != nullptr);
+            });
+        QObject::connect(feedRefreshNow,&QPushButton::clicked,this,
+            [this,feedTable,feedRefreshNow,feedStatus,refreshFeedStatus] {
+                const int row=feedTable->currentRow();
+                if(row<0 || !feedTable->item(row,0)) {
+                    feedStatus->setText("Selecciona una fuente");
+                    return;
+                }
+                const QString source=feedTable->item(row,0)->text();
+                feedRefreshNow->setEnabled(false);
+                feedStatus->setText(QString("Solicitando actualización de %1…").arg(source));
+                requestFeedAdmin(QString("FEED_REFRESH_NOW|%1|v1")
+                    .arg(source).toUtf8(),
+                    [feedStatus,refreshFeedStatus](const QByteArray &line) {
+                        feedStatus->setText(QString::fromUtf8(line).trimmed());
+                        if(line.startsWith("OK ")) refreshFeedStatus();
+                    });
+            });
         refreshFeedStatus();
 
         auto *adminPanel=panel();
