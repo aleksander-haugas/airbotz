@@ -9,10 +9,10 @@ from pathlib import Path
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/ok":
-            body = b"192.0.2.10\\n198.51.100.0/24\\n"
+            body = b"192.0.2.10\n198.51.100.0/24\n"
             self.send_response(200)
         elif self.path == "/ipsum":
-            body = b"192.0.2.10\\t3\\n198.51.100.0\\t2\\n"
+            body = b"192.0.2.10\t3\n198.51.100.0\t2\n"
             self.send_response(200)
         elif self.path == "/notfound":
             body = b"not found"
