@@ -59,6 +59,11 @@ main(void)
         output, 2, &count) == 0, "decode valid approval set");
     CHECK(count == 2 && memcmp(input, output, sizeof(input)) == 0,
         "round-trip preserves approval records");
+    input[0].catalog_contract_revision++;
+    CHECK(ip_rep_feed_approval_codec_encode(input, 2, 1500, damaged,
+        sizeof(damaged), &count) != 0,
+        "stale catalogue contract revision cannot be encoded");
+    input[0].catalog_contract_revision--;
 
     memcpy(damaged, encoded, encoded_length);
     damaged[4] = 2;
