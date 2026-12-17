@@ -1150,9 +1150,11 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(feedTable->selectionModel(),
             &QItemSelectionModel::selectionChanged,this,
             [feedTable,feedRefreshNow] {
-                feedRefreshNow->setEnabled(
-                    feedTable->currentRow() >= 0 &&
-                    feedTable->item(feedTable->currentRow(),0) != nullptr);
+                const int row=feedTable->currentRow();
+                feedRefreshNow->setEnabled(row>=0 &&
+                    feedTable->item(row,0)!=nullptr &&
+                    feedTable->item(row,2)!=nullptr &&
+                    feedTable->item(row,2)->text()=="Sí");
             });
         QObject::connect(feedRefreshNow,&QPushButton::clicked,this,
             [this,feedTable,feedRefreshNow,feedStatus,refreshFeedStatus] {
@@ -1170,7 +1172,12 @@ class AirBotzDashboard final : public QMainWindow {
                         const QByteArray &line) {
                         feedStatus->setText(QString::fromUtf8(line).trimmed());
                         if(line.startsWith("OK ")) refreshFeedStatus();
-                        else feedRefreshNow->setEnabled(feedTable->currentRow()>=0);
+                        else {
+                            const int row=feedTable->currentRow();
+                            feedRefreshNow->setEnabled(row>=0 &&
+                                feedTable->item(row,2)!=nullptr &&
+                                feedTable->item(row,2)->text()=="Sí");
+                        }
                     },32768,30000);
             });
         refreshFeedStatus();
