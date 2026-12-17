@@ -30,6 +30,7 @@
 #include "ip_reputation_pending.h"
 #include "ip_reputation_discovery.h"
 #include "ip_reputation_feed_recovery.h"
+#include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
 
 #include <sys/types.h>
@@ -82,6 +83,10 @@ static int spamcop_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
 static struct ip_rep_feed_recovery ip_rep_feed_recovery;
 static int ip_rep_feed_recovery_ready;
+static int ip_rep_feed_policy_restored;
+static struct timespec ip_rep_feed_last_tick;
+static int ip_rep_feed_tick_started;
+static size_t ip_rep_feed_cursor;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
@@ -12623,6 +12628,58 @@ ip_reputation_discovery_tick(void)
     }
 }
 
+#define IP_REP_FEED_TICK_INTERVAL_SECONDS 60L
+#define IP_REP_FEED_TICK_MAX_DISPATCH 1U
+#define IP_REP_FEED_RETRY_BASE_SECONDS 300U
+
+/*
+ * Refresh one explicitly approved feed at a time. The monotonic gate prevents
+ * wall-clock changes and the durable runner commits each result before any
+ * later source can be dispatched.
+ */
+static void
+ip_reputation_feed_tick(void)
+{
+    struct timespec now_mono;
+    time_t wall_now;
+    size_t executed = 0, next_cursor = ip_rep_feed_cursor;
+    int rc;
+
+    if (!ip_rep_feed_recovery_ready || !ip_rep_feed_policy_restored ||
+        ip_rep_feed_recovery.approval_count == 0)
+        return;
+    if (clock_gettime(CLOCK_MONOTONIC, &now_mono) != 0)
+        return;
+    if (ip_rep_feed_tick_started) {
+        time_t seconds = now_mono.tv_sec - ip_rep_feed_last_tick.tv_sec;
+        long nanoseconds = now_mono.tv_nsec - ip_rep_feed_last_tick.tv_nsec;
+        if (seconds < IP_REP_FEED_TICK_INTERVAL_SECONDS ||
+            (seconds == IP_REP_FEED_TICK_INTERVAL_SECONDS &&
+             nanoseconds < 0))
+            return;
+    }
+    ip_rep_feed_last_tick = now_mono;
+    ip_rep_feed_tick_started = 1;
+    wall_now = time(NULL);
+    if (wall_now <= 0)
+        return;
+
+    rc = ip_rep_feed_recovery_run_batch_durable(&ip_rep_feed_recovery,
+        wall_now, IP_REP_FEED_TICK_MAX_DISPATCH, ip_rep_feed_cursor,
+        IP_REP_FEED_RETRY_BASE_SECONDS,
+        IP_REP_FEED_BATCH_MAX_RETRY_SECONDS, &executed, &next_cursor);
+    if (rc != 0) {
+        logger_log("WARN",
+            "Approved IP reputation feed refresh batch failed; later sources were not dispatched");
+        return;
+    }
+    ip_rep_feed_cursor = next_cursor;
+    if (executed != 0)
+        logger_log("INFO",
+            "IP reputation feed refresh batch durably recorded %zu source result(s)",
+            executed);
+}
+
 static void
 ip_reputation_scheduler_tick(void)
 {
@@ -12652,6 +12709,10 @@ core_init(const char *path)
     storage_ready = 0;
     ip_rep_history_ready = 0;
     ip_rep_feed_recovery_ready = 0;
+    ip_rep_feed_policy_restored = 0;
+    ip_rep_feed_tick_started = 0;
+    ip_rep_feed_cursor = 0;
+    memset(&ip_rep_feed_last_tick, 0, sizeof(ip_rep_feed_last_tick));
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
@@ -12778,6 +12839,7 @@ core_init(const char *path)
             logger_log("INFO",
                 "No approved IP reputation feed policy found; feed candidates remain inactive");
         } else {
+            ip_rep_feed_policy_restored = 1;
             logger_log("INFO",
                 "Restored %zu approved IP reputation feed policy records",
                 ip_rep_feed_recovery.approval_count);
@@ -12951,6 +13013,7 @@ core_run(void)
             ip_reputation_discovery_tick();
             ip_reputation_scheduler_tick();
         }
+        ip_reputation_feed_tick();
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
             if (expire_rc == -3)
