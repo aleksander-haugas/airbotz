@@ -97,8 +97,8 @@ main(void)
     CHECK(ip_rep_feed_snapshot_load(approval.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == 0,
         "load acquired snapshot");
-    CHECK(restored_length == strlen("192.0.2.10\\t3\\n198.51.100.0\\t2\\n") &&
-        memcmp(restored, "192.0.2.10\\t3\\n198.51.100.0\\t2\\n",
+    CHECK(restored_length == strlen("192.0.2.10\t3\n198.51.100.0\t2\n") &&
+        memcmp(restored, "192.0.2.10\t3\n198.51.100.0\t2\n",
             restored_length) == 0, "persist exact HTTPS response");
     CHECK(strcmp(metadata.sha256, loaded.sha256) == 0,
         "persisted digest matches acquired metadata");
@@ -213,7 +213,7 @@ main(void)
         "criminalip_c2_daily", &loaded, batch_feed, sizeof(batch_feed),
         &batch_feed_length);
     if (third_snapshot_result != -1)
-        fprintf(stderr, "feed batch diagnostic: third_snapshot_result=%d length=%zu source=%s\\n",
+        fprintf(stderr, "feed batch diagnostic: third_snapshot_result=%d length=%zu source=%s\n",
             third_snapshot_result, batch_feed_length, loaded.source_id);
     CHECK(third_snapshot_result == -1,
         "third source was not dispatched after persistence failure");
