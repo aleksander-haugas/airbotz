@@ -39,6 +39,7 @@ main(void)
 {
     char directory[] = "/tmp/airbotz-feed-memory.XXXXXX";
     const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char replacement_feed[] = "203.0.113.0/24\n";
     struct ip_rep_feed_approval approval, second_approval;
     struct ip_rep_feed_metadata metadata;
     struct ip_rep_feed_store store;
@@ -171,6 +172,18 @@ main(void)
     CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1100,
         &groups) == 0 && groups == 1,
         "index retains matching prefixes from the remaining source");
+    CHECK(ip_rep_feed_ingest_approved(&approval, 1200, 1150,
+        replacement_feed, sizeof(replacement_feed) - 1U,
+        &metadata, &prefixes) == 0 && prefixes == 1,
+        "persist replacement feed for a reused source slot");
+    CHECK(ip_rep_feed_store_load_approved(&store, &approval, 1200) == 0,
+        "load replacement source into the slot freed by revocation");
+    CHECK(ip_rep_feed_store_contains(&store, "192.0.2.77", 1200,
+        &groups) == 0 && groups == 1,
+        "reused trie slot does not retain the revoked source bit");
+    CHECK(ip_rep_feed_store_contains(&store, "203.0.113.77", 1200,
+        &groups) == 0 && groups == 1,
+        "reused trie slot matches only the replacement source prefix");
     CHECK(ip_rep_feed_store_remove(&store, second_approval.source_id) == 0 &&
         ip_rep_feed_store_source_count(&store) == 0 &&
         ip_rep_feed_store_prefix_count(&store) == 0,
