@@ -45,6 +45,7 @@ run_https_case(struct ip_rep_feed_approval *approval, const char *base,
     unsigned char output[4096];
     size_t length = 99;
     int n, rc;
+    enum ip_rep_feed_download_result detailed;
 
     if (capacity > sizeof(output))
         return 1;
@@ -54,17 +55,24 @@ run_https_case(struct ip_rep_feed_approval *approval, const char *base,
         return 1;
     approval->max_bytes = capacity;
     memset(output, 0xa5, sizeof(output));
-    rc = ip_rep_feed_download_https(approval, 1500, output, capacity,
-        &length);
+    detailed = ip_rep_feed_download_https_result(approval, 1500,
+        output, capacity, &length);
     if (expect_success) {
         static const char expected[] =
             "192.0.2.10\n198.51.100.0/24\n";
-        if (rc != 0 || length != sizeof(expected) - 1 ||
+        if (detailed != IP_REP_FEED_DOWNLOAD_SUCCESS ||
+            length != sizeof(expected) - 1 ||
             memcmp(output, expected, sizeof(expected) - 1) != 0)
             return 1;
-    } else if (rc == 0 || length != 0) {
+    } else if (detailed != IP_REP_FEED_DOWNLOAD_INVALID || length != 0) {
         return 1;
     }
+    length = 99;
+    rc = ip_rep_feed_download_https(approval, 1500, output, capacity,
+        &length);
+    if ((expect_success && rc != 0) || (!expect_success && rc == 0) ||
+        (!expect_success && length != 0))
+        return 1;
     return 0;
 }
 
@@ -78,6 +86,12 @@ run_https_integration(void)
     if (!base || base[0] == '\0')
         return 0;
     if (reject_tls && strcmp(reject_tls, "1") == 0) {
+        if (ip_rep_feed_download_https_result(&approval, 1500,
+                (unsigned char[4096]){0}, 4096, &(size_t){0}) !=
+                IP_REP_FEED_DOWNLOAD_INVALID) {
+            fprintf(stderr, "FAIL: TLS trust failure classification\\n");
+            return 1;
+        }
         if (run_https_case(&approval, base, "/ok", 4096, 0) != 0) {
             fprintf(stderr, "FAIL: reject untrusted HTTPS certificate\n");
             return 1;
@@ -141,6 +155,9 @@ main(void)
     approval.max_bytes = sizeof(output);
     approval.download_approved = 0;
     length = 99;
+    CHECK(ip_rep_feed_download_https_result(&approval, 1500, output,
+        sizeof(output), &length) == IP_REP_FEED_DOWNLOAD_BLOCKED,
+        "classify missing download approval as blocked");
     CHECK(ip_rep_feed_download_https(&approval, 1500, output,
         sizeof(output), &length) != 0,
         "reject download without explicit flag");
@@ -149,6 +166,9 @@ main(void)
     approval.download_approved = 1;
     approval.state = IP_REP_FEED_APPROVAL_SUSPENDED;
     length = 99;
+    CHECK(ip_rep_feed_download_https_result(&approval, 1500, output,
+        sizeof(output), &length) == IP_REP_FEED_DOWNLOAD_BLOCKED,
+        "classify suspended source as blocked");
     CHECK(ip_rep_feed_download_https(&approval, 1500, output,
         sizeof(output), &length) != 0,
         "reject suspended source");
