@@ -50,6 +50,7 @@ main(void)
 
     memset(&approval, 0, sizeof(approval));
     snprintf(approval.source_id, sizeof(approval.source_id), "stamparm_ipsum");
+    approval.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(approval.endpoint, sizeof(approval.endpoint),
         "https://example.net/feeds/ipsum.txt");
     snprintf(approval.independence_group, sizeof(approval.independence_group),
