@@ -1706,7 +1706,7 @@ class AirBotzDashboard final : public QMainWindow {
         });
         // Startup can issue STATUS, AUDIT_PAGE and VULN_PAGE together.
         // Allow enough time for the daemon to service the initial read-only requests.
-        timer->start(timeoutMs);
+        timer->start(10000);
         const QString path=QStringLiteral("/var/run/airbotz-readonly-%1.sock").arg(static_cast<qulonglong>(getuid()));
         sock->connectToServer(path,QIODevice::ReadWrite);
     }
@@ -1769,7 +1769,7 @@ class AirBotzDashboard final : public QMainWindow {
             finish("ERROR feed administration timeout");
             sock->abort();
         });
-        timer->start(10000);
+        timer->start(timeoutMs);
         const QString path=QStringLiteral("/var/run/airbotz-feed-admin-%1.sock")
             .arg(static_cast<qulonglong>(getuid()));
         sock->connectToServer(path,QIODevice::ReadWrite);
