@@ -118,6 +118,35 @@ main(void)
         plan.reason == IP_REP_FEED_REFRESH_NO_SNAPSHOT,
         "missing snapshot is eligible for a later explicit scheduler decision");
 
+    approvals[0].download_approved = 0;
+    approvals[0].reputation_approved = 0;
+    approvals[0].state = IP_REP_FEED_APPROVAL_REVIEWED;
+    CHECK(ip_rep_feed_approval_store_save(approvals, 2, 2002) == 0,
+        "persist explicit withdrawal of download and reputation approval");
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2002, 1800) == 0 &&
+        recovery.snapshot_states[0] == IP_REP_FEED_RECOVERY_NOT_AUTHORIZED &&
+        recovery.prefix_restore_results[0] == 1 &&
+        ip_rep_feed_store_source_count(&recovery.reputation_store) == 0,
+        "withdrawn approval prevents persisted snapshot from activating");
+
+    approval_init(&approvals[0], "stamparm_ipsum", "ipsum", 1);
+    approval_init(&approvals[1], "bitwire_ipblocklist", "bitwire", 0);
+    approvals[0].next_review_at = 2100;
+    approvals[1].next_review_at = 2100;
+    CHECK(ip_rep_feed_approval_store_save(approvals, 2, 2003) == 0,
+        "persist approval policy with future review deadline");
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2100, 1800) == -1 &&
+        recovery.approval_count == 2 &&
+        recovery.snapshot_states[0] == IP_REP_FEED_RECOVERY_NOT_AUTHORIZED,
+        "expired review deadline rejects recovery and preserves prior result");
+
+    approval_init(&approvals[0], "stamparm_ipsum", "ipsum", 1);
+    approval_init(&approvals[1], "bitwire_ipblocklist", "bitwire", 0);
+    CHECK(ip_rep_feed_approval_store_save(approvals, 2, 2101) == 0,
+        "restore current approval policy for remaining recovery cases");
+    CHECK(ip_rep_feed_recovery_restore(&recovery, 2101, 1800) == 0,
+        "restore valid policy after review renewal");
+
     CHECK(storage_save_ip_reputation_feed_snapshot("stamparm_ipsum",
         corrupt, sizeof(corrupt) - 1U) == 0,
         "replace feed snapshot with corrupt data");
