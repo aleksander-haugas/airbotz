@@ -172,7 +172,7 @@ decode_record(const unsigned char *p, struct ip_rep_feed_approval *r,
     if (reviewed_signed <= 0 || next_review_signed <= 0 ||
         (uint64_t)(size_t)max_bytes != max_bytes ||
         (uint64_t)(size_t)max_prefixes != max_prefixes ||
-        p[offset + 39U] != 0)
+        p[offset + 7U] != 0)
         return 0;
 
     r->reviewed_at = (time_t)reviewed_signed;
@@ -182,10 +182,10 @@ decode_record(const unsigned char *p, struct ip_rep_feed_approval *r,
         return 0;
     r->max_bytes = (size_t)max_bytes;
     r->max_prefixes = (size_t)max_prefixes;
-    r->ttl_seconds = get_u32(p + offset + 32U);
-    r->download_approved = p[offset + 36U];
-    r->reputation_approved = p[offset + 37U];
-    r->state = (enum ip_rep_feed_approval_state)p[offset + 38U];
+    r->ttl_seconds = get_u32(p + offset);
+    r->download_approved = p[offset + 4U];
+    r->reputation_approved = p[offset + 5U];
+    r->state = (enum ip_rep_feed_approval_state)p[offset + 6U];
 
     return record_canonical(r, now);
 }
