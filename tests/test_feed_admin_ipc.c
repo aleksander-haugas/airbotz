@@ -28,6 +28,8 @@ test_handler(const char *request, char *response, size_t size, void *context)
     if (strcmp(request, "FEED_ADMIN_STATUS") == 0)
         return snprintf(response, size,
             "OK admin=1\n") < (int)size ? 0 : -1;
+    if (strncmp(request, "LONG", 4) == 0)
+        return snprintf(response, size, "OK long\n") < (int)size ? 0 : -1;
     return -1;
 }
 
@@ -108,6 +110,8 @@ main(void)
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + 8];
     struct stat st;
+    char long_request[256];
+    size_t long_length;
 
     if (geteuid() != 0) {
         puts("SKIP: feed-admin IPC credential test requires root");
@@ -139,6 +143,17 @@ main(void)
         feed_admin_ipc_shutdown();
         return 1;
     }
+    /* The reviewed-source frame is larger than the original status token. */
+    memcpy(long_request, "LONG", 4);
+    memset(long_request + 4, 'A', 180);
+    long_length = 184;
+    long_request[long_length++] = '\n';
+    long_request[long_length] = '\0';
+    if (run_child_request(path, long_request, "OK long\n") != 0 ||
+        handler_calls != 3) {
+        feed_admin_ipc_shutdown();
+        return 1;
+    }
     /* Trailing bytes after the newline must be rejected before dispatch. */
     if (run_child_request(path, "FEED_ADMIN_STATUS\nEXTRA\n", NULL) != 0 ||
         handler_calls != 2) {
@@ -146,7 +161,7 @@ main(void)
         return 1;
     }
     if (run_child_request(path, "ADMIN!\n", "ERROR request unavailable\n") != 0 ||
-        handler_calls != 3) {
+        handler_calls != 4) {
         feed_admin_ipc_shutdown();
         return 1;
     }
@@ -173,7 +188,7 @@ main(void)
         }
         n = read(fd, reply, sizeof(reply));
         close(fd);
-        if (n != 0 || handler_calls != 3) {
+        if (n != 0 || handler_calls != 4) {
             feed_admin_ipc_shutdown();
             return 1;
         }
