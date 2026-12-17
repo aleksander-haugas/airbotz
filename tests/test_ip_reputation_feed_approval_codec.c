@@ -17,6 +17,7 @@ make_record(const char *id, const char *group)
 
     memset(&r, 0, sizeof(r));
     snprintf(r.source_id, sizeof(r.source_id), "%s", id);
+    r.catalog_contract_revision = ip_rep_feed_catalog_find(id)->approval_contract_revision;
     snprintf(r.endpoint, sizeof(r.endpoint), "%s",
         "https://example.net/community-feed.txt");
     snprintf(r.independence_group, sizeof(r.independence_group), "%s", group);
