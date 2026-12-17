@@ -11522,8 +11522,8 @@ handle_feed_admin_request(const char *request, char *response,
             reputation = approval->reputation_approved;
         }
         n = snprintf(response + used, response_size - used,
-            "%sfeed%zu=%s,%s,%d,%d",
-            count == 0 ? "" : " ", count, candidate->source_id, state,
+            " feed%zu=%s,%s,%d,%d",
+            count, candidate->source_id, state,
             download, reputation);
         if (n < 0 || (size_t)n >= response_size - used)
             return -1;
