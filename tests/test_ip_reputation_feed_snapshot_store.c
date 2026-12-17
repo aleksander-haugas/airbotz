@@ -72,6 +72,22 @@ main(void)
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
 
+    memset(&loaded, 0x7f, sizeof(loaded));
+    memset(approved_restored, 0x7f, sizeof(approved_restored));
+    approved_length = 99;
+    CHECK(ip_rep_feed_snapshot_load_approved_optional(&approval, 1100,
+        &loaded, approved_restored, sizeof(approved_restored),
+        &approved_length) == 1,
+        "report absent approved snapshot distinctly");
+    CHECK(approved_length == 0 && loaded.source_id[0] == '\\0',
+        "absent snapshot clears metadata and length");
+    {
+        size_t i;
+        for (i = 0; i < sizeof(approved_restored); i++)
+            CHECK(approved_restored[i] == 0,
+                "absent snapshot clears output buffer");
+    }
+
     approval.download_approved = 0;
     approval.state = IP_REP_FEED_APPROVAL_REVIEWED;
     CHECK(ip_rep_feed_snapshot_save_approved(&approval, &metadata, feed,
@@ -135,6 +151,16 @@ main(void)
     CHECK(ip_rep_feed_snapshot_load(metadata.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == -1,
         "reject tampered persisted snapshot");
+    memset(&loaded, 0x7f, sizeof(loaded));
+    memset(approved_restored, 0x7f, sizeof(approved_restored));
+    approved_length = 99;
+    CHECK(ip_rep_feed_snapshot_load_approved_optional(&approval, 1100,
+        &loaded, approved_restored, sizeof(approved_restored),
+        &approved_length) == -1,
+        "report tampered snapshot as an error, not absence");
+    CHECK(approved_length == 0 && loaded.source_id[0] == '\\0' &&
+        approved_restored[0] == 0,
+        "corrupt snapshot clears optional restore outputs");
 
     free(raw);
     CHECK(storage_shutdown() == 0, "shutdown storage");
