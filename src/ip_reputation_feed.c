@@ -3,10 +3,10 @@
 #include <arpa/inet.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
-
 #include <arpa/inet.h>
 #include <ctype.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 
@@ -229,25 +229,25 @@ ip_rep_feed_parse_ipsum(const char *data, size_t data_length,
         uint64_t key;
         struct ip_rep_feed_prefix parsed;
 
-        while (offset < data_length && data[offset] != '\\n') {
+        while (offset < data_length && data[offset] != '\n') {
             unsigned char ch = (unsigned char)data[offset++];
-            if (ch == '\\0' || used >= IP_REP_FEED_MAX_LINE)
+            if (ch == '\0' || used >= IP_REP_FEED_MAX_LINE)
                 goto done;
             line[used++] = (char)ch;
         }
         if (offset < data_length)
             offset++;
-        if (used && line[used - 1U] == '\\r')
+        if (used && line[used - 1U] == '\r')
             used--;
-        line[used] = '\\0';
+        line[used] = '\0';
         if (used == 0 || line[0] == '#')
             continue;
 
-        tab = strchr(line, '\\t');
-        if (!tab || strchr(tab + 1, '\\t'))
+        tab = strchr(line, '\t');
+        if (!tab || strchr(tab + 1, '\t'))
             goto done;
-        *tab++ = '\\0';
-        if (inet_pton(AF_INET, line, parsed.address) != 1 || *tab == '\\0')
+        *tab++ = '\0';
+        if (inet_pton(AF_INET, line, parsed.address) != 1 || *tab == '\0')
             goto done;
         for (p = tab; *p; p++) {
             unsigned digit;
