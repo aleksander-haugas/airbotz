@@ -1707,7 +1707,7 @@ class AirBotzDashboard final : public QMainWindow {
             });
         QObject::connect(sock,&QLocalSocket::errorOccurred,sock,
             [sock,data,finish,completed](QLocalSocket::LocalSocketError error) {
-                if(error==QLocalSocket::RemoteHostClosedError) {
+                if(error==QAbstractSocket::RemoteHostClosedError) {
                     if(!*completed) {
                         data->append(sock->readAll());
                         const qsizetype newline=data->indexOf('\n');
