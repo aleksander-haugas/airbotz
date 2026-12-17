@@ -299,15 +299,15 @@ ip_rep_feed_snapshot_save_approved(
     return ip_rep_feed_snapshot_save(metadata, feed, feed_length);
 }
 
-int
-ip_rep_feed_snapshot_load(const char *source_id,
+static int
+snapshot_load_internal(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
-    size_t *feed_length)
+    size_t *feed_length, int optional)
 {
     unsigned char *snapshot, *restored;
     struct ip_rep_feed_metadata candidate;
     size_t snapshot_length = 0, restored_length = 0;
-    int result = -1;
+    int result = -1, storage_result;
 
     if (feed_length)
         *feed_length = 0;
@@ -320,9 +320,15 @@ ip_rep_feed_snapshot_load(const char *source_id,
     if (!snapshot || !restored)
         goto done;
 
-    if (storage_load_ip_reputation_feed_snapshot(source_id, snapshot,
-            IP_REP_FEED_SNAPSHOT_MAX_BYTES, &snapshot_length) != 0)
+    storage_result = optional ?
+        storage_load_ip_reputation_feed_snapshot_optional(source_id, snapshot,
+            IP_REP_FEED_SNAPSHOT_MAX_BYTES, &snapshot_length) :
+        storage_load_ip_reputation_feed_snapshot(source_id, snapshot,
+            IP_REP_FEED_SNAPSHOT_MAX_BYTES, &snapshot_length);
+    if (storage_result != 0) {
+        result = storage_result == 1 && optional ? 1 : -1;
         goto done;
+    }
     if (ip_rep_feed_snapshot_decode(snapshot, snapshot_length, &candidate,
             restored, IP_REP_FEED_MAX_BYTES, &restored_length) != 0)
         goto done;
@@ -343,10 +349,19 @@ done:
 
 
 int
-ip_rep_feed_snapshot_load_approved(
-    const struct ip_rep_feed_approval *approval, time_t now,
+ip_rep_feed_snapshot_load(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length)
+{
+    return snapshot_load_internal(source_id, metadata, feed, feed_capacity,
+        feed_length, 0);
+}
+
+static int
+snapshot_load_approved_internal(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length, int optional)
 {
     const struct ip_rep_feed_candidate *catalogue;
     struct ip_rep_feed_metadata restored_metadata;
@@ -376,9 +391,13 @@ ip_rep_feed_snapshot_load_approved(
     if (!restored_feed)
         return -1;
 
-    if (ip_rep_feed_snapshot_load(approval->source_id, &restored_metadata,
-            restored_feed, approval->max_bytes, &restored_length) != 0)
+    result = snapshot_load_internal(approval->source_id, &restored_metadata,
+        restored_feed, approval->max_bytes, &restored_length, optional);
+    if (result != 0) {
+        if (result != 1 || !optional)
+            result = -1;
         goto done;
+    }
 
     if (strcmp(restored_metadata.source_id, approval->source_id) != 0 ||
         strcmp(restored_metadata.source_name, catalogue->name) != 0 ||
@@ -406,5 +425,32 @@ ip_rep_feed_snapshot_load_approved(
 done:
     memset(restored_feed, 0, approval->max_bytes);
     free(restored_feed);
+    if (result != 0) {
+        if (feed_capacity > 0)
+            memset(feed, 0, feed_capacity);
+        memset(metadata, 0, sizeof(*metadata));
+        *feed_length = 0;
+    }
     return result;
+}
+
+int
+ip_rep_feed_snapshot_load_approved_optional(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length)
+{
+    return snapshot_load_approved_internal(approval, now, metadata, feed,
+        feed_capacity, feed_length, 1);
+}
+
+int
+ip_rep_feed_snapshot_load_approved(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length)
+{
+    int result = snapshot_load_approved_internal(approval, now, metadata,
+        feed, feed_capacity, feed_length, 0);
+    return result == 0 ? 0 : -1;
 }
