@@ -51,6 +51,7 @@ main(void)
     struct ip_rep_feed_metadata feed_metadata;
     struct ip_rep_feed_store reputation_store;
     const char recovered_feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char withdrawn_feed[] = "198.51.100.0/24\n";
 
     memset(input, 0, sizeof(input));
     strcpy(input[0].source_id, "ipsum_daily");
@@ -234,14 +235,22 @@ main(void)
     CHECK(ip_rep_feed_ingest_approved(&approvals[0], 2000, 2000,
         recovered_feed, sizeof(recovered_feed) - 1U, &feed_metadata,
         &reputation_groups) == 0 && reputation_groups == 2,
-        "persist snapshot for explicitly reputation-approved source");
+        "persist snapshot for first reputation-approved source");
+    CHECK(ip_rep_feed_ingest_approved(&approvals[1], 2000, 2000,
+        withdrawn_feed, sizeof(withdrawn_feed) - 1U, &feed_metadata,
+        &reputation_groups) == 0 && reputation_groups == 1,
+        "persist snapshot for second reputation-approved source");
     ip_rep_feed_store_init(&reputation_store);
     CHECK(ip_rep_feed_store_load_approved(&reputation_store,
         &restored_approvals[0], 2001) == 0 &&
-        ip_rep_feed_store_source_count(&reputation_store) == 1 &&
+        ip_rep_feed_store_load_approved(&reputation_store,
+        &restored_approvals[1], 2001) == 0 &&
+        ip_rep_feed_store_source_count(&reputation_store) == 2 &&
         ip_rep_feed_store_contains(&reputation_store, "192.0.2.7", 2001,
+            &reputation_groups) == 0 && reputation_groups == 1 &&
+        ip_rep_feed_store_contains(&reputation_store, "198.51.100.7", 2001,
             &reputation_groups) == 0 && reputation_groups == 1,
-        "startup recovery restores only current reputation-approved snapshot");
+        "startup recovery restores both currently reputation-approved snapshots");
     ip_rep_feed_store_destroy(&reputation_store);
     memset(restored_entries, 0, sizeof(restored_entries));
     restored_entries[0].approval = &restored_approvals[0];
@@ -284,6 +293,17 @@ main(void)
         restored_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
         restored_states[0].last_success_at == 2000,
         "withdrawn feed cycle state is not restored into remaining approved set");
+
+    ip_rep_feed_store_init(&reputation_store);
+    CHECK(ip_rep_feed_store_load_approved(&reputation_store,
+        &restored_approvals[0], 2002) == 0 &&
+        ip_rep_feed_store_source_count(&reputation_store) == 1 &&
+        ip_rep_feed_store_contains(&reputation_store, "192.0.2.7", 2002,
+            &reputation_groups) == 0 && reputation_groups == 1 &&
+        ip_rep_feed_store_contains(&reputation_store, "198.51.100.7", 2002,
+            &reputation_groups) == 0 && reputation_groups == 0,
+        "withdrawn approval excludes its persisted snapshot from fresh startup store");
+    ip_rep_feed_store_destroy(&reputation_store);
 
     memset(restored_approvals, 0x5A, sizeof(restored_approvals));
     CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
