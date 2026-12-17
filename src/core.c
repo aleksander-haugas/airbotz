@@ -11371,6 +11371,99 @@ readonly_spamcop_request(const char *request, char *response,
     return 1;
 }
 
+static const char *
+ip_rep_feed_approval_state_name(enum ip_rep_feed_approval_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_APPROVAL_REVIEWED: return "REVIEWED";
+    case IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED: return "DOWNLOAD_APPROVED";
+    case IP_REP_FEED_APPROVAL_REPUTATION_APPROVED: return "REPUTATION_APPROVED";
+    case IP_REP_FEED_APPROVAL_SUSPENDED: return "SUSPENDED";
+    default: return "UNREVIEWED";
+    }
+}
+
+static const char *
+ip_rep_feed_cycle_result_name(enum ip_rep_feed_cycle_result result)
+{
+    switch (result) {
+    case IP_REP_FEED_CYCLE_SUCCESS: return "SUCCESS";
+    case IP_REP_FEED_CYCLE_RETRY: return "RETRY";
+    case IP_REP_FEED_CYCLE_BLOCKED: return "BLOCKED";
+    case IP_REP_FEED_CYCLE_INVALID: return "INVALID";
+    default: return "NEVER";
+    }
+}
+
+static const char *
+ip_rep_feed_snapshot_state_name(
+    enum ip_rep_feed_recovery_snapshot_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_ABSENT: return "ABSENT";
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_VALID: return "VALID";
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_INVALID: return "INVALID";
+    default: return "NOT_AUTHORIZED";
+    }
+}
+
+/* One bounded, read-only record per recovered approval; no endpoint/secrets. */
+static int
+readonly_ip_reputation_feeds(char *response, size_t response_size)
+{
+    size_t used = 0, i;
+    int n;
+    time_t now = time(NULL);
+
+    if (!response || response_size == 0)
+        return -1;
+    if (!ip_rep_feed_recovery_ready || !ip_rep_feed_policy_restored) {
+        n = snprintf(response, response_size,
+            "OK feed_count=0 policy=NOT_CONFIGURED\n");
+        return n < 0 || (size_t)n >= response_size ? -1 : 0;
+    }
+    n = snprintf(response, response_size, "OK feed_count=%zu",
+        ip_rep_feed_recovery.approval_count);
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+    for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+        const struct ip_rep_feed_approval *approval =
+            &ip_rep_feed_recovery.approvals[i];
+        const struct ip_rep_feed_cycle_state *cycle =
+            &ip_rep_feed_recovery.cycle_states[i];
+        const struct ip_rep_feed_metadata *metadata =
+            &ip_rep_feed_recovery.metadata[i];
+        const char *approval_state =
+            ip_rep_feed_approval_state_name(approval->state);
+        const char *cycle_state =
+            ip_rep_feed_cycle_result_name(cycle->last_result);
+        const char *snapshot_state =
+            ip_rep_feed_snapshot_state_name(
+                ip_rep_feed_recovery.snapshot_states[i]);
+        n = snprintf(response + used, response_size - used,
+            " feed%zu=%s,%s,%d,%d,%s,%u,%lld,%lld,%lld,%s,%zu",
+            i, approval->source_id, approval_state,
+            approval->download_approved, approval->reputation_approved,
+            cycle_state, cycle->consecutive_failures,
+            (long long)cycle->last_attempt_at,
+            (long long)cycle->last_success_at,
+            (long long)cycle->retry_after, snapshot_state,
+            ip_rep_feed_recovery.snapshot_states[i] ==
+                IP_REP_FEED_RECOVERY_SNAPSHOT_VALID ?
+                metadata->prefix_count : 0U);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+    }
+    if (used + 2U > response_size)
+        return -1;
+    response[used++] = '\n';
+    response[used] = '\0';
+    (void)now;
+    return 0;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
@@ -11381,6 +11474,8 @@ handle_readonly_status(const char *request, char *response,
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
+    if (request && strcmp(request, "IP_REPUTATION_FEEDS_PAGE") == 0)
+        return readonly_ip_reputation_feeds(response, response_size);
     if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
                     strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
         return readonly_abuseipdb_request(request, response, response_size);
