@@ -31,4 +31,14 @@ int ip_rep_feed_parse(const char *data, size_t data_length,
     struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
     size_t *prefix_count);
 
+/* Parse IPsum's complete IPv4 + TAB + occurrence-count format. */
+int ip_rep_feed_parse_ipsum(const char *data, size_t data_length,
+    struct ip_rep_feed_prefix *prefixes, size_t prefix_capacity,
+    size_t *prefix_count);
+
+/* Dispatch to the source-specific parser without changing source attribution. */
+int ip_rep_feed_parse_source(const char *source_id, const char *data,
+    size_t data_length, struct ip_rep_feed_prefix *prefixes,
+    size_t prefix_capacity, size_t *prefix_count);
+
 #endif
