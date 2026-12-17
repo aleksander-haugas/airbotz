@@ -44,6 +44,7 @@ main(void)
     struct ip_rep_feed_cycle_persisted_state input[2], output[2], bad[2];
     static const char malformed[] = "ABFC1\t1\nmalformed\n";
     struct ip_rep_feed_approval approvals[3], restored_approvals[2];
+    struct ip_rep_feed_approval expired_approval;
     struct ip_rep_feed_batch_entry entries[3], restored_entries[2], reordered_entries[2];
     struct ip_rep_feed_cycle_state states[3], states_before[3], restored_states[2];
     size_t count = 0, executed = 0, next_cursor = 0, executor_calls = 0;
@@ -311,6 +312,38 @@ main(void)
         restored_approval_count == 0 &&
         (unsigned char)restored_approvals[0].source_id[0] == 0x5A,
         "expired review fails closed without exposing stale approval for cycle restore");
+
+    ip_rep_feed_store_init(&reputation_store);
+    CHECK(ip_rep_feed_store_load_approved(&reputation_store,
+        &restored_approvals[0], 2002) == 0 &&
+        ip_rep_feed_store_source_count(&reputation_store) == 1,
+        "load current approval before review-expiry revocation test");
+    expired_approval = restored_approvals[0];
+    expired_approval.next_review_at = 2002;
+    CHECK(ip_rep_feed_store_load_approved(&reputation_store,
+        &expired_approval, 2002) != 0 &&
+        ip_rep_feed_store_source_count(&reputation_store) == 0 &&
+        ip_rep_feed_store_prefix_count(&reputation_store) == 0 &&
+        ip_rep_feed_store_contains(&reputation_store, "192.0.2.7", 2002,
+            &reputation_groups) == 0 && reputation_groups == 0,
+        "expired approval revokes an already loaded source and blocks persisted snapshot recovery");
+    ip_rep_feed_store_destroy(&reputation_store);
+
+    CHECK(storage_save_ip_reputation_feed_snapshot("approvals",
+        malformed, sizeof(malformed) - 1U) == 0,
+        "replace approval store with corrupt persisted record");
+    memset(restored_approvals, 0x5A, sizeof(restored_approvals));
+    restored_approval_count = 99;
+    CHECK(ip_rep_feed_approval_store_restore(restored_approvals, 2,
+        &restored_approval_count, 2002) == -1 &&
+        restored_approval_count == 0 &&
+        (unsigned char)restored_approvals[0].source_id[0] == 0x5A,
+        "corrupt approval store fails closed without publishing stale records");
+    ip_rep_feed_store_init(&reputation_store);
+    CHECK(ip_rep_feed_store_source_count(&reputation_store) == 0 &&
+        ip_rep_feed_store_prefix_count(&reputation_store) == 0,
+        "fresh reputation store remains inactive when approval recovery is corrupt");
+    ip_rep_feed_store_destroy(&reputation_store);
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: persistent feed cycle state, atomic replacement and corrupt-state rejection");
