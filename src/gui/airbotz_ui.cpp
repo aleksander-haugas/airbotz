@@ -1277,7 +1277,8 @@ class AirBotzDashboard final : public QMainWindow {
                 for(int row=0;row<adminTable->rowCount();row++) {
                     if(!adminTable->item(row,0)) continue;
                     if(adminTable->item(row,1) &&
-                       adminTable->item(row,1)->text()!="UNREVIEWED") continue;
+                       adminTable->item(row,1)->text()!="UNREVIEWED" &&
+                       adminTable->item(row,1)->text()!="SUSPENDED") continue;
                     source->addItem(adminTable->item(row,0)->text());
                 }
                 auto addField=[&](const QString &title,const QString &hint) {
