@@ -1,9 +1,6 @@
 #include "ip_reputation_feed.h"
 
 #include <arpa/inet.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <arpa/inet.h>
 #include <ctype.h>
 #include <stdint.h>
 #include <stdlib.h>
