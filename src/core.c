@@ -11527,6 +11527,29 @@ feed_admin_token_valid(const char *value, size_t capacity)
 }
 
 static int
+feed_admin_split_fields(char *input, char **fields, size_t expected)
+{
+    size_t count = 0;
+    char *start, *separator;
+
+    if (!input || !fields || expected == 0)
+        return -1;
+    start = input;
+    for (;;) {
+        if (*start == '\\0' || count >= expected)
+            return -1;
+        separator = strchr(start, '|');
+        if (separator)
+            *separator = '\\0';
+        fields[count++] = start;
+        if (!separator)
+            break;
+        start = separator + 1;
+    }
+    return count == expected ? 0 : -1;
+}
+
+static int
 feed_admin_review(const char *request, char *response, size_t response_size)
 {
     char copy[2048], *fields[13];
