@@ -223,7 +223,7 @@ ip_rep_feed_approval_codec_encode(
     temporary[1] = CODEC_MAGIC_1;
     temporary[2] = CODEC_MAGIC_2;
     temporary[3] = CODEC_MAGIC_3;
-    temporary[4] = 1U;
+    temporary[4] = 2U;
     temporary[5] = 0U;
     temporary[6] = (unsigned char)(count >> 8);
     temporary[7] = (unsigned char)count;
@@ -253,7 +253,7 @@ ip_rep_feed_approval_codec_decode(
         input_length < IP_REP_FEED_APPROVAL_CODEC_HEADER_BYTES ||
         input[0] != CODEC_MAGIC_0 || input[1] != CODEC_MAGIC_1 ||
         input[2] != CODEC_MAGIC_2 || input[3] != CODEC_MAGIC_3 ||
-        input[4] != 1U || input[5] != 0U)
+        input[4] != 2U || input[5] != 0U)
         return -1;
 
     count = ((size_t)input[6] << 8) | input[7];
