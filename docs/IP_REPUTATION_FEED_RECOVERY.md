@@ -2,16 +2,18 @@
 
 ## Status
 
-The offline recovery coordinator is implemented in:
+The recovery coordinator is implemented and connected to daemon startup and
+maintenance in:
 
 - `include/ip_reputation_feed_recovery.h`
 - `src/ip_reputation_feed_recovery.c`
 - `tests/test_ip_reputation_feed_recovery.c`
 
-It is deliberately **not connected to the daemon startup or maintenance loop**.
-The component-level `ip_rep_feed_recovery_run_batch_durable()` wrapper can
-execute a bounded approved refresh batch after recovery when called explicitly.
-Neither recovery nor this wrapper is invoked automatically by the daemon.
+The daemon restores the approved policy, cycle state and eligible snapshots
+during `core_init()`. Its maintenance loop invokes the bounded durable refresh
+batch periodically. A missing approval store leaves feed processing inactive;
+corrupt or inaccessible approval/cycle state fails closed. The built-in
+candidate catalogue remains inactive by default.
 
 Recovery itself does not download feeds, execute callbacks, change PF, or alter
 host configuration. The explicit batch wrapper performs only the approved
@@ -69,9 +71,11 @@ durable cycle runner. Each outcome is persisted through the cycle-store adapter
 before the next source is dispatched. On successful acquisition and snapshot
 persistence, the in-memory metadata and snapshot-present state are updated.
 
-This API is an explicit component-level entry point. It is not called by daemon
-startup or the maintenance loop, and it does not activate candidate sources:
-the persisted operator approval policy remains the gate.
+The daemon calls this API only after successful recovery and only when a
+persisted, valid approval policy exists. The maintenance tick is bounded to one
+feed dispatch per 60-second interval, with retry backoff. The persisted
+operator approval remains the gate; successful download does not grant
+reputation permission.
 
 ## Validation
 
@@ -90,11 +94,12 @@ make test
 
 The tests are included in the ordinary `make test` target. Root-only integration tests may still report `SKIP` when the suite is run without root.
 
-## Remaining integration boundary
+## Integration boundary
 
-The combined failure/restart matrix documented in
-`IP_REPUTATION_FEED_CYCLE.md` is complete and validated by the dedicated tests
-and the full `make test` suite. The daemon startup/maintenance-loop integration
-is still separate and has not been started. Any such change requires its own
-review and must preserve the inactive-by-default candidate catalogue; it must
-not enable PF enforcement or service changes.
+Daemon startup recovery, maintenance scheduling, read-only feed status IPC,
+and the advanced GUI feed administration workflow are integrated. The ordinary
+Reputation IP view displays feed status; approval and transition actions remain
+in the separate advanced-administration modal and use the dedicated
+peer-UID-validated admin socket. The catalogue still has no default approvals.
+No feed operation changes PF rules, blocks addresses, or modifies service
+configuration.
