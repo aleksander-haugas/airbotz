@@ -168,9 +168,10 @@ main(void)
     ip_rep_feed_recovery_destroy(&recovery);
 
     /*
-     * Fail the second cycle-state commit in a three-source durable batch:
-     * snapshot write + cycle save for source 1, snapshot write + failed
-     * cycle save for source 2. Source 3 must never be dispatched.
+     * Approval restore normalizes sources to catalogue order:
+     * bitwire_ipblocklist, iamshab_malicious_ips, criminalip_c2_daily.
+     * Fail the second cycle-state commit: the second source snapshot remains,
+     * while the third source must never be dispatched.
      */
     batch_approval_init(&batch_approvals[0], "criminalip_c2_daily",
         endpoint, now + 5);
@@ -204,12 +205,12 @@ main(void)
         recovery.cycle_states[1].last_result == IP_REP_FEED_CYCLE_NONE &&
         recovery.cycle_states[2].last_result == IP_REP_FEED_CYCLE_NONE,
         "failed outcome rolls back in memory and later source remains untouched");
-    CHECK(ip_rep_feed_snapshot_load("bitwire_ipblocklist", &loaded,
+    CHECK(ip_rep_feed_snapshot_load("iamshab_malicious_ips", &loaded,
         batch_feed, sizeof(batch_feed), &batch_feed_length) == 0 &&
         batch_feed_length > 0,
-        "second source snapshot remains recoverable despite cycle-state commit failure");
+        "second dispatched source snapshot remains recoverable despite cycle-state commit failure");
     third_snapshot_result = ip_rep_feed_snapshot_load(
-        "iamshab_malicious_ips", &loaded, batch_feed, sizeof(batch_feed),
+        "criminalip_c2_daily", &loaded, batch_feed, sizeof(batch_feed),
         &batch_feed_length);
     if (third_snapshot_result != -1)
         fprintf(stderr, "feed batch diagnostic: third_snapshot_result=%d length=%zu source=%s\\n",
