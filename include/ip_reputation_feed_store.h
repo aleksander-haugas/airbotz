@@ -16,6 +16,7 @@ struct ip_rep_feed_store_entry {
     char source_id[IP_REP_FEED_CATALOG_ID_LEN];
     char independence_group[IP_REP_FEED_CATALOG_GROUP_LEN];
     time_t expires_at;
+    time_t approval_expires_at;
     size_t prefix_count;
     struct ip_rep_feed_prefix *prefixes;
 };
