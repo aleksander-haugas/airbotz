@@ -2121,7 +2121,7 @@ class AirBotzDashboard final : public QMainWindow {
     void refreshNetworkData() {
         requestIpc("STATUS",[this](const QByteArray &line) {
             if(!line.startsWith("OK schema=1")) {
-                daemonBadge->setText("IPC · SIN CONEXIÓN");
+                
                 daemonStateLabel->setText("●  DAEMON NO DISPONIBLE");
                 networkContextValue->setText("Sin datos"); networkGatewayValue->setText("Sin datos");
                 networkPacketsValue->setText("—"); networkFindingsValue->setText("—");
@@ -2130,7 +2130,6 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             const auto x=ipcFields(line);
-            daemonBadge->setText("RED · DATOS REALES");
             daemonStateLabel->setText("●  DAEMON CONECTADO");
             const QString ssid=QString::fromUtf8(QByteArray::fromHex(x.value("network_context_ssid_hex").toLatin1()));
             const QString bssid=x.value("network_context_bssid");
