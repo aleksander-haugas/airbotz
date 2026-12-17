@@ -81,6 +81,32 @@ retrieval is source-level only; matching happens locally.
 Transitions require an explicit code/configuration change and tests. A network
 success must never promote a source automatically.
 
+## Explicit transition policy
+
+The pure transition validator is implemented in
+`ip_reputation_feed_approval_transition.c`. It accepts only explicit,
+validated transitions:
+
+- `REVIEWED` to `DOWNLOAD_APPROVED`.
+- `DOWNLOAD_APPROVED` to `REPUTATION_APPROVED`.
+- `REPUTATION_APPROVED` back to `DOWNLOAD_APPROVED` to withdraw reputation
+  participation without withdrawing download permission.
+- Either active approval state back to `REVIEWED` to withdraw all permissions.
+- Any valid non-suspended state to `SUSPENDED`, with both permissions cleared.
+- `SUSPENDED` to `REVIEWED` only after a fresh review whose
+  `reviewed_at` equals the transition time.
+
+Promotion, demotion and suspension preserve the reviewed endpoint, provenance,
+limits and review metadata. They cannot be used to change the contract while
+changing permissions. Re-review from suspension may replace review evidence
+and contract metadata, but it does not grant either permission. A separate
+explicit transition is still required for activation.
+
+The validator is deliberately pure: it does not write the approval store,
+create an operator identity, authenticate a caller, log an audit event, or
+activate a source. Those controls are required in a future administrative
+interface. Its dedicated test is included in `make test`.
+
 ## Failure and expiry
 
 - A failed refresh never overwrites a valid snapshot.
