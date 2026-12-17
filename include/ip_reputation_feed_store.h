@@ -9,7 +9,7 @@
 #include <time.h>
 
 #define IP_REP_FEED_STORE_MAX_SOURCES 16U
-#define IP_REP_FEED_STORE_MAX_PREFIXES 32768U
+#define IP_REP_FEED_STORE_MAX_PREFIXES 262144U
 
 struct ip_rep_feed_store_entry {
     int active;
