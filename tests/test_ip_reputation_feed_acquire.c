@@ -64,17 +64,17 @@ main(void)
 
     CHECK(base && base[0] != '\0', "local HTTPS base provided");
     CHECK(ca && ca[0] != '\0', "trusted fixture CA provided");
-    CHECK(snprintf(endpoint, sizeof(endpoint), "%s/ok", base) <
+    CHECK(snprintf(endpoint, sizeof(endpoint), "%s/ipsum", base) <
         (int)sizeof(endpoint), "build fixture endpoint");
 
     memset(&approval, 0, sizeof(approval));
-    snprintf(approval.source_id, sizeof(approval.source_id), "bitwire_ipblocklist");
-    approval.catalog_contract_revision = ip_rep_feed_catalog_find("bitwire_ipblocklist")->approval_contract_revision;
+    snprintf(approval.source_id, sizeof(approval.source_id), "stamparm_ipsum");
+    approval.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(approval.endpoint, sizeof(approval.endpoint), "%s", endpoint);
     snprintf(approval.independence_group, sizeof(approval.independence_group),
-        "bitwire_original");
+        "stamparm_original");
     snprintf(approval.license, sizeof(approval.license), "CC-BY-4.0");
-    snprintf(approval.attribution, sizeof(approval.attribution), "bitwire-it/ipblocklist");
+    snprintf(approval.attribution, sizeof(approval.attribution), "stamparm/ipsum");
     snprintf(approval.reviewer, sizeof(approval.reviewer), "test-reviewer");
     snprintf(approval.evidence_url, sizeof(approval.evidence_url),
         "https://example.net/license");
@@ -97,8 +97,8 @@ main(void)
     CHECK(ip_rep_feed_snapshot_load(approval.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == 0,
         "load acquired snapshot");
-    CHECK(restored_length == strlen("192.0.2.10\n198.51.100.0/24\n") &&
-        memcmp(restored, "192.0.2.10\n198.51.100.0/24\n",
+    CHECK(restored_length == strlen("192.0.2.10\\t3\\n198.51.100.0\\t2\\n") &&
+        memcmp(restored, "192.0.2.10\\t3\\n198.51.100.0\\t2\\n",
             restored_length) == 0, "persist exact HTTPS response");
     CHECK(strcmp(metadata.sha256, loaded.sha256) == 0,
         "persisted digest matches acquired metadata");
@@ -169,13 +169,13 @@ main(void)
 
     /*
      * Approval restore normalizes sources to catalogue order:
-     * bitwire_ipblocklist, iamshab_malicious_ips, criminalip_c2_daily.
+     * stamparm_ipsum, iamshab_malicious_ips, criminalip_c2_daily.
      * Fail the second cycle-state commit: the second source snapshot remains,
      * while the third source must never be dispatched.
      */
     batch_approval_init(&batch_approvals[0], "criminalip_c2_daily",
         endpoint, now + 5);
-    batch_approval_init(&batch_approvals[1], "bitwire_ipblocklist",
+    batch_approval_init(&batch_approvals[1], "stamparm_ipsum",
         endpoint, now + 5);
     batch_approval_init(&batch_approvals[2], "iamshab_malicious_ips",
         endpoint, now + 5);
