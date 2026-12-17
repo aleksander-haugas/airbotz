@@ -11564,6 +11564,10 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     char actor[32];
     int n, found = 0;
 
+    if (!response || response_size == 0)
+        return -1;
+    (void)snprintf(response, response_size,
+        "ERROR invalid review request or field format\\n");
     if (!request || strlen(request) >= sizeof(copy))
         return -1;
     (void)snprintf(copy, sizeof(copy), "%s", request);
@@ -11584,12 +11588,18 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     errno = 0;
     ttl = strtoul(fields[11], &end, 10);
     if (errno || !end || *end || ttl == 0 || ttl > UINT_MAX ||
-        strcmp(fields[12], "v1") != 0)
+        strcmp(fields[12], "v1") != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid TTL or protocol version\\n");
         return -1;
+    }
 
     candidate = ip_rep_feed_catalog_find(fields[1]);
-    if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+    if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY) {
+        (void)snprintf(response, response_size,
+            "ERROR source is not an approved community catalogue candidate\\n");
         return -1;
+    }
 
     memset(&proposed, 0, sizeof(proposed));
     (void)snprintf(proposed.source_id, sizeof(proposed.source_id), "%s", fields[1]);
@@ -11607,13 +11617,19 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     proposed.ttl_seconds = (unsigned int)ttl;
     proposed.state = IP_REP_FEED_APPROVAL_REVIEWED;
 
-    if (!ip_rep_feed_approval_valid(&proposed, now))
+    if (!ip_rep_feed_approval_valid(&proposed, now)) {
+        (void)snprintf(response, response_size,
+            "ERROR review metadata rejected: check HTTPS URLs, limits, TTL and review date\\n");
         return -1;
+    }
 
     if (ip_rep_feed_policy_restored) {
         count = ip_rep_feed_recovery.approval_count;
-        if (count > IP_REP_FEED_RECOVERY_MAX_SOURCES)
+        if (count > IP_REP_FEED_RECOVERY_MAX_SOURCES) {
+            (void)snprintf(response, response_size,
+                "ERROR approval catalogue capacity exceeded\\n");
             return -1;
+        }
         memcpy(records, ip_rep_feed_recovery.approvals,
             count * sizeof(records[0]));
     }
@@ -11633,8 +11649,11 @@ feed_admin_review(const char *request, char *response, size_t response_size)
         }
     }
     if (!found) {
-        if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES)
+        if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES) {
+            (void)snprintf(response, response_size,
+                "ERROR approval catalogue capacity exceeded\\n");
             return -1;
+        }
         records[count++] = proposed;
     }
 
