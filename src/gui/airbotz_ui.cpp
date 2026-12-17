@@ -1710,7 +1710,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(error==QLocalSocket::RemoteHostClosedError) {
                     if(!*completed) {
                         data->append(sock->readAll());
-                        const qsizetype newline=data->indexOf('\\n');
+                        const qsizetype newline=data->indexOf('\n');
                         if(newline>=0) finish(data->left(newline));
                     }
                     return;
@@ -1722,7 +1722,7 @@ class AirBotzDashboard final : public QMainWindow {
             [sock,data,finish,completed] {
                 if(*completed) return;
                 data->append(sock->readAll());
-                const qsizetype newline=data->indexOf('\\n');
+                const qsizetype newline=data->indexOf('\n');
                 if(newline>=0) finish(data->left(newline));
                 else finish("ERROR el daemon cerró el canal sin enviar respuesta");
             });
