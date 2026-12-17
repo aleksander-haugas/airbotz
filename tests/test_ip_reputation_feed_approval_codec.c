@@ -105,6 +105,8 @@ main(void)
     memset(sentinel, 0x5A, sizeof(sentinel));
     memcpy(output, sentinel, sizeof(output));
     count = 77;
+    encoded_length = IP_REP_FEED_APPROVAL_CODEC_HEADER_BYTES +
+        2U * IP_REP_FEED_APPROVAL_CODEC_RECORD_BYTES;
     CHECK(ip_rep_feed_approval_codec_decode(damaged, encoded_length, 1500,
         output, 2, &count) != 0 && count == 0 &&
         memcmp(output, sentinel, sizeof(output)) == 0,
