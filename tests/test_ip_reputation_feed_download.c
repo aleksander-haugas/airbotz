@@ -18,6 +18,7 @@ valid_approval(void)
 
     memset(&a, 0, sizeof(a));
     snprintf(a.source_id, sizeof(a.source_id), "%s", "stamparm_ipsum");
+    a.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(a.endpoint, sizeof(a.endpoint), "%s",
         "https://raw.githubusercontent.com/stamparm/ipsum/master/ipsum.txt");
     snprintf(a.independence_group, sizeof(a.independence_group), "%s",
