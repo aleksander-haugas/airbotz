@@ -165,7 +165,6 @@ ip_rep_feed_recovery_refresh_source_durable(
     struct ip_rep_feed_metadata previous_metadata;
     enum ip_rep_feed_recovery_snapshot_state previous_snapshot_state;
     int previous_prefix_result, previous_snapshot_present;
-    struct ip_rep_feed_metadata refreshed_metadata;
     enum ip_rep_feed_cycle_result result;
     size_t i;
     int persist_result;
@@ -204,7 +203,7 @@ ip_rep_feed_recovery_refresh_source_durable(
     if (ip_rep_feed_cycle_reset(&recovery->cycle_states[i]) != 0)
         return -1;
     result = recovery_cycle_executor(i, &recovery->entries[i], now,
-        &refreshed_metadata);
+        recovery);
     if (ip_rep_feed_cycle_record(&recovery->cycle_states[i], result, now,
             300U, IP_REP_FEED_BATCH_MAX_RETRY_SECONDS) != 0) {
         recovery->cycle_states[i] = previous_state;
@@ -239,7 +238,6 @@ ip_rep_feed_recovery_refresh_source_durable(
     }
     recovery->cycle_state_result = 0;
     if (result == IP_REP_FEED_CYCLE_SUCCESS) {
-        recovery->metadata[i] = refreshed_metadata;
         recovery->entries[i].metadata = &recovery->metadata[i];
         recovery->entries[i].snapshot_present = 1;
         recovery->snapshot_states[i] =
@@ -251,7 +249,7 @@ ip_rep_feed_recovery_refresh_source_durable(
         if (recovery->approvals[i].reputation_approved == 1 &&
             recovery->prefix_restore_results[i] != 0)
             recovery->prefix_restore_results[i] = -1;
-        *prefix_count = refreshed_metadata.prefix_count;
+        *prefix_count = recovery->metadata[i].prefix_count;
     }
     *cycle_result = result;
     return 0;
