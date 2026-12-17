@@ -46,7 +46,7 @@ int ip_rep_feed_store_load_approved(
 int ip_rep_feed_store_remove(struct ip_rep_feed_store *store,
     const char *source_id);
 
-/* Expire entries at expires_at <= now and return the number removed. */
+/* Remove entries whose feed or approval review deadline is <= now. */
 size_t ip_rep_feed_store_expire(struct ip_rep_feed_store *store, time_t now);
 
 /*
