@@ -226,8 +226,11 @@ main(void)
         "durable cycle state contains only the first committed outcome");
     ip_rep_feed_recovery_destroy(&recovery);
 
-    ip_rep_feed_recovery_init(&recovery);
-    CHECK(ip_rep_feed_recovery_restore(&recovery, now + 11, 3600) == 0 &&
+    {
+        struct ip_rep_feed_refresh_plan restart_plan;
+
+        ip_rep_feed_recovery_init(&recovery);
+        CHECK(ip_rep_feed_recovery_restore(&recovery, now + 11, 3600) == 0 &&
         recovery.approval_count == 3,
         "restart recovery succeeds after partial durable batch failure");
     CHECK(recovery.cycle_states[0].last_result == IP_REP_FEED_CYCLE_SUCCESS &&
@@ -244,14 +247,16 @@ main(void)
     CHECK(recovery.entries[1].snapshot_present == 1 &&
         recovery.entries[1].metadata != NULL &&
         ip_rep_feed_scheduler_plan(recovery.entries[1].approval,
-            recovery.entries[1].metadata, 1, now + 11, 3600, &plan) == 0 &&
-        plan.due == 0 &&
-        plan.reason == IP_REP_FEED_REFRESH_NOT_DUE,
+            recovery.entries[1].metadata, 1, now + 11, 3600,
+            &restart_plan) == 0 &&
+        restart_plan.due == 0 &&
+        restart_plan.reason == IP_REP_FEED_REFRESH_NOT_DUE,
         "restart does not immediately redownload snapshot saved before cycle-state failure");
     CHECK(recovery.entries[2].snapshot_present == 0 &&
         recovery.entries[2].metadata == NULL,
         "source not dispatched before failure remains a first-run absence");
-    ip_rep_feed_recovery_destroy(&recovery);
+        ip_rep_feed_recovery_destroy(&recovery);
+    }
 
     CHECK(storage_shutdown() == 0, "shutdown storage");
     puts("PASS: approved HTTPS acquisition, validation, persistence and cycle outcome mapping");
