@@ -89,7 +89,7 @@ run_https_integration(void)
         if (ip_rep_feed_download_https_result(&approval, 1500,
                 (unsigned char[4096]){0}, 4096, &(size_t){0}) !=
                 IP_REP_FEED_DOWNLOAD_INVALID) {
-            fprintf(stderr, "FAIL: TLS trust failure classification\\n");
+            fprintf(stderr, "FAIL: TLS trust failure classification\n");
             return 1;
         }
         if (run_https_case(&approval, base, "/ok", 4096, 0) != 0) {
@@ -110,6 +110,26 @@ run_https_integration(void)
     if (run_https_case(&approval, base, "/redirect", 4096, 0) != 0) {
         fprintf(stderr, "FAIL: reject HTTP redirect\n");
         return 1;
+    }
+    {
+        unsigned char output[4096];
+        size_t length = 99;
+        snprintf(approval.endpoint, sizeof(approval.endpoint), "%s/retry",
+            base);
+        if (ip_rep_feed_download_https_result(&approval, 1500, output,
+                sizeof(output), &length) != IP_REP_FEED_DOWNLOAD_RETRY ||
+            length != 0) {
+            fprintf(stderr, "FAIL: classify HTTP 503 as retry\n");
+            return 1;
+        }
+        snprintf(approval.endpoint, sizeof(approval.endpoint),
+            "%s/rate-limit", base);
+        if (ip_rep_feed_download_https_result(&approval, 1500, output,
+                sizeof(output), &length) != IP_REP_FEED_DOWNLOAD_RETRY ||
+            length != 0) {
+            fprintf(stderr, "FAIL: classify HTTP 429 as retry\n");
+            return 1;
+        }
     }
     if (run_https_case(&approval, base, "/large", 64, 0) != 0) {
         fprintf(stderr, "FAIL: reject response above approved byte limit\n");
