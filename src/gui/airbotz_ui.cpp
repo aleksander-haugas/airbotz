@@ -1920,7 +1920,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(values.first()!=ip) continue;
             // Stored table values may have been written in the other UI language.
             // Normalize known status labels so the current catalog is always used.
-            const auto normalizeStoredStatus=[this](QString &value,const QString &key) {
+            const auto normalizeStoredStatus=[](QString &value,const QString &key) {
                 const QString spanish=key=="reputation.peer.pending"?"Pendiente":
                     key=="reputation.peer.querying"?"Consultando…":
                     key=="reputation.peer.not_queried"?"No consultado":"Sin evaluar";
