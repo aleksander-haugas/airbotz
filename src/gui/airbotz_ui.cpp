@@ -2842,9 +2842,9 @@ class AirBotzDashboard final : public QMainWindow {
                 auditRows.append({
                     x.value("audit_check"),x.value("audit_category","unknown"),
                     x.value("audit_status","unknown"),x.value("audit_severity","unknown"),
-                    decodeText("audit_summary_b64","Sin resumen proporcionado."),
-                    decodeText("audit_evidence_b64","Sin evidencia proporcionada."),
-                    decodeText("audit_recommendation_b64","Sin recomendación."),
+                    decodeText("audit_summary_b64",uiText("security.audit.value.no_summary")),
+                    decodeText("audit_evidence_b64",uiText("security.audit.value.no_evidence")),
+                    decodeText("audit_recommendation_b64",uiText("security.audit.value.no_recommendation")),
                     x.value("audit_source","unknown"),x.value("audit_privilege","unknown"),
                     x.value("audit_context","unknown"),x.value("audit_duration_ms","—"),
                     x.value("audit_timestamp","—")
@@ -2874,17 +2874,12 @@ class AirBotzDashboard final : public QMainWindow {
             if(firstValidRow<0) firstValidRow=row;
             ++displayed;
             const QString status=data.at(2).trimmed().toUpper();
-            QString statusLabel=status=="PASS"||status=="OK"?"Correcto":
-                status=="WARN"||status=="WARNING"?"Revisar":
-                status=="FAIL"||status=="ERROR"?"Error":
-                status=="INFO"?"Informativo":status=="SKIP"?"Omitido":status;
-            QString area=data.at(1);
-            if(area=="system") area="Sistema";
-            else if(area=="ssh") area="SSH";
-            else if(area=="network") area="Red";
-            else if(area=="accounts") area="Cuentas";
-            else if(area=="integrity") area="Integridad";
-            else if(area=="vulnerability") area="Vulnerabilidades";
+            const QString statusKey=status=="PASS"||status=="OK"?"pass":
+                status=="WARN"||status=="WARNING"?"warn":
+                status=="FAIL"||status=="ERROR"?"error":
+                status=="INFO"?"info":status=="SKIP"?"skip":"unknown";
+            const QString statusLabel=uiText("security.audit.value."+statusKey);
+            const QString area=uiText("security.audit.area."+data.at(1).toLower());
             const QStringList cells={data.at(0),area,statusLabel,data.at(3)};
             for(int col=0;col<4;++col) {
                 auto *item=new QTableWidgetItem(cells.at(col));
@@ -2899,7 +2894,7 @@ class AirBotzDashboard final : public QMainWindow {
             ++row;
         }
         const size_t pageEnd=std::min(auditTotal,auditOffset+static_cast<size_t>(auditRows.size()));
-        auditPageLabel->setText(QStringLiteral("%1–%2 de %3 controles · %4 mostrados")
+        auditPageLabel->setText(uiText("security.audit.page")
             .arg(auditRows.isEmpty()?QStringLiteral("0"):QString::number(auditOffset+1),
                 QString::number(pageEnd),QString::number(auditTotal),QString::number(displayed)));
         auditPrevious->setEnabled(auditOffset>0);
@@ -2938,7 +2933,12 @@ class AirBotzDashboard final : public QMainWindow {
         if(d.size()<12) return;
         const QString status=d.at(2).toUpper();
         auditDetailTitle->setText(d.at(0)+" · "+d.at(1));
-        auditDetailStatus->setText(status+" · "+d.at(3).toUpper());
+        const QString statusKey=status=="PASS"||status=="OK"?"pass":
+            status=="WARN"||status=="WARNING"?"warn":
+            status=="FAIL"||status=="ERROR"?"error":
+            status=="INFO"?"info":status=="SKIP"?"skip":"unknown";
+        auditDetailStatus->setText(uiText("security.audit.value."+statusKey)+" · "+
+            uiText("security.audit.severity."+d.at(3).toLower()));
         auditDetailStatus->setStyleSheet(status=="PASS"||status=="OK"?
             "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
             status=="ERROR"||status=="FAIL"?
