@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 int tor_directory_runtime_init(void);
+int tor_directory_runtime_start_refresh(void);
 void tor_directory_runtime_shutdown(void);
 int tor_directory_runtime_lookup(const char *address, int *is_exit);
 size_t tor_directory_runtime_address_count(void);
