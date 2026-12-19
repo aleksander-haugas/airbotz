@@ -833,5 +833,18 @@
   "admin.select_source_first": "Select a source",
   "security.tab.audit": "Audit",
   "security.tab.vulnerabilities": "Vulnerabilities",
-  "security.tab.integrity": "Integrity"
+  "security.tab.integrity": "Integrity",
+  "security.vuln.value.listed": "Yes",
+  "security.vuln.value.not_listed": "No",
+  "security.vuln.value.unknown": "Unknown",
+  "security.vuln.value.not_scored": "Not scored",
+  "security.vuln.priority.known_exploited": "KNOWN EXPLOITATION",
+  "security.vuln.priority.elevated": "ELEVATED",
+  "security.vuln.priority.moderate": "MODERATE",
+  "security.vuln.priority.lower": "LOW",
+  "security.vuln.priority.unknown": "UNKNOWN",
+  "security.vuln.subject_unavailable": "The VuXML record does not provide a summary subject.",
+  "security.vuln.interpretation.kev": "This CVE is listed in CISA KEV, indicating known exploitation globally. It does not prove exploitation or compromise of this device.",
+  "security.vuln.interpretation.epss": "EPSS estimates the probability of exploitation over the next 30 days. The VuXML match indicates the installed version is within the affected range; it does not prove compromise.",
+  "security.vuln.interpretation.vuxml": "The VuXML match identifies an affected version. The absence of an EPSS score or KEV listing does not eliminate the vulnerability."
 }
