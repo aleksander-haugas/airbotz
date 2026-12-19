@@ -4420,10 +4420,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto *banner=panel();
         auto *bannerLayout=new QHBoxLayout(banner);
         bannerLayout->setContentsMargins(14,10,14,10);
-        auto *demo=label("DEMO · DATOS FICTICIOS",
+        auto *demo=label(uiText("protection.demo.badge"),
             "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         bannerLayout->addWidget(demo);
-        auto *bannerText=label("Entorno ilustrativo. No se han analizado navegadores, archivos ni permisos de este equipo.",
+        auto *bannerText=label(uiText("protection.demo.description"),
             "font-size:10px;color:#64748b;");
         bannerLayout->addWidget(bannerText,1);
         root->addWidget(banner);
@@ -4508,15 +4508,15 @@ class AirBotzDashboard final : public QMainWindow {
 
         // RESUMEN
         {
-            auto tab=makeTab("Estado de protección",
-                "Vista consolidada de navegadores, malware, limpieza y privacidad. Todos los valores son de ejemplo.");
+            auto tab=makeTab(uiText("protection.summary.title"),
+                uiText("protection.summary.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("NAVEGADORES","3","2 con revisión pendiente","#2563eb"),0,0);
-            metrics->addWidget(makeCard("EXTENSIONES","12","2 requieren revisión","#7c3aed"),0,1);
-            metrics->addWidget(makeCard("ELEMENTOS DE RIESGO","4","2 altos · 2 medios","#dc2626"),0,2);
-            metrics->addWidget(makeCard("ESPACIO RECUPERABLE","1.8 GB","Caché y temporales simulados","#0f766e"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.metric.browsers"),"3",uiText("protection.metric.review_pending_2"),"#2563eb"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.metric.extensions"),"12",uiText("protection.metric.review_required_2"),"#7c3aed"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.metric.risk_items"),"4",uiText("protection.metric.high2_medium2"),"#dc2626"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.metric.recoverable_space"),"1.8 GB",uiText("protection.metric.simulated_cache"),"#0f766e"),0,3);
             layout->addLayout(metrics);
             auto *grid=new QGridLayout;
             grid->setSpacing(9);
@@ -4536,178 +4536,178 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(text);
                 return card;
             };
-            grid->addWidget(moduleCard("Navegadores","REVISAR",
-                "Versiones, perfiles, extensiones y permisos. Se requiere inventario local.","#b45309"),0,0);
-            grid->addWidget(moduleCard("Antivirus y malware","DEMO",
-                "Motor de ejemplo sin escaneo real ni acceso a archivos del sistema.","#64748b"),0,1);
-            grid->addWidget(moduleCard("Limpieza","PENDIENTE",
-                "Cachés y temporales candidatos; cualquier limpieza futura requerirá confirmación.","#64748b"),1,0);
-            grid->addWidget(moduleCard("Privacidad","REVISAR",
-                "Permisos de sitios, rastreo, cámara, micrófono y notificaciones.","#b45309"),1,1);
+            grid->addWidget(moduleCard(uiText("protection.module.browsers"),uiText("protection.state.review"),
+                uiText("protection.module.browser_detail"),"#b45309"),0,0);
+            grid->addWidget(moduleCard(uiText("protection.module.antivirus"),uiText("protection.state.demo"),
+                uiText("protection.module.antivirus_detail"),"#64748b"),0,1);
+            grid->addWidget(moduleCard(uiText("protection.module.cleanup"),uiText("protection.state.pending"),
+                uiText("protection.module.cleanup_detail"),"#64748b"),1,0);
+            grid->addWidget(moduleCard(uiText("protection.module.privacy"),uiText("protection.state.review"),
+                uiText("protection.module.privacy_detail"),"#b45309"),1,1);
             layout->addLayout(grid);
             auto *activity=panel();
             auto *activityLayout=new QVBoxLayout(activity);
             activityLayout->setContentsMargins(12,10,12,10);
             activityLayout->setSpacing(7);
-            activityLayout->addWidget(label("EVENTOS RECIENTES · EJEMPLO",
+            activityLayout->addWidget(label(uiText("protection.events.recent_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
             activityLayout->addWidget(makeTable(
-                {"HORA","MODULO","EVENTO",uiText("security.integrity.col.result")},
-                {{"14:32","Navegadores","Extension con permisos amplios","REVISAR"},
-                 {"14:18","Privacidad","Notificaciones de sitio permitidas","INFORMACION"},
-                 {"13:55","Limpieza","Cache temporal identificada","PENDIENTE"}}));
+                {uiText("protection.col.time"),uiText("protection.col.module"),uiText("protection.col.event"),uiText("security.integrity.col.result")},
+                {{"14:32",uiText("protection.module.browsers"),uiText("protection.event.extension_permissions"),uiText("protection.state.review")},
+                 {"14:18",uiText("protection.module.privacy"),uiText("protection.event.site_notifications"),uiText("protection.state.information")},
+                 {"13:55",uiText("protection.module.cleanup"),uiText("protection.event.cache_found"),uiText("protection.state.pending")}}));
             layout->addWidget(activity,1);
-            addNote(layout,"Los indicadores y eventos son ficticios. AirBotz no afirma que el equipo esté protegido hasta disponer de comprobaciones reales.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Resumen");
+            addNote(layout,uiText("protection.summary.disclaimer"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),uiText("protection.tab.summary"));
         }
 
         // NAVEGADORES
         {
-            auto tab=makeTab("Seguridad de navegadores",
-                "Inventario de aplicaciones, versiones, perfiles y extensiones. En la fase real se descubriran automaticamente.");
+            auto tab=makeTab(uiText("protection.browsers.title"),
+                uiText("protection.browsers.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("NAVEGADORES DETECTADOS","3","Ejemplo de inventario","#2563eb"),0,0);
-            metrics->addWidget(makeCard("PERFILES","5","Perfiles de usuario simulados","#0f766e"),0,1);
-            metrics->addWidget(makeCard("EXTENSIONES","12","Permisos por evaluar","#7c3aed"),0,2);
-            metrics->addWidget(makeCard("VERSIONES","1","Actualizacion pendiente","#b45309"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.browsers.detected"),"3",uiText("protection.browsers.inventory_demo"),"#2563eb"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.browsers.profiles"),"5",uiText("protection.browsers.profiles_demo"),"#0f766e"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.metric.extensions"),"12",uiText("protection.browsers.permissions_pending"),"#7c3aed"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.browsers.versions"),"1",uiText("protection.browsers.update_pending"),"#b45309"),0,3);
             layout->addLayout(metrics);
             auto *browsers=panel();
             auto *bv=new QVBoxLayout(browsers);
             bv->setContentsMargins(12,10,12,10);
             bv->setSpacing(7);
-            bv->addWidget(label("NAVEGADORES INSTALADOS · DATOS FICTICIOS",
+            bv->addWidget(label(uiText("protection.browsers.installed_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            bv->addWidget(makeTable({"NAVEGADOR","VERSION","ORIGEN","PERFILES","EVALUACION"},
-                {{"Firefox","145.0","Terceros","2","REVISION PENDIENTE"},
-                 {"Chromium","143.0","Terceros","2","ACTUALIZADO (DEMO)"},
-                 {"LibreWolf","140.2","Terceros","1","REVISION PENDIENTE"}}));
+            bv->addWidget(makeTable({uiText("protection.col.browser"),uiText("protection.col.version"),uiText("protection.col.origin"),uiText("protection.browsers.profiles"),uiText("protection.col.assessment")},
+                {{"Firefox","145.0",uiText("protection.value.third_party"),"2",uiText("protection.state.review_pending")},
+                 {"Chromium","143.0",uiText("protection.value.third_party"),"2",uiText("protection.state.updated_demo")},
+                 {"LibreWolf","140.2",uiText("protection.value.third_party"),"1",uiText("protection.state.review_pending")}}));
             layout->addWidget(browsers,1);
             auto *extensions=panel();
             auto *ev=new QVBoxLayout(extensions);
             ev->setContentsMargins(12,10,12,10);
             ev->setSpacing(7);
-            ev->addWidget(label("EXTENSIONES Y PERMISOS · EJEMPLO",
+            ev->addWidget(label(uiText("protection.extensions.demo_title"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            ev->addWidget(makeTable({"NOMBRE","NAVEGADOR","PERMISOS","ORIGEN","RIESGO"},
-                {{"Example Privacy Guard","Firefox","Leer datos de sitios","Tienda oficial","BAJO"},
-                 {"PDF Helper Pro","Chromium","Leer y modificar todos los sitios","Tienda oficial","ALTO"},
-                 {"Video Tools","LibreWolf","Historial y pestañas","Instalacion manual","MEDIO"}}));
+            ev->addWidget(makeTable({uiText("protection.col.name"),uiText("protection.col.browser"),uiText("protection.col.permissions"),uiText("protection.col.origin"),uiText("protection.col.risk")},
+                {{"Example Privacy Guard","Firefox",uiText("protection.permission.read_site_data"),uiText("protection.value.official_store"),uiText("protection.risk.low")},
+                 {"PDF Helper Pro","Chromium",uiText("protection.permission.read_modify_all_sites"),uiText("protection.value.official_store"),uiText("protection.risk.high")},
+                 {"Video Tools","LibreWolf",uiText("protection.permission.history_tabs"),uiText("protection.value.manual_install"),uiText("protection.risk.medium")}}));
             layout->addWidget(extensions,1);
-            addNote(layout,"No se leen cookies, contraseñas, historial ni contenido de sesiones. La evaluación real se limitará a metadatos y permisos disponibles.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Navegadores");
+            addNote(layout,uiText("protection.browsers.privacy_note"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),uiText("protection.module.browsers"));
         }
 
         // ANTIVIRUS
         {
-            auto tab=makeTab("Antivirus y deteccion de malware",
-                "Espacio previsto para integrar un motor real, firmas, análisis bajo demanda y gestión de cuarentena.");
+            auto tab=makeTab(uiText("protection.antivirus.title"),
+                uiText("protection.antivirus.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("MOTOR","DEMO AV 1.0","No instalado · simulacion","#64748b"),0,0);
-            metrics->addWidget(makeCard("PROTECCION","SIMULADA","Sin proteccion en tiempo real","#64748b"),0,1);
-            metrics->addWidget(makeCard("ULTIMO ANALISIS","14:20","Ejecucion ficticia","#2563eb"),0,2);
-            metrics->addWidget(makeCard("DETECCIONES","2","Muestras de demostracion","#dc2626"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.antivirus.engine"),"DEMO AV 1.0",uiText("protection.antivirus.not_installed"),"#64748b"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.antivirus.protection"),uiText("protection.state.simulated"),uiText("protection.antivirus.no_realtime"),"#64748b"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.antivirus.last_scan"),"14:20",uiText("protection.antivirus.fake_run"),"#2563eb"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.antivirus.detections"),"2",uiText("protection.antivirus.demo_samples"),"#dc2626"),0,3);
             layout->addLayout(metrics);
             auto *results=panel();
             auto *rv=new QVBoxLayout(results);
             rv->setContentsMargins(12,10,12,10);
             rv->setSpacing(7);
-            rv->addWidget(label("RESULTADOS DE ANALISIS · FICTICIOS",
+            rv->addWidget(label(uiText("protection.antivirus.results_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            rv->addWidget(makeTable({"OBJETO",uiText("security.integrity.col.result"),"SEVERIDAD","ESTADO"},
-                {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","SIMULADO"},
-                 {"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","SIMULADO"},
-                 {"system-file.txt","SIN AMENAZAS (DEMO)","—","SIMULADO"}}));
+            rv->addWidget(makeTable({uiText("protection.col.object"),uiText("security.integrity.col.result"),uiText("protection.col.severity"),uiText("protection.col.status")},
+                {{"sample-eicar.com",uiText("protection.state.detected_demo"),uiText("protection.severity.high"),uiText("protection.state.simulated")},
+                 {"test-archive.zip",uiText("protection.state.quarantined_demo"),uiText("protection.severity.medium"),uiText("protection.state.simulated")},
+                 {"system-file.txt",uiText("protection.state.no_threats_demo"),"—",uiText("protection.state.simulated")}}));
             layout->addWidget(results,1);
-            addNote(layout,"No existe un motor antivirus operativo en esta pantalla. No se escanea, bloquea, mueve ni elimina ningun archivo.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Antivirus");
+            addNote(layout,uiText("protection.antivirus.disclaimer"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),uiText("protection.tab.antivirus"));
         }
 
         // LIMPIEZA
         {
-            auto tab=makeTab("Limpieza y mantenimiento",
-                "Identificacion de espacio temporal y residuos. La seleccion y eliminacion se implementaran despues con confirmacion explicita.");
+            auto tab=makeTab(uiText("protection.cleanup.title"),
+                uiText("protection.cleanup.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("ESPACIO CANDIDATO","1.8 GB","Estimacion ficticia","#0f766e"),0,0);
-            metrics->addWidget(makeCard("CATEGORIAS","4","Sin cambios en disco","#2563eb"),0,1);
-            metrics->addWidget(makeCard("ELEMENTOS","328","Conteo de ejemplo","#7c3aed"),0,2);
-            metrics->addWidget(makeCard("ACCIONES","0","No se ha eliminado nada","#64748b"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.cleanup.candidate_space"),"1.8 GB",uiText("protection.cleanup.fake_estimate"),"#0f766e"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.cleanup.categories"),"4",uiText("protection.cleanup.no_disk_changes"),"#2563eb"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.cleanup.items"),"328",uiText("protection.cleanup.example_count"),"#7c3aed"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.cleanup.actions"),"0",uiText("protection.cleanup.nothing_deleted"),"#64748b"),0,3);
             layout->addLayout(metrics);
             auto *items=panel();
             auto *iv=new QVBoxLayout(items);
             iv->setContentsMargins(12,10,12,10);
             iv->setSpacing(7);
-            iv->addWidget(label("CANDIDATOS DE LIMPIEZA · EJEMPLO",
+            iv->addWidget(label(uiText("protection.cleanup.candidates_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            iv->addWidget(makeTable({"CATEGORIA","UBICACION DE EJEMPLO","TAMANO","POLITICA"},
-                {{"Cache del navegador","Perfil de usuario","1.2 GB","Revisar antes de limpiar"},
-                 {"Archivos temporales","/tmp","420 MB","Excluir archivos en uso"},
-                 {"Miniaturas","Cache de usuario","96 MB","Limpieza selectiva"},
-                 {"Descargas duplicadas","Carpeta Descargas","82 MB","Nunca borrar automaticamente"}}));
+            iv->addWidget(makeTable({uiText("protection.col.category"),uiText("protection.col.example_location"),uiText("protection.col.size"),uiText("protection.col.policy")},
+                {{uiText("protection.cleanup.browser_cache"),uiText("protection.cleanup.user_profile"),"1.2 GB",uiText("protection.cleanup.review_before_clean")},
+                 {uiText("protection.cleanup.temp_files"),"/tmp","420 MB",uiText("protection.cleanup.exclude_in_use")},
+                 {uiText("protection.cleanup.thumbnails"),uiText("protection.cleanup.user_cache"),"96 MB",uiText("protection.cleanup.selective_clean")},
+                 {uiText("protection.cleanup.duplicate_downloads"),uiText("protection.cleanup.downloads_folder"),"82 MB",uiText("protection.cleanup.never_auto_delete")}}));
             layout->addWidget(items,1);
-            addNote(layout,"No se inspeccionan ni eliminan archivos en esta demostracion. Contraseñas, sesiones, documentos personales y descargas quedan fuera de la limpieza automatica.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Limpieza");
+            addNote(layout,uiText("protection.cleanup.disclaimer"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),uiText("protection.module.cleanup"));
         }
 
         // PRIVACIDAD
         {
-            auto tab=makeTab("Privacidad y permisos",
-                "Vista prevista de permisos concedidos a sitios web y controles de privacidad de los navegadores.");
+            auto tab=makeTab(uiText("protection.privacy.title"),
+                uiText("protection.privacy.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("PERMISOS CONCEDIDOS","8","Datos de ejemplo","#2563eb"),0,0);
-            metrics->addWidget(makeCard("PERMISOS SENSIBLES","3","Camara, microfono y ubicacion","#b45309"),0,1);
-            metrics->addWidget(makeCard("SITIOS CON AVISOS","2","Requieren revision","#dc2626"),0,2);
-            metrics->addWidget(makeCard("PROTECCION ANTIRASTREO","ALTA","Configuracion simulada","#0f766e"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.privacy.granted"),"8",uiText("protection.privacy.example_data"),"#2563eb"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.privacy.sensitive"),"3",uiText("protection.privacy.sensitive_detail"),"#b45309"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.privacy.flagged_sites"),"2",uiText("protection.privacy.review_needed"),"#dc2626"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.privacy.tracking_protection"),uiText("protection.severity.high"),uiText("protection.privacy.simulated_config"),"#0f766e"),0,3);
             layout->addLayout(metrics);
             auto *permissions=panel();
             auto *pv=new QVBoxLayout(permissions);
             pv->setContentsMargins(12,10,12,10);
             pv->setSpacing(7);
-            pv->addWidget(label("PERMISOS POR SITIO · FICTICIOS",
+            pv->addWidget(label(uiText("protection.privacy.site_permissions_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            pv->addWidget(makeTable({"SITIO","PERMISO","ESTADO","EVALUACION"},
-                {{"meet.example","Camara y microfono","PERMITIDO","REVISAR"},
-                 {"maps.example","Ubicacion","PREGUNTAR","CONTROLADO"},
-                 {"news.example","Notificaciones","PERMITIDO","REVISAR"},
-                 {"shop.example","Ventanas emergentes","BLOQUEADO","CORRECTO"}}));
+            pv->addWidget(makeTable({uiText("protection.col.site"),uiText("protection.col.permission"),uiText("protection.col.status"),uiText("protection.col.assessment")},
+                {{"meet.example",uiText("protection.permission.camera_microphone"),uiText("protection.permission.allowed"),uiText("protection.state.review")},
+                 {"maps.example",uiText("protection.permission.location"),uiText("protection.permission.ask"),uiText("protection.state.controlled")},
+                 {"news.example",uiText("protection.permission.notifications"),uiText("protection.permission.allowed"),uiText("protection.state.review")},
+                 {"shop.example",uiText("protection.permission.popups"),uiText("protection.permission.blocked"),uiText("protection.state.ok")}}));
             layout->addWidget(permissions,1);
-            addNote(layout,"Los dominios son ficticios. No se han consultado perfiles ni se han cambiado permisos o preferencias.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Privacidad");
+            addNote(layout,uiText("protection.privacy.disclaimer"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),uiText("protection.module.privacy"));
         }
 
         // HISTORIAL
         {
-            auto tab=makeTab("Historial de proteccion",
-                "Registro cronologico de analisis, evaluaciones y acciones. En esta fase solo contiene eventos ficticios.");
+            auto tab=makeTab(uiText("protection.history.title"),
+                uiText("protection.history.description"));
             auto *layout=tab.second;
             auto *metrics=new QGridLayout;
             metrics->setSpacing(9);
-            metrics->addWidget(makeCard("EVENTOS","24","Historial de ejemplo","#2563eb"),0,0);
-            metrics->addWidget(makeCard("ALERTAS","4","2 altas · 2 medias","#dc2626"),0,1);
-            metrics->addWidget(makeCard("ACCIONES AUTOMATICAS","0","Deshabilitadas por diseno","#0f766e"),0,2);
-            metrics->addWidget(makeCard("RETENCION","30 dias","Politica propuesta","#64748b"),0,3);
+            metrics->addWidget(makeCard(uiText("protection.history.events"),"24",uiText("protection.history.example_history"),"#2563eb"),0,0);
+            metrics->addWidget(makeCard(uiText("protection.history.alerts"),"4",uiText("protection.history.alert_detail"),"#dc2626"),0,1);
+            metrics->addWidget(makeCard(uiText("protection.history.automatic_actions"),"0",uiText("protection.history.disabled_by_design"),"#0f766e"),0,2);
+            metrics->addWidget(makeCard(uiText("protection.history.retention"),uiText("protection.history.30_days"),uiText("protection.history.proposed_policy"),"#64748b"),0,3);
             layout->addLayout(metrics);
             auto *history=panel();
             auto *hv=new QVBoxLayout(history);
             hv->setContentsMargins(12,10,12,10);
             hv->setSpacing(7);
-            hv->addWidget(label("ACTIVIDAD RECIENTE · DATOS FICTICIOS",
+            hv->addWidget(label(uiText("protection.history.recent_demo"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            hv->addWidget(makeTable({"FECHA","MODULO","ACCION",uiText("security.integrity.col.result")},
-                {{"2026-12-14 14:32","Navegadores","Evaluacion de extension","REVISAR"},
-                 {"2026-12-14 14:18","Privacidad","Revision de permisos","AVISO"},
-                 {"2026-12-14 13:55","Limpieza","Deteccion de cache","PENDIENTE"},
-                 {"2026-12-14 12:40","Antivirus","Analisis de demostracion","SIMULADO"}}));
+            hv->addWidget(makeTable({uiText("protection.col.date"),uiText("protection.col.module"),uiText("protection.col.action"),uiText("security.integrity.col.result")},
+                {{"2026-12-14 14:32",uiText("protection.module.browsers"),uiText("protection.history.extension_assessment"),uiText("protection.state.review")},
+                 {"2026-12-14 14:18",uiText("protection.module.privacy"),uiText("protection.history.permissions_review"),uiText("protection.state.warning")},
+                 {"2026-12-14 13:55",uiText("protection.module.cleanup"),uiText("protection.history.cache_detection"),uiText("protection.state.pending")},
+                 {"2026-12-14 12:40",uiText("protection.tab.antivirus"),uiText("protection.history.demo_scan"),uiText("protection.state.simulated")}}));
             layout->addWidget(history,1);
-            addNote(layout,"El historial real se habilitara cuando existan modulos operativos. Los eventos simulados no se guardan ni representan actividad del sistema.");
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogDetailedView,QColor("#475569")),"Historial");
+            addNote(layout,uiText("protection.history.disclaimer"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_FileDialogDetailedView,QColor("#475569")),uiText("protection.tab.history"));
         }
 
         root->addWidget(tabs,1);
