@@ -2104,7 +2104,7 @@ storage_save_tor_directory_cache(const void *data, size_t length)
 }
 
 int
-storage_load_tor_directory_cache(const void *data, size_t capacity, size_t *length)
+storage_load_tor_directory_cache(void *data, size_t capacity, size_t *length)
 {
     struct stat st;
     unsigned char extra;
