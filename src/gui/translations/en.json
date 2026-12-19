@@ -945,5 +945,7 @@
   "reputation.metric.tor_hint": "Public Tor relay lookup available",
   "reputation.metric.i2p_hint": "I2P integration not available yet",
   "settings.language.et": "Estonian",
-  "settings.language.nl": "Dutch"
+  "settings.language.nl": "Dutch",
+  "settings.language.fr": "French",
+  "settings.language.pt": "Portuguese"
 }
