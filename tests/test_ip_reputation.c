@@ -20,7 +20,7 @@ main(void)
     };
     struct ip_rep_summary summary;
 
-    CHECK(ip_rep_source_count() == 4, "catalogue contains implemented sources");
+    CHECK(ip_rep_source_count() == 7, "catalogue contains implemented sources");
     source = ip_rep_source_find("spamcop_scbl");
     CHECK(source != NULL, "find SpamCop by stable ID");
     CHECK(source->kind == IP_REP_SOURCE_DNSBL, "SpamCop source kind");
@@ -38,6 +38,17 @@ main(void)
         "PSBL is an independent malicious DNSBL source");
     CHECK(strcmp(source->independence_group, "psbl") == 0,
         "PSBL has its own independence group");
+    source = ip_rep_source_find("uceprotect_l1");
+    CHECK(source != NULL && source->kind == IP_REP_SOURCE_DNSBL,
+        "find UCEPROTECT level 1");
+    CHECK(strcmp(source->independence_group, "uceprotect") == 0,
+        "UCEPROTECT level 1 shares one provider group");
+    source = ip_rep_source_find("uceprotect_l2");
+    CHECK(source != NULL && strcmp(source->independence_group, "uceprotect") == 0,
+        "find UCEPROTECT level 2 in same provider group");
+    source = ip_rep_source_find("uceprotect_l3");
+    CHECK(source != NULL && strcmp(source->independence_group, "uceprotect") == 0,
+        "find UCEPROTECT level 3 in same provider group");
     CHECK(ip_rep_source_find("unknown") == NULL, "unknown source is not invented");
     CHECK(ip_rep_source_at(IP_REPUTATION_SOURCE_MAX) == NULL,
         "out-of-range catalogue access");
@@ -47,6 +58,18 @@ main(void)
     CHECK(summary.listed_sources == 1, "listed source numerator");
     CHECK(summary.evaluated_sources == 1, "only matching category denominator");
     CHECK(summary.error_sources == 0, "no errors in fresh sample");
+
+    {
+        struct ip_rep_observation uce_levels[] = {
+            { "uceprotect_l1", IP_REP_STATUS_NOT_LISTED, 100, 1000 },
+            { "uceprotect_l2", IP_REP_STATUS_NOT_LISTED, 101, 1000 },
+            { "uceprotect_l3", IP_REP_STATUS_LISTED, 102, 1000 }
+        };
+        CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, uce_levels, 3,
+            200, &summary) == 0, "aggregate UCEPROTECT levels");
+        CHECK(summary.listed_sources == 1 && summary.evaluated_sources == 1,
+            "three UCEPROTECT levels count as one independent provider");
+    }
 
     observations[0].status = IP_REP_STATUS_ERROR;
     CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations, 2,
