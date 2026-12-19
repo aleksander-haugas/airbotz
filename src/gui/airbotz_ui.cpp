@@ -83,7 +83,8 @@ static QString uiText(const QString &key) {
 }
 
 static bool loadUiTranslations(const QString &language) {
-    const QString lang=(language=="en")?"en":"es";
+    const QStringList supported={"es","en","et","nl","fr","pt","zh","hi"};
+    const QString lang=supported.contains(language)?language:"es";
     const QStringList candidates={
         QCoreApplication::applicationDirPath()+"/src/gui/translations/"+lang+".json",
         QCoreApplication::applicationDirPath()+"/translations/"+lang+".json",
@@ -4801,6 +4802,8 @@ class AirBotzDashboard final : public QMainWindow {
         auto *language=new QComboBox;
         language->addItem(uiText("settings.language.es"),"es");
         language->addItem(uiText("settings.language.en"),"en");
+        language->addItem(uiText("settings.language.et"),"et");
+        language->addItem(uiText("settings.language.nl"),"nl");
         auto *clock=new QComboBox;
         clock->addItem(uiText("settings.time.24"),"24h");
         clock->addItem(uiText("settings.time.12"),"12h");
