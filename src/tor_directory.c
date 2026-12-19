@@ -1,6 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include "tor_directory.h"
 
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <stdint.h>
@@ -234,7 +237,7 @@ tor_directory_parse(const void *json, size_t json_length,
     struct tor_directory_address *addresses, size_t address_capacity,
     size_t *address_count)
 {
-    struct json_cursor root, relays, array;
+    struct json_cursor root, relays;
     size_t count = 0, relay_count = 0;
     int rc;
     if (address_count) *address_count = 0;
