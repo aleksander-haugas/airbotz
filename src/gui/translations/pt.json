@@ -810,7 +810,7 @@
   "reputation.uce.preparing": "UCEPROTECT: a preparar consulta…",
   "reputation.multisource.collecting": "Resultado mult fonte: a recolher observações recentes dos fornecedores…",
   "reputation.tor.querying": "Tor Project (Onionoo): a consultar diretório local…",
-  "reputation.spamcop.listed": "SpamCop SCBL: IP %1.",
+  "reputation.spamcop.listed": "SpamCop SCBL: IP %1 listado.",
   "reputation.spamcop.inconclusive": "SpamCop SCBL: consulta inconclusiva (%1). Isto não significa que o IP esteja limpo.",
   "reputation.spamcop.sending": "SpamCop SCBL: a enviar consulta ao daemon…",
   "reputation.spamcop.start_error": "SpamCop SCBL: não foi possível iniciar consulta (%1).",
