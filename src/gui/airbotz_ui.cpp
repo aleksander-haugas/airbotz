@@ -1102,7 +1102,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *feedStatus=label(uiText("reputation.feeds.querying"),
             "font-size:9px;color:#64748b;");
         feedHeader->addWidget(feedStatus);
-        auto *feedRefresh=new QPushButton("Actualizar");
+        auto *feedRefresh=new QPushButton(uiText("common.refresh"));
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
         auto *feedRefreshNow=new QPushButton(uiText("reputation.feeds.refresh_now"));
@@ -1190,7 +1190,7 @@ class AirBotzDashboard final : public QMainWindow {
             [this,feedTable,feedRefreshNow,feedStatus,refreshFeedStatus] {
                 const int row=feedTable->currentRow();
                 if(row<0 || !feedTable->item(row,0)) {
-                    feedStatus->setText("Selecciona una fuente");
+                    feedStatus->setText(uiText("admin.select_source"));
                     return;
                 }
                 const QString source=feedTable->item(row,0)->text();
@@ -1217,7 +1217,7 @@ class AirBotzDashboard final : public QMainWindow {
         adminLayout->setContentsMargins(11,9,11,9);
         adminLayout->setSpacing(6);
         auto *adminHeader=new QHBoxLayout;
-        auto *adminStatus=label("Catálogo administrativo sin consultar",
+        auto *adminStatus=label(uiText("admin.catalog.not_queried"),
             "font-size:9px;color:#64748b;");
         adminHeader->addWidget(adminStatus,1);
         auto *adminRefresh=new QPushButton("Actualizar");
@@ -1225,7 +1225,7 @@ class AirBotzDashboard final : public QMainWindow {
         adminHeader->addWidget(adminRefresh);
         adminLayout->addLayout(adminHeader);
         auto *adminTable=new QTableWidget(0,4);
-        adminTable->setHorizontalHeaderLabels({"FUENTE","REVISIÓN","DESCARGA","REPUTACIÓN"});
+        adminTable->setHorizontalHeaderLabels({uiText("admin.col.source"),uiText("admin.col.review"),uiText("admin.col.download"),uiText("admin.col.reputation")});
         adminTable->verticalHeader()->hide();
         adminTable->setShowGrid(false);
         adminTable->setAlternatingRowColors(true);
@@ -1238,7 +1238,7 @@ class AirBotzDashboard final : public QMainWindow {
         adminLayout->addWidget(adminTable);
 
         auto refreshAdminStatus=[this,adminTable,adminStatus,refreshFeedStatus] {
-            adminStatus->setText("Consultando canal administrativo…");
+            adminStatus->setText(uiText("admin.channel.querying"));
             requestFeedAdmin("FEED_ADMIN_STATUS",
                 [adminTable,adminStatus,refreshFeedStatus](const QByteArray &line) {
                     if(!line.startsWith("OK ")) {
@@ -1250,7 +1250,7 @@ class AirBotzDashboard final : public QMainWindow {
                     bool countOk=false;
                     const int count=fields.value("feed_count").toInt(&countOk);
                     if(!countOk || count<0 || count>32) {
-                        adminStatus->setText("Respuesta administrativa no válida");
+                        adminStatus->setText(uiText("admin.channel.invalid_response"));
                         adminTable->setRowCount(0);
                         return;
                     }
@@ -1268,19 +1268,19 @@ class AirBotzDashboard final : public QMainWindow {
                             adminTable->setItem(row,col,
                                 new QTableWidgetItem(display.at(col)));
                     }
-                    adminStatus->setText(QString("Canal autenticado · %1 fuentes del catálogo")
+                    adminStatus->setText(uiText("admin.channel.authenticated_count")
                         .arg(count));
                     refreshFeedStatus();
                 },16384);
         };
 
         auto *adminActions=new QHBoxLayout;
-        auto *reviewButton=new QPushButton("Registrar revisión");
-        auto *approveDownloadButton=new QPushButton("Aprobar descarga");
-        auto *approveReputationButton=new QPushButton("Aprobar reputación");
-        auto *withdrawReputationButton=new QPushButton("Retirar reputación");
-        auto *withdrawAllButton=new QPushButton("Retirar permisos");
-        auto *suspendButton=new QPushButton("Suspender");
+        auto *reviewButton=new QPushButton(uiText("admin.action.register_review"));
+        auto *approveDownloadButton=new QPushButton(uiText("admin.action.approve_download"));
+        auto *approveReputationButton=new QPushButton(uiText("admin.action.approve_reputation"));
+        auto *withdrawReputationButton=new QPushButton(uiText("admin.action.withdraw_reputation"));
+        auto *withdrawAllButton=new QPushButton(uiText("admin.action.withdraw_permissions"));
+        auto *suspendButton=new QPushButton(uiText("admin.action.suspend"));
         adminActions->addWidget(reviewButton);
         adminActions->addWidget(approveDownloadButton);
         adminActions->addWidget(approveReputationButton);
@@ -1289,17 +1289,17 @@ class AirBotzDashboard final : public QMainWindow {
         adminActions->addWidget(suspendButton);
         adminLayout->addLayout(adminActions);
         adminLayout->addWidget(label(
-            "Las decisiones requieren una revisión explícita. Aprobar descarga no activa reputación; aprobar reputación es una autorización independiente.",
+            uiText("admin.policy_note"),
             "font-size:9px;color:#64748b;"));
         feedAdminDialog=new QDialog(this);
-        feedAdminDialog->setWindowTitle("Administración avanzada · Fuentes de reputación IP");
+        feedAdminDialog->setWindowTitle(uiText("admin.dialog.title"));
         feedAdminDialog->setModal(true);
         feedAdminDialog->resize(980,620);
         auto *dialogLayout=new QVBoxLayout(feedAdminDialog);
         auto *adminTabs=new QTabWidget(feedAdminDialog);
         adminTabs->setDocumentMode(true);
-        adminTabs->addTab(adminPanel,"Administración");
-        adminTabs->addTab(feedPanel,"Fuentes de reputación IP · Feeds");
+        adminTabs->addTab(adminPanel,uiText("admin.tab.administration"));
+        adminTabs->addTab(feedPanel,uiText("admin.tab.feeds"));
         dialogLayout->addWidget(adminTabs);
         QObject::connect(adminRefresh,&QPushButton::clicked,this,refreshAdminStatus);
         QObject::connect(adminTabs,&QTabWidget::currentChanged,this,
@@ -1340,7 +1340,7 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(reviewButton,&QPushButton::clicked,this,
             [this,adminTable,adminStatus,refreshAdminStatus] {
                 QDialog dialog(this);
-                dialog.setWindowTitle("Registrar revisión de fuente");
+                dialog.setWindowTitle(uiText("admin.review.dialog_title"));
                 auto *form=new QFormLayout(&dialog);
                 auto *source=new QComboBox(&dialog);
                 for(int row=0;row<adminTable->rowCount();row++) {
@@ -1356,17 +1356,17 @@ class AirBotzDashboard final : public QMainWindow {
                     form->addRow(title,field);
                     return field;
                 };
-                form->addRow("Fuente",source);
-                auto *endpoint=addField("Endpoint HTTPS","https://host/path");
-                auto *group=addField("Grupo de independencia","identificador_de_fuente");
-                auto *license=addField("Licencia","identificador_de_licencia");
-                auto *attribution=addField("Atribución","identificador_de_atribucion");
-                auto *reviewer=addField("Revisor","identificador_del_revisor");
-                auto *evidence=addField("Evidencia HTTPS","https://host/documentacion");
-                auto *nextReview=addField("Próxima revisión (Unix)","timestamp futuro");
-                auto *maxBytes=addField("Máximo bytes","16777216");
-                auto *maxPrefixes=addField("Máximo prefijos","262144");
-                auto *ttl=addField("TTL segundos","86400");
+                form->addRow(uiText("admin.field.source"),source);
+                auto *endpoint=addField(uiText("admin.field.endpoint"),"https://host/path");
+                auto *group=addField(uiText("admin.field.independence_group"),"identificador_de_fuente");
+                auto *license=addField(uiText("admin.field.license"),"identificador_de_licencia");
+                auto *attribution=addField(uiText("admin.field.attribution"),"identificador_de_atribucion");
+                auto *reviewer=addField(uiText("admin.field.reviewer"),"identificador_del_revisor");
+                auto *evidence=addField(uiText("admin.field.evidence"),"https://host/documentation");
+                auto *nextReview=addField(uiText("admin.field.next_review"),uiText("admin.placeholder.future_timestamp"));
+                auto *maxBytes=addField(uiText("admin.field.max_bytes"),"16777216");
+                auto *maxPrefixes=addField(uiText("admin.field.max_prefixes"),"262144");
+                auto *ttl=addField(uiText("admin.field.ttl_seconds"),"86400");
                 maxBytes->setText("16777216");
                 maxPrefixes->setText("262144");
                 ttl->setText("86400");
@@ -1378,8 +1378,8 @@ class AirBotzDashboard final : public QMainWindow {
                 QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
                 QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
                 if(source->count()==0) {
-                    QMessageBox::information(this,"Revisión",
-                        "No hay fuentes comunitarias sin revisar.");
+                    QMessageBox::information(this,uiText("admin.review.title"),
+                        uiText("admin.review.none_pending"));
                     return;
                 }
                 for(;;) {
@@ -1399,8 +1399,8 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                     if(!valuesValid) {
-                        QMessageBox::warning(this,"Revisión no válida",
-                            "Todos los campos son obligatorios y deben usar caracteres alfanuméricos, punto, guion, guion bajo, dos puntos o barra.");
+                        QMessageBox::warning(this,uiText("admin.review.invalid_title"),
+                            uiText("admin.review.invalid_message"));
                         continue;
                     }
                     const QByteArray request=("FEED_REVIEW|"+values.join('|')+"|v1").toUtf8();
@@ -1416,13 +1416,13 @@ class AirBotzDashboard final : public QMainWindow {
                     });
                     requestLoop.exec();
                     if(!requestFinished) {
-                        QMessageBox::warning(this,"Revisión de feed",
-                            "No se recibió respuesta del daemon. Los datos del formulario se conservan; puedes reintentar.");
+                        QMessageBox::warning(this,uiText("admin.review.feed_title"),
+                            uiText("admin.review.no_daemon_response"));
                         continue;
                     }
                     if(!requestSucceeded) {
-                        QMessageBox::warning(this,"Revisión de feed",
-                            adminStatus->text()+"\\nLos datos se conservan. Corrige el problema o vuelve a intentarlo.");
+                        QMessageBox::warning(this,uiText("admin.review.feed_title"),
+                            adminStatus->text()+uiText("admin.review.retry_note"));
                         continue;
                     }
                     break;
