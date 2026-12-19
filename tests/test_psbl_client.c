@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/types.h>
-#include <netdb.h>
+#include <netdb.h>\n#include <arpa/inet.h>
 typedef unsigned char u_char;
 typedef unsigned short u_short;
 typedef unsigned int u_int;
@@ -50,9 +50,36 @@ trace_query(struct __res_state *state, const char *name)
         printf("TRACE name=%s length=%d parse=ERROR\n", name, length);
         return;
     }
-    printf("TRACE name=%s length=%d rcode=%d answers=%d\n",
+    printf("TRACE name=%s length=%d rcode=%d qr=%d opcode=%d tc=%d qd=%d answers=%d\n",
         name, length, ns_msg_getflag(message, ns_f_rcode),
+        ns_msg_getflag(message, ns_f_qr),
+        ns_msg_getflag(message, ns_f_opcode),
+        ns_msg_getflag(message, ns_f_tc),
+        ns_msg_count(message, ns_s_qd),
         ns_msg_count(message, ns_s_an));
+    if (ns_msg_count(message, ns_s_qd) > 0 &&
+        ns_parserr(&message, ns_s_qd, 0, &(ns_rr){0}) == 0) {
+        ns_rr question;
+        if (ns_parserr(&message, ns_s_qd, 0, &question) == 0)
+            printf("TRACE_QUESTION name=%s type=%d class=%d\\n",
+                ns_rr_name(question), ns_rr_type(question),
+                ns_rr_class(question));
+    }
+    for (int i = 0; i < ns_msg_count(message, ns_s_an); i++) {
+        ns_rr record;
+        char address[INET_ADDRSTRLEN] = "?";
+        struct in_addr ipv4;
+        if (ns_parserr(&message, ns_s_an, i, &record) == 0) {
+            if (ns_rr_type(record) == ns_t_a &&
+                ns_rr_rdlen(record) == sizeof(ipv4)) {
+                memcpy(&ipv4.s_addr, ns_rr_rdata(record), sizeof(ipv4.s_addr));
+                (void)inet_ntop(AF_INET, &ipv4, address, sizeof(address));
+            }
+            printf("TRACE_ANSWER name=%s type=%d class=%d rdlen=%u address=%s\\n",
+                ns_rr_name(record), ns_rr_type(record), ns_rr_class(record),
+                (unsigned)ns_rr_rdlen(record), address);
+        }
+    }
 }
 
 int
