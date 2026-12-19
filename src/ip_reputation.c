@@ -143,6 +143,8 @@ ip_rep_aggregate(enum ip_rep_category category,
             other_source = ip_rep_source_find(observations[j].source_id);
             if (!other_source || !other_source->enabled ||
                 other_source->category != category ||
+                strcmp(other_source->id, "uceprotect_l2") == 0 ||
+                strcmp(other_source->id, "uceprotect_l3") == 0 ||
                 strcmp(other_source->independence_group,
                        source->independence_group) != 0)
                 continue;
