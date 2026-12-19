@@ -4,6 +4,7 @@
 #include <curl/curl.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
@@ -84,7 +85,6 @@ tor_receive_header(char *data, size_t size, size_t count, void *userdata)
         value_length >= sizeof(value) ||
         value_length >= sink->last_modified_capacity)
         return 0;
-    memcpy(value, data + (sizeof(field) - 1), 0); /* no-op; value is filled below */
     {
         size_t start = sizeof(field) - 1;
         while (start < length && (data[start] == ' ' || data[start] == '\t'))
