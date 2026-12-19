@@ -14016,8 +14016,10 @@ core_init(const char *path)
 int
 core_run(void)
 {
+#ifndef AIRBOTZ_PF_TESTING
     if (tor_directory_runtime_start_refresh() != 0)
         logger_log("WARN", "Could not start background Tor relay directory refresh; cached results remain available");
+#endif
     while (!stopping) {
         size_t expired = 0;
         unsigned capture_tick;
