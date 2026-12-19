@@ -4288,29 +4288,29 @@ class AirBotzDashboard final : public QMainWindow {
 
     void updateLogSourceDetails(int row) {
         if(row<0 || row>=logsSources.size()) {
-            logsOriginBadge->setText("SIN SELECCION");
+            logsOriginBadge->setText(uiText("logs.no_selection"));
             logsOriginBadge->setStyleSheet("background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
-            logsSelectedName->setText("Selecciona un archivo de registro");
-            logsSelectedPath->setText("La ruta completa aparecerá aquí.");
-            logsSelectedInfo->setText("El catálogo muestra archivos detectados en las ubicaciones estándar de registros de FreeBSD.");
+            logsSelectedName->setText(uiText("logs.select_log_file"));
+            logsSelectedPath->setText(uiText("logs.full_path_placeholder"));
+            logsSelectedInfo->setText(uiText("logs.catalog.description"));
             return;
         }
         const QFileInfo info=logsSources.at(row);
         const QString path=info.absoluteFilePath();
         const bool thirdParty=path.startsWith("/usr/local/var/log/");
-        logsOriginBadge->setText(thirdParty?"TERCEROS · /usr/local":"SISTEMA · /var");
+        logsOriginBadge->setText(thirdParty?uiText("logs.origin.third_party"):uiText("logs.origin.system"));
         logsOriginBadge->setStyleSheet(thirdParty
             ?"background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"
             :"background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         logsSelectedName->setText(info.fileName());
         logsSelectedPath->setText(path);
-        const QString kind=info.isDir()?"Directorio":"Archivo";
-        const QString owner=info.owner().isEmpty()?"desconocido":info.owner();
-        const QString group=info.group().isEmpty()?"desconocido":info.group();
-        logsSelectedInfo->setText(QString("%1 · %2 bytes\nPropietario: %3 · Grupo: %4\nModificado: %5\nOrigen asignado por ubicación: %6")
+        const QString kind=info.isDir()?uiText("logs.kind.directory"):uiText("logs.kind.file");
+        const QString owner=info.owner().isEmpty()?uiText("logs.unknown"):info.owner();
+        const QString group=info.group().isEmpty()?uiText("logs.unknown"):info.group();
+        logsSelectedInfo->setText(uiText("logs.metadata.format")
             .arg(kind,QString::number(info.size()),owner,group,
                  info.lastModified().toString("yyyy-MM-dd HH:mm:ss"),
-                 thirdParty?"Terceros (/usr/local/var/log)":"Sistema (/var/log)"));
+                 thirdParty?uiText("logs.origin.third_party_path"):uiText("logs.origin.system_path")));
     }
 
     void refreshLogSources() {
@@ -4342,7 +4342,7 @@ class AirBotzDashboard final : public QMainWindow {
             item->setToolTip(info.absoluteFilePath());
             logsSourceList->addItem(item);
         }
-        logsCatalogStatus->setText(QString("%1 archivos detectados · máximo 1000 · solo lectura")
+        logsCatalogStatus->setText(uiText("logs.catalog.count")
             .arg(logsSources.size()));
         if(logsSources.isEmpty()) updateLogSourceDetails(-1);
         else {
@@ -4363,8 +4363,8 @@ class AirBotzDashboard final : public QMainWindow {
         auto *leftLayout=new QVBoxLayout(left);
         leftLayout->setContentsMargins(12,12,12,12);
         leftLayout->setSpacing(8);
-        leftLayout->addWidget(label("ARCHIVOS DE REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
-        logsCatalogStatus=label("Buscando archivos locales…","font-size:10px;color:#64748b;");
+        leftLayout->addWidget(label(uiText("logs.files.title"),"font-size:11px;font-weight:800;color:#172338;"));
+        logsCatalogStatus=label(uiText("logs.searching"),"font-size:10px;color:#64748b;");
         leftLayout->addWidget(logsCatalogStatus);
         logsSourceList=new QListWidget;
         logsSourceList->setObjectName("logsSourceList");
@@ -4379,14 +4379,14 @@ class AirBotzDashboard final : public QMainWindow {
         rightLayout->setContentsMargins(16,14,16,14);
         rightLayout->setSpacing(10);
         auto *header=new QHBoxLayout;
-        header->addWidget(label("INFORMACION DEL REGISTRO","font-size:11px;font-weight:800;color:#172338;"));
+        header->addWidget(label(uiText("logs.details.title"),"font-size:11px;font-weight:800;color:#172338;"));
         header->addStretch();
-        logsOriginBadge=label("SIN SELECCION","background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
+        logsOriginBadge=label(uiText("logs.no_selection"),"background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         header->addWidget(logsOriginBadge);
         rightLayout->addLayout(header);
-        logsSelectedName=label("Selecciona un archivo","font-size:17px;font-weight:750;color:#172338;");
+        logsSelectedName=label(uiText("logs.select_file"),"font-size:17px;font-weight:750;color:#172338;");
         rightLayout->addWidget(logsSelectedName);
-        logsSelectedPath=label("Ruta completa","font-size:10px;color:#475569;");
+        logsSelectedPath=label(uiText("logs.full_path"),"font-size:10px;color:#475569;");
         logsSelectedPath->setWordWrap(true);
         logsSelectedPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
         rightLayout->addWidget(logsSelectedPath);
@@ -4394,12 +4394,12 @@ class AirBotzDashboard final : public QMainWindow {
         separator->setFrameShape(QFrame::HLine);
         separator->setStyleSheet("color:#e5eaf1;");
         rightLayout->addWidget(separator);
-        logsSelectedInfo=label("Selecciona un archivo para consultar su procedencia y metadatos.","font-size:11px;color:#64748b;");
+        logsSelectedInfo=label(uiText("logs.select_file_details"),"font-size:11px;color:#64748b;");
         logsSelectedInfo->setWordWrap(true);
         logsSelectedInfo->setAlignment(Qt::AlignTop|Qt::AlignLeft);
         rightLayout->addWidget(logsSelectedInfo);
         rightLayout->addStretch();
-        auto *notice=label("Visor de contenido pendiente: esta fase solo descubre y clasifica archivos. No abre, modifica ni elimina registros.","font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:7px;padding:10px;");
+        auto *notice=label(uiText("logs.viewer.pending_note"),"font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:7px;padding:10px;");
         notice->setWordWrap(true);
         rightLayout->addWidget(notice);
         layout->addWidget(left);
