@@ -945,5 +945,7 @@
   "reputation.metric.tor_hint": "Avaliku Tor-relee päring on saadaval",
   "reputation.metric.i2p_hint": "I2P lõimimine pole veel saadaval",
   "settings.language.et": "Eesti",
-  "settings.language.nl": "Hollandi"
+  "settings.language.nl": "Hollandi",
+  "settings.language.fr": "Prantsuse",
+  "settings.language.pt": "Portugali"
 }
