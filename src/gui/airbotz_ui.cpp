@@ -1557,23 +1557,23 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupRdap->setText(uiText("reputation.detail.rdap_loading"));
             ipLookupPtr->setText(uiText("reputation.detail.ptr_loading"));
             ipLookupWhois->setText(uiText("reputation.detail.whois_loading"));
-            ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
+            ipLookupAbuseIpdb->setText(uiText("reputation.abuse.preparing"));
             startAbuseIpdbLookup(value,generation);
-            ipLookupSpamhaus->setText("Spamhaus: en pausa. Sin clave ZEN/DQS; no se realiza ninguna consulta.");
-            ipLookupSpamcop->setText("SpamCop SCBL: preparando consulta…");
+            ipLookupSpamhaus->setText(uiText("reputation.spamhaus.paused"));
+            ipLookupSpamcop->setText(uiText("reputation.spamcop.preparing"));
             startSpamcopLookup(value,generation);
-            ipLookupDronebl->setText("DroneBL: preparando consulta…");
+            ipLookupDronebl->setText(uiText("reputation.dronebl.preparing"));
             startDroneblLookup(value,generation);
-            ipLookupPsbl->setText("PSBL: preparando consulta…");
+            ipLookupPsbl->setText(uiText("reputation.psbl.preparing"));
             startPsblLookup(value,generation);
-            ipLookupUceprotect->setText("UCEPROTECT: preparando consulta…");
+            ipLookupUceprotect->setText(uiText("reputation.uce.preparing"));
             startUceprotectLookup(value,generation);
             if(ipLookupMultiSource)
-                ipLookupMultiSource->setText("Resultado multisource: recopilando observaciones frescas de proveedores…");
+                ipLookupMultiSource->setText(uiText("reputation.multisource.collecting"));
             QTimer::singleShot(1000,this,[this,value,generation] {
                 pollMultiSourceSummary(value,generation,0);
             });
-            ipLookupTor->setText("Tor Project (Onionoo): consultando directorio local…");
+            ipLookupTor->setText(uiText("reputation.tor.querying"));
             startTorDirectoryLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_queried"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_evaluated")});
@@ -2035,7 +2035,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(state=="LISTED") {
                 const QString code=fields.value("code");
                 const QString detail=code.isEmpty() || code=="-" ? "listada" : "listada ("+code+")";
-                ipLookupSpamcop->setText("SpamCop SCBL: IP "+detail+".");
+                ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.listed")).arg(detail));
                 spamcopPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
                 ipLookupSpamcop->setText(uiText("reputation.status.not_listed_spamcop"));
@@ -2044,7 +2044,7 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupSpamcop->setText(uiText("reputation.spamcop.ipv6"));
                 spamcopPeerSummary[ip]="No compatible";
             } else {
-                ipLookupSpamcop->setText("SpamCop SCBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.inconclusive")).arg(state));
                 spamcopPeerSummary[ip]="No concluyente ("+state+")";
             }
             updateDnsblPeerSummary(ip);
@@ -2053,11 +2053,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void startSpamcopLookup(const QString &ip,quint64 generation) {
         if(!ipLookupSpamcop) return;
-        ipLookupSpamcop->setText("SpamCop SCBL: enviando consulta al daemon…");
+        ipLookupSpamcop->setText(uiText("reputation.spamcop.sending"));
         requestIpc(QByteArray("SPAMCOP_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
             if(!line.startsWith("OK provider=spamcop_scbl")) {
-                ipLookupSpamcop->setText("SpamCop SCBL: no se pudo iniciar la consulta ("+QString::fromUtf8(line).left(100)+").");
+                ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.start_error")).arg(QString::fromUtf8(line).left(100)));
                 spamcopPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2100,7 +2100,7 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupDronebl->setText(uiText("reputation.status.ipv6_unsupported"));
                 droneblPeerSummary[ip]="No compatible";
             } else {
-                ipLookupDronebl->setText("DroneBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                ipLookupDronebl->setText(QString(uiText("reputation.dronebl.inconclusive")).arg(state));
                 droneblPeerSummary[ip]="No concluyente ("+state+")";
             }
             updateDnsblPeerSummary(ip);
@@ -2109,11 +2109,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void startDroneblLookup(const QString &ip,quint64 generation) {
         if(!ipLookupDronebl) return;
-        ipLookupDronebl->setText("DroneBL: enviando consulta al daemon…");
+        ipLookupDronebl->setText(uiText("reputation.dronebl.sending"));
         requestIpc(QByteArray("DRONEBL_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupDronebl) return;
             if(!line.startsWith("OK provider=dronebl")) {
-                ipLookupDronebl->setText("DroneBL: no se pudo iniciar la consulta ("+QString::fromUtf8(line).left(100)+").");
+                ipLookupDronebl->setText(QString(uiText("reputation.dronebl.start_error")).arg(QString::fromUtf8(line).left(100)));
                 droneblPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2153,7 +2153,7 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupPsbl->setText(uiText("reputation.status.ipv6_unsupported"));
                 psblPeerSummary[ip]="No compatible";
             } else {
-                ipLookupPsbl->setText("PSBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                ipLookupPsbl->setText(QString(uiText("reputation.psbl.inconclusive")).arg(state));
                 psblPeerSummary[ip]="No concluyente ("+state+")";
             }
             updateDnsblPeerSummary(ip);
@@ -2162,11 +2162,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void startPsblLookup(const QString &ip,quint64 generation) {
         if(!ipLookupPsbl) return;
-        ipLookupPsbl->setText("PSBL: enviando consulta al daemon…");
+        ipLookupPsbl->setText(uiText("reputation.psbl.sending"));
         requestIpc(QByteArray("PSBL_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
             if(!line.startsWith("OK provider=psbl")) {
-                ipLookupPsbl->setText("PSBL: no se pudo iniciar la consulta ("+QString::fromUtf8(line).left(100)+").");
+                ipLookupPsbl->setText(QString(uiText("reputation.psbl.start_error")).arg(QString::fromUtf8(line).left(100)));
                 psblPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2221,12 +2221,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void startUceprotectLookup(const QString &ip,quint64 generation) {
         if(!ipLookupUceprotect) return;
-        ipLookupUceprotect->setText("UCEPROTECT: enviando consulta al daemon…");
+        ipLookupUceprotect->setText(uiText("reputation.uce.sending"));
         requestIpc(QByteArray("UCEPROTECT_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
             if(!line.startsWith("OK provider=uceprotect")) {
-                ipLookupUceprotect->setText("UCEPROTECT: no se pudo iniciar la consulta ("+
-                    QString::fromUtf8(line).left(100)+").");
+                ipLookupUceprotect->setText(QString(uiText("reputation.uce.start_error")).arg(QString::fromUtf8(line).left(100)));
                 uceprotectPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
