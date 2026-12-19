@@ -311,20 +311,20 @@ class AirBotzDashboard final : public QMainWindow {
             head->addWidget(label("●",QString("color:%1;font-size:10px;").arg(accent)));
             box->addLayout(head);
             *value = label("—","color:#172338;font-size:24px;font-weight:750;");
-            *hint = label("Esperando datos reales…","color:#8491a5;font-size:10px;");
+            *hint = label(uiText("home.waiting_data"),"color:#8491a5;font-size:10px;");
             (*hint)->setWordWrap(true);
             box->addWidget(*value);
             box->addWidget(*hint);
             card->setMinimumHeight(82);
             return card;
         };
-        stats->addWidget(addMetric("DISPOSITIVOS OBSERVADOS",
+        stats->addWidget(addMetric(uiText("home.devices_observed"),
             &summaryDevicesValue,&summaryDevicesHint,"#16a34a"),0,0);
-        stats->addWidget(addMetric("PAQUETES OBSERVADOS",
+        stats->addWidget(addMetric(uiText("home.packets_observed"),
             &summaryPacketsValue,&summaryPacketsHint,"#2563eb"),0,1);
-        stats->addWidget(addMetric("AUDITORÍA · REVISAR",
+        stats->addWidget(addMetric(uiText("home.audit_review"),
             &summaryAuditValue,&summaryAuditHint,"#d97706"),0,2);
-        stats->addWidget(addMetric("CVEs AFECTADAS",
+        stats->addWidget(addMetric(uiText("home.affected_cves"),
             &summaryCvesValue,&summaryCvesHint,"#dc2626"),0,3);
         v->addLayout(stats);
 
@@ -334,7 +334,7 @@ class AirBotzDashboard final : public QMainWindow {
             box->setContentsMargins(14,11,14,11);
             box->setSpacing(8);
             box->addWidget(label(heading,"font-size:13px;font-weight:750;color:#172338;"));
-            *target=label("Consultando datos locales…","font-size:11px;color:#536176;");
+            *target=label(uiText("home.querying_local"),"font-size:11px;color:#536176;");
             (*target)->setWordWrap(true);
             (*target)->setAlignment(Qt::AlignTop|Qt::AlignLeft);
             box->addWidget(*target,1);
@@ -342,12 +342,12 @@ class AirBotzDashboard final : public QMainWindow {
         };
         auto *details=new QGridLayout;
         details->setSpacing(10);
-        details->addWidget(addInfoPanel("RED · TRÁFICO Y CAPTURA",&summaryNetworkDetail),0,0);
-        details->addWidget(addInfoPanel("AUDITORÍA · CONTROLES",&summaryAuditDetail),0,1);
-        details->addWidget(addInfoPanel("VULNERABILIDADES · CVE / KEV / EPSS",&summaryVulnDetail),0,2);
-        details->addWidget(addInfoPanel("PROTECCIÓN · SSH Y PF",&summaryProtectionDetail),1,0);
-        details->addWidget(addInfoPanel("INTEGRIDAD · BASELINE",&summaryIntegrityDetail),1,1);
-        details->addWidget(addInfoPanel("CAPTURA · ESTADO OPERATIVO",&summaryCaptureDetail),1,2);
+        details->addWidget(addInfoPanel(uiText("home.network_traffic"),&summaryNetworkDetail),0,0);
+        details->addWidget(addInfoPanel(uiText("home.audit_controls"),&summaryAuditDetail),0,1);
+        details->addWidget(addInfoPanel(uiText("home.vulnerabilities"),&summaryVulnDetail),0,2);
+        details->addWidget(addInfoPanel(uiText("home.protection_ssh_pf"),&summaryProtectionDetail),1,0);
+        details->addWidget(addInfoPanel(uiText("home.integrity_baseline"),&summaryIntegrityDetail),1,1);
+        details->addWidget(addInfoPanel(uiText("home.capture_status"),&summaryCaptureDetail),1,2);
         v->addLayout(details,1);
 
         auto *bottom=new QHBoxLayout;
@@ -356,9 +356,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *av=new QVBoxLayout(attention);
         av->setContentsMargins(14,10,14,10);
         av->setSpacing(6);
-        av->addWidget(label("ALERTAS Y ELEMENTOS PARA REVISAR",
+        av->addWidget(label(uiText("home.alerts_review"),
             "font-size:12px;font-weight:800;color:#172338;"));
-        summaryAttentionText=label("Consolidando los informes locales…",
+        summaryAttentionText=label(uiText("home.consolidating_reports"),
             "font-size:11px;color:#536176;");
         summaryAttentionText->setWordWrap(true);
         summaryAttentionText->setAlignment(Qt::AlignTop|Qt::AlignLeft);
@@ -369,7 +369,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *hv=new QVBoxLayout(health);
         hv->setContentsMargins(13,10,13,10);
         hv->setSpacing(5);
-        hv->addWidget(label("ESTADO DE AIRBOTZ",
+        hv->addWidget(label(uiText("home.airbotz_status"),
             "font-size:12px;font-weight:800;color:#172338;"));
         auto statusLine=[&](const QString &name,QLabel **target) {
             auto *row=new QHBoxLayout;
@@ -379,18 +379,18 @@ class AirBotzDashboard final : public QMainWindow {
             row->addWidget(*target);
             hv->addLayout(row);
         };
-        statusLine("Daemon / IPC",&summaryDaemonStatus);
-        statusLine("Captura pasiva",&summaryCaptureStatus);
-        statusLine("Auditoría",&summaryAuditStatus);
-        statusLine("Vulnerabilidades",&summaryVulnStatus);
-        statusLine("Integridad",&summaryIntegrityStatus);
+        statusLine(uiText("home.daemon_ipc"),&summaryDaemonStatus);
+        statusLine(uiText("home.passive_capture"),&summaryCaptureStatus);
+        statusLine(uiText("page.security"),&summaryAuditStatus);
+        statusLine("Vulnerabilities",&summaryVulnStatus);
+        statusLine("Integrity",&summaryIntegrityStatus);
         statusLine("SSH",&summarySshStatus);
         statusLine("PF",&summaryPfStatus);
         statusLine("Gateway",&summaryGatewayStatus);
         auto *footer=new QHBoxLayout;
-        summaryUpdatedLabel=label("Última consulta: pendiente","font-size:9px;color:#94a3b8;");
+        summaryUpdatedLabel=label(uiText("home.last_check_pending"),"font-size:9px;color:#94a3b8;");
         footer->addWidget(summaryUpdatedLabel,1);
-        summaryReloadButton=new QPushButton("Actualizar");
+        summaryReloadButton=new QPushButton(uiText("home.refresh"));
         summaryReloadButton->setObjectName("quick");
         summaryReloadButton->setCursor(Qt::PointingHandCursor);
         QObject::connect(summaryReloadButton,&QPushButton::clicked,this,[this] {
@@ -405,9 +405,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *qv=new QHBoxLayout(quick);
         qv->setContentsMargins(12,7,12,7);
         qv->setSpacing(8);
-        qv->addWidget(label("ACCESO RÁPIDO","font-size:9px;font-weight:800;color:#68758a;"));
+        qv->addWidget(label(uiText("home.quick_access"),"font-size:9px;font-weight:800;color:#68758a;"));
         qv->addStretch();
-        const QString quickNames[]={"Red","Auditoría","Vulnerabilidades","Integridad"};
+        const QString quickNames[]={uiText("page.network"),uiText("page.security"),uiText("home.vulnerabilities_short"),uiText("home.integrity_short")};
         const int quickPages[]={PageNetworkFirewall,PageSecurity,PageSecurity,PageSecurity};
         const int quickTabs[]={0,0,1,2};
         for(int i=0;i<4;i++) {
