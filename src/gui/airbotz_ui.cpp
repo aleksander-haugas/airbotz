@@ -382,8 +382,8 @@ class AirBotzDashboard final : public QMainWindow {
         statusLine(uiText("home.daemon_ipc"),&summaryDaemonStatus);
         statusLine(uiText("home.passive_capture"),&summaryCaptureStatus);
         statusLine(uiText("page.security"),&summaryAuditStatus);
-        statusLine("Vulnerabilities",&summaryVulnStatus);
-        statusLine("Integrity",&summaryIntegrityStatus);
+        statusLine(uiText("home.vulnerabilities_short"),&summaryVulnStatus);
+        statusLine(uiText("home.integrity_short"),&summaryIntegrityStatus);
         statusLine("SSH",&summarySshStatus);
         statusLine("PF",&summaryPfStatus);
         statusLine("Gateway",&summaryGatewayStatus);
