@@ -3394,10 +3394,10 @@ class AirBotzDashboard final : public QMainWindow {
         vulnTable->clearContents(); vulnTable->setRowCount(25);
         int row=0;
         for(const QStringList &d:vulnRows) {
-            const QString kev=d.at(6)=="listed"?"Sí":d.at(6)=="not_listed"?"No":"Desconocido";
+            const QString kev=d.at(6)=="listed"?uiText("security.vuln.value.listed"):d.at(6)=="not_listed"?uiText("security.vuln.value.not_listed"):uiText("security.vuln.value.unknown");
             const QString priority=d.at(10);
-            const QString epss=d.at(7)=="not_scored"?"Sin dato":d.at(7);
-            const QStringList cells={d.at(0),d.at(1),kev,epss,priority.toUpper()};
+            const QString epss=d.at(7)=="not_scored"?uiText("security.vuln.value.not_scored"):d.at(7);
+            const QStringList cells={d.at(0),d.at(1),kev,epss,uiText("security.vuln.priority."+priority)};
             for(int col=0;col<5;++col) {
                 auto *item=new QTableWidgetItem(cells.at(col));
                 item->setForeground(priority=="known_exploited"?QColor("#b91c1c"):
@@ -3427,7 +3427,7 @@ class AirBotzDashboard final : public QMainWindow {
         const QStringList d=vulnRows.at(row);
         if(d.size()<13) return;
         vulnDetailCve->setText(d.at(0));
-        vulnDetailPriority->setText(d.at(10).toUpper());
+        vulnDetailPriority->setText(uiText("security.vuln.priority."+d.at(10)));
         vulnDetailPriority->setStyleSheet(d.at(10)=="known_exploited"?
             "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
             d.at(10)=="elevated"||d.at(10)=="moderate"?
@@ -3435,15 +3435,10 @@ class AirBotzDashboard final : public QMainWindow {
             "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
         vulnDetailPackage->setText(QStringLiteral("Paquete: %1 · Versión: %2\nOrigen: %3\nKEV: %4 · EPSS: %5 (%6 percentil) · Fecha EPSS: %7")
             .arg(d.at(1),d.at(2),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
-        vulnDetailDescription->setText(d.at(11)=="unknown"||d.at(11).isEmpty()?
-            "El registro VuXML no proporciona un tema resumido.":d.at(11));
+        vulnDetailDescription->setText(d.at(11)=="unknown"||d.at(11).isEmpty()?uiText("security.vuln.subject_unavailable"):d.at(11));
         vulnDetailSource->setText(QStringLiteral("VuXML: %1\nRango afectado: %2\nOrigen del paquete: %3\nCISA KEV: %4\nFIRST EPSS: %5 · percentil %6 · fecha %7")
             .arg(d.at(3),d.at(5),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
-        vulnDetailInterpretation->setText(d.at(6)=="listed"?
-            "La CVE figura en CISA KEV. Esto indica explotación conocida a escala global, no demuestra explotación ni compromiso de este equipo.":
-            d.at(7)!="unknown"&&d.at(7)!="not_scored"?
-            "EPSS estima la probabilidad de explotación durante los próximos 30 días. La coincidencia VuXML indica que la versión instalada está dentro del rango afectado; no prueba compromiso.":
-            "La coincidencia VuXML identifica una versión afectada. La ausencia de una puntuación EPSS o de KEV no elimina la vulnerabilidad.");
+        vulnDetailInterpretation->setText(d.at(6)=="listed"?uiText("security.vuln.interpretation.kev"):d.at(7)!="unknown"&&d.at(7)!="not_scored"?uiText("security.vuln.interpretation.epss"):uiText("security.vuln.interpretation.vuxml"));
     }
 
 
