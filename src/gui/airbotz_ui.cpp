@@ -3160,8 +3160,7 @@ class AirBotzDashboard final : public QMainWindow {
                 };
                 const QDateTime checked=QDateTime::fromSecsSinceEpoch(
                     header.value("timestamp").toLongLong(),QTimeZone::UTC);
-                integrityVerifySummary->setText(QStringLiteral(
-                    "%1 · %2 entradas · %3 sin cambios · %4 añadidas · %5 eliminadas · %6 modificadas · %7 bytes examinados")
+                integrityVerifySummary->setText(uiText("security.integrity.verify_summary")
                     .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):uiText("security.common.date_unavailable"),
                          number("entries"),number("unchanged"),number("added"),
                          number("removed"),number("modified"),number("bytes_hashed")));
@@ -3170,12 +3169,14 @@ class AirBotzDashboard final : public QMainWindow {
                     const int sep=record.indexOf(" path_hex=");
                     if(!record.startsWith("change=")||sep<0) continue;
                     const QString kind=QString::fromLatin1(record.mid(7,sep-7));
+                    const QString kindKey=kind=="added"?"added":kind=="removed"?"removed":
+                        kind=="modified"?"modified":kind=="unchanged"?"unchanged":"unknown";
                     const QByteArray hex=record.mid(sep+10);
                     if(hex.size()%2!=0||hex.size()>512) continue;
                     const QByteArray path=QByteArray::fromHex(hex);
-                    auto *itemType=new QTableWidgetItem(kind.toUpper());
+                    auto *itemType=new QTableWidgetItem(uiText("security.integrity.change."+kindKey));
                     auto *itemPath=new QTableWidgetItem(QString::fromUtf8(path));
-                    auto *itemResult=new QTableWidgetItem("Detectado");
+                    auto *itemResult=new QTableWidgetItem(uiText("security.integrity.detected"));
                     integrityChangesTable->insertRow(integrityChangesTable->rowCount());
                     const int row=integrityChangesTable->rowCount()-1;
                     integrityChangesTable->setItem(row,0,itemType);
