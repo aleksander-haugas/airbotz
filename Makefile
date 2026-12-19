@@ -177,10 +177,10 @@ tests/test_spamhaus_dqs_worker: tests/test_spamhaus_dqs_worker.c src/spamhaus_dq
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_spamhaus_dqs_worker.c src/spamhaus_dqs_worker.c src/spamhaus_dqs_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
 tests/test_spamcop_client: tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/spamcop_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
-
-tests/test_dronebl_client: tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/dronebl_client.h
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_dronebl_client: tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/dronebl_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
 tests/test_ip_reputation: tests/test_ip_reputation.c src/ip_reputation.c include/ip_reputation.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation.c src/ip_reputation.c
