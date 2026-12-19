@@ -2715,21 +2715,21 @@ class AirBotzDashboard final : public QMainWindow {
         addAuditStat("INFO",&auditInfoValue,"Controles informativos");
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
-        auditStateLabel=label("Esperando la última auditoría del daemon…","font-size:10px;font-weight:650;color:#64748b;");
-        auditReload=new QPushButton("Actualizar lectura");
+        auditStateLabel=label(uiText("security.audit.waiting"),"font-size:10px;font-weight:650;color:#64748b;");
+        auditReload=new QPushButton(uiText("security.common.refresh"));
         stateLine->addWidget(auditStateLabel); stateLine->addStretch(); stateLine->addWidget(auditReload);
         v->addLayout(stateLine);
         auto *body=new QHBoxLayout; body->setSpacing(8);
         auto *list=panel(); auto *lv=new QVBoxLayout(list);
         lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
         auto *head=new QHBoxLayout;
-        head->addWidget(label("Controles de auditoría","font-size:14px;font-weight:750;color:#172338;"));
+        head->addWidget(label(uiText("security.audit.controls"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
-        auditSearch=new QLineEdit; auditSearch->setPlaceholderText("Buscar control…"); auditSearch->setMaximumWidth(190);
-        auditFilter=new QComboBox; auditFilter->addItems({"Todos","Revisar","Correctos","Errores","Informativos","Omitidos"});
+        auditSearch=new QLineEdit; auditSearch->setPlaceholderText(uiText("security.audit.search")); auditSearch->setMaximumWidth(190);
+        auditFilter=new QComboBox; auditFilter->addItems({uiText("security.filter.all"),uiText("security.filter.review"),uiText("security.filter.pass"),uiText("security.filter.errors"),uiText("security.filter.info"),uiText("security.filter.skipped")});
         head->addWidget(auditSearch); head->addWidget(auditFilter); lv->addLayout(head);
         auditTable=new QTableWidget(25,4);
-        auditTable->setHorizontalHeaderLabels({"CONTROL","ÁREA","RESULTADO","NIVEL"});
+        auditTable->setHorizontalHeaderLabels({uiText("security.audit.col.control"),uiText("security.audit.col.area"),uiText("security.audit.col.result"),uiText("security.audit.col.level")});
         auditTable->verticalHeader()->hide(); auditTable->setShowGrid(false);
         auditTable->setAlternatingRowColors(true);
         auditTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -2743,25 +2743,25 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->setMinimumHeight(300); auditTable->setMaximumHeight(520);
         lv->addWidget(auditTable);
         auto *paging=new QHBoxLayout;
-        auditPageLabel=label("Página —","font-size:10px;color:#8491a5;");
-        auditPrevious=new QPushButton("Anterior"); auditNext=new QPushButton("Siguiente");
+        auditPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#8491a5;");
+        auditPrevious=new QPushButton(uiText("common.previous")); auditNext=new QPushButton(uiText("common.next"));
         auditPrevious->setEnabled(false); auditNext->setEnabled(false);
         paging->addWidget(auditPageLabel); paging->addStretch(); paging->addWidget(auditPrevious); paging->addWidget(auditNext);
         lv->addLayout(paging);
         auto *detail=panel(); detail->setMinimumWidth(270);
         auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
-        dv->addWidget(label("Detalle del control","font-size:14px;font-weight:750;color:#172338;"));
-        auditDetailTitle=label("Selecciona un control","font-size:12px;font-weight:750;color:#334155;");
+        dv->addWidget(label(uiText("security.audit.detail"),"font-size:14px;font-weight:750;color:#172338;"));
+        auditDetailTitle=label(uiText("security.audit.select"),"font-size:12px;font-weight:750;color:#334155;");
         auditDetailTitle->setWordWrap(true); dv->addWidget(auditDetailTitle);
-        auditDetailStatus=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        auditDetailStatus=label(uiText("security.common.no_selection"),"background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
         dv->addWidget(auditDetailStatus,0,Qt::AlignLeft);
-        auditDetailSummary=label("El resumen del control aparecerá aquí.","font-size:10px;color:#64748b;");
+        auditDetailSummary=label(uiText("security.audit.summary_placeholder"),"font-size:10px;color:#64748b;");
         auditDetailSummary->setWordWrap(true); dv->addWidget(auditDetailSummary);
-        dv->addWidget(label("EVIDENCIA","font-size:9px;font-weight:800;color:#8793a5;"));
+        dv->addWidget(label(uiText("security.common.evidence"),"font-size:9px;font-weight:800;color:#8793a5;"));
         auditDetailEvidence=label("—"); auditDetailEvidence->setWordWrap(true);
         auditDetailEvidence->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
         dv->addWidget(auditDetailEvidence);
-        dv->addWidget(label("RECOMENDACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        dv->addWidget(label(uiText("security.common.recommendation"),"font-size:9px;font-weight:800;color:#8793a5;"));
         auditDetailRecommendation=label("—"); auditDetailRecommendation->setWordWrap(true);
         auditDetailRecommendation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(auditDetailRecommendation);
         auditDetailMeta=label("—","font-size:9px;color:#8491a5;"); auditDetailMeta->setWordWrap(true); dv->addWidget(auditDetailMeta);
@@ -2787,7 +2787,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditRows.clear();
         auditTable->clearContents();
         auditTable->setRowCount(25);
-        auditDetailTitle->setText("Selecciona un control");
+        auditDetailTitle->setText(uiText("security.audit.select"));
         auditDetailStatus->setText("CARGANDO");
         auditDetailSummary->setText("Leyendo el informe existente; esta consulta no ejecuta una auditoría.");
         auditDetailEvidence->setText("—");
@@ -2978,17 +2978,17 @@ class AirBotzDashboard final : public QMainWindow {
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         vulnStateLabel=label("Esperando correlación local…","font-size:10px;font-weight:650;color:#64748b;");
-        vulnReload=new QPushButton("Actualizar lectura");
+        vulnReload=new QPushButton(uiText("security.common.refresh"));
         stateLine->addWidget(vulnStateLabel); stateLine->addStretch(); stateLine->addWidget(vulnReload);
         v->addLayout(stateLine);
         auto *body=new QHBoxLayout; body->setSpacing(8);
         auto *left=panel(); auto *lv=new QVBoxLayout(left);
         lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
         auto *head=new QHBoxLayout;
-        head->addWidget(label("Vulnerabilidades correlacionadas","font-size:14px;font-weight:750;color:#172338;"));
+        head->addWidget(label(uiText("security.vuln.title"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
-        vulnSearch=new QLineEdit; vulnSearch->setPlaceholderText("Buscar CVE o paquete…"); vulnSearch->setMaximumWidth(190);
-        vulnFilter=new QComboBox; vulnFilter->addItems({"Todas","Explotación conocida","EPSS moderado/alto","Prioridad baja"});
+        vulnSearch=new QLineEdit; vulnSearch->setPlaceholderText(uiText("security.vuln.search")); vulnSearch->setMaximumWidth(190);
+        vulnFilter=new QComboBox; vulnFilter->addItems({uiText("security.vuln.filter.all"),uiText("security.vuln.filter.kev"),uiText("security.vuln.filter.epss"),uiText("security.vuln.filter.low")});
         head->addWidget(vulnSearch); head->addWidget(vulnFilter); lv->addLayout(head);
         vulnTable=new QTableWidget(25,5);
         vulnTable->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});
@@ -3004,29 +3004,29 @@ class AirBotzDashboard final : public QMainWindow {
         vulnTable->setFixedHeight(25*29+58);
         lv->addWidget(vulnTable);
         auto *paging=new QHBoxLayout;
-        vulnPageLabel=label("Página —","font-size:10px;color:#8491a5;");
-        vulnPrevious=new QPushButton("Anterior"); vulnNext=new QPushButton("Siguiente");
+        vulnPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#8491a5;");
+        vulnPrevious=new QPushButton(uiText("common.previous")); vulnNext=new QPushButton(uiText("common.next"));
         vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
         paging->addWidget(vulnPageLabel); paging->addStretch(); paging->addWidget(vulnPrevious); paging->addWidget(vulnNext);
         lv->addLayout(paging);
         auto *detail=panel(); detail->setMinimumWidth(270);
         auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
-        dv->addWidget(label("Ficha de vulnerabilidad","font-size:14px;font-weight:750;color:#172338;"));
-        vulnDetailCve=label("Selecciona una CVE","font-size:12px;font-weight:750;color:#172338;");
+        dv->addWidget(label(uiText("security.vuln.detail"),"font-size:14px;font-weight:750;color:#172338;"));
+        vulnDetailCve=label(uiText("security.vuln.select"),"font-size:12px;font-weight:750;color:#172338;");
         vulnDetailCve->setWordWrap(true); dv->addWidget(vulnDetailCve);
-        vulnDetailPriority=label("SIN SELECCIÓN","background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
+        vulnDetailPriority=label(uiText("security.common.no_selection"),"background:#f1f5f9;color:#64748b;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
         dv->addWidget(vulnDetailPriority,0,Qt::AlignLeft);
-        vulnDetailPackage=label("Paquete: —","font-size:10px;color:#536176;");
+        vulnDetailPackage=label(uiText("security.vuln.package_empty"),"font-size:10px;color:#536176;");
         vulnDetailPackage->setWordWrap(true); dv->addWidget(vulnDetailPackage);
-        dv->addWidget(label("DESCRIPCIÓN / TEMA","font-size:9px;font-weight:800;color:#8793a5;"));
-        vulnDetailDescription=label("La información del aviso aparecerá aquí.");
+        dv->addWidget(label(uiText("security.vuln.description"),"font-size:9px;font-weight:800;color:#8793a5;"));
+        vulnDetailDescription=label(uiText("security.vuln.description_placeholder"));
         vulnDetailDescription->setWordWrap(true); vulnDetailDescription->setStyleSheet("font-size:10px;color:#64748b;");
         dv->addWidget(vulnDetailDescription);
-        dv->addWidget(label("AFECTACIÓN Y FUENTES","font-size:9px;font-weight:800;color:#8793a5;"));
+        dv->addWidget(label(uiText("security.vuln.impact_sources"),"font-size:9px;font-weight:800;color:#8793a5;"));
         vulnDetailSource=label("—"); vulnDetailSource->setWordWrap(true);
         vulnDetailSource->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
         dv->addWidget(vulnDetailSource);
-        dv->addWidget(label("INTERPRETACIÓN","font-size:9px;font-weight:800;color:#8793a5;"));
+        dv->addWidget(label(uiText("security.vuln.interpretation"),"font-size:9px;font-weight:800;color:#8793a5;"));
         vulnDetailInterpretation=label("—"); vulnDetailInterpretation->setWordWrap(true);
         vulnDetailInterpretation->setStyleSheet("font-size:10px;color:#536176;"); dv->addWidget(vulnDetailInterpretation);
         dv->addStretch();
@@ -3069,11 +3069,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *status=panel(); auto *sv=new QVBoxLayout(status);
         sv->setContentsMargins(15,12,15,12); sv->setSpacing(6);
         auto *head=new QHBoxLayout;
-        head->addWidget(label("Estado de la línea base","font-size:14px;font-weight:750;color:#172338;"));
+        head->addWidget(label(uiText("security.integrity.title"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
-        auto *reload=new QPushButton("Actualizar lectura");
+        auto *reload=new QPushButton(uiText("security.common.refresh"));
         head->addWidget(reload); sv->addLayout(head);
-        integrityStateLabel=label("Consultando baseline local…","font-size:11px;font-weight:650;color:#536176;");
+        integrityStateLabel=label(uiText("security.integrity.querying"),"font-size:11px;font-weight:650;color:#536176;");
         integrityStateLabel->setWordWrap(true); sv->addWidget(integrityStateLabel);
         auto *note=label("Vista de solo lectura. La GUI no ejecuta escaneos ni modifica la baseline. Para verificar o actualizar la referencia utiliza la CLI con privilegios de root.",
             "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
@@ -3081,16 +3081,16 @@ class AirBotzDashboard final : public QMainWindow {
         v->addWidget(status);
         auto *details=panel(); auto *dv=new QVBoxLayout(details);
         dv->setContentsMargins(15,12,15,12); dv->setSpacing(6);
-        dv->addWidget(label("Cobertura","font-size:14px;font-weight:750;color:#172338;"));
-        integrityOtherValue=label("Otros objetos: —","font-size:11px;color:#536176;");
+        dv->addWidget(label(uiText("security.integrity.coverage"),"font-size:14px;font-weight:750;color:#172338;"));
+        integrityOtherValue=label(uiText("security.integrity.other_empty"),"font-size:11px;color:#536176;");
         dv->addWidget(integrityOtherValue);
-        dv->addWidget(label("La baseline contiene el estado de referencia. La verificación se ejecuta únicamente desde la CLI; aquí se muestran los resultados guardados.",
+        dv->addWidget(label(uiText("security.integrity.coverage_note"),
             "font-size:10px;color:#8491a5;"));
         v->addWidget(details);
         auto *verify=panel(); auto *vv=new QVBoxLayout(verify);
         vv->setContentsMargins(15,12,15,12); vv->setSpacing(7);
-        vv->addWidget(label("Última verificación","font-size:14px;font-weight:750;color:#172338;"));
-        integrityVerifySummary=label("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify",
+        vv->addWidget(label(uiText("security.integrity.last_verify"),"font-size:14px;font-weight:750;color:#172338;"));
+        integrityVerifySummary=label(uiText("security.integrity.no_verify"),
             "font-size:11px;color:#536176;");
         integrityVerifySummary->setWordWrap(true); vv->addWidget(integrityVerifySummary);
         integrityChangesTable=new QTableWidget(0,3);
@@ -3118,7 +3118,7 @@ class AirBotzDashboard final : public QMainWindow {
                 integrityStateLabel->setText(QString::fromUtf8(line).trimmed());
                 integrityEntriesValue->setText("—"); integrityFilesValue->setText("—");
                 integrityDirectoriesValue->setText("—"); integritySymlinksValue->setText("—");
-                integrityOtherValue->setText("Otros objetos: —");
+                integrityOtherValue->setText(uiText("security.integrity.other_empty"));
                 return;
             }
             const auto x=ipcFields(line);
@@ -3151,7 +3151,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(generation!=integrityGeneration) return;
                 integrityChangesTable->setRowCount(0);
                 if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
-                    integrityVerifySummary->setText("Todavía no hay resultados guardados. Ejecuta: sudo airbotz integrity verify");
+                    integrityVerifySummary->setText(uiText("security.integrity.no_verify"));
                     return;
                 }
                 const QList<QByteArray> lines=report.split('\n');
@@ -3422,8 +3422,8 @@ class AirBotzDashboard final : public QMainWindow {
         if(row>0) { vulnTable->selectRow(0); showVulnerabilityDetail(0); }
         else {
             vulnDetailCve->setText("Sin resultados");
-            vulnDetailPriority->setText("SIN SELECCIÓN");
-            vulnDetailPackage->setText("Paquete: —");
+            vulnDetailPriority->setText(uiText("security.common.no_selection"));
+            vulnDetailPackage->setText(uiText("security.vuln.package_empty"));
             vulnDetailDescription->setText("No hay vulnerabilidades que coincidan con la búsqueda y los filtros.");
             vulnDetailSource->setText("—"); vulnDetailInterpretation->setText("—");
         }
