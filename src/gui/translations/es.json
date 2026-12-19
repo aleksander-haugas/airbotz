@@ -945,5 +945,7 @@
   "reputation.metric.tor_hint": "Consulta de relés Tor públicos disponible",
   "reputation.metric.i2p_hint": "Sin integración I2P por ahora",
   "settings.language.et": "Estonio",
-  "settings.language.nl": "Neerlandés"
+  "settings.language.nl": "Neerlandés",
+  "settings.language.fr": "Francés",
+  "settings.language.pt": "Portugués"
 }
