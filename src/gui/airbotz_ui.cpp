@@ -160,7 +160,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -169,7 +169,7 @@ class AirBotzDashboard final : public QMainWindow {
     QMap<QString,QStringList> reputationPeerData;
     QMap<QString,QDateTime> reputationPeerFirstSeen;
     QMap<QString,QDateTime> reputationPeerLastSeen;
-    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary, droneblPeerSummary;
+    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary, droneblPeerSummary, psblPeerSummary;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -1473,7 +1473,8 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupSpamhaus=label("Spamhaus DQS: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupSpamcop=label("SpamCop SCBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupDronebl=label("DroneBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl}) {
+        ipLookupPsbl=label("PSBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1539,6 +1540,8 @@ class AirBotzDashboard final : public QMainWindow {
             startSpamcopLookup(value,generation);
             ipLookupDronebl->setText("DroneBL: preparando consulta…");
             startDroneblLookup(value,generation);
+            ipLookupPsbl->setText("PSBL: preparando consulta…");
+            startPsblLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
             reputationPeerData[value][1]="Consultando…";
@@ -2133,14 +2136,69 @@ class AirBotzDashboard final : public QMainWindow {
         });
     }
 
+    void pollPsbl(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
+        if(attempt>=25) {
+            ipLookupPsbl->setText("PSBL: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("PSBL_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
+            if(!line.startsWith("OK provider=psbl ")) {
+                ipLookupPsbl->setText("PSBL: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                psblPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString state=fields.value("state");
+            if(state=="PENDING" || state=="NOT_FOUND") {
+                ipLookupPsbl->setText("PSBL: consulta en curso…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] { pollPsbl(ip,generation,attempt+1); });
+                return;
+            }
+            if(state=="LISTED") {
+                ipLookupPsbl->setText("PSBL: IP listada.");
+                psblPeerSummary[ip]="Listada";
+            } else if(state=="NOT_LISTED") {
+                ipLookupPsbl->setText("PSBL: IP no listada.");
+                psblPeerSummary[ip]="No listada";
+            } else if(state=="UNSUPPORTED_IP") {
+                ipLookupPsbl->setText("PSBL: esta consulta DNSBL no admite IPv6.");
+                psblPeerSummary[ip]="No compatible";
+            } else {
+                ipLookupPsbl->setText("PSBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
+                psblPeerSummary[ip]="No concluyente ("+state+")";
+            }
+            updateDnsblPeerSummary(ip);
+        });
+    }
+
+    void startPsblLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupPsbl) return;
+        ipLookupPsbl->setText("PSBL: enviando consulta al daemon…");
+        requestIpc(QByteArray("PSBL_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
+            if(!line.startsWith("OK provider=psbl")) {
+                ipLookupPsbl->setText("PSBL: no se pudo iniciar la consulta ("+QString::fromUtf8(line).left(100)+").");
+                psblPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            pollPsbl(ip,generation,0);
+        });
+    }
+
     void updateDnsblPeerSummary(const QString &ip) {
         QStringList parts;
         const QString spamhaus=spamhausPeerSummary.value(ip);
         const QString spamcop=spamcopPeerSummary.value(ip);
         const QString dronebl=droneblPeerSummary.value(ip);
+        const QString psbl=psblPeerSummary.value(ip);
         if(!spamhaus.isEmpty()) parts<<"Spamhaus: "+spamhaus;
         if(!spamcop.isEmpty()) parts<<"SpamCop: "+spamcop;
         if(!dronebl.isEmpty()) parts<<"DroneBL: "+dronebl;
+        if(!psbl.isEmpty()) parts<<"PSBL: "+psbl;
         if(!parts.isEmpty()) updateReputationPeerField(ip,3,parts.join(" · "));
     }
 
