@@ -943,5 +943,7 @@
   "reputation.feed.snapshot.invalid": "Invalid",
   "reputation.feed.snapshot.not_authorized": "Not authorized",
   "reputation.metric.tor_hint": "Public Tor relay lookup available",
-  "reputation.metric.i2p_hint": "I2P integration not available yet"
+  "reputation.metric.i2p_hint": "I2P integration not available yet",
+  "settings.language.et": "Estonian",
+  "settings.language.nl": "Dutch"
 }
