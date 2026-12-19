@@ -1493,7 +1493,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBody->addWidget(detailPanel,1);
         reputationLayout->addLayout(reputationBody,1);
         auto *reputationNote=label(
-            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. La reputación DNSBL, Tor e I2P se integrará en fases posteriores.",
+            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. Las consultas DNSBL dependen del soporte de cada lista; Tor e I2P quedan pendientes de integración.",
             "font-size:9px;color:#64748b;");
         reputationNote->setWordWrap(true);
         reputationLayout->addWidget(reputationNote);
