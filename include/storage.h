@@ -14,6 +14,7 @@
 #define STORAGE_IP_REPUTATION_LAST_REPORTED_LEN 40
 #define STORAGE_IP_REPUTATION_FEED_ID_LEN 32
 #define STORAGE_IP_REPUTATION_FEED_MAX_BYTES (16U * 1024U * 1024U + 1024U)
+#define STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES (16U * 1024U * 1024U + 128U)
 
 struct storage_ip_reputation_observation {
     char ip[STORAGE_IP_LEN];
@@ -164,6 +165,10 @@ int storage_load_ip_reputation_feed_snapshot(const char *source_id,
 int storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
                                              void *data, size_t capacity,
                                              size_t *length);
+/* Official Tor relay directory cache; opaque bytes, bounded and atomically stored. */
+int storage_save_tor_directory_cache(const void *data, size_t length);
+int storage_load_tor_directory_cache(void *data, size_t capacity, size_t *length);
+int storage_load_tor_directory_cache_optional(void *data, size_t capacity, size_t *length);
 /* ARP gateway baseline: load returns 1 when no baseline exists. */
 int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
