@@ -251,5 +251,6 @@
   "reputation.detail.no_selection": "No address selected",
   "reputation.detail.by_source": "SOURCE REPUTATION",
   "network.tab.connections": "Connections",
-  "network.tab.ip_reputation": "IP Reputation"
+  "network.tab.ip_reputation": "IP Reputation",
+  "reputation.spamhaus.paused": "Spamhaus: paused. No ZEN/DQS key; no lookups are performed."
 }
