@@ -556,7 +556,7 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, LAN grouping/pagination, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, LAN grouping/pagination, Tor directory IPv4/IPv6 read-only IPC, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {
