@@ -1064,10 +1064,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto *reputationBanner=panel();
         auto *reputationBannerLayout=new QHBoxLayout(reputationBanner);
         reputationBannerLayout->setContentsMargins(13,9,13,9);
-        reputationBannerLayout->addWidget(label("CONSULTA REAL · FASE 1",
+        reputationBannerLayout->addWidget(label(uiText("reputation.banner"),
             "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;"));
         auto *reputationBannerText=label(
-            "GeoIP, RDAP, DNS inverso y WHOIS clásico, junto con feeds IP aprobados y su estado de actualización.",
+            uiText("reputation.banner_note"),
             "font-size:10px;color:#64748b;");
         reputationBannerText->setWordWrap(true);
         reputationBannerLayout->addWidget(reputationBannerText,1);
@@ -1091,10 +1091,10 @@ class AirBotzDashboard final : public QMainWindow {
             card->setMinimumHeight(78);
             reputationMetrics->addWidget(card,0,column);
         };
-        addReputationMetric(0,"IP EVALUADAS","0","Consultas realizadas en esta sesión","#2563eb");
-        addReputationMetric(1,"LISTAS DNSBL","—","Integración pendiente","#dc2626");
-        addReputationMetric(2,"TOR EXIT NODES","—","Integración pendiente","#7c3aed");
-        addReputationMetric(3,"I2P","—","Integración pendiente","#0f766e");
+        addReputationMetric(0,uiText("reputation.metric.evaluated"),"0",uiText("reputation.metric.session_hint"),"#2563eb");
+        addReputationMetric(1,uiText("reputation.metric.dnsbl"),"—",uiText("reputation.metric.pending"),"#dc2626");
+        addReputationMetric(2,uiText("reputation.metric.tor"),"—","Integración pendiente","#7c3aed");
+        addReputationMetric(3,uiText("reputation.metric.i2p"),"—","Integración pendiente","#0f766e");
         reputationLayout->addLayout(reputationMetrics);
 
         auto *feedPanel=panel();
@@ -1102,24 +1102,24 @@ class AirBotzDashboard final : public QMainWindow {
         feedLayout->setContentsMargins(11,9,11,9);
         feedLayout->setSpacing(5);
         auto *feedHeader=new QHBoxLayout;
-        feedHeader->addWidget(label("FUENTES DE REPUTACIÓN IP · FEEDS",
+        feedHeader->addWidget(label(uiText("reputation.feeds.title"),
             "font-size:10px;font-weight:800;color:#334155;"));
         feedHeader->addStretch();
-        auto *feedStatus=label("Consultando estado local…",
+        auto *feedStatus=label(uiText("reputation.feeds.querying"),
             "font-size:9px;color:#64748b;");
         feedHeader->addWidget(feedStatus);
         auto *feedRefresh=new QPushButton("Actualizar");
         feedRefresh->setCursor(Qt::PointingHandCursor);
         feedHeader->addWidget(feedRefresh);
-        auto *feedRefreshNow=new QPushButton("Actualizar ahora");
+        auto *feedRefreshNow=new QPushButton(uiText("reputation.feeds.refresh_now"));
         feedRefreshNow->setCursor(Qt::PointingHandCursor);
-        feedRefreshNow->setToolTip("Descarga y valida inmediatamente la fuente seleccionada, si tiene aprobación vigente");
+        feedRefreshNow->setToolTip(uiText("reputation.feeds.refresh_tooltip"));
         feedRefreshNow->setEnabled(false);
         feedHeader->addWidget(feedRefreshNow);
         feedLayout->addLayout(feedHeader);
         auto *feedTable=new QTableWidget(0,10);
-        feedTable->setHorizontalHeaderLabels({"FUENTE","APROBACIÓN","DESCARGA","REPUTACIÓN",
-            "ÚLTIMO CICLO","FALLOS","ÚLTIMO INTENTO","PRÓXIMO REINTENTO","ÚLTIMO ÉXITO","SNAPSHOT"});
+        feedTable->setHorizontalHeaderLabels({uiText("reputation.col.source"),uiText("reputation.col.approval"),uiText("reputation.col.download"),uiText("reputation.col.reputation"),
+            uiText("reputation.col.last_cycle"),uiText("reputation.col.failures"),uiText("reputation.col.last_attempt"),uiText("reputation.col.next_retry"),uiText("reputation.col.last_success"),uiText("reputation.col.snapshot") });
         feedTable->verticalHeader()->hide();
         feedTable->setShowGrid(false);
         feedTable->setAlternatingRowColors(true);
@@ -1440,23 +1440,23 @@ class AirBotzDashboard final : public QMainWindow {
         lookupLayout->setContentsMargins(12,10,12,10);
         lookupLayout->setSpacing(7);
         auto *lookupHeader=new QHBoxLayout;
-        lookupHeader->addWidget(label("CONSULTA DE REPUTACIÓN IP",
+        lookupHeader->addWidget(label(uiText("reputation.lookup.title"),
             "font-size:13px;font-weight:800;color:#172338;"));
         lookupHeader->addStretch();
-        lookupHeader->addWidget(label("CONSULTA BAJO DEMANDA",
+        lookupHeader->addWidget(label(uiText("reputation.lookup.on_demand"),
             "font-size:9px;font-weight:800;color:#64748b;"));
         lookupLayout->addLayout(lookupHeader);
         auto *lookupRow=new QHBoxLayout;
         ipLookupInput=new QLineEdit;
         auto *lookupInput=ipLookupInput;
-        lookupInput->setPlaceholderText("Introduce una dirección IPv4 o IPv6 (ejemplo: 203.0.113.25)");
+        lookupInput->setPlaceholderText(uiText("reputation.lookup.placeholder"));
         lookupInput->setClearButtonEnabled(true);
-        ipLookupButton=new QPushButton("Consultar IP");
+        ipLookupButton=new QPushButton(uiText("reputation.lookup.button"));
         auto *lookupButton=ipLookupButton;
         lookupRow->addWidget(lookupInput,1);
         lookupRow->addWidget(lookupButton);
         lookupLayout->addLayout(lookupRow);
-        ipLookupStatus=label("Introduce una IP pública. La consulta enviará esa dirección a servicios externos de GeoIP y RDAP.",
+        ipLookupStatus=label(uiText("reputation.lookup.notice"),
             "font-size:9px;color:#8491a5;");
         ipLookupStatus->setWordWrap(true);
         lookupLayout->addWidget(ipLookupStatus);
@@ -1468,11 +1468,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *resultsLayout=new QVBoxLayout(resultsPanel);
         resultsLayout->setContentsMargins(11,10,11,10);
         resultsLayout->setSpacing(6);
-        resultsLayout->addWidget(label("IP REMOTAS DETECTADAS · CONSULTA BAJO DEMANDA",
+        resultsLayout->addWidget(label(uiText("reputation.results.title"),
             "font-size:10px;font-weight:800;color:#334155;"));
         auto *reputationTable=new QTableWidget(0,6);
         ipLookupResultsTable=reputationTable;
-        reputationTable->setHorizontalHeaderLabels({"IP","PAÍS / REGIÓN","ASN / RED","DNSBL","TOR / I2P","RIESGO"});
+        reputationTable->setHorizontalHeaderLabels({uiText("reputation.col.ip"),uiText("reputation.col.country"),uiText("reputation.col.asn"),uiText("reputation.col.dnsbl"),uiText("reputation.col.tor_i2p"),uiText("reputation.col.risk")});
         reputationTable->verticalHeader()->hide();
         reputationTable->setShowGrid(false);
         reputationTable->setAlternatingRowColors(true);
@@ -1489,9 +1489,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *detailLayout=new QVBoxLayout(detailPanel);
         detailLayout->setContentsMargins(12,10,12,10);
         detailLayout->setSpacing(7);
-        detailLayout->addWidget(label("FICHA DE DIRECCIÓN",
+        detailLayout->addWidget(label(uiText("reputation.detail.title"),
             "font-size:10px;font-weight:800;color:#334155;"));
-        ipLookupAddress=label("Sin dirección seleccionada",
+        ipLookupAddress=label(uiText("reputation.detail.no_selection"),
             "font-size:18px;font-weight:800;color:#172338;");
         detailLayout->addWidget(ipLookupAddress);
         ipLookupGeo=label("Geolocalización: pendiente",
@@ -1517,7 +1517,7 @@ class AirBotzDashboard final : public QMainWindow {
             detailLayout->addWidget(field);
         }
         detailLayout->addSpacing(4);
-        detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
+        detailLayout->addWidget(label(uiText("reputation.detail.by_source"),
             "font-size:10px;font-weight:800;color:#334155;"));
         ipLookupMultiSource=label("Resultado multisource: sin evaluación. Solo cuentan fuentes independientes con observaciones frescas; los errores no cuentan como IP limpia.",
             "font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
@@ -1532,8 +1532,8 @@ class AirBotzDashboard final : public QMainWindow {
         reputationNote->setWordWrap(true);
         reputationLayout->addWidget(reputationNote);
 
-        networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Conexiones");
-        networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Reputación IP");
+        networkTabs->addTab(connectionsTab,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),uiText("network.tab.connections"));
+        networkTabs->addTab(reputationTab,tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),uiText("network.tab.ip_reputation"));
         networkTabs->addTab(firewallPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#c2410c")),"Firewall");
         QObject::connect(ipLookupResultsTable,&QTableWidget::cellDoubleClicked,this,
             [this](int row,int) {
