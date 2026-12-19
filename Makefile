@@ -482,8 +482,9 @@ uninstall:
 
 # Optional dashboard installation; does not affect daemon/CLI/notification agent.
 install-gui: gui
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR)
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/share/airbotz/translations
 	install -m 0555 airbotz-dashboard $(DESTDIR)$(LIBEXECDIR)/airbotz-dashboard
+	install -m 0444 src/gui/translations/es.json src/gui/translations/en.json $(DESTDIR)$(PREFIX)/share/airbotz/translations/
 	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-gui.sh > $(DESTDIR)$(BINDIR)/airbotz-gui
 	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-gui
 
