@@ -2530,7 +2530,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(col==0 || col==3 || col==4 || col==5)
                     item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
                 if(col==2)
-                    item->setForeground(it->state.contains("RUNNING")?
+                    item->setForeground(it->state==uiText("network.interface.running")?
                         QColor("#15803d"):QColor("#64748b"));
                 networkInterfacesTable->setItem(row,col,item);
             }
