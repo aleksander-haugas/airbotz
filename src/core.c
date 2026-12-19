@@ -13359,6 +13359,8 @@ core_init(const char *path)
     feed_admin_ipc_ready = 0;
     abuseipdb_worker_ready = 0;
     spamhaus_dqs_worker_ready = 0;
+    spamcop_worker_ready = 0;
+    dronebl_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
