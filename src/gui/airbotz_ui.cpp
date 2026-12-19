@@ -3665,8 +3665,8 @@ class AirBotzDashboard final : public QMainWindow {
         charts->setSpacing(10);
         auto *statePanel=panel(); auto *stateLayout=new QVBoxLayout(statePanel);
         stateLayout->setContentsMargins(14,12,14,12); stateLayout->setSpacing(9);
-        stateLayout->addWidget(label("ESTADO DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
-        const QStringList stateNames={uiText("security.common.running"),"Detenidos","Desconocidos"};
+        stateLayout->addWidget(label(uiText("services.summary.states"),"font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList stateNames={uiText("security.common.running"),uiText("services.state.stopped"),uiText("services.state.unknown")};
         const QStringList stateCounts={"0","0","0"};
         const QStringList stateColors={"#16a34a","#dc8b24","#94a3b8"};
         for(int i=0;i<stateNames.size();++i) {
@@ -3683,8 +3683,8 @@ class AirBotzDashboard final : public QMainWindow {
         }
         auto *startupPanel=panel(); auto *startupLayout=new QVBoxLayout(startupPanel);
         startupLayout->setContentsMargins(14,12,14,12); startupLayout->setSpacing(9);
-        startupLayout->addWidget(label("CONFIGURACIÓN DE ARRANQUE","font-size:10px;font-weight:800;color:#334155;"));
-        const QStringList startupNames={"Habilitados","Deshabilitados","Sin definir"};
+        startupLayout->addWidget(label(uiText("services.summary.startup"),"font-size:10px;font-weight:800;color:#334155;"));
+        const QStringList startupNames={uiText("services.startup.enabled"),uiText("services.startup.disabled"),uiText("services.startup.manual")};
         const QStringList startupCounts={"0","0","0"};
         const QStringList startupColors={"#2563eb","#94a3b8","#d97706"};
         for(int i=0;i<startupNames.size();++i) {
@@ -3709,7 +3709,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *resourceChartLayout=new QVBoxLayout(resourceChartPanel);
         resourceChartLayout->setContentsMargins(14,12,14,12);
         resourceChartLayout->setSpacing(7);
-        resourceChartLayout->addWidget(label("MAYOR CONSUMO DE CPU","font-size:10px;font-weight:800;color:#334155;"));
+        resourceChartLayout->addWidget(label(uiText("services.summary.cpu_top"),"font-size:10px;font-weight:800;color:#334155;"));
         for(int i=0;i<5;i++) {
             auto *resourceRow=new QHBoxLayout;
             servicesResourceChartNames[i]=label(uiText("reputation.common.no_data_es"),"font-size:9px;color:#64748b;");
@@ -3728,11 +3728,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *resourceListLayout=new QVBoxLayout(resourceListPanel);
         resourceListLayout->setContentsMargins(14,12,14,12);
         resourceListLayout->setSpacing(7);
-        resourceListLayout->addWidget(label("CONSUMO POR SERVICIO","font-size:10px;font-weight:800;color:#334155;"));
+        resourceListLayout->addWidget(label(uiText("services.summary.resource_by_service"),"font-size:10px;font-weight:800;color:#334155;"));
         for(int i=0;i<5;i++) {
             auto *resourceRow=new QHBoxLayout;
             servicesResourceListNames[i]=label(uiText("reputation.common.no_data_es"),"font-size:9px;color:#64748b;");
-            servicesResourceListValues[i]=label("CPU — · RAM —","font-size:9px;font-weight:700;color:#334155;");
+            servicesResourceListValues[i]=label(uiText("services.summary.cpu_ram_empty"),"font-size:9px;font-weight:700;color:#334155;");
             resourceRow->addWidget(servicesResourceListNames[i],1);
             resourceRow->addWidget(servicesResourceListValues[i]);
             resourceListLayout->addLayout(resourceRow);
@@ -3740,52 +3740,52 @@ class AirBotzDashboard final : public QMainWindow {
         resourcePanels->addWidget(resourceChartPanel,1);
         resourcePanels->addWidget(resourceListPanel,1);
         sv->addLayout(resourcePanels);
-        servicesResourceNote=label("Consumo medido sobre el PID principal comunicado por rc.d; los procesos secundarios no se incluyen.",
+        servicesResourceNote=label(uiText("services.summary.resource_note"),
             "font-size:9px;color:#94a3b8;");
         servicesResourceNote->setWordWrap(true);
         sv->addWidget(servicesResourceNote);
 
         auto *summaryNote=panel(); auto *sn=new QVBoxLayout(summaryNote);
         sn->setContentsMargins(13,10,13,10); sn->setSpacing(3);
-        sn->addWidget(label("LECTURA DEL PANEL","font-size:9px;font-weight:800;color:#64748b;"));
-        auto *snText=label("Los estados desconocidos se mantienen separados de los servicios detenidos. La consulta utiliza exclusivamente las acciones de estado de rc.d.",
+        sn->addWidget(label(uiText("services.summary.reading_title"),"font-size:9px;font-weight:800;color:#64748b;"));
+        auto *snText=label(uiText("services.summary.reading_note"),
             "font-size:10px;color:#64748b;");
         snText->setWordWrap(true); sn->addWidget(snText);
         sv->addWidget(summaryNote);
         sv->addStretch(1);
-        tabs->addTab(summary,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
+        tabs->addTab(summary,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),uiText("services.tab.summary"));
 
         // INVENTARIO
         auto *inventory=new QWidget;
         auto *iv=new QVBoxLayout(inventory);
         iv->setContentsMargins(12,12,12,12); iv->setSpacing(8);
         auto *inventoryHead=new QHBoxLayout;
-        inventoryHead->addWidget(label("INVENTARIO DE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        inventoryHead->addWidget(label(uiText("services.inventory.title"),"font-size:10px;font-weight:800;color:#334155;"));
         inventoryHead->addStretch();
-        servicesInventoryCount=label("Consultando inventario…","font-size:9px;color:#94a3b8;");
+        servicesInventoryCount=label(uiText("services.inventory.querying"),"font-size:9px;color:#94a3b8;");
         inventoryHead->addWidget(servicesInventoryCount);
         iv->addLayout(inventoryHead);
         auto *inventoryFilters=new QHBoxLayout;
         inventoryFilters->setSpacing(7);
         servicesSearch=new QLineEdit;
-        servicesSearch->setPlaceholderText("Buscar servicio, PID o descripción…");
+        servicesSearch->setPlaceholderText(uiText("services.inventory.search"));
         inventoryFilters->addWidget(servicesSearch,2);
         servicesStateFilter=new QComboBox;
-        servicesStateFilter->addItems({"Todos los estados","ACTIVO","DETENIDO","DESCONOCIDO"});
+        servicesStateFilter->addItems({uiText("services.filter.all_states"),uiText("services.state.running_upper"),uiText("services.state.stopped_upper"),uiText("services.state.unknown_upper")});
         inventoryFilters->addWidget(servicesStateFilter,1);
         servicesStartupFilter=new QComboBox;
-        servicesStartupFilter->addItems({"Todos los arranques","HABILITADO","DESHABILITADO","MANUAL"});
+        servicesStartupFilter->addItems({uiText("services.filter.all_startup"),uiText("services.startup.enabled_upper"),uiText("services.startup.disabled_upper"),uiText("services.startup.manual_upper")});
         inventoryFilters->addWidget(servicesStartupFilter,1);
         servicesOriginFilter=new QComboBox;
-        servicesOriginFilter->addItems({"Todos los orígenes","Sistema","Terceros","Desconocido"});
+        servicesOriginFilter->addItems({uiText("services.filter.all_origins"),uiText("services.origin.system"),uiText("services.origin.third_party"),uiText("services.origin.unknown")});
         inventoryFilters->addWidget(servicesOriginFilter,1);
-        auto *clearInventoryFilters=new QPushButton("Limpiar");
+        auto *clearInventoryFilters=new QPushButton(uiText("services.filter.clear"));
         clearInventoryFilters->setObjectName("quick");
         inventoryFilters->addWidget(clearInventoryFilters);
         iv->addLayout(inventoryFilters);
         servicesTable=new QTableWidget(0,6);
         auto *table=servicesTable;
-        table->setHorizontalHeaderLabels({"SERVICIO","ESTADO","ARRANQUE","ORIGEN","PID","DESCRIPCIÓN"});
+        table->setHorizontalHeaderLabels({uiText("services.col.service"),uiText("services.col.state"),uiText("services.col.startup"),uiText("services.col.origin"),uiText("services.col.pid"),uiText("services.col.description")});
         table->verticalHeader()->setVisible(false);
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -3800,10 +3800,10 @@ class AirBotzDashboard final : public QMainWindow {
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         table->horizontalHeader()->setStretchLastSection(true);
         iv->addWidget(table,1);
-        servicesInventoryNote=label("Los datos se consultan directamente a rc.d; una consulta no concluyente se mostrará como desconocida.",
+        servicesInventoryNote=label(uiText("services.inventory.note"),
             "font-size:9px;color:#94a3b8;");
         iv->addWidget(servicesInventoryNote);
-        tabs->addTab(inventory,tabIcon(QStyle::SP_FileIcon,QColor("#0f766e")),"Inventario");
+        tabs->addTab(inventory,tabIcon(QStyle::SP_FileIcon,QColor("#0f766e")),uiText("services.tab.inventory"));
         QObject::connect(servicesSearch,&QLineEdit::textChanged,this,[this] {
             filterServicesInventory();
         });
@@ -3827,9 +3827,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *activity=new QWidget;
         auto *av=new QVBoxLayout(activity);
         av->setContentsMargins(14,14,14,14); av->setSpacing(10);
-        av->addWidget(label("HISTORIAL DE ACTIVIDAD · CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
+        av->addWidget(label(uiText("services.activity.title"),"font-size:10px;font-weight:800;color:#334155;"));
         auto *activityMetrics=new QGridLayout; activityMetrics->setSpacing(9);
-        const QStringList activityNames={"INICIOS","DETENCIONES","CAMBIOS DE ESTADO"};
+        const QStringList activityNames={uiText("services.activity.starts"),uiText("services.activity.stops"),uiText("services.activity.changes")};
         servicesActivityStarts=label("0","font-size:20px;font-weight:800;color:#172338;");
         servicesActivityStops=label("0","font-size:20px;font-weight:800;color:#172338;");
         servicesActivityChanges=label("0","font-size:20px;font-weight:800;color:#172338;");
@@ -3842,12 +3842,12 @@ class AirBotzDashboard final : public QMainWindow {
             activityMetrics->addWidget(card,0,i);
         }
         av->addLayout(activityMetrics);
-        av->addWidget(label("ESTADO ACTUAL DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
-        servicesActivityCurrentSummary=label("Esperando la primera consulta del inventario…",
+        av->addWidget(label(uiText("services.activity.current_title"),"font-size:10px;font-weight:800;color:#334155;"));
+        servicesActivityCurrentSummary=label(uiText("services.activity.waiting"),
             "font-size:9px;color:#94a3b8;");
         av->addWidget(servicesActivityCurrentSummary);
         servicesActivityCurrentTable=new QTableWidget(0,4);
-        servicesActivityCurrentTable->setHorizontalHeaderLabels({"SERVICIO","ESTADO ACTUAL","PID","ARRANQUE"});
+        servicesActivityCurrentTable->setHorizontalHeaderLabels({uiText("services.col.service"),uiText("services.col.current_state"),uiText("services.col.pid"),uiText("services.col.startup")});
         servicesActivityCurrentTable->verticalHeader()->setVisible(false);
         servicesActivityCurrentTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         servicesActivityCurrentTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -3857,7 +3857,7 @@ class AirBotzDashboard final : public QMainWindow {
         av->addWidget(servicesActivityCurrentTable,2);
         av->addWidget(label("HISTORIAL DE CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
         servicesActivityTable=new QTableWidget(0,4);
-        servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO",uiText("security.integrity.col.result")});
+        servicesActivityTable->setHorizontalHeaderLabels({uiText("services.col.time"),uiText("services.col.service"),uiText("services.col.event"),uiText("security.integrity.col.result")});
         servicesActivityTable->verticalHeader()->setVisible(false);
         servicesActivityTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         servicesActivityTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -3865,19 +3865,19 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         servicesActivityTable->setMinimumHeight(130);
         av->addWidget(servicesActivityTable,2);
-        servicesActivitySummary=label("El historial se genera desde que AirBotz empieza a observar cambios; no reconstruye eventos anteriores.",
+        servicesActivitySummary=label(uiText("services.activity.note"),
             "font-size:9px;color:#94a3b8;");
         servicesActivitySummary->setWordWrap(true); av->addWidget(servicesActivitySummary);
         loadServicesActivity();
-        tabs->addTab(activity,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),"Actividad");
+        tabs->addTab(activity,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),uiText("services.tab.activity"));
 
         // DEPENDENCIAS
         auto *dependencies=new QWidget;
         auto *dv=new QVBoxLayout(dependencies);
         dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
-        dv->addWidget(label("RELACIONES ENTRE SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
+        dv->addWidget(label(uiText("services.dependencies.title"),"font-size:10px;font-weight:800;color:#334155;"));
         auto *depTable=new QTableWidget(0,4);
-        depTable->setHorizontalHeaderLabels({"SERVICIO","DEPENDE DE","RELACIÓN","OBSERVACIÓN"});
+        depTable->setHorizontalHeaderLabels({uiText("services.col.service"),uiText("services.dependencies.depends_on"),uiText("services.dependencies.relation"),uiText("services.dependencies.observation")});
         depTable->verticalHeader()->setVisible(false);
         depTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         depTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -3886,12 +3886,12 @@ class AirBotzDashboard final : public QMainWindow {
         dv->addWidget(depTable,1);
         auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
         dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
-        dn->addWidget(label("NOTA SOBRE DEPENDENCIAS","font-size:9px;font-weight:800;color:#64748b;"));
-        auto *depText=label("No se han cargado dependencias verificadas. Se incorporarán cuando AirBotz pueda extraer metadatos REQUIRE, BEFORE y KEYWORD de los scripts rc.d; no se inferirán relaciones por coincidencia de nombres.",
+        dn->addWidget(label(uiText("services.dependencies.note_title"),"font-size:9px;font-weight:800;color:#64748b;"));
+        auto *depText=label(uiText("services.dependencies.note"),
             "font-size:10px;color:#64748b;");
         depText->setWordWrap(true); dn->addWidget(depText);
         dv->addWidget(depNote);
-        tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),"Dependencias");
+        tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),uiText("services.tab.dependencies"));
 
         root->addWidget(tabs,1);
         return page;
@@ -3924,7 +3924,7 @@ class AirBotzDashboard final : public QMainWindow {
             servicesTable->setRowHidden(row,!match);
             if(match) ++visible;
         }
-        servicesInventoryCount->setText(QString("%1 de %2 servicios").arg(visible)
+        servicesInventoryCount->setText(QString(uiText("services.inventory.visible_count").arg(visible).arg(servicesTable->rowCount())).arg(visible)
             .arg(servicesTable->rowCount()));
     }
 
@@ -3944,23 +3944,23 @@ class AirBotzDashboard final : public QMainWindow {
             else ++unknown;
             const int row=servicesActivityCurrentTable->rowCount();
             servicesActivityCurrentTable->insertRow(row);
-            const QString stateText=state=="running"?"ACTIVO":
-                state=="stopped"?"DETENIDO":"DESCONOCIDO";
-            const QString startupText=startup=="enabled"?"HABILITADO":
-                startup=="disabled"?"DESHABILITADO":"MANUAL";
+            const QString stateText=state=="running"?uiText("services.state.running_upper"):
+                state=="stopped"?uiText("services.state.stopped_upper"):uiText("services.state.unknown_upper");
+            const QString startupText=startup=="enabled"?uiText("services.startup.enabled_upper"):
+                startup=="disabled"?uiText("services.startup.disabled_upper"):uiText("services.startup.manual_upper");
             const QString values[]={name,stateText,pid=="-"?"—":pid,startupText};
             for(int col=0;col<4;++col) {
                 auto *item=new QTableWidgetItem(values[col]);
                 if(col==0||col==2)
                     item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
                 if(col==1)
-                    item->setForeground(stateText=="ACTIVO"?QColor("#15803d"):
-                        stateText=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                    item->setForeground(stateText==uiText("services.state.running_upper")?QColor("#15803d"):
+                        stateText==uiText("services.state.stopped_upper")?QColor("#b45309"):QColor("#64748b"));
                 servicesActivityCurrentTable->setItem(row,col,item);
             }
         }
         servicesActivityCurrentSummary->setText(QString(
-            "Última consulta · %1 servicios · %2 activos · %3 detenidos · %4 desconocidos · %5")
+            uiText("services.activity.snapshot").arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown).arg(QDateTime::currentDateTime().toString("HH:mm:ss")))
             .arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown)
             .arg(QDateTime::currentDateTime().toString("HH:mm:ss")));
     }
@@ -3985,7 +3985,7 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityStarts->setText(QString::number(starts));
         servicesActivityStops->setText(QString::number(stops));
         servicesActivityChanges->setText(QString::number(changes));
-        servicesActivitySummary->setText(QString("Historial local · %1 eventos conservados (máximo 500). Los cambios se detectan durante la actualización periódica mientras AirBotz está en ejecución.")
+        servicesActivitySummary->setText(QString(uiText("services.activity.history_summary").arg(servicesActivityTable->rowCount()))
             .arg(servicesActivityTable->rowCount()));
     }
 
@@ -4077,11 +4077,11 @@ class AirBotzDashboard final : public QMainWindow {
                 servicesStatusLabel->setText(uiText("home.no_data"));
                 servicesBannerText->setText(QString::fromUtf8(line).trimmed());
                 servicesInventoryCount->setText("Inventario no disponible");
-                servicesInventoryNote->setText("No se ha podido obtener una respuesta completa del daemon. No se mostrarán datos de ejemplo.");
+                servicesInventoryNote->setText(uiText("services.error.daemon_incomplete"));
                 servicesTable->setRowCount(0);
                 for(int i=0;i<4;i++) {
                     servicesMetricValues[i]->setText("—");
-                    servicesMetricHints[i]->setText("No disponible");
+                    servicesMetricHints[i]->setText(uiText("services.common.unavailable"));
                 }
                 for(int i=0;i<3;i++) {
                     servicesStateValues[i]->setText("—");
@@ -4093,9 +4093,9 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesResourceChartNames[i]->setText(uiText("reputation.common.no_data_es"));
                     servicesResourceBars[i]->setValue(0);
                     servicesResourceListNames[i]->setText(uiText("reputation.common.no_data_es"));
-                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                    servicesResourceListValues[i]->setText(uiText("services.summary.cpu_ram_empty"));
                 }
-                servicesResourceNote->setText("No hay métricas disponibles en esta consulta.");
+                servicesResourceNote->setText(uiText("services.resource.no_metrics"));
                 return;
             }
             const auto x=ipcFields(line);
@@ -4117,23 +4117,23 @@ class AirBotzDashboard final : public QMainWindow {
                decodedJails.size()>8192||total>512||count!=total||
                running+stopped+unknown!=total||enabled+disabled+manual!=total||
                decoded.size()>49152) {
-                servicesStatusLabel->setText("RESPUESTA NO VÁLIDA");
-                servicesBannerText->setText("Los metadatos del inventario no superan la validación; se descartan.");
+                servicesStatusLabel->setText(uiText("services.error.invalid_response"));
+                servicesBannerText->setText(uiText("services.error.invalid_metadata"));
                 servicesTable->setRowCount(0);
-                servicesInventoryCount->setText("Respuesta descartada");
+                servicesInventoryCount->setText(uiText("services.error.response_discarded"));
                 return;
             }
             const QList<QByteArray> records=decoded.isEmpty()?QList<QByteArray>{}:decoded.split('\n');
             if(static_cast<qulonglong>(records.size())!=count) {
                 servicesStatusLabel->setText("RESPUESTA INCOMPLETA");
-                servicesBannerText->setText("El número de registros no coincide con el resumen recibido.");
+                servicesBannerText->setText(uiText("services.error.record_count"));
                 servicesTable->setRowCount(0);
                 return;
             }
             const QList<QByteArray> jailRecords=decodedJails.isEmpty()?QList<QByteArray>{}:decodedJails.split('\n');
             if(static_cast<qulonglong>(jailRecords.size())!=jailsCount) {
-                servicesStatusLabel->setText("INVENTARIO DE JAILS INCOMPLETO");
-                servicesBannerText->setText("El número de jails no coincide con el resumen recibido; no se actualiza su historial.");
+                servicesStatusLabel->setText(uiText("services.error.jails_incomplete"));
+                servicesBannerText->setText(uiText("services.error.jails_count"));
                 servicesTable->setRowCount(0);
                 return;
             }
@@ -4143,8 +4143,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const qulonglong jid=fields.value(0).toULongLong(&jidOk);
                 if(fields.size()!=3||!jidOk||jid==0||fields.at(1).isEmpty()||
                    !fields.at(2).startsWith('/')) {
-                    servicesStatusLabel->setText("INVENTARIO DE JAILS NO VÁLIDO");
-                    servicesBannerText->setText("Se ha descartado el inventario de jails por un registro mal formado.");
+                    servicesStatusLabel->setText(uiText("services.error.jails_invalid"));
+                    servicesBannerText->setText(uiText("services.error.jails_malformed"));
                     servicesTable->setRowCount(0);
                     return;
                 }
@@ -4159,8 +4159,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QList<QByteArray> fields=record.split('|');
                 if(fields.size()!=9) {
                     servicesTable->setRowCount(0);
-                    servicesStatusLabel->setText("REGISTRO NO VÁLIDO");
-                    servicesBannerText->setText("Se ha descartado el inventario por un registro mal formado.");
+                    servicesStatusLabel->setText(uiText("services.error.record_invalid"));
+                    servicesBannerText->setText(uiText("services.error.record_malformed"));
                     return;
                 }
                 bool cpuOk=false, rssOk=false;
@@ -4174,24 +4174,24 @@ class AirBotzDashboard final : public QMainWindow {
                 for(int col=0;col<6;col++) {
                     QString value=QString::fromUtf8(fields.at(col==5?5:col));
                     if(col==1) {
-                        if(value=="running") value="ACTIVO";
-                        else if(value=="stopped") value="DETENIDO";
-                        else value="DESCONOCIDO";
+                        if(value=="running") value=uiText("services.state.running_upper");
+                        else if(value=="stopped") value=uiText("services.state.stopped_upper");
+                        else value=uiText("services.state.unknown_upper");
                     } else if(col==2) {
-                        if(value=="enabled") value="HABILITADO";
-                        else if(value=="disabled") value="DESHABILITADO";
-                        else value="MANUAL";
+                        if(value=="enabled") value=uiText("services.startup.enabled_upper");
+                        else if(value=="disabled") value=uiText("services.startup.disabled_upper");
+                        else value=uiText("services.startup.manual_upper");
                     } else if(col==3) {
-                        if(value=="system") value="Sistema";
-                        else if(value=="third_party") value="Terceros";
-                        else value="Desconocido";
+                        if(value=="system") value=uiText("services.origin.system");
+                        else if(value=="third_party") value=uiText("services.origin.third_party");
+                        else value=uiText("services.origin.unknown");
                     }
                     auto *item=new QTableWidgetItem(value);
                     if(col==0||col==4)
                         item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
                     if(col==1) {
-                        item->setForeground(value=="ACTIVO"?QColor("#15803d"):
-                            value=="DETENIDO"?QColor("#b45309"):QColor("#64748b"));
+                        item->setForeground(value==uiText("services.state.running_upper")?QColor("#15803d"):
+                            value==uiText("services.state.stopped_upper")?QColor("#b45309"):QColor("#64748b"));
                         item->setToolTip(QString::fromUtf8(fields.at(6)));
                     }
                     if(col==5)
@@ -4231,22 +4231,22 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesResourceBars[i]->setRange(0,100);
                     servicesResourceBars[i]->setValue(0);
                     servicesResourceListNames[i]->setText(uiText("reputation.common.no_data_es"));
-                    servicesResourceListValues[i]->setText("CPU — · RAM —");
+                    servicesResourceListValues[i]->setText(uiText("services.summary.cpu_ram_empty"));
                 }
             }
             servicesResourceNote->setText(resourceCount>0
-                ?QString("Top %1 por CPU · medición del PID principal; los procesos secundarios no se incluyen.")
+                ?QString(uiText("services.resource.top_cpu").arg(resourceCount))
                     .arg(resourceCount)
-                :"No hay servicios activos con PID y métricas verificables en esta consulta.");
+                :uiText("services.resource.none_verified"));
             const qulonglong maximum=qMax<qulonglong>(1,total);
             servicesMetricValues[0]->setText(QString::number(total));
-            servicesMetricHints[0]->setText("Scripts rc.d detectados");
+            servicesMetricHints[0]->setText(uiText("services.metric.rc_scripts"));
             servicesMetricValues[1]->setText(QString::number(running));
-            servicesMetricHints[1]->setText(QString("%1 % del total").arg(total?running*100/total:0));
+            servicesMetricHints[1]->setText(QString(uiText("services.metric.percent_total")).arg(total?running*100/total:0));
             servicesMetricValues[2]->setText(QString::number(stopped));
-            servicesMetricHints[2]->setText(QString("%1 % del total").arg(total?stopped*100/total:0));
+            servicesMetricHints[2]->setText(QString(uiText("services.metric.percent_total")).arg(total?stopped*100/total:0));
             servicesMetricValues[3]->setText(QString::number(enabled));
-            servicesMetricHints[3]->setText(QString("%1 % del total").arg(total?enabled*100/total:0));
+            servicesMetricHints[3]->setText(QString(uiText("services.metric.percent_total")).arg(total?enabled*100/total:0));
             const qulonglong stateCounts[]={running,stopped,unknown};
             const qulonglong startupCounts[]={enabled,disabled,manual};
             for(int i=0;i<3;i++) {
@@ -4257,8 +4257,8 @@ class AirBotzDashboard final : public QMainWindow {
                 servicesStartupBars[i]->setValue(static_cast<int>(startupCounts[i]));
                 servicesStartupValues[i]->setText(QString::number(startupCounts[i]));
             }
-            servicesStatusLabel->setText("DATOS REALES · SOLO LECTURA");
-            servicesBannerText->setText(QString("Consulta completada · %1 · %2 servicios").arg(
+            servicesStatusLabel->setText(uiText("services.status.readonly"));
+            servicesBannerText->setText(QString(uiText("services.status.completed").arg(QDateTime::currentDateTime().toString("HH:mm:ss")).arg(total)).arg(
                 QDateTime::currentDateTime().toString("HH:mm:ss")).arg(total));
             filterServicesInventory();
             servicesInventoryNote->setText(QString("Estados: %1 activos · %2 detenidos · %3 desconocidos. "
