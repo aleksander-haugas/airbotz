@@ -2063,7 +2063,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
             if(!line.startsWith("OK provider=spamcop_scbl")) {
                 ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.start_error")).arg(QString::fromUtf8(line).left(100)));
-                spamcopPeerSummary[ip]="No concluyente";
+                spamcopPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2119,7 +2119,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupDronebl) return;
             if(!line.startsWith("OK provider=dronebl")) {
                 ipLookupDronebl->setText(QString(uiText("reputation.dronebl.start_error")).arg(QString::fromUtf8(line).left(100)));
-                droneblPeerSummary[ip]="No concluyente";
+                droneblPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2172,7 +2172,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
             if(!line.startsWith("OK provider=psbl")) {
                 ipLookupPsbl->setText(QString(uiText("reputation.psbl.start_error")).arg(QString::fromUtf8(line).left(100)));
-                psblPeerSummary[ip]="No concluyente";
+                psblPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2219,7 +2219,7 @@ class AirBotzDashboard final : public QMainWindow {
                 uceprotectPeerSummary[ip]=uiText("reputation.uce.peer.all_not_listed");
             else if(l1=="NOT_LISTED" && (l2=="LISTED" || l3=="LISTED"))
                 uceprotectPeerSummary[ip]=uiText("reputation.uce.peer.aggregate_listed");
-            else uceprotectPeerSummary[ip]="No concluyente";
+            else uceprotectPeerSummary[ip]=uiText("reputation.state.inconclusive");
             updateDnsblPeerSummary(ip);
         });
     }
@@ -2231,7 +2231,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
             if(!line.startsWith("OK provider=uceprotect")) {
                 ipLookupUceprotect->setText(QString(uiText("reputation.uce.start_error")).arg(QString::fromUtf8(line).left(100)));
-                uceprotectPeerSummary[ip]="No concluyente";
+                uceprotectPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
