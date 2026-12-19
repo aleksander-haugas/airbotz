@@ -1604,14 +1604,14 @@ class AirBotzDashboard final : public QMainWindow {
                     QJsonParseError parseError;
                     const QJsonDocument doc=QJsonDocument::fromJson(body,&parseError);
                     if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) {
-                        if(kind=="geo") ipLookupGeo->setText("GeoIP: respuesta no válida");
-                        else ipLookupRdap->setText("RDAP: respuesta no válida");
+                        if(kind=="geo") ipLookupGeo->setText(uiText("reputation.geo.invalid"));
+                        else ipLookupRdap->setText(uiText("reputation.rdap.invalid"));
                         return;
                     }
                     const QJsonObject obj=doc.object();
                     if(kind=="geo") {
                         if(!obj.value("success").toBool(true)) {
-                            ipLookupGeo->setText("GeoIP: "+obj.value("message").toString("sin datos"));
+                            ipLookupGeo->setText("GeoIP: "+obj.value("message").toString(uiText("reputation.common.no_data")));
                             return;
                         }
                         const QString country=obj.value("country").toString();
@@ -1622,15 +1622,15 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!region.isEmpty()) locationParts<<region;
                         if(!country.isEmpty()) locationParts<<country;
                         const QString location=locationParts.join(" · ");
-                        ipLookupGeo->setText("Ubicación aproximada: "+(location.isEmpty()?QString("sin datos"):location));
+                        ipLookupGeo->setText(uiText("reputation.geo.location_prefix")+(location.isEmpty()?QString(uiText("reputation.common.no_data")):location));
                         const QJsonObject connection=obj.value("connection").toObject();
                         const QString asn=connection.value("asn").toVariant().toString();
                         const QString org=connection.value("org").toString();
                         const QString isp=connection.value("isp").toString();
                         const QString type=obj.value("type").toString();
-                        ipLookupNetworkInfo->setText(QString("ASN: %1 · Organización: %2 · ISP: %3 · Tipo: %4")
-                            .arg(asn.isEmpty()?"sin datos":asn,org.isEmpty()?"sin datos":org,
-                                 isp.isEmpty()?"sin datos":isp,type.isEmpty()?"sin datos":type));
+                        ipLookupNetworkInfo->setText(QString(uiText("reputation.geo.network_summary"))
+                            .arg(asn.isEmpty()?uiText("reputation.common.no_data"):asn,org.isEmpty()?uiText("reputation.common.no_data"):org,
+                                 isp.isEmpty()?uiText("reputation.common.no_data"):isp,type.isEmpty()?uiText("reputation.common.no_data"):type));
                         updateReputationPeerField(value,1,location.isEmpty()?"Sin datos":location);
                         updateReputationPeerField(value,2,asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
                     } else {
@@ -1644,7 +1644,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!handle.isEmpty()) parts<<handle;
                         if(!country.isEmpty()) parts<<country;
                         if(!start.isEmpty() || !end.isEmpty()) parts<<QString("%1 - %2").arg(start,end);
-                        ipLookupRdap->setText("RDAP: "+(parts.isEmpty()?QString("registro recibido"):parts.join(" · ")));
+                        ipLookupRdap->setText("RDAP: "+(parts.isEmpty()?QString(uiText("reputation.rdap.received")):parts.join(" · ")));
                     }
                 });
             };
@@ -1654,7 +1654,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(generation!=ipLookupGeneration) return;
                 const QStringList names=info.hostName().isEmpty()?QStringList():QStringList{info.hostName()};
                 ipLookupPtr->setText(info.error()==QHostInfo::NoError && !names.isEmpty()
-                    ?"DNS inverso: "+names.first():"DNS inverso: sin registro PTR");
+                    ?"DNS inverso: "+names.first():uiText("reputation.ptr.no_record"));
             });
             auto *whois=new QProcess(this);
             whois->setProgram("whois");
@@ -1666,7 +1666,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(generation!=ipLookupGeneration) return;
                 ipLookupButton->setEnabled(true);
                 if(status!=QProcess::NormalExit || exitCode!=0 || output.isEmpty()) {
-                    ipLookupWhois->setText("WHOIS clásico: no disponible"+(errors.isEmpty()?QString():(" · "+errors.left(100))));
+                    ipLookupWhois->setText(uiText("reputation.whois.failed")+(errors.isEmpty()?QString():(" · "+errors.left(100))));
                     return;
                 }
                 QStringList selected;
@@ -1687,7 +1687,7 @@ class AirBotzDashboard final : public QMainWindow {
             });
             QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
                 if(generation!=ipLookupGeneration) return;
-                ipLookupWhois->setText("WHOIS clásico: comando whois no instalado o no ejecutable");
+                ipLookupWhois->setText(uiText("reputation.whois.unavailable"));
                 ipLookupButton->setEnabled(true);
                 whois->deleteLater();
             });
@@ -1828,7 +1828,7 @@ class AirBotzDashboard final : public QMainWindow {
         if(!QDir().mkpath(info.absolutePath()) ||
            !QFile::setPermissions(info.absolutePath(),
                QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner)) {
-            if(ipLookupStatus) ipLookupStatus->setText("No se pudo asegurar el directorio privado del registro de reputación.");
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.directory_error"));
             return;
         }
         QJsonArray records;
@@ -1848,17 +1848,17 @@ class AirBotzDashboard final : public QMainWindow {
         root.insert("records",records);
         QSaveFile file(path);
         if(!file.open(QIODevice::WriteOnly)) {
-            if(ipLookupStatus) ipLookupStatus->setText("No se pudo abrir el registro local de reputación: "+file.errorString());
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.open_error_prefix")+file.errorString());
             return;
         }
         if(!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)) {
-            if(ipLookupStatus) ipLookupStatus->setText("No se pudieron asegurar los permisos privados del registro de reputación.");
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.permissions_error"));
             file.cancelWriting();
             return;
         }
         const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Compact);
         if(file.write(data)!=data.size() || !file.commit()) {
-            if(ipLookupStatus) ipLookupStatus->setText("No se pudo guardar el registro local de reputación: "+file.errorString());
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.save_error_prefix")+file.errorString());
         }
     }
 
@@ -1868,11 +1868,11 @@ class AirBotzDashboard final : public QMainWindow {
         QFile file(path);
         if(!file.exists()) return;
         if(!file.open(QIODevice::ReadOnly)) {
-            if(ipLookupStatus) ipLookupStatus->setText("No se pudo leer el registro local de reputación: "+file.errorString());
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.read_error_prefix")+file.errorString());
             return;
         }
         if(file.size()>4*1024*1024) {
-            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación supera el límite de seguridad; no se ha cargado.");
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.too_large"));
             return;
         }
         QJsonParseError error;
@@ -1880,7 +1880,7 @@ class AirBotzDashboard final : public QMainWindow {
         if(error.error!=QJsonParseError::NoError || !doc.isObject() ||
            doc.object().value("schema").toInt()!=1 ||
            !doc.object().value("records").isArray()) {
-            if(ipLookupStatus) ipLookupStatus->setText("El registro local de reputación no tiene un formato válido; se conserva sin sobrescribir.");
+            if(ipLookupStatus) ipLookupStatus->setText(uiText("reputation.store.invalid"));
             return;
         }
         const QJsonArray records=doc.object().value("records").toArray();
@@ -1906,14 +1906,14 @@ class AirBotzDashboard final : public QMainWindow {
     void pollMultiSourceSummary(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupMultiSource) return;
         if(attempt>=25) {
-            ipLookupMultiSource->setText("Resultado multisource: actualización detenida; consulta los estados individuales. La ausencia de datos no equivale a IP limpia.");
+            ipLookupMultiSource->setText(uiText("reputation.multisource.timeout"));
             return;
         }
         requestIpc(QByteArray("IP_REPUTATION_SUMMARY ")+ip.toUtf8(),
             [this,ip,generation,attempt](const QByteArray &line) {
                 if(generation!=ipLookupGeneration || !ipLookupMultiSource) return;
                 if(!line.startsWith("OK provider=multisource ")) {
-                    ipLookupMultiSource->setText("Resultado multisource no disponible: "+
+                    ipLookupMultiSource->setText(uiText("reputation.multisource.unavailable_prefix")+
                         QString::fromUtf8(line).left(120));
                     return;
                 }
@@ -1925,7 +1925,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const unsigned stale=fields.value("stale").toUInt();
                 const unsigned unsupported=fields.value("unsupported").toUInt();
                 ipLookupMultiSource->setText(QString(
-                    "Fuentes independientes listadas: %1/%2 · errores: %3 · caducadas: %4 · no compatibles: %5 · agregados de red/ASN listados: %6. No es una probabilidad; sin observación fresca no hay voto.")
+                    uiText("reputation.multisource.summary"))
                     .arg(listed).arg(evaluated).arg(errors).arg(stale).arg(unsupported).arg(scope));
                 if(attempt+1<25) {
                     QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
