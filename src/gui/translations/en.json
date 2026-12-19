@@ -125,5 +125,12 @@
   "firewall.kernel_disabled": "The kernel reports that PF is disabled.",
   "firewall.state_unknown": "PF status is unavailable or not configured in AirBotz.",
   "firewall.disabled_no_rules": "PF is disabled; active rules are not queried.",
-  "firewall.cannot_query_rules": "PF status does not allow querying rules."
+  "firewall.cannot_query_rules": "PF status does not allow querying rules.",
+  "firewall.col_number": "No.",
+  "firewall.col_action": "ACTION",
+  "firewall.col_direction": "DIRECTION",
+  "firewall.col_family": "FAMILY",
+  "firewall.col_packets": "PACKETS",
+  "firewall.col_bytes": "BYTES",
+  "firewall.col_rule": "RULE"
 }
