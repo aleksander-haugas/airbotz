@@ -502,7 +502,7 @@ main(void)
                 readonly_child_request(readonly_path, "LAN_PAGE 1\n",
                     expected_page_one) != 0 ||
                 readonly_child_request(readonly_path, "LAN_PAGE 2\n",
-                    "OK schema=4 lan_offset=2 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=\n") != 0)
+                    "OK schema=4 lan_offset=2 lan_matched=2 lan_total=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=\n") != 0)
                 rc = 1;
             if (rc == 0) {
                 char expected_device[2048];
