@@ -1053,9 +1053,9 @@ class AirBotzDashboard final : public QMainWindow {
         interfacesPanelLayout->addWidget(interfacesNote);
         interfacesLayout->addWidget(interfacesPanel,1);
 
-        networkTabs->addTab(summaryTab,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),"Resumen");
-        networkTabs->addTab(interfacesTab,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),"Interfaces");
-        networkTabs->addTab(arpTab,tabIcon(QStyle::SP_FileDialogListView,QColor("#15803d")),"LAN / ARP");
+        networkTabs->addTab(summaryTab,tabIcon(QStyle::SP_ComputerIcon,QColor("#2563eb")),uiText("network.tab.summary"));
+        networkTabs->addTab(interfacesTab,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),uiText("network.tab.interfaces"));
+        networkTabs->addTab(arpTab,tabIcon(QStyle::SP_FileDialogListView,QColor("#15803d")),uiText("network.tab.lan"));
         auto *reputationTab=new QWidget(networkTabs);
         auto *reputationLayout=new QVBoxLayout(reputationTab);
         reputationLayout->setContentsMargins(0,8,0,0);
