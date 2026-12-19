@@ -35,6 +35,7 @@
 #include "ip_reputation_discovery.h"
 #include "ip_reputation_feed_recovery.h"
 #include "tor_directory_runtime.h"
+#include "tor_directory.h"
 #include "ip_reputation_feed_catalog.h"
 #include "ip_reputation_feed_approval.h"
 #include "ip_reputation_feed_approval_store.h"
