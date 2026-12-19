@@ -201,5 +201,16 @@
   "network.col.type": "TYPE",
   "network.tab.summary": "Summary",
   "network.tab.interfaces": "Interfaces",
-  "network.tab.lan": "LAN / ARP"
+  "network.tab.lan": "LAN / ARP",
+  "network.lan.unavailable": "Inventory unavailable",
+  "network.lan.invalid_metadata": "Invalid inventory metadata; response discarded.",
+  "network.lan.match_summary": "%1 matches across %2 MAC addresses · %3 historical IP records",
+  "network.lan.global_search_note": "Global search across the persistent inventory grouped by MAC · read-only filters.",
+  "network.lan.page_summary": "%1–%2 of %3 matches · 25 per page",
+  "network.history.invalid_mac": "Invalid MAC address; query cancelled.",
+  "network.history.querying_mac": "Querying history for %1…",
+  "network.history.loading": "Loading history…",
+  "network.history.invalid_metadata": "Invalid history metadata; response discarded.",
+  "network.history.observed_summary": "Observed history for %1 · %2 records",
+  "network.history.page_summary": "%1–%2 of %3 records"
 }
