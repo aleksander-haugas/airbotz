@@ -770,5 +770,9 @@
   "network.interface.virtual": "Virtual",
   "network.interface.firewall_log": "Firewall log",
   "network.interface.ethernet": "Ethernet",
-  "network.interfaces.summary": "%1 interfaces detected · native FreeBSD query · read-only."
+  "network.interfaces.summary": "%1 interfaces detected · native FreeBSD query · read-only.",
+  "reputation.peer.not_queried": "Not queried",
+  "reputation.peer.not_evaluated": "Not evaluated",
+  "network.interface.other": "Other",
+  "network.interface.unknown": "UNKNOWN"
 }
