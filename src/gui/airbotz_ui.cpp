@@ -1150,7 +1150,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             return state;
         };
-        auto refreshFeedStatus=[this,feedTable,feedStatus] {
+        auto refreshFeedStatus=[this,feedTable,feedStatus,translateFeedState] {
             feedStatus->setText(uiText("admin.refreshing"));
             requestIpc("IP_REPUTATION_FEEDS_PAGE",
                 [feedTable,feedStatus,translateFeedState](const QByteArray &line) {
