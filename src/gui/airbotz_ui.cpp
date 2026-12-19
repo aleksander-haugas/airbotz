@@ -1494,24 +1494,24 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupAddress=label(uiText("reputation.detail.no_selection"),
             "font-size:18px;font-weight:800;color:#172338;");
         detailLayout->addWidget(ipLookupAddress);
-        ipLookupGeo=label("Geolocalización: pendiente",
+        ipLookupGeo=label(uiText("reputation.detail.geo_pending"),
             "font-size:10px;color:#64748b;");
         detailLayout->addWidget(ipLookupGeo);
         auto *detailRule=new QFrame;
         detailRule->setFrameShape(QFrame::HLine);
         detailRule->setStyleSheet("color:#e5eaf1;");
         detailLayout->addWidget(detailRule);
-        ipLookupNetworkInfo=label("ASN / red: pendiente","font-size:10px;color:#536176;");
-        ipLookupRdap=label("RDAP / WHOIS: pendiente","font-size:10px;color:#536176;");
-        ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
-        ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
-        ipLookupAbuseIpdb=label("AbuseIPDB: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupNetworkInfo=label(uiText("reputation.detail.network_pending"),"font-size:10px;color:#536176;");
+        ipLookupRdap=label(uiText("reputation.detail.rdap_pending"),"font-size:10px;color:#536176;");
+        ipLookupPtr=label(uiText("reputation.detail.ptr_pending"),"font-size:10px;color:#536176;");
+        ipLookupWhois=label(uiText("reputation.detail.whois_pending"),"font-size:10px;color:#536176;");
+        ipLookupAbuseIpdb=label(uiText("reputation.provider.abuseipdb_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupSpamhaus=label(uiText("reputation.spamhaus.paused"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupSpamcop=label("SpamCop SCBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupDronebl=label("DroneBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupPsbl=label("PSBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupUceprotect=label("UCEPROTECT: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupTor=label("Tor Project (Onionoo): no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupSpamcop=label(uiText("reputation.provider.spamcop_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupDronebl=label(uiText("reputation.provider.dronebl_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupPsbl=label(uiText("reputation.provider.psbl_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupUceprotect=label(uiText("reputation.provider.uceprotect_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupTor=label(uiText("reputation.provider.tor_idle"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl,ipLookupUceprotect,ipLookupTor}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
@@ -1519,7 +1519,7 @@ class AirBotzDashboard final : public QMainWindow {
         detailLayout->addSpacing(4);
         detailLayout->addWidget(label(uiText("reputation.detail.by_source"),
             "font-size:10px;font-weight:800;color:#334155;"));
-        ipLookupMultiSource=label("Resultado multisource: sin evaluación. Solo cuentan fuentes independientes con observaciones frescas; los errores no cuentan como IP limpia.",
+        ipLookupMultiSource=label(uiText("reputation.multisource.idle"),
             "font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupMultiSource->setWordWrap(true);
         detailLayout->addWidget(ipLookupMultiSource);
@@ -1547,24 +1547,24 @@ class AirBotzDashboard final : public QMainWindow {
             const QString value=ipLookupInput?ipLookupInput->text().trimmed():QString();
             QHostAddress address;
             if(!address.setAddress(value)) {
-                ipLookupStatus->setText("Dirección no válida. Introduce una IPv4 o IPv6 literal.");
+                ipLookupStatus->setText(uiText("reputation.error.invalid_ip"));
                 return;
             }
             if(!reputationPublicIp(value)) {
-                ipLookupStatus->setText("La dirección es privada, reservada o no enrutable; no se enviará a proveedores públicos.");
+                ipLookupStatus->setText(uiText("reputation.error.non_public_ip"));
                 return;
             }
             const quint64 generation=++ipLookupGeneration;
             ++ipLookupCount;
             if(ipLookupCountValue) ipLookupCountValue->setText(QString::number(ipLookupCount));
             ipLookupButton->setEnabled(false);
-            ipLookupStatus->setText("Consultando GeoIP, RDAP, DNS inverso y WHOIS…");
+            ipLookupStatus->setText(uiText("reputation.lookup.running"));
             ipLookupAddress->setText(value);
-            ipLookupGeo->setText("Geolocalización: consultando…");
-            ipLookupNetworkInfo->setText("ASN / red: consultando…");
-            ipLookupRdap->setText("RDAP: consultando…");
-            ipLookupPtr->setText("DNS inverso: consultando…");
-            ipLookupWhois->setText("WHOIS clásico: consultando…");
+            ipLookupGeo->setText(uiText("reputation.detail.geo_loading"));
+            ipLookupNetworkInfo->setText(uiText("reputation.detail.network_loading"));
+            ipLookupRdap->setText(uiText("reputation.detail.rdap_loading"));
+            ipLookupPtr->setText(uiText("reputation.detail.ptr_loading"));
+            ipLookupWhois->setText(uiText("reputation.detail.whois_loading"));
             ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
             startAbuseIpdbLookup(value,generation);
             ipLookupSpamhaus->setText("Spamhaus: en pausa. Sin clave ZEN/DQS; no se realiza ninguna consulta.");
@@ -1701,7 +1701,7 @@ class AirBotzDashboard final : public QMainWindow {
             QTimer::singleShot(15000,whois,[whois] {
                 if(whois->state()!=QProcess::NotRunning) whois->kill();
             });
-            ipLookupStatus->setText("Consulta en curso. La IP se ha enviado a ipwho.is y rdap.org; WHOIS y DNS se consultan desde este equipo.");
+            ipLookupStatus->setText(uiText("reputation.lookup.privacy_note"));
         });
         networkFirewallTabs=networkTabs;
         v->addWidget(networkTabs,1);
