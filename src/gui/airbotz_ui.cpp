@@ -160,7 +160,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{}, *ipLookupUceprotect{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -169,7 +169,7 @@ class AirBotzDashboard final : public QMainWindow {
     QMap<QString,QStringList> reputationPeerData;
     QMap<QString,QDateTime> reputationPeerFirstSeen;
     QMap<QString,QDateTime> reputationPeerLastSeen;
-    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary, droneblPeerSummary, psblPeerSummary;
+    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary, droneblPeerSummary, psblPeerSummary, uceprotectPeerSummary;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -1474,7 +1474,8 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupSpamcop=label("SpamCop SCBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupDronebl=label("DroneBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupPsbl=label("PSBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl}) {
+        ipLookupUceprotect=label("UCEPROTECT: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl,ipLookupUceprotect}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1542,6 +1543,8 @@ class AirBotzDashboard final : public QMainWindow {
             startDroneblLookup(value,generation);
             ipLookupPsbl->setText("PSBL: preparando consulta…");
             startPsblLookup(value,generation);
+            ipLookupUceprotect->setText("UCEPROTECT: preparando consulta…");
+            startUceprotectLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
             reputationPeerData[value][1]="Consultando…";
@@ -2189,16 +2192,78 @@ class AirBotzDashboard final : public QMainWindow {
         });
     }
 
+    void pollUceprotect(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
+        if(attempt>=25) {
+            ipLookupUceprotect->setText("UCEPROTECT: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            return;
+        }
+        requestIpc(QByteArray("UCEPROTECT_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
+            if(!line.startsWith("OK provider=uceprotect ")) {
+                ipLookupUceprotect->setText("UCEPROTECT: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                uceprotectPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QString l1=fields.value("l1"), l2=fields.value("l2"), l3=fields.value("l3");
+            if(l1=="PENDING" || l1=="NOT_FOUND" || l2=="PENDING" || l2=="NOT_FOUND" ||
+               l3=="PENDING" || l3=="NOT_FOUND") {
+                ipLookupUceprotect->setText("UCEPROTECT: consultando Level 1, Level 2 y Level 3…");
+                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                    pollUceprotect(ip,generation,attempt+1);
+                });
+                return;
+            }
+            auto describe=[](const QString &state) {
+                if(state=="LISTED") return QString("LISTED");
+                if(state=="NOT_LISTED") return QString("no listada");
+                if(state=="UNSUPPORTED_IP") return QString("no compatible");
+                return QString("no concluyente");
+            };
+            const QString summary=QString("L1 IP: %1 · L2 red: %2 · L3 ASN: %3")
+                .arg(describe(l1),describe(l2),describe(l3));
+            ipLookupUceprotect->setText("UCEPROTECT: "+summary+
+                ". L2/L3 son agregados de red/ASN, no prueba de abuso de esta IP.");
+            if(l1=="LISTED") uceprotectPeerSummary[ip]="L1 IP listada";
+            else if(l1=="NOT_LISTED" && l2=="NOT_LISTED" && l3=="NOT_LISTED")
+                uceprotectPeerSummary[ip]="L1/L2/L3 no listada";
+            else if(l1=="NOT_LISTED" && (l2=="LISTED" || l3=="LISTED"))
+                uceprotectPeerSummary[ip]="IP L1 no listada; red/ASN agregado listado";
+            else uceprotectPeerSummary[ip]="No concluyente";
+            updateDnsblPeerSummary(ip);
+        });
+    }
+
+    void startUceprotectLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupUceprotect) return;
+        ipLookupUceprotect->setText("UCEPROTECT: enviando consulta al daemon…");
+        requestIpc(QByteArray("UCEPROTECT_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
+            if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
+            if(!line.startsWith("OK provider=uceprotect")) {
+                ipLookupUceprotect->setText("UCEPROTECT: no se pudo iniciar la consulta ("+
+                    QString::fromUtf8(line).left(100)+").");
+                uceprotectPeerSummary[ip]="No concluyente";
+                updateDnsblPeerSummary(ip);
+                return;
+            }
+            pollUceprotect(ip,generation,0);
+        });
+    }
+
     void updateDnsblPeerSummary(const QString &ip) {
         QStringList parts;
         const QString spamhaus=spamhausPeerSummary.value(ip);
         const QString spamcop=spamcopPeerSummary.value(ip);
         const QString dronebl=droneblPeerSummary.value(ip);
         const QString psbl=psblPeerSummary.value(ip);
+        const QString uceprotect=uceprotectPeerSummary.value(ip);
         if(!spamhaus.isEmpty()) parts<<"Spamhaus: "+spamhaus;
         if(!spamcop.isEmpty()) parts<<"SpamCop: "+spamcop;
         if(!dronebl.isEmpty()) parts<<"DroneBL: "+dronebl;
         if(!psbl.isEmpty()) parts<<"PSBL: "+psbl;
+        if(!uceprotect.isEmpty()) parts<<"UCEPROTECT: "+uceprotect;
         if(!parts.isEmpty()) updateReputationPeerField(ip,3,parts.join(" · "));
     }
 
