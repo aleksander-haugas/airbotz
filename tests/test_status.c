@@ -493,7 +493,7 @@ main(void)
         }
         if (rc == 0) {
             static const char page_one[] =
-                "OK schema=4 lan_offset=1 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
+                "OK schema=4 lan_offset=1 lan_matched=2 lan_total=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
                 "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n";
             char expected_page_one[512];
             if (snprintf(expected_page_one, sizeof(expected_page_one),
