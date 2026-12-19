@@ -1576,7 +1576,7 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupTor->setText("Tor Project (Onionoo): consultando directorio local…");
             startTorDirectoryLookup(value,generation);
             if(!reputationPeerData.contains(value))
-                reputationPeerData.insert(value,{value,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),"No consultado",uiText("reputation.peer.pending"),"Sin evaluar"});
+                reputationPeerData.insert(value,{value,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_queried"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_evaluated")});
             reputationPeerData[value][1]=uiText("reputation.peer.querying");
             reputationPeerData[value][2]=uiText("reputation.peer.querying");
             rebuildReputationPeerTable();
@@ -2295,7 +2295,7 @@ class AirBotzDashboard final : public QMainWindow {
             for(int col=0;col<6;++col) {
                 auto *item=new QTableWidgetItem(it.value().value(col));
                 if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-                if(col==5 && it.value().value(col)=="Sin evaluar")
+                if(col==5 && it.value().value(col)==uiText("reputation.peer.not_evaluated"))
                     item->setForeground(QColor("#64748b"));
                 ipLookupResultsTable->setItem(row,col,item);
             }
@@ -2365,7 +2365,7 @@ class AirBotzDashboard final : public QMainWindow {
             for(const QString &ip:currentRemoteIps) {
                 if(!reputationPeerData.contains(ip)) {
                     reputationPeerData.insert(ip,
-                        QStringList{ip,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),"No consultado",uiText("reputation.peer.pending"),"Sin evaluar"});
+                        QStringList{ip,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_queried"),uiText("reputation.peer.pending"),uiText("reputation.peer.not_evaluated")});
                     reputationPeerFirstSeen.insert(ip,observedAt);
                 }
                 reputationPeerLastSeen.insert(ip,observedAt);
@@ -2440,8 +2440,8 @@ class AirBotzDashboard final : public QMainWindow {
         networkInterfacesTable->setRowCount(0);
 
         struct InterfaceRecord {
-            QString type{"Other"};
-            QString state{"UNKNOWN"};
+            QString type{uiText("network.interface.other")};
+            QString state{uiText("network.interface.unknown")};
             QString mac{"-"};
             QString ipv4{"-"};
             QString ipv6{"-"};
