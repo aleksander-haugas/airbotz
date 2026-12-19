@@ -833,5 +833,18 @@
   "admin.select_source_first": "Selecciona una fuente",
   "security.tab.audit": "Auditoría",
   "security.tab.vulnerabilities": "Vulnerabilidades",
-  "security.tab.integrity": "Integridad"
+  "security.tab.integrity": "Integridad",
+  "security.vuln.value.listed": "Sí",
+  "security.vuln.value.not_listed": "No",
+  "security.vuln.value.unknown": "Desconocido",
+  "security.vuln.value.not_scored": "Sin dato",
+  "security.vuln.priority.known_exploited": "EXPLOTACIÓN CONOCIDA",
+  "security.vuln.priority.elevated": "ELEVADA",
+  "security.vuln.priority.moderate": "MODERADA",
+  "security.vuln.priority.lower": "BAJA",
+  "security.vuln.priority.unknown": "DESCONOCIDA",
+  "security.vuln.subject_unavailable": "El registro VuXML no proporciona un tema resumido.",
+  "security.vuln.interpretation.kev": "La CVE figura en CISA KEV. Esto indica explotación conocida a escala global, no demuestra explotación ni compromiso de este equipo.",
+  "security.vuln.interpretation.epss": "EPSS estima la probabilidad de explotación durante los próximos 30 días. La coincidencia VuXML indica que la versión instalada está dentro del rango afectado; no prueba compromiso.",
+  "security.vuln.interpretation.vuxml": "La coincidencia VuXML identifica una versión afectada. La ausencia de una puntuación EPSS o de KEV no elimina la vulnerabilidad."
 }
