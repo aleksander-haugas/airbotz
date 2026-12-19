@@ -54,6 +54,7 @@
 #include <QFormLayout>
 #include <QDialogButtonBox>
 #include <QMessageBox>
+#include <QCheckBox>
 #include <QScrollArea>
 #include <QListWidget>
 #include <QDirIterator>
@@ -147,7 +148,7 @@ static QPushButton *navButton(const QString &text, bool active = false) {
     return b;
 }
 class AirBotzDashboard final : public QMainWindow {
-    enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5 };
+    enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5, PageSettings=6 };
     QStackedWidget *pages{};
     QTabWidget *networkFirewallTabs{}, *securityTabs{};
     QList<QPushButton*> nav;
@@ -4247,7 +4248,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkFirewallTabs->setCurrentIndex(tabIndex);
         if(pageIndex==PageSecurity && tabIndex>=0 && securityTabs)
             securityTabs->setCurrentIndex(tabIndex);
-        const QString titles[]={"Inicio","Red y Firewall","Seguridad","Protección","Servicios","Registros"};
+        const QString titles[]={"Inicio","Red y Firewall","Seguridad","Protección","Servicios","Registros","Settings"};
         pageTitle->setText(titles[pageIndex]);
         if(pageIndex==PageHome) refreshDashboardSummary();
         if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
@@ -4688,6 +4689,117 @@ class AirBotzDashboard final : public QMainWindow {
         return page;
     }
 
+    QWidget *settingsPage() {
+        auto *page=new QWidget;
+        auto *root=new QVBoxLayout(page);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(12);
+
+        auto *intro=panel();
+        auto *iv=new QVBoxLayout(intro);
+        iv->setContentsMargins(16,14,16,14);
+        iv->setSpacing(5);
+        iv->addWidget(label("Configuración de AirBotz","font-size:16px;font-weight:750;color:#172338;"));
+        auto *description=label("Preferencias de la interfaz gráfica. Se almacenan en el perfil del usuario y no modifican la configuración del daemon.","font-size:11px;color:#64748b;");
+        description->setWordWrap(true);
+        iv->addWidget(description);
+        root->addWidget(intro);
+
+        auto *appearance=panel();
+        auto *av=new QVBoxLayout(appearance);
+        av->setContentsMargins(16,13,16,14);
+        av->setSpacing(10);
+        av->addWidget(label("APARIENCIA","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *appearanceForm=new QFormLayout;
+        appearanceForm->setHorizontalSpacing(18);
+        appearanceForm->setVerticalSpacing(10);
+        auto *theme=new QComboBox;
+        theme->addItem("Claro","light");
+        theme->addItem("Oscuro","dark");
+        theme->addItem("Sistema","system");
+        auto *accent=new QComboBox;
+        accent->addItem("Azul","blue");
+        accent->addItem("Verde","green");
+        accent->addItem("Violeta","purple");
+        accent->addItem("Naranja","orange");
+        appearanceForm->addRow("Tema",theme);
+        appearanceForm->addRow("Color de acento",accent);
+        av->addLayout(appearanceForm);
+        root->addWidget(appearance);
+
+        auto *regional=panel();
+        auto *rv=new QVBoxLayout(regional);
+        rv->setContentsMargins(16,13,16,14);
+        rv->setSpacing(10);
+        rv->addWidget(label("IDIOMA Y REGIÓN","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *regionalForm=new QFormLayout;
+        regionalForm->setHorizontalSpacing(18);
+        regionalForm->setVerticalSpacing(10);
+        auto *language=new QComboBox;
+        language->addItem("Español","es");
+        language->addItem("English","en");
+        auto *clock=new QComboBox;
+        clock->addItem("Formato de 24 horas","24h");
+        clock->addItem("Formato de 12 horas","12h");
+        regionalForm->addRow("Idioma de la interfaz",language);
+        regionalForm->addRow("Hora",clock);
+        rv->addLayout(regionalForm);
+        root->addWidget(regional);
+
+        auto *behavior=panel();
+        auto *bv=new QVBoxLayout(behavior);
+        bv->setContentsMargins(16,13,16,14);
+        bv->setSpacing(9);
+        bv->addWidget(label("COMPORTAMIENTO","font-size:10px;font-weight:800;color:#64748b;"));
+        auto *tray=new QCheckBox("Mostrar icono de AirBotz en la bandeja del sistema");
+        auto *startMinimized=new QCheckBox("Iniciar la ventana minimizada");
+        bv->addWidget(tray);
+        bv->addWidget(startMinimized);
+        auto *behaviorNote=label("El soporte operativo de la bandeja y el inicio minimizado se habilitarán en una fase posterior; estas opciones quedan guardadas como preferencias.","font-size:10px;color:#94a3b8;");
+        behaviorNote->setWordWrap(true);
+        bv->addWidget(behaviorNote);
+        root->addWidget(behavior);
+
+        auto *footer=panel();
+        auto *fv=new QHBoxLayout(footer);
+        fv->setContentsMargins(14,10,14,10);
+        auto *status=label("Los cambios aún no se han guardado.","font-size:10px;color:#64748b;");
+        fv->addWidget(status,1);
+        auto *save=new QPushButton("Guardar preferencias");
+        save->setObjectName("quick");
+        save->setCursor(Qt::PointingHandCursor);
+        fv->addWidget(save);
+        root->addWidget(footer);
+        root->addStretch(1);
+
+        QSettings settings("AirBotz","AirBotz");
+        auto selectData=[](QComboBox *combo,const QString &value) {
+            const int index=combo->findData(value);
+            if(index>=0) combo->setCurrentIndex(index);
+        };
+        selectData(theme,settings.value("gui/theme","light").toString());
+        selectData(accent,settings.value("gui/accent","blue").toString());
+        selectData(language,settings.value("gui/language","es").toString());
+        selectData(clock,settings.value("gui/time_format","24h").toString());
+        tray->setChecked(settings.value("gui/system_tray",false).toBool());
+        startMinimized->setChecked(settings.value("gui/start_minimized",false).toBool());
+        QObject::connect(save,&QPushButton::clicked,this,[=] {
+            QSettings stored("AirBotz","AirBotz");
+            stored.setValue("gui/theme",theme->currentData().toString());
+            stored.setValue("gui/accent",accent->currentData().toString());
+            stored.setValue("gui/language",language->currentData().toString());
+            stored.setValue("gui/time_format",clock->currentData().toString());
+            stored.setValue("gui/system_tray",tray->isChecked());
+            stored.setValue("gui/start_minimized",startMinimized->isChecked());
+            stored.sync();
+            if(stored.status()==QSettings::NoError)
+                status->setText("Preferencias guardadas en el perfil local del usuario.");
+            else
+                status->setText("No se pudieron guardar las preferencias. Comprueba los permisos del perfil.");
+        });
+        return page;
+    }
+
     QWidget *demoIntegrationPage(const QString &heading,const QString &subtitle,
         const QStringList &metrics,const QStringList &columns,
         const QList<QStringList> &rows,const QString &detail) {
@@ -4770,8 +4882,8 @@ public:
         bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
         brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
         sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
-        const QString names[] = {"◫   Inicio","⌁   Red y Firewall","▤   Seguridad","⬡   Protección","⚙   Servicios","▣   Registros"};
-        for(int i=0;i<6;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
+        const QString names[] = {"◫   Inicio","⌁   Red y Firewall","▤   Seguridad","⬡   Protección","⚙   Servicios","▣   Registros","⚙   Settings"};
+        for(int i=0;i<7;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
         sv->addStretch();
         sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
         sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
@@ -4845,6 +4957,7 @@ public:
         pages->addWidget(protectionPage());
         pages->addWidget(servicesDemoPage());
         pages->addWidget(logsPage());
+        pages->addWidget(settingsPage());
         rv->addWidget(pages,1);
         servicesRefreshTimer=new QTimer(this);
         servicesRefreshTimer->setInterval(30000);
