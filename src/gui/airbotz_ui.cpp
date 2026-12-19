@@ -2550,7 +2550,7 @@ class AirBotzDashboard final : public QMainWindow {
     void applyNetworkLanPage(const QByteArray &line) {
         if(!line.startsWith("OK schema=4")) {
             networkLanSummary->setText(uiText("network.lan.unavailable"));
-            networkLanHint->setText(QString::fromUtf8(line));
+            networkLanHint->setText(uiText("network.lan.daemon_error")+QString::fromUtf8(line));
             networkLanTable->clearContents(); networkLanTable->setRowCount(25);
             networkPageLabel->setText(uiText("common.page_unknown")); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
             return;
@@ -2635,7 +2635,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     void applyNetworkHistoryPage(const QByteArray &line) {
         if(!line.startsWith("OK schema=1 device_mac=")) {
-            networkHistoryStatus->setText(QString::fromUtf8(line));
+            networkHistoryStatus->setText(uiText("network.history.daemon_error")+QString::fromUtf8(line));
             networkHistoryTable->clearContents();
             historyPrevious->setEnabled(false);
             historyNext->setEnabled(false);
@@ -3521,7 +3521,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("PF_RULES_PAGE ")+QByteArray::number(firewallRulesOffset),
             [this](const QByteArray &line) {
                 if(!line.startsWith("OK schema=1")) {
-                    firewallRulesStatus->setText(QString::fromUtf8(line).trimmed());
+                    firewallRulesStatus->setText(uiText("firewall.daemon_error")+QString::fromUtf8(line).trimmed());
                     firewallRulesTable->setRowCount(0);
                     firewallRulesPageLabel->setText(uiText("common.page_unknown"));
                     firewallRulesPrevious->setEnabled(false);
@@ -3582,7 +3582,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc("STATUS",[this](const QByteArray &line) {
             if(!line.startsWith("OK schema=1")) {
                 firewallStateValue->setText(uiText("common.unavailable_upper"));
-                firewallStatusHint->setText(QString::fromUtf8(line).trimmed());
+                firewallStatusHint->setText(uiText("firewall.daemon_error")+QString::fromUtf8(line).trimmed());
                 firewallRulesStatus->setText(uiText("firewall.no_daemon_rules"));
                 firewallRulesTable->setRowCount(0);
                 firewallRulesPrevious->setEnabled(false); firewallRulesNext->setEnabled(false);
