@@ -554,18 +554,24 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(QLocale().formattedDataSize(static_cast<qint64>(bytes)))
                 .arg(ipv4).arg(ipv6).arg(tcp).arg(udp).arg(kernelReceived)
                 .arg(kernelDropped).arg(readErrors).arg(malformed));
+            const QString captureStateKey=capture=="ACTIVE"?"active":
+                capture=="DEGRADED"?"degraded":capture=="DISABLED"?"disabled":"unavailable";
+            const QString sshSourceKey=summarySshSourceState=="AVAILABLE"?"available":
+                summarySshSourceState=="PARTIAL"?"partial":"unavailable";
+            const QString pfStateKey=summaryPfState=="ENABLED"?"active":
+                summaryPfState=="DISABLED"?"disabled":summaryPfState=="NOT-CONFIGURED"?"not_configured":"unavailable";
             summaryCaptureDetail->setText(
                 uiText("home.capture_detail")
-                .arg(capture=="ACTIVE"?"ACTIVA":capture)
+                .arg(uiText("status."+captureStateKey))
                 .arg(x.value("network_interfaces","—"))
                 .arg(x.value("network_configured_interfaces","—"))
                 .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
             summaryProtectionDetail->setText(
                 uiText("home.protection_detail")
                 .arg(sshFailures).arg(summarySshDetections)
-                .arg(summarySshSourceState)
+                .arg(uiText("home.source_state."+sshSourceKey))
                 .arg(summarySshPartial?uiText("home.partial_visibility_suffix"):QString())
-                .arg(summaryPfState).arg(pfTemp).arg(pfPerm)
+                .arg(uiText("home.pf_state."+pfStateKey)).arg(pfTemp).arg(pfPerm)
                 .arg(pfTempDrift).arg(pfPermDrift));
             summaryGatewayStatus->setText(gatewayIp.isEmpty()
                 ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
@@ -713,12 +719,12 @@ class AirBotzDashboard final : public QMainWindow {
                 summaryIntegrityVerified=true;
                 summaryIntegrityChanges=added+removed+modified;
                 summaryIntegrityDetail->setText(summaryIntegrityDetail->text().replace(
-                    "Verificación: consultando…",summaryIntegrityChanges==0
-                    ?QString("Verificación: correcta · sin cambios")
-                    :QString("Verificación: %1 cambios detectados").arg(summaryIntegrityChanges)));
+                    uiText("home.integrity.verifying"),summaryIntegrityChanges==0
+                    ?uiText("home.integrity.verified_unchanged")
+                    :uiText("home.integrity.verified_changes").arg(summaryIntegrityChanges)));
                 summaryIntegrityStatus->setText(summaryIntegrityChanges==0
-                    ?QString("VERIFICADA · %1 objetos · SIN CAMBIOS").arg(integrityEntries)
-                    :QString("CAMBIOS · %1 · %2 objetos")
+                    ?uiText("home.integrity.status_clean").arg(integrityEntries)
+                    :uiText("home.integrity.status_changes")
                         .arg(summaryIntegrityChanges).arg(integrityEntries));
                 updateDashboardAttention();
             },65536);
