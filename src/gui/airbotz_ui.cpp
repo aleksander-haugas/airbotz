@@ -1944,7 +1944,7 @@ class AirBotzDashboard final : public QMainWindow {
     void pollAbuseIpdb(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
         if(attempt>=25) {
-            ipLookupAbuseIpdb->setText("AbuseIPDB: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            ipLookupAbuseIpdb->setText(uiText("reputation.status.timeout"));
             return;
         }
         requestIpc(QByteArray("IP_REPUTATION_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
@@ -1956,14 +1956,14 @@ class AirBotzDashboard final : public QMainWindow {
             const auto fields=ipcFields(line);
             const QString state=fields.value("state");
             if(state=="PENDING") {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta en curso…");
+                ipLookupAbuseIpdb->setText(uiText("reputation.status.querying"));
                 QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
                     pollAbuseIpdb(ip,generation,attempt+1);
                 });
                 return;
             }
             if(state=="NO_CREDENTIALS") {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: credencial no configurada en el daemon.");
+                ipLookupAbuseIpdb->setText(uiText("reputation.abuse.no_credentials"));
                 return;
             }
             if(state!="COMPLETE") {
@@ -1976,12 +1976,12 @@ class AirBotzDashboard final : public QMainWindow {
             QJsonParseError parseError;
             const QJsonDocument document=QJsonDocument::fromJson(body,&parseError);
             if(parseError.error!=QJsonParseError::NoError || !document.isObject()) {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta JSON no válida.");
+                ipLookupAbuseIpdb->setText(uiText("reputation.abuse.invalid_json"));
                 return;
             }
             const QJsonObject data=document.object().value("data").toObject();
             if(data.isEmpty()) {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: respuesta sin datos de reputación.");
+                ipLookupAbuseIpdb->setText(uiText("reputation.abuse.no_data"));
                 return;
             }
             const int score=data.value("abuseConfidenceScore").toInt(-1);
@@ -1991,13 +1991,13 @@ class AirBotzDashboard final : public QMainWindow {
             const QString isp=data.value("isp").toString();
             const QString last=data.value("lastReportedAt").toString();
             QStringList summary;
-            if(score>=0) summary<<QString("confianza de abuso %1/100").arg(score);
-            if(reports>=0) summary<<QString("%1 informes").arg(reports);
+            if(score>=0) summary<<QString(uiText("reputation.abuse.score")).arg(score);
+            if(reports>=0) summary<<QString(uiText("reputation.abuse.reports")).arg(reports);
             if(!country.isEmpty()) summary<<country;
             if(!usage.isEmpty()) summary<<usage;
             if(!isp.isEmpty()) summary<<isp;
-            if(!last.isEmpty()) summary<<QString("último informe %1").arg(last);
-            ipLookupAbuseIpdb->setText("AbuseIPDB: "+(summary.isEmpty()?QString("datos recibidos"):summary.join(" · ")));
+            if(!last.isEmpty()) summary<<QString(uiText("reputation.abuse.last_report")).arg(last);
+            ipLookupAbuseIpdb->setText("AbuseIPDB: "+(summary.isEmpty()?QString(uiText("reputation.status.data_received")):summary.join(" · ")));
             if(score>=0 && reports>=0)
                 updateReputationPeerField(ip,5,
                     QString("AbuseIPDB %1/100 · %2 informes").arg(score).arg(reports));
@@ -2006,11 +2006,11 @@ class AirBotzDashboard final : public QMainWindow {
 
     void startAbuseIpdbLookup(const QString &ip,quint64 generation) {
         if(!ipLookupAbuseIpdb) return;
-        ipLookupAbuseIpdb->setText("AbuseIPDB: enviando consulta segura al daemon…");
+        ipLookupAbuseIpdb->setText(uiText("reputation.abuse.sending"));
         requestIpc(QByteArray("IP_REPUTATION_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
             if(!line.startsWith("OK provider=abuseipdb")) {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: no se pudo iniciar la consulta ("+
+                ipLookupAbuseIpdb->setText(uiText("reputation.abuse.start_error_prefix")+
                     QString::fromUtf8(line).left(100)+").");
                 return;
             }
@@ -2021,7 +2021,7 @@ class AirBotzDashboard final : public QMainWindow {
     void pollSpamcop(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
         if(attempt>=25) {
-            ipLookupSpamcop->setText("SpamCop SCBL: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            ipLookupSpamcop->setText(uiText("reputation.status.timeout"));
             return;
         }
         requestIpc(QByteArray("SPAMCOP_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
@@ -2035,7 +2035,7 @@ class AirBotzDashboard final : public QMainWindow {
             const auto fields=ipcFields(line);
             const QString state=fields.value("state");
             if(state=="PENDING" || state=="NOT_FOUND") {
-                ipLookupSpamcop->setText("SpamCop SCBL: consulta en curso…");
+                ipLookupSpamcop->setText(uiText("reputation.status.querying"));
                 QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
                     pollSpamcop(ip,generation,attempt+1);
                 });
@@ -2047,10 +2047,10 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupSpamcop->setText("SpamCop SCBL: IP "+detail+".");
                 spamcopPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
-                ipLookupSpamcop->setText("SpamCop SCBL: IP no listada.");
+                ipLookupSpamcop->setText(uiText("reputation.status.not_listed_spamcop"));
                 spamcopPeerSummary[ip]="No listada";
             } else if(state=="UNSUPPORTED_IP") {
-                ipLookupSpamcop->setText("SpamCop SCBL: esta lista heredada no admite consultas IPv6.");
+                ipLookupSpamcop->setText(uiText("reputation.spamcop.ipv6"));
                 spamcopPeerSummary[ip]="No compatible";
             } else {
                 ipLookupSpamcop->setText("SpamCop SCBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
@@ -2078,7 +2078,7 @@ class AirBotzDashboard final : public QMainWindow {
     void pollDronebl(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupDronebl) return;
         if(attempt>=25) {
-            ipLookupDronebl->setText("DroneBL: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            ipLookupDronebl->setText(uiText("reputation.status.timeout"));
             return;
         }
         requestIpc(QByteArray("DRONEBL_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
@@ -2092,7 +2092,7 @@ class AirBotzDashboard final : public QMainWindow {
             const auto fields=ipcFields(line);
             const QString state=fields.value("state");
             if(state=="PENDING" || state=="NOT_FOUND") {
-                ipLookupDronebl->setText("DroneBL: consulta en curso…");
+                ipLookupDronebl->setText(uiText("reputation.status.querying"));
                 QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
                     pollDronebl(ip,generation,attempt+1);
                 });
@@ -2103,10 +2103,10 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupDronebl->setText("DroneBL: IP listada (categoría "+(code.isEmpty()?"desconocida":code)+").");
                 droneblPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
-                ipLookupDronebl->setText("DroneBL: IP no listada.");
+                ipLookupDronebl->setText(uiText("reputation.status.not_listed_dronebl"));
                 droneblPeerSummary[ip]="No listada";
             } else if(state=="UNSUPPORTED_IP") {
-                ipLookupDronebl->setText("DroneBL: esta consulta DNSBL no admite IPv6.");
+                ipLookupDronebl->setText(uiText("reputation.status.ipv6_unsupported"));
                 droneblPeerSummary[ip]="No compatible";
             } else {
                 ipLookupDronebl->setText("DroneBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
@@ -2134,7 +2134,7 @@ class AirBotzDashboard final : public QMainWindow {
     void pollPsbl(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
         if(attempt>=25) {
-            ipLookupPsbl->setText("PSBL: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            ipLookupPsbl->setText(uiText("reputation.status.timeout"));
             return;
         }
         requestIpc(QByteArray("PSBL_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
@@ -2148,7 +2148,7 @@ class AirBotzDashboard final : public QMainWindow {
             const auto fields=ipcFields(line);
             const QString state=fields.value("state");
             if(state=="PENDING" || state=="NOT_FOUND") {
-                ipLookupPsbl->setText("PSBL: consulta en curso…");
+                ipLookupPsbl->setText(uiText("reputation.status.querying"));
                 QTimer::singleShot(1000,this,[this,ip,generation,attempt] { pollPsbl(ip,generation,attempt+1); });
                 return;
             }
@@ -2156,10 +2156,10 @@ class AirBotzDashboard final : public QMainWindow {
                 ipLookupPsbl->setText("PSBL: IP listada.");
                 psblPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
-                ipLookupPsbl->setText("PSBL: IP no listada.");
+                ipLookupPsbl->setText(uiText("reputation.status.not_listed_psbl"));
                 psblPeerSummary[ip]="No listada";
             } else if(state=="UNSUPPORTED_IP") {
-                ipLookupPsbl->setText("PSBL: esta consulta DNSBL no admite IPv6.");
+                ipLookupPsbl->setText(uiText("reputation.status.ipv6_unsupported"));
                 psblPeerSummary[ip]="No compatible";
             } else {
                 ipLookupPsbl->setText("PSBL: consulta no concluyente ("+state+"). No equivale a IP limpia.");
@@ -2187,7 +2187,7 @@ class AirBotzDashboard final : public QMainWindow {
     void pollUceprotect(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
         if(attempt>=25) {
-            ipLookupUceprotect->setText("UCEPROTECT: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
+            ipLookupUceprotect->setText(uiText("reputation.status.timeout"));
             return;
         }
         requestIpc(QByteArray("UCEPROTECT_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
@@ -2202,7 +2202,7 @@ class AirBotzDashboard final : public QMainWindow {
             const QString l1=fields.value("l1"), l2=fields.value("l2"), l3=fields.value("l3");
             if(l1=="PENDING" || l1=="NOT_FOUND" || l2=="PENDING" || l2=="NOT_FOUND" ||
                l3=="PENDING" || l3=="NOT_FOUND") {
-                ipLookupUceprotect->setText("UCEPROTECT: consultando Level 1, Level 2 y Level 3…");
+                ipLookupUceprotect->setText(uiText("reputation.uce.querying_levels"));
                 QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
                     pollUceprotect(ip,generation,attempt+1);
                 });
@@ -2210,14 +2210,14 @@ class AirBotzDashboard final : public QMainWindow {
             }
             auto describe=[](const QString &state) {
                 if(state=="LISTED") return QString("LISTED");
-                if(state=="NOT_LISTED") return QString("no listada");
-                if(state=="UNSUPPORTED_IP") return QString("no compatible");
-                return QString("no concluyente");
+                if(state=="NOT_LISTED") return QString(uiText("reputation.state.not_listed"));
+                if(state=="UNSUPPORTED_IP") return QString(uiText("reputation.state.unsupported"));
+                return QString(uiText("reputation.state.inconclusive"));
             };
-            const QString summary=QString("L1 IP: %1 · L2 red: %2 · L3 ASN: %3")
+            const QString summary=QString(uiText("reputation.uce.level_summary"))
                 .arg(describe(l1),describe(l2),describe(l3));
             ipLookupUceprotect->setText("UCEPROTECT: "+summary+
-                ". L2/L3 son agregados de red/ASN, no prueba de abuso de esta IP.");
+                uiText("reputation.uce.scope_note"));
             if(l1=="LISTED") uceprotectPeerSummary[ip]="L1 IP listada";
             else if(l1=="NOT_LISTED" && l2=="NOT_LISTED" && l3=="NOT_LISTED")
                 uceprotectPeerSummary[ip]="L1/L2/L3 no listada";
@@ -2260,15 +2260,15 @@ class AirBotzDashboard final : public QMainWindow {
                 if(state=="TOR_RELAY") {
                     const bool exit=fields.value("is_exit")=="1";
                     ipLookupTor->setText(exit
-                        ? "Tor Project (Onionoo): relay público de salida confirmado · "+
-                            count+" direcciones en el directorio."
-                        : "Tor Project (Onionoo): relay público confirmado; no figura como salida · "+
-                            count+" direcciones en el directorio.");
+                        ? uiText("reputation.tor.exit_relay")+
+                            count+uiText("reputation.tor.directory_addresses")
+                        : uiText("reputation.tor.non_exit_relay")+
+                            count+uiText("reputation.tor.directory_addresses"));
                 } else if(state=="NOT_TOR_RELAY") {
-                    ipLookupTor->setText("Tor Project (Onionoo): no aparece como relay público activo · "+
-                        count+" direcciones comprobadas. No descarta bridges privados.");
+                    ipLookupTor->setText(uiText("reputation.tor.not_relay")+
+                        count+uiText("reputation.tor.private_bridges_note"));
                 } else {
-                    ipLookupTor->setText("Tor Project (Onionoo): directorio local no disponible; resultado inconcluso.");
+                    ipLookupTor->setText(uiText("reputation.tor.unavailable"));
                 }
             });
     }
