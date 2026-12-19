@@ -61,8 +61,10 @@ readonly_child_request(const char *path, const char *request,
         if (n < 0)
             _exit(14);
         response[used] = '\0';
-        if (strcmp(response, expected) != 0) {
-            fprintf(stderr, "LAN_PAGE actual:   [%s]\nLAN_PAGE expected: [%s]\n",
+        if (strncmp(expected, "PREFIX:", 7) == 0 ?
+                strncmp(response, expected + 7, strlen(expected + 7)) != 0 :
+                strcmp(response, expected) != 0) {
+            fprintf(stderr, "read-only IPC actual:   [%s]\nread-only IPC expected: [%s]\n",
                     response, expected);
             _exit(15);
         }
@@ -380,6 +382,29 @@ main(void)
         if (!ready)
             rc = 1;
     }
+
+    /*
+     * Tor directory status is a read-only local lookup. Public IPv4 and IPv6
+     * requests must reach the handler even when no cached directory is ready;
+     * malformed and non-public addresses must be rejected.
+     */
+    if (rc == 0) failure_stage = "read-only Tor directory IPv4/IPv6 status";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path, "TOR_DIRECTORY_STATUS 8.8.8.8\n",
+             "PREFIX:OK provider=tor_directory state=") != 0 ||
+         readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS 2606:4700:4700::1111\n",
+             "PREFIX:OK provider=tor_directory state=") != 0))
+        rc = 1;
+    if (rc == 0) failure_stage = "read-only Tor directory address validation";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS not-an-ip\n",
+             "ERROR invalid Tor directory address\n") != 0 ||
+         readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS 192.0.2.1\n",
+             "ERROR invalid Tor directory address\n") != 0))
+        rc = 1;
 
     /* PF_RULES_PAGE returns a real parsed rule snapshot from an isolated pfctl fixture. */
     if (rc == 0) failure_stage = "read-only PF rules page positive snapshot";
