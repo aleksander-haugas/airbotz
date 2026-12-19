@@ -876,5 +876,17 @@
   "security.integrity.change.modified": "MODIFICADO",
   "security.integrity.change.unchanged": "SIN CAMBIOS",
   "security.integrity.change.unknown": "DESCONOCIDO",
-  "security.integrity.detected": "Detectado"
+  "security.integrity.detected": "Detectado",
+  "home.source_state.available": "DISPONIBLE",
+  "home.source_state.partial": "PARCIAL",
+  "home.source_state.unavailable": "NO DISPONIBLE",
+  "home.pf_state.active": "ACTIVO",
+  "home.pf_state.disabled": "DESACTIVADO",
+  "home.pf_state.not_configured": "NO CONFIGURADO",
+  "home.pf_state.unavailable": "NO DISPONIBLE",
+  "home.integrity.verifying": "Verificación: consultando…",
+  "home.integrity.verified_unchanged": "Verificación: correcta · sin cambios",
+  "home.integrity.verified_changes": "Verificación: %1 cambios detectados",
+  "home.integrity.status_clean": "VERIFICADA · %1 objetos · SIN CAMBIOS",
+  "home.integrity.status_changes": "CAMBIOS · %1 · %2 objetos"
 }
