@@ -292,9 +292,9 @@
   "reputation.status.ipv6_unsupported": "Esta DNSBL no admite consultas IPv6.",
   "reputation.status.not_listed_psbl": "PSBL: IP no listada.",
   "reputation.uce.querying_levels": "UCEPROTECT: consultando Level 1, Level 2 y Level 3…",
-  "reputation.state.not_listed": "no listada",
-  "reputation.state.unsupported": "no compatible",
-  "reputation.state.inconclusive": "no concluyente",
+  "reputation.state.not_listed": "No listada",
+  "reputation.state.unsupported": "No compatible",
+  "reputation.state.inconclusive": "No concluyente",
   "reputation.uce.level_summary": "L1 IP: %1 · L2 red: %2 · L3 ASN: %3",
   "reputation.uce.scope_note": ". L2/L3 son agregados de red/ASN, no prueba de abuso de esta IP.",
   "reputation.tor.exit_relay": "Tor Project (Onionoo): relay público de salida confirmado · ",
@@ -918,5 +918,14 @@
   "security.integrity.metric.directories_hint": "Directorios incluidos en el perfil.",
   "security.integrity.metric.symlinks": "ENLACES SIMBÓLICOS",
   "security.integrity.metric.symlinks_hint": "Enlaces registrados sin seguir su destino.",
-  "reputation.privacy.explanation": "GeoIP es aproximado. WHOIS/RDAP describe la asignación registral, no necesariamente al usuario final. Tor identifica relays públicos del directorio Onionoo; no es una señal de abuso y no enumera bridges privados."
+  "reputation.privacy.explanation": "GeoIP es aproximado. WHOIS/RDAP describe la asignación registral, no necesariamente al usuario final. Tor identifica relays públicos del directorio Onionoo; no es una señal de abuso y no enumera bridges privados.",
+  "network.connections.state.listening": "ESCUCHANDO / SIN PAR",
+  "network.connections.state.connected": "CONECTADA",
+  "network.connections.state.no_remote": "SIN CONEXIÓN REMOTA",
+  "network.connections.state.associated": "ASOCIADA",
+  "reputation.state.listed": "Listada",
+  "reputation.state.inconclusive_detail": "No concluyente (%1)",
+  "reputation.uce.peer.l1_listed": "L1: IP listada",
+  "reputation.uce.peer.all_not_listed": "L1/L2/L3: no listada",
+  "reputation.uce.peer.aggregate_listed": "IP no listada en L1; red/ASN agregado listado"
 }
