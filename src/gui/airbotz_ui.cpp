@@ -169,7 +169,7 @@ class AirBotzDashboard final : public QMainWindow {
     QMap<QString,QStringList> reputationPeerData;
     QMap<QString,QDateTime> reputationPeerFirstSeen;
     QMap<QString,QDateTime> reputationPeerLastSeen;
-    QMap<QString,QString> spamhausPeerSummary, spamcopPeerSummary, droneblPeerSummary, psblPeerSummary, uceprotectPeerSummary;
+    QMap<QString,QString> spamcopPeerSummary, droneblPeerSummary, psblPeerSummary, uceprotectPeerSummary;
     QLineEdit *networkLanSearch{};
     QComboBox *networkLanStateFilter{};
     QComboBox *networkLanClassFilter{};
@@ -1535,8 +1535,7 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupWhois->setText("WHOIS clásico: consultando…");
             ipLookupAbuseIpdb->setText("AbuseIPDB: preparando consulta…");
             startAbuseIpdbLookup(value,generation);
-            ipLookupSpamhaus->setText("Spamhaus DQS: preparando consulta…");
-            startSpamhausLookup(value,generation);
+            ipLookupSpamhaus->setText("Spamhaus: en pausa. Sin clave ZEN/DQS; no se realiza ninguna consulta.");
             ipLookupSpamcop->setText("SpamCop SCBL: preparando consulta…");
             startSpamcopLookup(value,generation);
             ipLookupDronebl->setText("DroneBL: preparando consulta…");
@@ -1950,84 +1949,6 @@ class AirBotzDashboard final : public QMainWindow {
         });
     }
 
-    void pollSpamhaus(const QString &ip,quint64 generation,int attempt) {
-        if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
-        if(attempt>=25) {
-            ipLookupSpamhaus->setText("Spamhaus DQS: tiempo de espera agotado; la consulta puede seguir en segundo plano.");
-            return;
-        }
-        requestIpc(QByteArray("SPAMHAUS_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
-            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
-            if(!line.startsWith("OK provider=spamhaus_dqs ")) {
-                ipLookupSpamhaus->setText("Spamhaus DQS: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
-                return;
-            }
-            const auto fields=ipcFields(line);
-            const QString state=fields.value("state");
-            if(state=="PENDING" || state=="NOT_FOUND") {
-                ipLookupSpamhaus->setText("Spamhaus DQS: consulta en curso…");
-                QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
-                    pollSpamhaus(ip,generation,attempt+1);
-                });
-                return;
-            }
-            if(state=="NO_CREDENTIALS") {
-                ipLookupSpamhaus->setText("Spamhaus DQS: credencial DQS no configurada en el daemon.");
-                return;
-            }
-            if(state=="NOT_LISTED") {
-                ipLookupSpamhaus->setText("Spamhaus DQS: IP no listada en Spamhaus ZEN.");
-                spamhausPeerSummary[ip]="No listada (ZEN)";
-                updateDnsblPeerSummary(ip);
-                return;
-            }
-            if(state=="INVALID") {
-                ipLookupSpamhaus->setText("Spamhaus DQS: la credencial guardada no tiene formato DQS. El token de Submission Portal (submit.spamhaus.org/api) no permite consultar ZEN. Se necesita una clave DQS independiente.");
-                spamhausPeerSummary[ip]="No concluyente (credencial no DQS)";
-                updateDnsblPeerSummary(ip);
-                return;
-            }
-            if(state!="LISTED") {
-                ipLookupSpamhaus->setText("Spamhaus DQS: consulta no concluyente ("+state+"). No equivale a IP limpia.");
-                spamhausPeerSummary[ip]="No concluyente ("+state+")";
-                updateDnsblPeerSummary(ip);
-                return;
-            }
-            const QStringList codes=fields.value("codes").split(',',Qt::SkipEmptyParts);
-            QStringList names;
-            for(const QString &code:codes) {
-                QString name;
-                if(code=="127.0.0.2") name="SBL";
-                else if(code=="127.0.0.3") name="CSS";
-                else if(code=="127.0.0.4") name="XBL/CBL";
-                else if(code=="127.0.0.9") name="DROP";
-                else if(code=="127.0.0.10") name="PBL (ISP)";
-                else if(code=="127.0.0.11") name="PBL (Spamhaus)";
-                else name=code;
-                if(!names.contains(name)) names<<name;
-            }
-            const QString summary=names.isEmpty()?"códigos recibidos":names.join(", ");
-            ipLookupSpamhaus->setText("Spamhaus DQS: listada en ZEN · "+summary+
-                ". PBL indica política de asignación de red, no demuestra actividad maliciosa.");
-            spamhausPeerSummary[ip]="Listada: "+summary;
-            updateDnsblPeerSummary(ip);
-        });
-    }
-
-    void startSpamhausLookup(const QString &ip,quint64 generation) {
-        if(!ipLookupSpamhaus) return;
-        ipLookupSpamhaus->setText("Spamhaus DQS: enviando consulta segura al daemon…");
-        requestIpc(QByteArray("SPAMHAUS_CHECK ")+ip.toUtf8(),[this,ip,generation](const QByteArray &line) {
-            if(generation!=ipLookupGeneration || !ipLookupSpamhaus) return;
-            if(!line.startsWith("OK provider=spamhaus_dqs")) {
-                ipLookupSpamhaus->setText("Spamhaus DQS: no se pudo iniciar la consulta ("+
-                    QString::fromUtf8(line).left(100)+").");
-                return;
-            }
-            pollSpamhaus(ip,generation,0);
-        });
-    }
-
     void pollSpamcop(const QString &ip,quint64 generation,int attempt) {
         if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
         if(attempt>=25) {
@@ -2285,12 +2206,10 @@ class AirBotzDashboard final : public QMainWindow {
 
     void updateDnsblPeerSummary(const QString &ip) {
         QStringList parts;
-        const QString spamhaus=spamhausPeerSummary.value(ip);
         const QString spamcop=spamcopPeerSummary.value(ip);
         const QString dronebl=droneblPeerSummary.value(ip);
         const QString psbl=psblPeerSummary.value(ip);
         const QString uceprotect=uceprotectPeerSummary.value(ip);
-        if(!spamhaus.isEmpty()) parts<<"Spamhaus: "+spamhaus;
         if(!spamcop.isEmpty()) parts<<"SpamCop: "+spamcop;
         if(!dronebl.isEmpty()) parts<<"DroneBL: "+dronebl;
         if(!psbl.isEmpty()) parts<<"PSBL: "+psbl;
