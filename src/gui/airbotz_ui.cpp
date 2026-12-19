@@ -2312,7 +2312,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkConnectionsTable->setRowCount(25);
             if(!line.startsWith("OK schema=1")) {
                 networkConnectionsStatus->setText(
-                    "El daemon no pudo consultar los sockets con privilegios de root: "+
+                    uiText("network.connections.daemon_error")+QString::fromUtf8(line)
                     QString::fromUtf8(line));
                 return;
             }
@@ -2322,7 +2322,7 @@ class AirBotzDashboard final : public QMainWindow {
             const QByteArray decoded=QByteArray::fromBase64(
                 fields.value("connections_b64").toLatin1());
             if(!totalOk || total>65536 || decoded.size()>49152) {
-                networkConnectionsStatus->setText("Respuesta de conexiones no válida; datos descartados.");
+                networkConnectionsStatus->setText(uiText("network.connections.invalid_response"));
                 return;
             }
             const QList<QByteArray> records=decoded.split('\n');
@@ -2389,12 +2389,12 @@ class AirBotzDashboard final : public QMainWindow {
             saveReputationStore();
             rebuildReputationPeerTable();
             networkConnectionsStatus->setText(
-                QString("%1 sockets detectados por el daemon (root) · mostrando %2 · actualización automática cada 5 segundos.")
+                uiText("network.connections.summary")
                     .arg(total).arg(row));
             if(ipLookupStatus) {
                 ipLookupStatus->setText(currentRemoteIps.isEmpty()
-                    ?"No hay IP públicas remotas en las conexiones actuales."
-                    :QString("%1 IP públicas remotas únicas detectadas. Haz doble clic en una fila para consultar su reputación; las consultas externas se realizan bajo demanda.")
+                    ?uiText("network.connections.no_public_ips")
+                    :uiText("network.connections.public_ips").arg(currentRemoteIps.size())
                         .arg(currentRemoteIps.size()));
             }
         },131072);
@@ -2404,25 +2404,25 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc("STATUS",[this](const QByteArray &line) {
             if(!line.startsWith("OK schema=1")) {
                 
-                daemonStateLabel->setText("●  DAEMON NO DISPONIBLE");
+                daemonStateLabel->setText(uiText("network.daemon.unavailable"));
                 networkContextValue->setText(uiText("reputation.common.no_data_es")); networkGatewayValue->setText(uiText("reputation.common.no_data_es"));
                 networkPacketsValue->setText("—"); networkFindingsValue->setText("—");
                 networkKernelValue->setText("—"); networkReadErrorsValue->setText("—");
-                networkLanHint->setText("No se pudo consultar el daemon; se muestran estados vacíos, no datos simulados.");
+                networkLanHint->setText(uiText("network.daemon.empty_state"));
                 return;
             }
             const auto x=ipcFields(line);
-            daemonStateLabel->setText("●  DAEMON CONECTADO");
+            daemonStateLabel->setText(uiText("network.daemon.connected"));
             const QString ssid=QString::fromUtf8(QByteArray::fromHex(x.value("network_context_ssid_hex").toLatin1()));
             const QString bssid=x.value("network_context_bssid");
-            networkContextValue->setText(ssid.isEmpty()?"SSID no disponible":ssid);
+            networkContextValue->setText(ssid.isEmpty()?uiText("network.ssid.unavailable"):ssid);
             networkContextBody->setText(QStringLiteral("%1 · %2/%3 · BSSID %4")
                 .arg(x.value("network_context_interface","—"),x.value("network_context_network","—"),
                      x.value("network_context_prefix","—"),bssid.isEmpty()?QStringLiteral("no disponible"):bssid));
             const QString gw=x.value("arp_gateway_ip");
             const QString gwState=x.value("arp_gateway_state");
-            networkGatewayValue->setText(gw.isEmpty()?"No disponible":
-                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?QStringLiteral("estado desconocido"):gwState));
+            networkGatewayValue->setText(gw.isEmpty()?uiText("network.value.unavailable"):
+                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?QStringLiteral(uiText("network.value.unknown_state")):gwState));
             networkPacketsValue->setText(x.value("network_packets","—"));
             networkFindingsValue->setText(x.value("network_scan_findings","—"));
             networkKernelValue->setText(x.value("network_kernel_dropped","—"));
@@ -2451,7 +2451,7 @@ class AirBotzDashboard final : public QMainWindow {
         struct ifaddrs *interfaces=nullptr;
         if(getifaddrs(&interfaces)!=0) {
             networkInterfacesStatus->setText(
-                QString("No se pudo consultar el inventario nativo: %1")
+                uiText("network.interfaces.native_error")
                     .arg(QString::fromLocal8Bit(strerror(errno))));
             networkInterfacesTable->setUpdatesEnabled(true);
             return;
@@ -2466,22 +2466,22 @@ class AirBotzDashboard final : public QMainWindow {
                 InterfaceRecord record;
                 const unsigned int flags=ifa->ifa_flags;
                 if(flags & IFF_UP)
-                    record.state=(flags & IFF_RUNNING)?"UP / RUNNING":"UP / SIN ENLACE";
+                    record.state=(flags & IFF_RUNNING)?uiText("network.interface.running"):uiText("network.interface.no_link");
                 else
-                    record.state="DOWN";
+                    record.state=uiText("network.interface.down");
                 if(name=="lo0" || name.startsWith("lo"))
-                    record.type="Loopback";
+                    record.type=uiText("network.interface.loopback");
                 else if(name.startsWith("bridge"))
-                    record.type="Bridge";
+                    record.type=uiText("network.interface.bridge");
                 else if(name.startsWith("vlan"))
-                    record.type="VLAN";
+                    record.type=uiText("network.interface.vlan");
                 else if(name.startsWith("wlan"))
-                    record.type="Wi-Fi";
+                    record.type=uiText("network.interface.wifi");
                 else if(name.startsWith("epair") || name.startsWith("vtnet") ||
                         name.startsWith("tap") || name.startsWith("tun"))
-                    record.type="Virtual";
+                    record.type=uiText("network.interface.virtual");
                 else if(name.startsWith("pflog"))
-                    record.type="Firewall log";
+                    record.type=uiText("network.interface.firewall_log");
                 if(control>=0) {
                     struct ifreq request{};
                     const QByteArray nativeName=name.toLocal8Bit();
@@ -2502,7 +2502,7 @@ class AirBotzDashboard final : public QMainWindow {
                         .arg(address[4],2,16,QChar('0')).arg(address[5],2,16,QChar('0')).toLower();
                 }
                 if(it->type=="Other" && link->sdl_type==IFT_ETHER)
-                    it->type="Ethernet";
+                    it->type=uiText("network.interface.ethernet");
             } else if(ifa->ifa_addr->sa_family==AF_INET && it->ipv4=="-") {
                 char address[INET_ADDRSTRLEN]{};
                 const auto *sin=reinterpret_cast<const sockaddr_in*>(ifa->ifa_addr);
@@ -2537,7 +2537,7 @@ class AirBotzDashboard final : public QMainWindow {
         }
         networkInterfacesTable->setUpdatesEnabled(true);
         networkInterfacesStatus->setText(
-            QString("%1 interfaces detectadas · consulta nativa de FreeBSD · solo lectura.")
+            uiText("network.interfaces.summary")
                 .arg(inventory.size()));
     }
 
