@@ -10621,9 +10621,9 @@ readonly_services_page(char *response, size_t response_size)
         "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
         "enabled_paths=$(/usr/sbin/service -e 2>/dev/null) || exit 11\n"
         "rc_config=$(/usr/sbin/sysrc -a 2>/dev/null) || exit 12\n"
-        "enabled_config_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"YES\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
-        "enabled_names=$(printf '%s\\n%s\\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\\n' ' ')\n"
-        "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_config_names=$(printf '%s\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"YES\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_names=$(printf '%s\n%s\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\n' ' ')\n"
+        "disabled_names=$(printf '%s\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
         "ps_snapshot=$(/bin/ps -axo pid,rss 2>/dev/null)\n"
         "top_snapshot=$(/usr/bin/top -b -d 2 all 2>/dev/null)\n"
@@ -10645,19 +10645,19 @@ readonly_services_page(char *response, size_t response_size)
         "    else\n"
         "      status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
         "      if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
-        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
-        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
+        "      elif printf '%s\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
+        "      elif printf '%s\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
         "      else state=unknown; status_note=Estado no verificable\n"
         "      fi\n"
         "    fi\n"
         "  else state=unknown; fi\n"
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
-        "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
+        "  pid=$(printf '%s\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
         "  [ -n \"$pid\" ] || pid=-\n"
         "  cpu=0.00; rss_kb=0\n"
         "  if [ \"$state\" = running ] && [ \"$pid\" != - ]; then\n"
-        "    cpu_row=$(printf '%s\\n' \"$top_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { value=$(NF-1); gsub(/%/, \"\", value); last=value } END { if (last != \"\") print last }')\n"
-        "    rss_row=$(printf '%s\\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { print $2; exit }')\n"
+        "    cpu_row=$(printf '%s\n' \"$top_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { value=$(NF-1); gsub(/%/, \"\", value); last=value } END { if (last != \"\") print last }')\n"
+        "    rss_row=$(printf '%s\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { print $2; exit }')\n"
         "    [ -n \"$cpu_row\" ] && cpu=$cpu_row\n"
         "    [ -n \"$rss_row\" ] && rss_kb=$rss_row\n"
         "  fi\n"
@@ -10710,13 +10710,13 @@ readonly_services_page(char *response, size_t response_size)
         "    esac\n"
         "  fi\n"
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
-        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
+        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n"
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n"
         "jail_snapshot=$(/usr/sbin/jls -n jid name path 2>/dev/null) || exit 13\n"
         "if [ -n \"$jail_snapshot\" ]; then\n"
-        "  jail_records=$(printf '%s\\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\n"
-        "  [ -z \"$jail_records\" ] || printf '%s\\n' \"$jail_records\"\n"
+        "  jail_records=$(printf '%s\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\n"
+        "  [ -z \"$jail_records\" ] || printf '%s\n' \"$jail_records\"\n"
         "fi\n";
     char script[12288];
 
@@ -10739,7 +10739,7 @@ readonly_services_page(char *response, size_t response_size)
         return -1;
     if (geteuid() != 0) {
         (void)snprintf(response, response_size,
-            "ERROR root privileges required for complete FreeBSD service inventory\\n");
+            "ERROR root privileges required for complete FreeBSD service inventory\n");
         return -1;
     }
     if (pipe(pipefd) != 0)
@@ -11343,24 +11343,24 @@ readonly_dronebl_request(const char *request, char *response,
         if (!*address || strchr(address, ' ') ||
             dronebl_worker_request(address) < 0) {
             (void)snprintf(response, response_size,
-                "ERROR invalid or unavailable DroneBL request\\n");
+                "ERROR invalid or unavailable DroneBL request\n");
             return -1;
         }
         (void)snprintf(response, response_size,
-            "OK provider=dronebl state=PENDING\\n");
+            "OK provider=dronebl state=PENDING\n");
         return 0;
     }
     if (strncmp(request, "DRONEBL_STATUS ", 15) == 0) {
         address = request + 15;
         if (!*address || strchr(address, ' ')) {
             (void)snprintf(response, response_size,
-                "ERROR invalid DroneBL status request\\n");
+                "ERROR invalid DroneBL status request\n");
             return -1;
         }
         if (dronebl_worker_status(address, &result) != 0 &&
             result.state != DRONEBL_JOB_NOT_FOUND) {
             (void)snprintf(response, response_size,
-                "ERROR DroneBL status unavailable\\n");
+                "ERROR DroneBL status unavailable\n");
             return -1;
         }
         if (ip_rep_history_ready && result.completed_at > 0) {
@@ -11380,7 +11380,7 @@ readonly_dronebl_request(const char *request, char *response,
                     address);
         }
         (void)snprintf(response, response_size,
-            "OK provider=dronebl state=%s code=%s\\n",
+            "OK provider=dronebl state=%s code=%s\n",
             dronebl_job_state_name(result.state),
             result.listing_code[0] ? result.listing_code : "-");
         return 0;
@@ -11748,7 +11748,7 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
         ip_rep_feed_policy_restored = 0;
         (void)snprintf(response, response_size,
-            "ERROR policy saved but recovery failed; refresh disabled\\n");
+            "ERROR policy saved but recovery failed; refresh disabled\n");
         return -1;
     }
     /*
