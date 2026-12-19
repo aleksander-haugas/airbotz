@@ -16,6 +16,12 @@ static const struct ip_rep_source sources[] = {
         "dronebl", 900, 1
     },
     {
+        "psbl", "PSBL", "Passive Spam Block List",
+        "Direct DNSBL query: psbl.surriel.com",
+        IP_REP_SOURCE_DNSBL, IP_REP_CATEGORY_MALICIOUS,
+        "psbl", 900, 1
+    },
+    {
         "abuseipdb", "AbuseIPDB", "AbuseIPDB",
         "Direct AbuseIPDB HTTPS API",
         IP_REP_SOURCE_HTTP_API, IP_REP_CATEGORY_REPUTATION,
