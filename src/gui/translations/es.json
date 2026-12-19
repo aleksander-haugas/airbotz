@@ -774,5 +774,8 @@
   "reputation.peer.not_queried": "No consultado",
   "reputation.peer.not_evaluated": "Sin evaluar",
   "network.interface.other": "Otro",
-  "network.interface.unknown": "DESCONOCIDO"
+  "network.interface.unknown": "DESCONOCIDO",
+  "network.lan.daemon_error": "No se pudo consultar la LAN a través del daemon: ",
+  "network.history.daemon_error": "No se pudo consultar el historial del dispositivo: ",
+  "firewall.daemon_error": "No se pudo consultar el estado del firewall: "
 }
