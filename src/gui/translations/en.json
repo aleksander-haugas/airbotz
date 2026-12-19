@@ -821,5 +821,17 @@
   "reputation.psbl.sending": "PSBL: sending lookup to daemon…",
   "reputation.psbl.start_error": "PSBL: could not start lookup (%1).",
   "reputation.uce.sending": "UCEPROTECT: sending lookup to daemon…",
-  "reputation.uce.start_error": "UCEPROTECT: could not start lookup (%1)."
+  "reputation.uce.start_error": "UCEPROTECT: could not start lookup (%1).",
+  "status.active": "ACTIVE",
+  "status.degraded": "DEGRADED",
+  "status.disabled": "DISABLED",
+  "status.unavailable": "UNAVAILABLE",
+  "status.not_configured": "NOT CONFIGURED",
+  "home.ssh_status": "%1 failures · %2 detections%3",
+  "home.partial_suffix_short": " · PARTIAL",
+  "home.source_unavailable": "SOURCE UNAVAILABLE",
+  "admin.select_source_first": "Select a source",
+  "security.tab.audit": "Audit",
+  "security.tab.vulnerabilities": "Vulnerabilities",
+  "security.tab.integrity": "Integrity"
 }
