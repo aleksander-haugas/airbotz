@@ -821,5 +821,17 @@
   "reputation.psbl.sending": "PSBL: enviando consulta al daemon…",
   "reputation.psbl.start_error": "PSBL: no se pudo iniciar la consulta (%1).",
   "reputation.uce.sending": "UCEPROTECT: enviando consulta al daemon…",
-  "reputation.uce.start_error": "UCEPROTECT: no se pudo iniciar la consulta (%1)."
+  "reputation.uce.start_error": "UCEPROTECT: no se pudo iniciar la consulta (%1).",
+  "status.active": "ACTIVO",
+  "status.degraded": "DEGRADADO",
+  "status.disabled": "DESACTIVADO",
+  "status.unavailable": "NO DISPONIBLE",
+  "status.not_configured": "NO CONFIGURADO",
+  "home.ssh_status": "%1 fallos · %2 detecciones%3",
+  "home.partial_suffix_short": " · PARCIAL",
+  "home.source_unavailable": "FUENTE NO DISPONIBLE",
+  "admin.select_source_first": "Selecciona una fuente",
+  "security.tab.audit": "Auditoría",
+  "security.tab.vulnerabilities": "Vulnerabilidades",
+  "security.tab.integrity": "Integridad"
 }
