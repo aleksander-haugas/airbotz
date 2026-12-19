@@ -201,5 +201,16 @@
   "network.col.type": "TIPO",
   "network.tab.summary": "Resumen",
   "network.tab.interfaces": "Interfaces",
-  "network.tab.lan": "LAN / ARP"
+  "network.tab.lan": "LAN / ARP",
+  "network.lan.unavailable": "Inventario no disponible",
+  "network.lan.invalid_metadata": "Metadatos de inventario no válidos; respuesta descartada.",
+  "network.lan.match_summary": "%1 coincidencias de %2 MAC · %3 registros IP históricos",
+  "network.lan.global_search_note": "Búsqueda global sobre el inventario persistente agrupado por MAC · filtros de solo lectura.",
+  "network.lan.page_summary": "%1–%2 de %3 coincidencias · 25 por página",
+  "network.history.invalid_mac": "MAC no válida; consulta cancelada.",
+  "network.history.querying_mac": "Consultando historial de %1…",
+  "network.history.loading": "Cargando historial…",
+  "network.history.invalid_metadata": "Metadatos del historial no válidos; respuesta descartada.",
+  "network.history.observed_summary": "Historial observado para %1 · %2 registros",
+  "network.history.page_summary": "%1–%2 de %3 registros"
 }
