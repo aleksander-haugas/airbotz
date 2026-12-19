@@ -770,5 +770,9 @@
   "network.interface.virtual": "Virtual",
   "network.interface.firewall_log": "Registro de firewall",
   "network.interface.ethernet": "Ethernet",
-  "network.interfaces.summary": "%1 interfaces detectadas · consulta nativa de FreeBSD · solo lectura."
+  "network.interfaces.summary": "%1 interfaces detectadas · consulta nativa de FreeBSD · solo lectura.",
+  "reputation.peer.not_queried": "No consultado",
+  "reputation.peer.not_evaluated": "Sin evaluar",
+  "network.interface.other": "Otro",
+  "network.interface.unknown": "DESCONOCIDO"
 }
