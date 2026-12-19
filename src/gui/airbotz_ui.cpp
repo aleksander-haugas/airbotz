@@ -2782,14 +2782,14 @@ class AirBotzDashboard final : public QMainWindow {
 
     void refreshAuditPage() {
         const quint64 generation=++auditGeneration;
-        auditStateLabel->setText("Consultando el último informe almacenado…");
+        auditStateLabel->setText(uiText("security.audit.loading"));
         auditReload->setEnabled(false);
         auditRows.clear();
         auditTable->clearContents();
         auditTable->setRowCount(25);
         auditDetailTitle->setText(uiText("security.audit.select"));
-        auditDetailStatus->setText("CARGANDO");
-        auditDetailSummary->setText("Leyendo el informe existente; esta consulta no ejecuta una auditoría.");
+        auditDetailStatus->setText(uiText("security.common.loading"));
+        auditDetailSummary->setText(uiText("security.audit.readonly_loading"));
         auditDetailEvidence->setText("—");
         auditDetailRecommendation->setText("—");
         const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset)+QByteArray(" 25");
@@ -2806,7 +2806,7 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong total=header.value("audit_total").toULongLong(&totalOk);
             const qulonglong count=header.value("audit_count","0").toULongLong(&countOk);
             if(!totalOk||!countOk||total>1024||count>25||count>total) {
-                auditStateLabel->setText("Respuesta de auditoría no válida.");
+                auditStateLabel->setText(uiText("security.audit.invalid"));
                 auditReload->setEnabled(true); return;
             }
             auditTotal=static_cast<size_t>(total);
@@ -2824,12 +2824,12 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong error=header.value("audit_error","0").toULongLong();
             auditErrorValue->setText(QString::number(fail+error));
             if(state=="running") {
-                auditStateLabel->setText("Auditoría en ejecución en el daemon; vuelve a consultar en unos segundos.");
-                auditPageLabel->setText("En ejecución"); auditReload->setEnabled(true); return;
+                auditStateLabel->setText(uiText("security.audit.running"));
+                auditPageLabel->setText(uiText("security.common.running")); auditReload->setEnabled(true); return;
             }
             if(state=="none"||total==0) {
-                auditStateLabel->setText("No hay resultados de auditoría disponibles. Ejecuta la auditoría desde la CLI.");
-                auditPageLabel->setText("Sin resultados"); auditReload->setEnabled(true); return;
+                auditStateLabel->setText(uiText("security.audit.none"));
+                auditPageLabel->setText(uiText("security.common.no_results")); auditReload->setEnabled(true); return;
             }
             auditRows.clear();
             size_t unreadable=0;
@@ -2862,9 +2862,9 @@ class AirBotzDashboard final : public QMainWindow {
                     count-static_cast<qulonglong>(auditRows.size()):0);
             renderAuditRows();
             auditStateLabel->setText(unreadable>0?
-                QStringLiteral("Informe disponible · %1 controles · %2 registros no interpretados")
+                QStringLiteral(uiText("security.audit.partial_summary"))
                     .arg(total).arg(unreadable):
-                QStringLiteral("Último informe disponible · %1 controles · lectura por lote · solo lectura")
+                QStringLiteral(uiText("security.audit.summary"))
                     .arg(total));
             auditReload->setEnabled(true);
         },262144);
@@ -2954,7 +2954,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditDetailSummary->setText(d.at(4));
         auditDetailEvidence->setText(d.at(5));
         auditDetailRecommendation->setText(d.at(6));
-        auditDetailMeta->setText(QStringLiteral("Fuente: %1 · Privilegio: %2 · Contexto: %3 · %4 ms · %5")
+        auditDetailMeta->setText(QStringLiteral(uiText("security.audit.meta"))
             .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
     }
 
@@ -2977,7 +2977,7 @@ class AirBotzDashboard final : public QMainWindow {
         addVulnStat("EPSS MODERADO+",&vulnEpssValue,"Prioridad moderada o elevada.");
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
-        vulnStateLabel=label("Esperando correlación local…","font-size:10px;font-weight:650;color:#64748b;");
+        vulnStateLabel=label(uiText("security.vuln.waiting"),"font-size:10px;font-weight:650;color:#64748b;");
         vulnReload=new QPushButton(uiText("security.common.refresh"));
         stateLine->addWidget(vulnStateLabel); stateLine->addStretch(); stateLine->addWidget(vulnReload);
         v->addLayout(stateLine);
@@ -2991,7 +2991,7 @@ class AirBotzDashboard final : public QMainWindow {
         vulnFilter=new QComboBox; vulnFilter->addItems({uiText("security.vuln.filter.all"),uiText("security.vuln.filter.kev"),uiText("security.vuln.filter.epss"),uiText("security.vuln.filter.low")});
         head->addWidget(vulnSearch); head->addWidget(vulnFilter); lv->addLayout(head);
         vulnTable=new QTableWidget(25,5);
-        vulnTable->setHorizontalHeaderLabels({"CVE","PAQUETE","KEV","EPSS","PRIORIDAD"});
+        vulnTable->setHorizontalHeaderLabels({uiText("security.vuln.col.cve"),uiText("security.vuln.col.package"),uiText("security.vuln.col.kev"),uiText("security.vuln.col.epss"),uiText("security.vuln.col.priority")});
         vulnTable->verticalHeader()->hide(); vulnTable->setShowGrid(false); vulnTable->setAlternatingRowColors(true);
         vulnTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         vulnTable->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -3075,7 +3075,7 @@ class AirBotzDashboard final : public QMainWindow {
         head->addWidget(reload); sv->addLayout(head);
         integrityStateLabel=label(uiText("security.integrity.querying"),"font-size:11px;font-weight:650;color:#536176;");
         integrityStateLabel->setWordWrap(true); sv->addWidget(integrityStateLabel);
-        auto *note=label("Vista de solo lectura. La GUI no ejecuta escaneos ni modifica la baseline. Para verificar o actualizar la referencia utiliza la CLI con privilegios de root.",
+        auto *note=label(uiText("security.integrity.note"),
             "font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:6px;padding:9px;");
         note->setWordWrap(true); sv->addWidget(note);
         v->addWidget(status);
@@ -3094,7 +3094,7 @@ class AirBotzDashboard final : public QMainWindow {
             "font-size:11px;color:#536176;");
         integrityVerifySummary->setWordWrap(true); vv->addWidget(integrityVerifySummary);
         integrityChangesTable=new QTableWidget(0,3);
-        integrityChangesTable->setHorizontalHeaderLabels({"TIPO","RUTA","RESULTADO"});
+        integrityChangesTable->setHorizontalHeaderLabels({uiText("security.integrity.col.type"),uiText("security.integrity.col.path"),uiText("security.integrity.col.result")});
         integrityChangesTable->verticalHeader()->hide();
         integrityChangesTable->setShowGrid(false);
         integrityChangesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -3111,7 +3111,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     void refreshIntegrityPage() {
         const quint64 generation=++integrityGeneration;
-        integrityStateLabel->setText("Leyendo manifiesto persistente de solo lectura…");
+        integrityStateLabel->setText(uiText("security.integrity.loading"));
         requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
             if(generation!=integrityGeneration) return;
             if(!line.startsWith("OK schema=1")) {
@@ -3123,10 +3123,10 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const auto x=ipcFields(line);
             if(x.value("integrity_state")!="available") {
-                integrityStateLabel->setText("No hay una baseline de integridad disponible. Inicialízala explícitamente desde la CLI.");
+                integrityStateLabel->setText(uiText("security.integrity.none"));
                 integrityEntriesValue->setText("0"); integrityFilesValue->setText("0");
                 integrityDirectoriesValue->setText("0"); integritySymlinksValue->setText("0");
-                integrityOtherValue->setText("Otros objetos: 0");
+                integrityOtherValue->setText(uiText("security.integrity.other_zero"));
                 return;
             }
             bool entriesOk=false,filesOk=false,dirsOk=false,linksOk=false,otherOk=false;
@@ -3137,16 +3137,16 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong other=x.value("integrity_other").toULongLong(&otherOk);
             if(!entriesOk||!filesOk||!dirsOk||!linksOk||!otherOk||
                files+dirs+links+other!=entries) {
-                integrityStateLabel->setText("Respuesta de baseline incompleta o inconsistente; se descarta.");
+                integrityStateLabel->setText(uiText("security.integrity.invalid"));
                 return;
             }
             integrityEntriesValue->setText(QString::number(entries));
             integrityFilesValue->setText(QString::number(files));
             integrityDirectoriesValue->setText(QString::number(dirs));
             integritySymlinksValue->setText(QString::number(links));
-            integrityOtherValue->setText(QStringLiteral("Otros objetos: %1 · Política v%2 · %3 raíces")
+            integrityOtherValue->setText(QStringLiteral(uiText("security.integrity.other_summary"))
                 .arg(other).arg(x.value("integrity_policy","—"),x.value("integrity_roots","—")));
-            integrityStateLabel->setText("Baseline disponible y legible · manifiesto persistente · consulta sin escaneo ni cambios.");
+            integrityStateLabel->setText(uiText("security.integrity.available"));
             requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
                 if(generation!=integrityGeneration) return;
                 integrityChangesTable->setRowCount(0);
@@ -3159,7 +3159,7 @@ class AirBotzDashboard final : public QMainWindow {
                 bool countOk=false;
                 const int count=header.value("integrity_count").toInt(&countOk);
                 if(!countOk||count<0||count>100||lines.size()<count+1) {
-                    integrityVerifySummary->setText("El informe de verificación está incompleto o no es válido.");
+                    integrityVerifySummary->setText(uiText("security.integrity.verify_invalid"));
                     return;
                 }
                 const auto number=[&header](const QString &key) {
@@ -3169,7 +3169,7 @@ class AirBotzDashboard final : public QMainWindow {
                     header.value("timestamp").toLongLong(),QTimeZone::UTC);
                 integrityVerifySummary->setText(QStringLiteral(
                     "%1 · %2 entradas · %3 sin cambios · %4 añadidas · %5 eliminadas · %6 modificadas · %7 bytes examinados")
-                    .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):"Fecha no disponible",
+                    .arg(checked.isValid()?checked.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):uiText("security.common.date_unavailable"),
                          number("entries"),number("unchanged"),number("added"),
                          number("removed"),number("modified"),number("bytes_hashed")));
                 for(int i=0;i<count;i++) {
@@ -3276,9 +3276,9 @@ class AirBotzDashboard final : public QMainWindow {
         vulnAllRows.clear(); vulnFilteredRows.clear(); vulnRows.clear();
         vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
         vulnTable->clearContents(); vulnTable->setRowCount(25);
-        vulnPageLabel->setText("Cargando relaciones…");
+        vulnPageLabel->setText(uiText("security.vuln.loading"));
         vulnReload->setEnabled(false);
-        vulnStateLabel->setText("Leyendo informe local de correlación…");
+        vulnStateLabel->setText(uiText("security.vuln.reading"));
         requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
             if(generation!=vulnGeneration) return;
             if(!line.startsWith("OK schema=1")) {
@@ -3286,7 +3286,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const auto x=ipcFields(line);
             if(x.value("vuln_state")!="available") {
-                vulnStateLabel->setText("No hay informe local. Genera el inventario y ejecuta la correlación desde la CLI.");
+                vulnStateLabel->setText(uiText("security.vuln.none"));
                 vulnPackagesValue->setText("—"); vulnCvesValue->setText("—");
                 vulnKevValue->setText("—"); vulnEpssValue->setText("—");
                 vulnTotal=0; vulnSourceTotal=0; vulnAllRows.clear();
@@ -3303,7 +3303,7 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong lower=x.value("priority_lower","0").toULongLong();
             const qulonglong affected=x.value("matches").toULongLong(&totalOk);
             if(!packagesOk||!cvesOk||!kevOk||!epssElevatedOk||!epssModerateOk||!totalOk) {
-                vulnStateLabel->setText("El resumen de correlación está incompleto o no es válido.");
+                vulnStateLabel->setText(uiText("security.vuln.invalid"));
                 vulnReload->setEnabled(true); return;
             }
             vulnPackagesValue->setText(QString::number(packages));
@@ -3312,7 +3312,7 @@ class AirBotzDashboard final : public QMainWindow {
             vulnEpssValue->setText(QString::number(epss));
             const QString kevState=x.value("kev_catalog","unavailable");
             const QString epssState=x.value("epss_catalog","unavailable");
-            vulnStateLabel->setText(QStringLiteral("Correlación local · %1 relaciones CVE/paquete · VuXML · KEV %2 · EPSS %3 · prioridad baja %4")
+            vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.summary"))
                 .arg(affected).arg(kevState,epssState).arg(lower));
             loadVulnerabilityBatch(generation,0);
         });
@@ -3331,12 +3331,12 @@ class AirBotzDashboard final : public QMainWindow {
                 bool totalOk=false;
                 const qulonglong total=header.value("vuln_total").toULongLong(&totalOk);
                 if(header.value("vuln_state")!="available"||!totalOk||total>32768||offset>total) {
-                    vulnStateLabel->setText("La lista completa de hallazgos no está disponible o supera el límite permitido.");
+                    vulnStateLabel->setText(uiText("security.vuln.list_unavailable"));
                     vulnReload->setEnabled(true); return;
                 }
                 if(offset==0) vulnSourceTotal=static_cast<size_t>(total);
                 else if(vulnSourceTotal!=static_cast<size_t>(total)) {
-                    vulnStateLabel->setText("El informe cambió durante la lectura; vuelve a cargarlo.");
+                    vulnStateLabel->setText(uiText("security.vuln.changed"));
                     vulnReload->setEnabled(true); return;
                 }
                 for(qsizetype i=1;i<lines.size();++i) {
@@ -3350,7 +3350,7 @@ class AirBotzDashboard final : public QMainWindow {
                         r.value("topic"),r.value("description")});
                 }
                 const size_t received=static_cast<size_t>(vulnAllRows.size());
-                vulnStateLabel->setText(QStringLiteral("Cargando vulnerabilidades · %1 de %2 relaciones (%3%)")
+                vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.progress"))
                     .arg(received).arg(vulnSourceTotal)
                     .arg(vulnSourceTotal?static_cast<qulonglong>(received*100/vulnSourceTotal):100));
                 const size_t next=offset+50;
@@ -3359,11 +3359,11 @@ class AirBotzDashboard final : public QMainWindow {
                     return;
                 }
                 if(vulnAllRows.size()!=static_cast<qsizetype>(vulnSourceTotal)) {
-                    vulnStateLabel->setText(QStringLiteral("Lectura incompleta: %1 de %2 relaciones recibidas.")
+                    vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.incomplete"))
                         .arg(vulnAllRows.size()).arg(vulnSourceTotal));
                     vulnReload->setEnabled(true); return;
                 }
-                vulnStateLabel->setText(vulnStateLabel->text()+QStringLiteral(" · %1 registros cargados")
+                vulnStateLabel->setText(vulnStateLabel->text()+QStringLiteral(uiText("security.vuln.loaded_suffix"))
                     .arg(vulnAllRows.size()));
                 filterVulnerabilityRows();
                 vulnReload->setEnabled(true);
@@ -3421,10 +3421,10 @@ class AirBotzDashboard final : public QMainWindow {
         vulnNext->setEnabled(vulnOffset+25<vulnTotal);
         if(row>0) { vulnTable->selectRow(0); showVulnerabilityDetail(0); }
         else {
-            vulnDetailCve->setText("Sin resultados");
+            vulnDetailCve->setText(uiText("security.common.no_results"));
             vulnDetailPriority->setText(uiText("security.common.no_selection"));
             vulnDetailPackage->setText(uiText("security.vuln.package_empty"));
-            vulnDetailDescription->setText("No hay vulnerabilidades que coincidan con la búsqueda y los filtros.");
+            vulnDetailDescription->setText(uiText("security.vuln.no_matches"));
             vulnDetailSource->setText("—"); vulnDetailInterpretation->setText("—");
         }
     }
@@ -3666,7 +3666,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *statePanel=panel(); auto *stateLayout=new QVBoxLayout(statePanel);
         stateLayout->setContentsMargins(14,12,14,12); stateLayout->setSpacing(9);
         stateLayout->addWidget(label("ESTADO DE LOS SERVICIOS","font-size:10px;font-weight:800;color:#334155;"));
-        const QStringList stateNames={"En ejecución","Detenidos","Desconocidos"};
+        const QStringList stateNames={uiText("security.common.running"),"Detenidos","Desconocidos"};
         const QStringList stateCounts={"0","0","0"};
         const QStringList stateColors={"#16a34a","#dc8b24","#94a3b8"};
         for(int i=0;i<stateNames.size();++i) {
@@ -3857,7 +3857,7 @@ class AirBotzDashboard final : public QMainWindow {
         av->addWidget(servicesActivityCurrentTable,2);
         av->addWidget(label("HISTORIAL DE CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
         servicesActivityTable=new QTableWidget(0,4);
-        servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO","RESULTADO"});
+        servicesActivityTable->setHorizontalHeaderLabels({"HORA","SERVICIO","EVENTO",uiText("security.integrity.col.result")});
         servicesActivityTable->verticalHeader()->setVisible(false);
         servicesActivityTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         servicesActivityTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -4556,7 +4556,7 @@ class AirBotzDashboard final : public QMainWindow {
             activityLayout->addWidget(label("EVENTOS RECIENTES · EJEMPLO",
                 "font-size:10px;font-weight:800;color:#334155;"));
             activityLayout->addWidget(makeTable(
-                {"HORA","MODULO","EVENTO","RESULTADO"},
+                {"HORA","MODULO","EVENTO",uiText("security.integrity.col.result")},
                 {{"14:32","Navegadores","Extension con permisos amplios","REVISAR"},
                  {"14:18","Privacidad","Notificaciones de sitio permitidas","INFORMACION"},
                  {"13:55","Limpieza","Cache temporal identificada","PENDIENTE"}}));
@@ -4621,7 +4621,7 @@ class AirBotzDashboard final : public QMainWindow {
             rv->setSpacing(7);
             rv->addWidget(label("RESULTADOS DE ANALISIS · FICTICIOS",
                 "font-size:10px;font-weight:800;color:#334155;"));
-            rv->addWidget(makeTable({"OBJETO","RESULTADO","SEVERIDAD","ESTADO"},
+            rv->addWidget(makeTable({"OBJETO",uiText("security.integrity.col.result"),"SEVERIDAD","ESTADO"},
                 {{"sample-eicar.com","DETECTADO (DEMO)","ALTA","SIMULADO"},
                  {"test-archive.zip","EN CUARENTENA (DEMO)","MEDIA","SIMULADO"},
                  {"system-file.txt","SIN AMENAZAS (DEMO)","—","SIMULADO"}}));
@@ -4704,7 +4704,7 @@ class AirBotzDashboard final : public QMainWindow {
             hv->setSpacing(7);
             hv->addWidget(label("ACTIVIDAD RECIENTE · DATOS FICTICIOS",
                 "font-size:10px;font-weight:800;color:#334155;"));
-            hv->addWidget(makeTable({"FECHA","MODULO","ACCION","RESULTADO"},
+            hv->addWidget(makeTable({"FECHA","MODULO","ACCION",uiText("security.integrity.col.result")},
                 {{"2026-12-14 14:32","Navegadores","Evaluacion de extension","REVISAR"},
                  {"2026-12-14 14:18","Privacidad","Revision de permisos","AVISO"},
                  {"2026-12-14 13:55","Limpieza","Deteccion de cache","PENDIENTE"},
