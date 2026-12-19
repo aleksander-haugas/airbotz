@@ -12183,6 +12183,40 @@ handle_feed_admin_request(const char *request, char *response,
 }
 
 static int
+readonly_tor_directory_status(const char *request, char *response,
+    size_t response_size)
+{
+    const char *address;
+    size_t prefix_length = sizeof("TOR_DIRECTORY_STATUS ") - 1U;
+    size_t count;
+    int is_exit = 0, rc;
+
+    if (!request || !response || response_size == 0 ||
+        strncmp(request, "TOR_DIRECTORY_STATUS ", prefix_length) != 0)
+        return -1;
+    address = request + prefix_length;
+    if (!*address || strchr(address, ' ') ||
+        tor_directory_lookup(NULL, 0, address, NULL) < 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid Tor directory address\\n");
+        return -1;
+    }
+    count = tor_directory_runtime_address_count();
+    rc = tor_directory_runtime_lookup(address, &is_exit);
+    if (rc < 0) {
+        (void)snprintf(response, response_size,
+            "OK provider=tor_directory state=INCONCLUSIVE addresses=%zu\\n",
+            count);
+        return 0;
+    }
+    (void)snprintf(response, response_size,
+        "OK provider=tor_directory state=%s is_exit=%d addresses=%zu\\n",
+        rc == 1 ? "TOR_RELAY" : "NOT_TOR_RELAY",
+        rc == 1 ? is_exit : 0, count);
+    return 0;
+}
+
+static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
@@ -12194,6 +12228,8 @@ handle_readonly_status(const char *request, char *response,
         return readonly_services_page(response, response_size);
     if (request && strcmp(request, "IP_REPUTATION_FEEDS_PAGE") == 0)
         return readonly_ip_reputation_feeds(response, response_size);
+    if (request && strncmp(request, "TOR_DIRECTORY_STATUS ", 21) == 0)
+        return readonly_tor_directory_status(request, response, response_size);
     if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
                     strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
         return readonly_abuseipdb_request(request, response, response_size);
