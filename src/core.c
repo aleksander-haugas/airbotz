@@ -34,6 +34,7 @@
 #include "ip_reputation_pending.h"
 #include "ip_reputation_discovery.h"
 #include "ip_reputation_feed_recovery.h"
+#include "tor_directory_runtime.h"
 #include "ip_reputation_feed_catalog.h"
 #include "ip_reputation_feed_approval.h"
 #include "ip_reputation_feed_approval_store.h"
@@ -13760,6 +13761,17 @@ core_init(const char *path)
         return -1;
     }
     storage_ready = 1;
+    {
+        int tor_cache_rc = tor_directory_runtime_init();
+        if (tor_cache_rc == 0) {
+            logger_log("INFO", "Restored Tor relay directory cache: %zu addresses",
+                tor_directory_runtime_address_count());
+        } else if (tor_cache_rc == 1) {
+            logger_log("INFO", "No Tor relay directory cache is available yet");
+        } else {
+            logger_log("WARN", "Tor relay directory cache is unavailable or invalid; Tor lookups remain inconclusive");
+        }
+    }
     if (ip_rep_history_init() != 0) {
         logger_log("ERROR", "Cannot restore IP reputation history");
         core_shutdown();
@@ -14030,6 +14042,7 @@ void
 core_shutdown(void)
 {
     audit_worker_shutdown();
+    tor_directory_runtime_shutdown();
     if (storage_ready) {
         network_device_inventory_flush(1);
         ipv6_device_inventory_flush(1);
