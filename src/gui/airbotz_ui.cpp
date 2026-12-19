@@ -43,6 +43,7 @@
 #include <QNetworkRequest>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonDocument>
 #include <QJsonArray>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -72,6 +73,40 @@
 #include <utility>
 #include "jail_activity.h"
 #include "service_activity.h"
+
+
+static QHash<QString,QString> gUiTranslations;
+static QString gUiLanguage="es";
+
+static QString uiText(const QString &key) {
+    return gUiTranslations.value(key,key);
+}
+
+static bool loadUiTranslations(const QString &language) {
+    const QString lang=(language=="en")?"en":"es";
+    const QStringList candidates={
+        QCoreApplication::applicationDirPath()+"/src/gui/translations/"+lang+".json",
+        QCoreApplication::applicationDirPath()+"/translations/"+lang+".json",
+        QDir::currentPath()+"/src/gui/translations/"+lang+".json",
+        QStringLiteral("/usr/local/share/airbotz/translations/")+lang+".json"
+    };
+    for(const QString &path:candidates) {
+        QFile file(path);
+        if(!file.open(QIODevice::ReadOnly)) continue;
+        QJsonParseError error{};
+        const QJsonDocument document=QJsonDocument::fromJson(file.readAll(),&error);
+        if(error.error!=QJsonParseError::NoError || !document.isObject()) continue;
+        QHash<QString,QString> loaded;
+        const QJsonObject object=document.object();
+        for(auto it=object.begin();it!=object.end();++it)
+            if(it.value().isString()) loaded.insert(it.key(),it.value().toString());
+        if(loaded.isEmpty()) continue;
+        gUiTranslations=std::move(loaded);
+        gUiLanguage=lang;
+        return true;
+    }
+    return false;
+}
 
 static QLabel *label(const QString &s, const QString &style = QString()) {
     auto *w = new QLabel(s);
@@ -4248,7 +4283,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkFirewallTabs->setCurrentIndex(tabIndex);
         if(pageIndex==PageSecurity && tabIndex>=0 && securityTabs)
             securityTabs->setCurrentIndex(tabIndex);
-        const QString titles[]={"Inicio","Red y Firewall","Seguridad","Protección","Servicios","Registros","Settings"};
+        const QString titles[]={uiText("page.home"),uiText("page.network"),uiText("page.security"),uiText("page.protection"),uiText("page.services"),uiText("page.logs"),uiText("page.settings")};
         pageTitle->setText(titles[pageIndex]);
         if(pageIndex==PageHome) refreshDashboardSummary();
         if(pageIndex==PageSecurity && securityTabs && securityTabs->currentIndex()==2) refreshIntegrityPage();
@@ -4699,8 +4734,8 @@ class AirBotzDashboard final : public QMainWindow {
         auto *iv=new QVBoxLayout(intro);
         iv->setContentsMargins(16,14,16,14);
         iv->setSpacing(5);
-        iv->addWidget(label("Configuración de AirBotz","font-size:16px;font-weight:750;color:#172338;"));
-        auto *description=label("Preferencias de la interfaz gráfica. Se almacenan en el perfil del usuario y no modifican la configuración del daemon.","font-size:11px;color:#64748b;");
+        iv->addWidget(label(uiText("settings.title"),"font-size:16px;font-weight:750;color:#172338;"));
+        auto *description=label(uiText("settings.description"),"font-size:11px;color:#64748b;");
         description->setWordWrap(true);
         iv->addWidget(description);
         root->addWidget(intro);
@@ -4709,21 +4744,21 @@ class AirBotzDashboard final : public QMainWindow {
         auto *av=new QVBoxLayout(appearance);
         av->setContentsMargins(16,13,16,14);
         av->setSpacing(10);
-        av->addWidget(label("APARIENCIA","font-size:10px;font-weight:800;color:#64748b;"));
+        av->addWidget(label(uiText("settings.appearance"),"font-size:10px;font-weight:800;color:#64748b;"));
         auto *appearanceForm=new QFormLayout;
         appearanceForm->setHorizontalSpacing(18);
         appearanceForm->setVerticalSpacing(10);
         auto *theme=new QComboBox;
-        theme->addItem("Claro","light");
-        theme->addItem("Oscuro","dark");
-        theme->addItem("Sistema","system");
+        theme->addItem(uiText("settings.theme.light"),"light");
+        theme->addItem(uiText("settings.theme.dark"),"dark");
+        theme->addItem(uiText("settings.theme.system"),"system");
         auto *accent=new QComboBox;
-        accent->addItem("Azul","blue");
-        accent->addItem("Verde","green");
-        accent->addItem("Violeta","purple");
-        accent->addItem("Naranja","orange");
-        appearanceForm->addRow("Tema",theme);
-        appearanceForm->addRow("Color de acento",accent);
+        accent->addItem(uiText("settings.accent.blue"),"blue");
+        accent->addItem(uiText("settings.accent.green"),"green");
+        accent->addItem(uiText("settings.accent.purple"),"purple");
+        accent->addItem(uiText("settings.accent.orange"),"orange");
+        appearanceForm->addRow(uiText("settings.theme"),theme);
+        appearanceForm->addRow(uiText("settings.accent"),accent);
         av->addLayout(appearanceForm);
         root->addWidget(appearance);
 
@@ -4731,18 +4766,18 @@ class AirBotzDashboard final : public QMainWindow {
         auto *rv=new QVBoxLayout(regional);
         rv->setContentsMargins(16,13,16,14);
         rv->setSpacing(10);
-        rv->addWidget(label("IDIOMA Y REGIÓN","font-size:10px;font-weight:800;color:#64748b;"));
+        rv->addWidget(label(uiText("settings.region"),"font-size:10px;font-weight:800;color:#64748b;"));
         auto *regionalForm=new QFormLayout;
         regionalForm->setHorizontalSpacing(18);
         regionalForm->setVerticalSpacing(10);
         auto *language=new QComboBox;
-        language->addItem("Español","es");
-        language->addItem("English","en");
+        language->addItem(uiText("settings.language.es"),"es");
+        language->addItem(uiText("settings.language.en"),"en");
         auto *clock=new QComboBox;
-        clock->addItem("Formato de 24 horas","24h");
-        clock->addItem("Formato de 12 horas","12h");
-        regionalForm->addRow("Idioma de la interfaz",language);
-        regionalForm->addRow("Hora",clock);
+        clock->addItem(uiText("settings.time.24"),"24h");
+        clock->addItem(uiText("settings.time.12"),"12h");
+        regionalForm->addRow(uiText("settings.language"),language);
+        regionalForm->addRow(uiText("settings.time"),clock);
         rv->addLayout(regionalForm);
         root->addWidget(regional);
 
@@ -4750,12 +4785,12 @@ class AirBotzDashboard final : public QMainWindow {
         auto *bv=new QVBoxLayout(behavior);
         bv->setContentsMargins(16,13,16,14);
         bv->setSpacing(9);
-        bv->addWidget(label("COMPORTAMIENTO","font-size:10px;font-weight:800;color:#64748b;"));
-        auto *tray=new QCheckBox("Mostrar icono de AirBotz en la bandeja del sistema");
-        auto *startMinimized=new QCheckBox("Iniciar la ventana minimizada");
+        bv->addWidget(label(uiText("settings.behavior"),"font-size:10px;font-weight:800;color:#64748b;"));
+        auto *tray=new QCheckBox(uiText("settings.tray"));
+        auto *startMinimized=new QCheckBox(uiText("settings.minimized"));
         bv->addWidget(tray);
         bv->addWidget(startMinimized);
-        auto *behaviorNote=label("El soporte operativo de la bandeja y el inicio minimizado se habilitarán en una fase posterior; estas opciones quedan guardadas como preferencias.","font-size:10px;color:#94a3b8;");
+        auto *behaviorNote=label(uiText("settings.behavior.note"),"font-size:10px;color:#94a3b8;");
         behaviorNote->setWordWrap(true);
         bv->addWidget(behaviorNote);
         root->addWidget(behavior);
@@ -4763,9 +4798,9 @@ class AirBotzDashboard final : public QMainWindow {
         auto *footer=panel();
         auto *fv=new QHBoxLayout(footer);
         fv->setContentsMargins(14,10,14,10);
-        auto *status=label("Los cambios aún no se han guardado.","font-size:10px;color:#64748b;");
+        auto *status=label(uiText("settings.unsaved"),"font-size:10px;color:#64748b;");
         fv->addWidget(status,1);
-        auto *save=new QPushButton("Guardar preferencias");
+        auto *save=new QPushButton(uiText("settings.save"));
         save->setObjectName("quick");
         save->setCursor(Qt::PointingHandCursor);
         fv->addWidget(save);
@@ -4793,9 +4828,9 @@ class AirBotzDashboard final : public QMainWindow {
             stored.setValue("gui/start_minimized",startMinimized->isChecked());
             stored.sync();
             if(stored.status()==QSettings::NoError)
-                status->setText("Preferencias guardadas en el perfil local del usuario.");
+                status->setText(uiText("settings.saved")+" "+uiText("settings.restart"));
             else
-                status->setText("No se pudieron guardar las preferencias. Comprueba los permisos del perfil.");
+                status->setText(uiText("settings.save_error"));
         });
         return page;
     }
@@ -4881,17 +4916,17 @@ public:
         bn->addWidget(label("AIRBOTZ", "color:#f8fafc;font-size:15px;font-weight:800;letter-spacing:1px;"));
         bn->addWidget(label("SECURITY CONSOLE", "color:#8190a7;font-size:9px;font-weight:600;letter-spacing:1px;"));
         brand->addLayout(bn); brand->addStretch(); sv->addLayout(brand); sv->addSpacing(26);
-        sv->addWidget(label("PLATAFORMA", "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
-        const QString names[] = {"◫   Inicio","⌁   Red y Firewall","▤   Seguridad","⬡   Protección","⚙   Servicios","▣   Registros","⚙   Settings"};
+        sv->addWidget(label(uiText("nav.platform"), "color:#728198;font-size:9px;font-weight:700;letter-spacing:1.5px;padding:0 8px 5px;"));
+        const QString names[] = {"◫   "+uiText("nav.home"),"⌁   "+uiText("nav.network"),"▤   "+uiText("nav.security"),"⬡   "+uiText("nav.protection"),"⚙   "+uiText("nav.services"),"▣   "+uiText("nav.logs"),"⚙   "+uiText("nav.settings")};
         for(int i=0;i<7;i++) { auto *b=navButton(names[i],i==0); nav.append(b); sv->addWidget(b); }
         sv->addStretch();
-        sv->addWidget(label("CONEXIÓN LOCAL", "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
-        sv->addWidget(label("●  IPC de solo lectura\n   Integración por fases", "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
+        sv->addWidget(label(uiText("nav.local_connection"), "color:#8ea0b8;font-size:9px;font-weight:700;letter-spacing:1px;padding:0 8px;"));
+        sv->addWidget(label(uiText("nav.readonly_ipc"), "color:#a9b8cb;font-size:10px;background:#1e293b;border-radius:8px;padding:11px;"));
         auto *right = new QWidget; right->setObjectName("workspace"); auto *rv = new QVBoxLayout(right); rv->setContentsMargins(26,20,26,22); rv->setSpacing(16);
         auto *top = new QHBoxLayout;
         auto *titles = new QVBoxLayout; titles->setSpacing(2);
-        pageTitle = label("Inicio", "font-size:22px;font-weight:750;color:#172338;");
-        titles->addWidget(pageTitle); titles->addWidget(label("Visión general del entorno monitorizado", "font-size:11px;color:#8793a5;"));
+        pageTitle = label(uiText("page.home"), "font-size:22px;font-weight:750;color:#172338;");
+        titles->addWidget(pageTitle); titles->addWidget(label(uiText("header.home_subtitle"), "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
         auto *feedAdminTopButton=new QPushButton("Administración avanzada");
         feedAdminTopButton->setCursor(Qt::PointingHandCursor);
@@ -5024,6 +5059,8 @@ public:
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("AirBotz");
+    QSettings guiSettings("AirBotz","AirBotz");
+    loadUiTranslations(guiSettings.value("gui/language","es").toString());
     AirBotzDashboard window;
     window.show();
     return app.exec();
