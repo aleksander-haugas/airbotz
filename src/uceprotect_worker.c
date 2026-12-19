@@ -2,6 +2,7 @@
 #include "uceprotect_worker.h"
 #include "abuseipdb_client.h"
 #include <pthread.h>
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
