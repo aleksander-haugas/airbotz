@@ -61,7 +61,7 @@ trace_query(struct __res_state *state, const char *name)
         ns_parserr(&message, ns_s_qd, 0, &(ns_rr){0}) == 0) {
         ns_rr question;
         if (ns_parserr(&message, ns_s_qd, 0, &question) == 0)
-            printf("TRACE_QUESTION name=%s type=%d class=%d\\n",
+            printf("TRACE_QUESTION name=%s type=%d class=%d\n",
                 ns_rr_name(question), ns_rr_type(question),
                 ns_rr_class(question));
     }
@@ -75,7 +75,7 @@ trace_query(struct __res_state *state, const char *name)
                 memcpy(&ipv4.s_addr, ns_rr_rdata(record), sizeof(ipv4.s_addr));
                 (void)inet_ntop(AF_INET, &ipv4, address, sizeof(address));
             }
-            printf("TRACE_ANSWER name=%s type=%d class=%d rdlen=%u address=%s\\n",
+            printf("TRACE_ANSWER name=%s type=%d class=%d rdlen=%u address=%s\n",
                 ns_rr_name(record), ns_rr_type(record), ns_rr_class(record),
                 (unsigned)ns_rr_rdlen(record), address);
         }
