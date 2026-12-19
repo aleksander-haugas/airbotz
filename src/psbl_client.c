@@ -41,6 +41,23 @@ psbl_build_query(const char *address, char *query, unsigned long query_size)
     return n < 0 || (unsigned long)n >= query_size ? -1 : 0;
 }
 
+static int
+psbl_dns_name_equal(const char *left, const char *right)
+{
+    size_t left_len, right_len;
+
+    if (!left || !right)
+        return 0;
+    left_len = strlen(left);
+    right_len = strlen(right);
+    if (left_len > 0 && left[left_len - 1] == '.')
+        left_len--;
+    if (right_len > 0 && right[right_len - 1] == '.')
+        right_len--;
+    return left_len == right_len &&
+        strncasecmp(left, right, left_len) == 0;
+}
+
 /* Return 1 for the exact PSBL positive code, 0 for an empty answer,
  * and -1 for resolver/protocol anomalies. */
 static int
@@ -71,7 +88,7 @@ psbl_query_name(struct __res_state *state, const char *query)
         ns_parserr(&message, ns_s_qd, 0, &record) < 0 ||
         ns_rr_type(record) != ns_t_a ||
         ns_rr_class(record) != ns_c_in ||
-        strcasecmp(ns_rr_name(record), query) != 0)
+        !psbl_dns_name_equal(ns_rr_name(record), query))
         return -1;
 
     count = ns_msg_count(message, ns_s_an);
