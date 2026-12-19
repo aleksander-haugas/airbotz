@@ -502,5 +502,9 @@
   "services.metric.detected": "SERVICES DETECTED",
   "services.metric.running": "RUNNING",
   "services.metric.stopped": "STOPPED",
-  "services.metric.autostart": "AUTOSTART"
+  "services.metric.autostart": "AUTOSTART",
+  "services.status.initial_query": "Querying the FreeBSD service inventory…",
+  "services.metric.waiting": "Waiting for live data…",
+  "services.activity.observed_history": "OBSERVED CHANGE HISTORY",
+  "services.common.no_data": "No data"
 }
