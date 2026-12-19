@@ -12254,10 +12254,10 @@ readonly_ip_reputation_summary(const char *request, char *response,
     }
 
     n = snprintf(response, response_size,
-        "OK provider=multisource category=malicious listed=%u evaluated=%u errors=%u stale=%u unsupported=%u",
+        "OK provider=multisource category=malicious listed=%u evaluated=%u scope_listed=%u errors=%u stale=%u unsupported=%u",
         summary.listed_sources, summary.evaluated_sources,
-        summary.error_sources, summary.stale_sources,
-        summary.unsupported_sources);
+        summary.scope_listed_sources, summary.error_sources,
+        summary.stale_sources, summary.unsupported_sources);
     if (n < 0 || (size_t)n >= response_size)
         return -1;
     used = (size_t)n;
