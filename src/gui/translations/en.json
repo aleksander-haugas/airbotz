@@ -796,7 +796,7 @@
   "common.no": "No",
   "common.unknown": "unknown",
   "reputation.provider.unavailable_prefix": "Provider status unavailable: ",
-  "reputation.abuse.failed": "AbuseIPDB: lookup failed (%1). This does not mean the IP is clean.",
+  "reputation.abuse.failed": "AbuseIPDB: lookup failed (%1%2). This does not mean the IP is clean.",
   "reputation.abuse.result_prefix": "AbuseIPDB: ",
   "reputation.abuse.peer_summary": "AbuseIPDB %1/100 · %2 reports",
   "reputation.dronebl.listed": "DroneBL: IP listed (category %1).",
