@@ -947,5 +947,7 @@
   "settings.language.et": "Ests",
   "settings.language.nl": "Nederlands",
   "settings.language.fr": "Frans",
-  "settings.language.pt": "Portugees"
+  "settings.language.pt": "Portugees",
+  "settings.language.zh": "Chinees (vereenvoudigd)",
+  "settings.language.hi": "Hindi"
 }
