@@ -6,15 +6,38 @@
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\n", message); \
+        fprintf(stderr, "FAIL: %s\\n", message); \
         return 1; \
     } \
 } while (0)
 
+static const char *
+psbl_result_name(enum psbl_result result)
+{
+    switch (result) {
+    case PSBL_LISTED: return "LISTED";
+    case PSBL_NOT_LISTED: return "NOT_LISTED";
+    case PSBL_DNS_ERROR: return "DNS_ERROR";
+    case PSBL_INVALID_IP: return "INVALID_IP";
+    case PSBL_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    default: return "UNKNOWN";
+    }
+}
+
 int
-main(void)
+main(int argc, char **argv)
 {
     char query[128];
+
+    if (argc == 3 && strcmp(argv[1], "--live") == 0) {
+        enum psbl_result result = psbl_check(argv[2]);
+        printf("PSBL_RESULT=%s\\n", psbl_result_name(result));
+        return result == PSBL_LISTED || result == PSBL_NOT_LISTED ? 0 : 2;
+    }
+    if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--live PUBLIC_IPV4]\\n", argv[0]);
+        return 2;
+    }
 
     CHECK(psbl_build_query("8.8.4.4", query, sizeof(query)) == 0,
         "build public IPv4 query");
