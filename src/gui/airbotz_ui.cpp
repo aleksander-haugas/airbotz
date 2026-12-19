@@ -1578,9 +1578,9 @@ class AirBotzDashboard final : public QMainWindow {
             ipLookupTor->setText("Tor Project (Onionoo): consultando directorio local…");
             startTorDirectoryLookup(value,generation);
             if(!reputationPeerData.contains(value))
-                reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
-            reputationPeerData[value][1]="Consultando…";
-            reputationPeerData[value][2]="Consultando…";
+                reputationPeerData.insert(value,{value,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),"No consultado",uiText("reputation.peer.pending"),"Sin evaluar"});
+            reputationPeerData[value][1]=uiText("reputation.peer.querying");
+            reputationPeerData[value][2]=uiText("reputation.peer.querying");
             rebuildReputationPeerTable();
 
             if(!ipLookupNetworkAccess) ipLookupNetworkAccess=new QNetworkAccessManager(this);
@@ -1595,9 +1595,9 @@ class AirBotzDashboard final : public QMainWindow {
                     if(generation!=ipLookupGeneration) return;
                     if(error!=QNetworkReply::NoError) {
                         if(kind=="geo") {
-                            ipLookupGeo->setText("GeoIP: no disponible ("+reply->errorString()+")");
+                            ipLookupGeo->setText(uiText("reputation.geo.error_prefix")+reply->errorString()+")");
                         } else {
-                            ipLookupRdap->setText("RDAP: no disponible ("+reply->errorString()+")");
+                            ipLookupRdap->setText(uiText("reputation.rdap.error_prefix")+reply->errorString()+")");
                         }
                         return;
                     }
@@ -1611,7 +1611,7 @@ class AirBotzDashboard final : public QMainWindow {
                     const QJsonObject obj=doc.object();
                     if(kind=="geo") {
                         if(!obj.value("success").toBool(true)) {
-                            ipLookupGeo->setText("GeoIP: "+obj.value("message").toString(uiText("reputation.common.no_data")));
+                            ipLookupGeo->setText(uiText("reputation.geo.prefix")+obj.value("message").toString(uiText("reputation.common.no_data")));
                             return;
                         }
                         const QString country=obj.value("country").toString();
@@ -1631,8 +1631,8 @@ class AirBotzDashboard final : public QMainWindow {
                         ipLookupNetworkInfo->setText(QString(uiText("reputation.geo.network_summary"))
                             .arg(asn.isEmpty()?uiText("reputation.common.no_data"):asn,org.isEmpty()?uiText("reputation.common.no_data"):org,
                                  isp.isEmpty()?uiText("reputation.common.no_data"):isp,type.isEmpty()?uiText("reputation.common.no_data"):type));
-                        updateReputationPeerField(value,1,location.isEmpty()?"Sin datos":location);
-                        updateReputationPeerField(value,2,asn.isEmpty()?"ASN no disponible":("AS"+asn+" · "+(org.isEmpty()?isp:org)));
+                        updateReputationPeerField(value,1,location.isEmpty()?uiText("reputation.common.no_data_es"):location);
+                        updateReputationPeerField(value,2,asn.isEmpty()?uiText("reputation.geo.asn_unavailable"):("AS"+asn+" · "+(org.isEmpty()?isp:org)));
                     } else {
                         const QString name=obj.value("name").toString();
                         const QString handle=obj.value("handle").toString();
@@ -1644,7 +1644,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!handle.isEmpty()) parts<<handle;
                         if(!country.isEmpty()) parts<<country;
                         if(!start.isEmpty() || !end.isEmpty()) parts<<QString("%1 - %2").arg(start,end);
-                        ipLookupRdap->setText("RDAP: "+(parts.isEmpty()?QString(uiText("reputation.rdap.received")):parts.join(" · ")));
+                        ipLookupRdap->setText(uiText("reputation.rdap.prefix")+(parts.isEmpty()?QString(uiText("reputation.rdap.received")):parts.join(" · ")));
                     }
                 });
             };
@@ -1654,7 +1654,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(generation!=ipLookupGeneration) return;
                 const QStringList names=info.hostName().isEmpty()?QStringList():QStringList{info.hostName()};
                 ipLookupPtr->setText(info.error()==QHostInfo::NoError && !names.isEmpty()
-                    ?"DNS inverso: "+names.first():uiText("reputation.ptr.no_record"));
+                    ?uiText("reputation.ptr.prefix")+names.first():uiText("reputation.ptr.no_record"));
             });
             auto *whois=new QProcess(this);
             whois->setProgram("whois");
@@ -1683,7 +1683,7 @@ class AirBotzDashboard final : public QMainWindow {
                         selected<<trimmed;
                     if(selected.size()>=4) break;
                 }
-                ipLookupWhois->setText("WHOIS clásico: "+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
+                ipLookupWhois->setText(uiText("reputation.whois.prefix")+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
             });
             QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
                 if(generation!=ipLookupGeneration) return;
@@ -2367,7 +2367,7 @@ class AirBotzDashboard final : public QMainWindow {
             for(const QString &ip:currentRemoteIps) {
                 if(!reputationPeerData.contains(ip)) {
                     reputationPeerData.insert(ip,
-                        QStringList{ip,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
+                        QStringList{ip,uiText("reputation.peer.pending"),uiText("reputation.peer.pending"),"No consultado",uiText("reputation.peer.pending"),"Sin evaluar"});
                     reputationPeerFirstSeen.insert(ip,observedAt);
                 }
                 reputationPeerLastSeen.insert(ip,observedAt);
@@ -2407,7 +2407,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(!line.startsWith("OK schema=1")) {
                 
                 daemonStateLabel->setText("●  DAEMON NO DISPONIBLE");
-                networkContextValue->setText("Sin datos"); networkGatewayValue->setText("Sin datos");
+                networkContextValue->setText(uiText("reputation.common.no_data_es")); networkGatewayValue->setText(uiText("reputation.common.no_data_es"));
                 networkPacketsValue->setText("—"); networkFindingsValue->setText("—");
                 networkKernelValue->setText("—"); networkReadErrorsValue->setText("—");
                 networkLanHint->setText("No se pudo consultar el daemon; se muestran estados vacíos, no datos simulados.");
@@ -3712,7 +3712,7 @@ class AirBotzDashboard final : public QMainWindow {
         resourceChartLayout->addWidget(label("MAYOR CONSUMO DE CPU","font-size:10px;font-weight:800;color:#334155;"));
         for(int i=0;i<5;i++) {
             auto *resourceRow=new QHBoxLayout;
-            servicesResourceChartNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceChartNames[i]=label(uiText("reputation.common.no_data_es"),"font-size:9px;color:#64748b;");
             servicesResourceChartNames[i]->setMinimumWidth(92);
             resourceRow->addWidget(servicesResourceChartNames[i]);
             servicesResourceBars[i]=new QProgressBar;
@@ -3731,7 +3731,7 @@ class AirBotzDashboard final : public QMainWindow {
         resourceListLayout->addWidget(label("CONSUMO POR SERVICIO","font-size:10px;font-weight:800;color:#334155;"));
         for(int i=0;i<5;i++) {
             auto *resourceRow=new QHBoxLayout;
-            servicesResourceListNames[i]=label("Sin datos","font-size:9px;color:#64748b;");
+            servicesResourceListNames[i]=label(uiText("reputation.common.no_data_es"),"font-size:9px;color:#64748b;");
             servicesResourceListValues[i]=label("CPU — · RAM —","font-size:9px;font-weight:700;color:#334155;");
             resourceRow->addWidget(servicesResourceListNames[i],1);
             resourceRow->addWidget(servicesResourceListValues[i]);
@@ -4090,9 +4090,9 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesStartupBars[i]->setValue(0);
                 }
                 for(int i=0;i<5;i++) {
-                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceChartNames[i]->setText(uiText("reputation.common.no_data_es"));
                     servicesResourceBars[i]->setValue(0);
-                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListNames[i]->setText(uiText("reputation.common.no_data_es"));
                     servicesResourceListValues[i]->setText("CPU — · RAM —");
                 }
                 servicesResourceNote->setText("No hay métricas disponibles en esta consulta.");
@@ -4227,10 +4227,10 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesResourceListValues[i]->setText(
                         QString("CPU %1% · RAM %2").arg(entry.cpu,0,'f',1).arg(humanMemory(entry.rssKb)));
                 } else {
-                    servicesResourceChartNames[i]->setText("Sin datos");
+                    servicesResourceChartNames[i]->setText(uiText("reputation.common.no_data_es"));
                     servicesResourceBars[i]->setRange(0,100);
                     servicesResourceBars[i]->setValue(0);
-                    servicesResourceListNames[i]->setText("Sin datos");
+                    servicesResourceListNames[i]->setText(uiText("reputation.common.no_data_es"));
                     servicesResourceListValues[i]->setText("CPU — · RAM —");
                 }
             }
