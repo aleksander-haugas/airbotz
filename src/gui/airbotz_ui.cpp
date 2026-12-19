@@ -3646,7 +3646,7 @@ class AirBotzDashboard final : public QMainWindow {
         sv->setSpacing(12);
         auto *metrics = new QGridLayout;
         metrics->setSpacing(9);
-        const QStringList metricNames = {"SERVICIOS DETECTADOS","EN EJECUCIÓN","DETENIDOS","INICIO AUTOMÁTICO"};
+        const QStringList metricNames = {uiText("services.metric.detected"),uiText("services.metric.running"),uiText("services.metric.stopped"),uiText("services.metric.autostart")};
         const QStringList metricValues = {"—","—","—","—"};
         const QStringList metricHints = {"Esperando datos reales…","Esperando datos reales…","Esperando datos reales…","Esperando datos reales…"};
         for (int i=0;i<metricNames.size();++i) {
