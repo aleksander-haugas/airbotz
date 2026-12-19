@@ -2559,10 +2559,10 @@ class AirBotzDashboard final : public QMainWindow {
 
     void applyNetworkLanPage(const QByteArray &line) {
         if(!line.startsWith("OK schema=4")) {
-            networkLanSummary->setText("Inventario no disponible");
+            networkLanSummary->setText(uiText("network.lan.unavailable"));
             networkLanHint->setText(QString::fromUtf8(line));
             networkLanTable->clearContents(); networkLanTable->setRowCount(25);
-            networkPageLabel->setText("Página —"); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
+            networkPageLabel->setText(uiText("common.page_unknown")); networkPrevious->setEnabled(false); networkNext->setEnabled(false);
             return;
         }
         const auto x=ipcFields(line);
@@ -2575,14 +2575,14 @@ class AirBotzDashboard final : public QMainWindow {
         const qulonglong offline=x.value("lan_offline").toULongLong(&offOk);
         if(!offsetOk||!totalOk||!allOk||!ipsOk||!onOk||!offOk||offset>4096||total>4096||allTotal>4096||total>allTotal||ips>4096||
            online>allTotal||offline>allTotal||online+offline!=allTotal) {
-            networkLanHint->setText("Metadatos de inventario no válidos; respuesta descartada."); return;
+            networkLanHint->setText(uiText("network.lan.invalid_metadata")); return;
         }
         networkLanOffset=static_cast<size_t>(offset); networkLanTotal=static_cast<size_t>(total);
         networkOnlineValue->setText(QString::number(online)); networkOfflineValue->setText(QString::number(offline));
         networkIpRecordsValue->setText(QString::number(ips));
-        networkLanSummary->setText(QStringLiteral("%1 coincidencias de %2 MAC · %3 registros IP históricos")
+        networkLanSummary->setText(uiText("network.lan.match_summary")
             .arg(QString::number(total),QString::number(allTotal),QString::number(ips)));
-        networkLanHint->setText("Búsqueda global sobre el inventario persistente agrupado por MAC · filtros de solo lectura.");
+        networkLanHint->setText(uiText("network.lan.global_search_note"));
         networkLanTable->clearContents(); networkLanTable->setRowCount(25);
         const QStringList records=x.value("lan_records").split(QLatin1Char(';'),Qt::SkipEmptyParts);
         int row=0;
@@ -2606,7 +2606,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        networkPageLabel->setText(QStringLiteral("%1–%2 de %3 coincidencias · 25 por página")
+        networkPageLabel->setText(uiText("network.lan.page_summary")
             .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         networkPrevious->setEnabled(networkLanOffset>0);
@@ -2619,16 +2619,16 @@ class AirBotzDashboard final : public QMainWindow {
         const QString mac=networkLanTable->item(row,0)->text();
         static const QRegularExpression macPattern("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$");
         if(!macPattern.match(mac).hasMatch()) {
-            networkHistoryStatus->setText("MAC no válida; consulta cancelada.");
+            networkHistoryStatus->setText(uiText("network.history.invalid_mac"));
             return;
         }
         selectedNetworkMac=mac;
         networkHistoryOffset=0;
         networkHistoryTotal=0;
-        networkHistoryStatus->setText(QStringLiteral("Consultando historial de %1…").arg(mac));
+        networkHistoryStatus->setText(uiText("network.history.querying_mac").arg(mac));
         networkHistoryTable->clearContents();
         networkHistoryTable->setRowCount(25);
-        networkHistoryPageLabel->setText("Cargando historial…");
+        networkHistoryPageLabel->setText(uiText("network.history.loading"));
         historyPrevious->setEnabled(false);
         historyNext->setEnabled(false);
         networkHistoryDialog->show();
@@ -2657,12 +2657,12 @@ class AirBotzDashboard final : public QMainWindow {
         const qulonglong total=x.value("device_records").toULongLong(&totalOk);
         if(!offsetOk||!totalOk||offset>4096||total>4096||
            x.value("device_mac")!=selectedNetworkMac) {
-            networkHistoryStatus->setText("Metadatos del historial no válidos; respuesta descartada.");
+            networkHistoryStatus->setText(uiText("network.history.invalid_metadata"));
             return;
         }
         networkHistoryOffset=static_cast<size_t>(offset);
         networkHistoryTotal=static_cast<size_t>(total);
-        networkHistoryStatus->setText(QStringLiteral("Historial observado para %1 · %2 registros")
+        networkHistoryStatus->setText(uiText("network.history.observed_summary")
             .arg(selectedNetworkMac,QString::number(total)));
         networkHistoryTable->clearContents();
         networkHistoryTable->setRowCount(25);
@@ -2694,7 +2694,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        networkHistoryPageLabel->setText(QStringLiteral("%1–%2 de %3 registros")
+        networkHistoryPageLabel->setText(uiText("network.history.page_summary")
             .arg(total==0?QStringLiteral("0"):QString::number(offset+1),
                  QString::number(offset+static_cast<qulonglong>(row)),QString::number(total)));
         historyPrevious->setEnabled(networkHistoryOffset>0);
