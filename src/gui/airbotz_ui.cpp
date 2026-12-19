@@ -570,18 +570,17 @@ class AirBotzDashboard final : public QMainWindow {
             summaryGatewayStatus->setText(gatewayIp.isEmpty()
                 ?summaryGatewayState:QString("%1 · %2").arg(summaryGatewayState,gatewayIp));
             summaryCaptureState=capture;
-            summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
-                capture=="DEGRADED"?"DEGRADADA":
-                capture=="DISABLED"?"DESACTIVADA":"NO DISPONIBLE");
+            summaryCaptureStatus->setText(capture=="ACTIVE"?uiText("status.active"):
+                capture=="DEGRADED"?uiText("status.degraded"):
+                capture=="DISABLED"?uiText("status.disabled"):uiText("status.unavailable"));
             summaryDaemonStatus->setText(uiText("status.connected"));
             summarySshStatus->setText(summarySshSourceState=="AVAILABLE"?
-                QString("%1 fallos · %2 detecciones%3")
-                    .arg(sshFailures).arg(summarySshDetections)
-                    .arg(summarySshPartial?QStringLiteral(" · PARCIAL"):QString()):
-                "FUENTE NO DISPONIBLE");
-            summaryPfStatus->setText(summaryPfState=="ENABLED"?"ACTIVO":
-                summaryPfState=="DISABLED"?"DESACTIVADO":
-                summaryPfState=="NOT-CONFIGURED"?"NO CONFIGURADO":"NO DISPONIBLE");
+                uiText("home.ssh_status").arg(sshFailures).arg(summarySshDetections)
+                    .arg(summarySshPartial?uiText("home.partial_suffix_short"):QString()):
+                uiText("home.source_unavailable"));
+            summaryPfStatus->setText(summaryPfState=="ENABLED"?uiText("status.active"):
+                summaryPfState=="DISABLED"?uiText("status.disabled"):
+                summaryPfState=="NOT-CONFIGURED"?uiText("status.not_configured"):uiText("status.unavailable"));
             updateDashboardAttention();
         });
 
@@ -1314,7 +1313,7 @@ class AirBotzDashboard final : public QMainWindow {
             (const QString &action) {
                 const QString source=selectedFeedId();
                 if(source.isEmpty()) {
-                    adminStatus->setText("Selecciona una fuente");
+                    adminStatus->setText(uiText("admin.select_source_first"));
                     return;
                 }
                 requestFeedAdmin(QString("FEED_TRANSITION|%1|%2|v1")
@@ -4967,9 +4966,9 @@ public:
                 background:#f8fafc;
             }
         )");
-        securityTabs->addTab(auditPage(),tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),"Auditoría");
-        securityTabs->addTab(vulnerabilityPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),"Vulnerabilidades");
-        securityTabs->addTab(integrityPage(),tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),"Integridad");
+        securityTabs->addTab(auditPage(),tabIcon(QStyle::SP_DialogApplyButton,QColor("#2563eb")),uiText("security.tab.audit"));
+        securityTabs->addTab(vulnerabilityPage(),tabIcon(QStyle::SP_MessageBoxWarning,QColor("#dc2626")),uiText("security.tab.vulnerabilities"));
+        securityTabs->addTab(integrityPage(),tabIcon(QStyle::SP_FileDialogContentsView,QColor("#15803d")),uiText("security.tab.integrity"));
         securityLayout->addWidget(securityTabs);
         pages->addWidget(securityPage);
 
