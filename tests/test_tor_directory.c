@@ -37,6 +37,21 @@ main(void)
     CHECK(found_v6, "retain public IPv6 relay address");
     CHECK(found_exit, "mark exit address even when also OR address");
     CHECK(found_non_exit, "retain non-exit relay address");
+    {
+        int is_exit = 0;
+        CHECK(tor_directory_lookup(addresses, count, "8.8.8.8",
+            &is_exit) == 1 && is_exit,
+            "identify IPv4 Tor exit address");
+        CHECK(tor_directory_lookup(addresses, count,
+            "2606:4700:4700::1111", &is_exit) == 1 && !is_exit,
+            "identify IPv6 Tor relay address");
+        CHECK(tor_directory_lookup(addresses, count, "4.2.2.2",
+            &is_exit) == 0, "identify IP absent from Tor directory");
+        CHECK(tor_directory_lookup(addresses, count, "192.0.2.1",
+            &is_exit) == -1, "reject non-public IP lookup");
+        CHECK(tor_directory_lookup(addresses, count, "not-an-ip",
+            &is_exit) == -1, "reject malformed IP lookup");
+    }
     count = 99;
     CHECK(tor_directory_parse("{\"relays\":[]}", 13, addresses, 8,
         &count) != 0 && count == 0, "reject empty relay directory");
