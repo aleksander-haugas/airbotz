@@ -28,6 +28,7 @@
 #include "spamcop_worker.h"
 #include "dronebl_worker.h"
 #include "psbl_worker.h"
+#include "uceprotect_worker.h"
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
@@ -91,6 +92,7 @@ static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
 static int dronebl_worker_ready;
 static int psbl_worker_ready;
+static int uceprotect_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
 static struct ip_rep_feed_recovery ip_rep_feed_recovery;
 static int ip_rep_feed_recovery_ready;
@@ -101,10 +103,12 @@ static size_t ip_rep_feed_cursor;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_dronebl_cursor[STORAGE_IP_LEN];
 static char ip_rep_psbl_cursor[STORAGE_IP_LEN];
+static char ip_rep_uceprotect_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
 static time_t ip_rep_dronebl_last_dispatch;
 static time_t ip_rep_psbl_last_dispatch;
+static time_t ip_rep_uceprotect_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
 static long ip_rep_abuseipdb_quota_limit;
 static long ip_rep_abuseipdb_quota_remaining;
@@ -13531,10 +13535,12 @@ core_init(const char *path)
     ip_rep_spamcop_cursor[0] = '\0';
     ip_rep_dronebl_cursor[0] = '\0';
     ip_rep_psbl_cursor[0] = '\0';
+    ip_rep_uceprotect_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
     ip_rep_dronebl_last_dispatch = 0;
     ip_rep_psbl_last_dispatch = 0;
+    ip_rep_uceprotect_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
     ip_rep_abuseipdb_quota_limit = 0;
     ip_rep_abuseipdb_quota_remaining = 0;
@@ -13552,6 +13558,7 @@ core_init(const char *path)
     spamcop_worker_ready = 0;
     dronebl_worker_ready = 0;
     psbl_worker_ready = 0;
+    uceprotect_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -13798,6 +13805,12 @@ core_init(const char *path)
             return -1;
         }
         psbl_worker_ready = 1;
+        if (uceprotect_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous UCEPROTECT worker");
+            core_shutdown();
+            return -1;
+        }
+        uceprotect_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -13931,6 +13944,10 @@ core_shutdown(void)
     if (spamcop_worker_ready) {
         spamcop_worker_shutdown();
         spamcop_worker_ready = 0;
+    }
+    if (uceprotect_worker_ready) {
+        uceprotect_worker_shutdown();
+        uceprotect_worker_ready = 0;
     }
     if (psbl_worker_ready) {
         psbl_worker_shutdown();
