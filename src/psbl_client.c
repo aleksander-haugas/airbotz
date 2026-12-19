@@ -96,7 +96,7 @@ psbl_query_name(struct __res_state *state, const char *query)
         if (ns_parserr(&message, ns_s_an, i, &record) < 0 ||
             ns_rr_type(record) != ns_t_a ||
             ns_rr_class(record) != ns_c_in ||
-            strcasecmp(ns_rr_name(record), query) != 0 ||
+            !psbl_dns_name_equal(ns_rr_name(record), query) ||
             ns_rr_rdlen(record) != sizeof(returned))
             return -1;
         memcpy(&returned.s_addr, ns_rr_rdata(record), sizeof(returned.s_addr));
