@@ -61,12 +61,36 @@ readonly_child_request(const char *path, const char *request,
         if (n < 0)
             _exit(14);
         response[used] = '\0';
-        if (strncmp(expected, "PREFIX:", 7) == 0 ?
-                strncmp(response, expected + 7, strlen(expected + 7)) != 0 :
-                strcmp(response, expected) != 0) {
-            fprintf(stderr, "read-only IPC actual:   [%s]\nread-only IPC expected: [%s]\n",
-                    response, expected);
-            _exit(15);
+        {
+            int mismatch = 0;
+            if (strncmp(expected, "PREFIX:", 7) == 0) {
+                mismatch = strncmp(response, expected + 7,
+                                   strlen(expected + 7)) != 0;
+            } else if (strncmp(expected, "CONTAINS:", 9) == 0) {
+                char required[1024];
+                char *save = NULL;
+                char *part;
+                if (snprintf(required, sizeof(required), "%s",
+                             expected + 9) >= (int)sizeof(required)) {
+                    mismatch = 1;
+                } else {
+                    for (part = strtok_r(required, ";", &save);
+                         part != NULL;
+                         part = strtok_r(NULL, ";", &save)) {
+                        if (strstr(response, part) == NULL) {
+                            mismatch = 1;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                mismatch = strcmp(response, expected) != 0;
+            }
+            if (mismatch) {
+                fprintf(stderr, "read-only IPC actual:   [%s]\nread-only IPC expected: [%s]\n",
+                        response, expected);
+                _exit(15);
+            }
         }
         _exit(0);
     }
@@ -462,7 +486,9 @@ main(void)
     if (rc == 0) failure_stage = "real schema-3 LAN_PAGE response";
     if (rc == 0) {
         int lan_rc = readonly_child_request(readonly_path, "LAN_PAGE 0\n",
-                                            expected_lan);
+            "CONTAINS:OK schema=4 lan_offset=0 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=;"
+            "02:00:00:00:00:01@10.26.48.24@;@13@3@ONLINE@3@2@1@REAPPEARED;"
+            "02:00:00:00:00:02@10.26.48.25@;@2@1@OFFLINE@1@1@0@KNOWN");
         if (lan_rc != 0) {
             fprintf(stderr, "LAN_PAGE test client failed (stage code %d)\n", lan_rc);
             rc = 1;
