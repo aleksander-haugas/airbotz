@@ -2422,7 +2422,7 @@ class AirBotzDashboard final : public QMainWindow {
             const QString gw=x.value("arp_gateway_ip");
             const QString gwState=x.value("arp_gateway_state");
             networkGatewayValue->setText(gw.isEmpty()?uiText("network.value.unavailable"):
-                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?QStringLiteral(uiText("network.value.unknown_state")):gwState));
+                QStringLiteral("%1 · %2").arg(gw,gwState.isEmpty()?uiText("network.value.unknown_state"):gwState));
             networkPacketsValue->setText(x.value("network_packets","—"));
             networkFindingsValue->setText(x.value("network_scan_findings","—"));
             networkKernelValue->setText(x.value("network_kernel_dropped","—"));
