@@ -10,6 +10,12 @@ static const struct ip_rep_source sources[] = {
         "spamcop_scbl", 900, 1
     },
     {
+        "dronebl", "DroneBL", "DroneBL",
+        "Direct DNSBL query: dnsbl.dronebl.org",
+        IP_REP_SOURCE_DNSBL, IP_REP_CATEGORY_MALICIOUS,
+        "dronebl", 900, 1
+    },
+    {
         "abuseipdb", "AbuseIPDB", "AbuseIPDB",
         "Direct AbuseIPDB HTTPS API",
         IP_REP_SOURCE_HTTP_API, IP_REP_CATEGORY_REPUTATION,
