@@ -14,7 +14,7 @@ typedef unsigned long u_long;
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\\n", message); \
+        fprintf(stderr, "FAIL: %s\n", message); \
         return 1; \
     } \
 } while (0)
@@ -42,15 +42,15 @@ trace_query(struct __res_state *state, const char *name)
     length = res_nquery(state, name, ns_c_in, ns_t_a,
         answer, (int)sizeof(answer));
     if (length < 0) {
-        printf("TRACE name=%s length=%d res_h_errno=%d\\n",
+        printf("TRACE name=%s length=%d res_h_errno=%d\n",
             name, length, state->res_h_errno);
         return;
     }
     if (ns_initparse(answer, length, &message) < 0) {
-        printf("TRACE name=%s length=%d parse=ERROR\\n", name, length);
+        printf("TRACE name=%s length=%d parse=ERROR\n", name, length);
         return;
     }
-    printf("TRACE name=%s length=%d rcode=%d answers=%d\\n",
+    printf("TRACE name=%s length=%d rcode=%d answers=%d\n",
         name, length, ns_msg_getflag(message, ns_f_rcode),
         ns_msg_count(message, ns_s_an));
 }
@@ -62,7 +62,7 @@ main(int argc, char **argv)
 
     if (argc == 3 && strcmp(argv[1], "--live") == 0) {
         enum psbl_result result = psbl_check(argv[2]);
-        printf("PSBL_RESULT=%s\\n", psbl_result_name(result));
+        printf("PSBL_RESULT=%s\n", psbl_result_name(result));
         return result == PSBL_LISTED || result == PSBL_NOT_LISTED ? 0 : 2;
     }
     if (argc == 3 && strcmp(argv[1], "--trace") == 0) {
@@ -81,11 +81,11 @@ main(int argc, char **argv)
         trace_query(&state, "1.0.0.127.psbl.surriel.com.");
         trace_query(&state, target);
         res_ndestroy(&state);
-        printf("PSBL_RESULT=%s\\n", psbl_result_name(psbl_check(argv[2])));
+        printf("PSBL_RESULT=%s\n", psbl_result_name(psbl_check(argv[2])));
         return 0;
     }
     if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--live PUBLIC_IPV4 | --trace PUBLIC_IPV4]\\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--live PUBLIC_IPV4 | --trace PUBLIC_IPV4]\n", argv[0]);
         return 2;
     }
 
