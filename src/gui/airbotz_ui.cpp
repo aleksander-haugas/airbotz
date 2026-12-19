@@ -1093,8 +1093,8 @@ class AirBotzDashboard final : public QMainWindow {
         };
         addReputationMetric(0,uiText("reputation.metric.evaluated"),"0",uiText("reputation.metric.session_hint"),"#2563eb");
         addReputationMetric(1,uiText("reputation.metric.dnsbl"),"—",uiText("reputation.metric.pending"),"#dc2626");
-        addReputationMetric(2,uiText("reputation.metric.tor"),"—","Integración pendiente","#7c3aed");
-        addReputationMetric(3,uiText("reputation.metric.i2p"),"—","Integración pendiente","#0f766e");
+        addReputationMetric(2,uiText("reputation.metric.tor"),"—",uiText("reputation.metric.pending"),"#7c3aed");
+        addReputationMetric(3,uiText("reputation.metric.i2p"),"—",uiText("reputation.metric.pending"),"#0f766e");
         reputationLayout->addLayout(reputationMetrics);
 
         auto *feedPanel=panel();
@@ -1506,7 +1506,7 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupPtr=label("DNS inverso: pendiente","font-size:10px;color:#536176;");
         ipLookupWhois=label("WHOIS clásico: pendiente","font-size:10px;color:#536176;");
         ipLookupAbuseIpdb=label("AbuseIPDB: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        ipLookupSpamhaus=label("Spamhaus DQS: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupSpamhaus=label(uiText("reputation.spamhaus.paused"),"font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupSpamcop=label("SpamCop SCBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupDronebl=label("DroneBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupPsbl=label("PSBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
