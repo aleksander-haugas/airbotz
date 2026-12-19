@@ -22,6 +22,24 @@ static const struct ip_rep_source sources[] = {
         "psbl", 900, 1
     },
     {
+        "uceprotect_l1", "UCEPROTECT Level 1", "UCEPROTECT",
+        "Direct DNSBL query: dnsbl-1.uceprotect.net (individual IPv4)",
+        IP_REP_SOURCE_DNSBL, IP_REP_CATEGORY_MALICIOUS,
+        "uceprotect", 21600, 1
+    },
+    {
+        "uceprotect_l2", "UCEPROTECT Level 2", "UCEPROTECT",
+        "Direct DNSBL query: dnsbl-2.uceprotect.net (network allocation)",
+        IP_REP_SOURCE_DNSBL, IP_REP_CATEGORY_MALICIOUS,
+        "uceprotect", 21600, 1
+    },
+    {
+        "uceprotect_l3", "UCEPROTECT Level 3", "UCEPROTECT",
+        "Direct DNSBL query: dnsbl-3.uceprotect.net (ASN scope)",
+        IP_REP_SOURCE_DNSBL, IP_REP_CATEGORY_MALICIOUS,
+        "uceprotect", 21600, 1
+    },
+    {
         "abuseipdb", "AbuseIPDB", "AbuseIPDB",
         "Direct AbuseIPDB HTTPS API",
         IP_REP_SOURCE_HTTP_API, IP_REP_CATEGORY_REPUTATION,
