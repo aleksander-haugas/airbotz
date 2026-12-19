@@ -26,6 +26,7 @@
 #include "abuseipdb_worker.h"
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
+#include "dronebl_worker.h"
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
@@ -87,6 +88,7 @@ static int feed_admin_ipc_ready;
 static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
+static int dronebl_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
 static struct ip_rep_feed_recovery ip_rep_feed_recovery;
 static int ip_rep_feed_recovery_ready;
@@ -95,8 +97,10 @@ static struct timespec ip_rep_feed_last_tick;
 static int ip_rep_feed_tick_started;
 static size_t ip_rep_feed_cursor;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
+static char ip_rep_dronebl_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
+static time_t ip_rep_dronebl_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
 static long ip_rep_abuseipdb_quota_limit;
 static long ip_rep_abuseipdb_quota_remaining;
@@ -12844,7 +12848,42 @@ ip_reputation_scheduler_poll_pending(void)
         int terminal = 0;
         int persisted = 0;
 
-        if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
+        if (strcmp(source_id, "dronebl") == 0 && dronebl_worker_ready) {
+            struct dronebl_job_result result;
+            int status_rc = dronebl_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 &&
+                    result.state != DRONEBL_JOB_NOT_FOUND) ||
+                result.state == DRONEBL_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == DRONEBL_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+                logger_log("WARN",
+                    "Scheduled DroneBL result missing for %s; retry deferred",
+                    address);
+            } else if (result.completed_at > 0) {
+                const char *status = NULL;
+                switch (result.state) {
+                case DRONEBL_JOB_LISTED: status = "LISTED"; break;
+                case DRONEBL_JOB_NOT_LISTED: status = "NOT_LISTED"; break;
+                case DRONEBL_JOB_DNS_ERROR: status = "ERROR"; break;
+                case DRONEBL_JOB_UNSUPPORTED_IP: status = "UNSUPPORTED"; break;
+                default: status = "ERROR"; break;
+                }
+                terminal = 1;
+                persisted = ip_rep_history_record(address, source_id,
+                    status, result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
             struct spamcop_job_result result;
             int status_rc = spamcop_worker_status(address, &result);
             if (status_rc < 0 ||
@@ -13030,7 +13069,9 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
         return;
     }
-    if (strcmp(source_id, "spamcop_scbl") == 0)
+    if (strcmp(source_id, "dronebl") == 0)
+        request_rc = dronebl_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "spamcop_scbl") == 0)
         request_rc = spamcop_worker_request(batch.ips[0]);
     else if (strcmp(source_id, "abuseipdb") == 0)
         request_rc = abuseipdb_worker_request(batch.ips[0]);
@@ -13264,6 +13305,10 @@ static void
 ip_reputation_scheduler_tick(void)
 {
     ip_reputation_scheduler_poll_pending();
+    ip_reputation_scheduler_dispatch("dronebl",
+        ip_rep_dronebl_cursor, sizeof(ip_rep_dronebl_cursor),
+        dronebl_worker_ready, &ip_rep_dronebl_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
     ip_reputation_scheduler_dispatch("spamcop_scbl",
         ip_rep_spamcop_cursor, sizeof(ip_rep_spamcop_cursor),
         spamcop_worker_ready, &ip_rep_spamcop_last_dispatch,
@@ -13296,8 +13341,10 @@ core_init(const char *path)
     memset(&ip_rep_feed_last_tick, 0, sizeof(ip_rep_feed_last_tick));
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
+    ip_rep_dronebl_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
+    ip_rep_dronebl_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
     ip_rep_abuseipdb_quota_limit = 0;
     ip_rep_abuseipdb_quota_remaining = 0;
@@ -13546,6 +13593,12 @@ core_init(const char *path)
             return -1;
         }
         spamcop_worker_ready = 1;
+        if (dronebl_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous DroneBL worker");
+            core_shutdown();
+            return -1;
+        }
+        dronebl_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -13679,6 +13732,10 @@ core_shutdown(void)
     if (spamcop_worker_ready) {
         spamcop_worker_shutdown();
         spamcop_worker_ready = 0;
+    }
+    if (dronebl_worker_ready) {
+        dronebl_worker_shutdown();
+        dronebl_worker_ready = 0;
     }
     if (ipc_ready) {
         ipc_shutdown();
