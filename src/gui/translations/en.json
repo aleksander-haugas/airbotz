@@ -889,5 +889,7 @@
   "home.integrity.verified_changes": "Verification: %1 changes detected",
   "home.integrity.status_clean": "VERIFIED · %1 objects · NO CHANGES",
   "home.integrity.status_changes": "CHANGES · %1 · %2 objects",
-  "security.vuln.page": "%1–%2 of %3 relationships · 25 per page"
+  "security.vuln.page": "%1–%2 of %3 relationships · 25 per page",
+  "common.demo_fictitious": "DEMO · FICTIONAL DATA",
+  "common.demo_disclaimer": "Visual example: does not represent this device's actual state."
 }
