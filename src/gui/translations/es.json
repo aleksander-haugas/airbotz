@@ -322,5 +322,15 @@
   "reputation.store.save_error_prefix": "No se pudo guardar el registro local de reputación: ",
   "reputation.store.read_error_prefix": "No se pudo leer el registro local de reputación: ",
   "reputation.store.too_large": "El registro local de reputación supera el límite de seguridad; no se ha cargado.",
-  "reputation.store.invalid": "El registro local de reputación no tiene un formato válido; se conserva sin sobrescribir."
+  "reputation.store.invalid": "El registro local de reputación no tiene un formato válido; se conserva sin sobrescribir.",
+  "reputation.geo.error_prefix": "GeoIP: no disponible (",
+  "reputation.rdap.error_prefix": "RDAP: no disponible (",
+  "reputation.geo.prefix": "GeoIP: ",
+  "reputation.rdap.prefix": "RDAP: ",
+  "reputation.whois.prefix": "WHOIS clásico: ",
+  "reputation.ptr.prefix": "DNS inverso: ",
+  "reputation.common.no_data_es": "Sin datos",
+  "reputation.geo.asn_unavailable": "ASN no disponible",
+  "reputation.peer.pending": "Pendiente",
+  "reputation.peer.querying": "Consultando…"
 }
