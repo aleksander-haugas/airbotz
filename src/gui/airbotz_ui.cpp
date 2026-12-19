@@ -2862,9 +2862,9 @@ class AirBotzDashboard final : public QMainWindow {
                     count-static_cast<qulonglong>(auditRows.size()):0);
             renderAuditRows();
             auditStateLabel->setText(unreadable>0?
-                QStringLiteral(uiText("security.audit.partial_summary"))
+                uiText("security.audit.partial_summary")
                     .arg(total).arg(unreadable):
-                QStringLiteral(uiText("security.audit.summary"))
+                uiText("security.audit.summary")
                     .arg(total));
             auditReload->setEnabled(true);
         },262144);
@@ -2954,7 +2954,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditDetailSummary->setText(d.at(4));
         auditDetailEvidence->setText(d.at(5));
         auditDetailRecommendation->setText(d.at(6));
-        auditDetailMeta->setText(QStringLiteral(uiText("security.audit.meta"))
+        auditDetailMeta->setText(uiText("security.audit.meta")
             .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
     }
 
@@ -3144,7 +3144,7 @@ class AirBotzDashboard final : public QMainWindow {
             integrityFilesValue->setText(QString::number(files));
             integrityDirectoriesValue->setText(QString::number(dirs));
             integritySymlinksValue->setText(QString::number(links));
-            integrityOtherValue->setText(QStringLiteral(uiText("security.integrity.other_summary"))
+            integrityOtherValue->setText(uiText("security.integrity.other_summary")
                 .arg(other).arg(x.value("integrity_policy","—"),x.value("integrity_roots","—")));
             integrityStateLabel->setText(uiText("security.integrity.available"));
             requestIpcStream("INTEGRITY_RESULT",[this,generation](const QByteArray &report) {
@@ -3312,7 +3312,7 @@ class AirBotzDashboard final : public QMainWindow {
             vulnEpssValue->setText(QString::number(epss));
             const QString kevState=x.value("kev_catalog","unavailable");
             const QString epssState=x.value("epss_catalog","unavailable");
-            vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.summary"))
+            vulnStateLabel->setText(uiText("security.vuln.summary")
                 .arg(affected).arg(kevState,epssState).arg(lower));
             loadVulnerabilityBatch(generation,0);
         });
@@ -3350,7 +3350,7 @@ class AirBotzDashboard final : public QMainWindow {
                         r.value("topic"),r.value("description")});
                 }
                 const size_t received=static_cast<size_t>(vulnAllRows.size());
-                vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.progress"))
+                vulnStateLabel->setText(uiText("security.vuln.progress")
                     .arg(received).arg(vulnSourceTotal)
                     .arg(vulnSourceTotal?static_cast<qulonglong>(received*100/vulnSourceTotal):100));
                 const size_t next=offset+50;
@@ -3359,11 +3359,11 @@ class AirBotzDashboard final : public QMainWindow {
                     return;
                 }
                 if(vulnAllRows.size()!=static_cast<qsizetype>(vulnSourceTotal)) {
-                    vulnStateLabel->setText(QStringLiteral(uiText("security.vuln.incomplete"))
+                    vulnStateLabel->setText(uiText("security.vuln.incomplete")
                         .arg(vulnAllRows.size()).arg(vulnSourceTotal));
                     vulnReload->setEnabled(true); return;
                 }
-                vulnStateLabel->setText(vulnStateLabel->text()+QStringLiteral(uiText("security.vuln.loaded_suffix"))
+                vulnStateLabel->setText(vulnStateLabel->text()+uiText("security.vuln.loaded_suffix")
                     .arg(vulnAllRows.size()));
                 filterVulnerabilityRows();
                 vulnReload->setEnabled(true);
