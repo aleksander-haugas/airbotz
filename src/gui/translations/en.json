@@ -927,5 +927,19 @@
   "reputation.state.inconclusive_detail": "Inconclusive (%1)",
   "reputation.uce.peer.l1_listed": "L1: IP listed",
   "reputation.uce.peer.all_not_listed": "L1/L2/L3: not listed",
-  "reputation.uce.peer.aggregate_listed": "IP not listed in L1; aggregate network/ASN listed"
+  "reputation.uce.peer.aggregate_listed": "IP not listed in L1; aggregate network/ASN listed",
+  "reputation.feed.approval.reviewed": "Reviewed",
+  "reputation.feed.approval.download_approved": "Download approved",
+  "reputation.feed.approval.reputation_approved": "Reputation approved",
+  "reputation.feed.approval.suspended": "Suspended",
+  "reputation.feed.approval.unreviewed": "Unreviewed",
+  "reputation.feed.cycle.success": "Successful",
+  "reputation.feed.cycle.retry": "Retry pending",
+  "reputation.feed.cycle.blocked": "Blocked",
+  "reputation.feed.cycle.invalid": "Invalid",
+  "reputation.feed.cycle.never": "Never run",
+  "reputation.feed.snapshot.absent": "Absent",
+  "reputation.feed.snapshot.valid": "Valid",
+  "reputation.feed.snapshot.invalid": "Invalid",
+  "reputation.feed.snapshot.not_authorized": "Not authorized"
 }
