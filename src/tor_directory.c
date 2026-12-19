@@ -272,3 +272,34 @@ tor_directory_parse(const void *json, size_t json_length,
     *address_count = count;
     return 0;
 }
+
+int
+tor_directory_lookup(const struct tor_directory_address *addresses,
+    size_t address_count, const char *address, int *is_exit)
+{
+    char normalized[46];
+    struct in_addr v4;
+    struct in6_addr v6;
+    size_t i;
+
+    if (is_exit) *is_exit = 0;
+    if ((!addresses && address_count != 0) || !address)
+        return -1;
+    if (inet_pton(AF_INET, address, &v4) == 1) {
+        if (!abuseipdb_public_ip_valid(address) ||
+            !inet_ntop(AF_INET, &v4, normalized, sizeof(normalized)))
+            return -1;
+    } else if (inet_pton(AF_INET6, address, &v6) == 1) {
+        if (!valid_public_address(address, normalized))
+            return -1;
+    } else {
+        return -1;
+    }
+    for (i = 0; i < address_count; i++) {
+        if (strcmp(addresses[i].address, normalized) == 0) {
+            if (is_exit) *is_exit = addresses[i].is_exit != 0;
+            return 1;
+        }
+    }
+    return 0;
+}
