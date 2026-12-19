@@ -2073,6 +2073,93 @@ storage_save_ip_reputation_feed_snapshot(const char *source_id,
     return atomic_writer(name, write_ip_reputation_feed_snapshot, &snapshot);
 }
 
+
+struct tor_directory_cache_data {
+    const void *bytes;
+    size_t length;
+};
+
+static int
+write_tor_directory_cache(FILE *f, const void *data)
+{
+    const struct tor_directory_cache_data *cache = data;
+    if (!f || !cache || !cache->bytes || cache->length == 0 ||
+        cache->length > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES)
+        return -1;
+    return fwrite(cache->bytes, 1, cache->length, f) == cache->length ? 0 : -1;
+}
+
+int
+storage_save_tor_directory_cache(const void *data, size_t length)
+{
+    struct tor_directory_cache_data cache;
+    if (!data || length == 0 ||
+        length > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES) {
+        errno = EINVAL;
+        return -1;
+    }
+    cache.bytes = data;
+    cache.length = length;
+    return atomic_writer("tor_directory.cache", write_tor_directory_cache, &cache);
+}
+
+int
+storage_load_tor_directory_cache(const void *data, size_t capacity, size_t *length)
+{
+    struct stat st;
+    unsigned char extra;
+    size_t used = 0;
+    int fd, saved;
+    if (!data || capacity == 0 || !length) {
+        errno = EINVAL;
+        return -1;
+    }
+    *length = 0;
+    fd = secure_file("tor_directory.cache", 0);
+    if (fd < 0) return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        (uintmax_t)st.st_size > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES ||
+        (uintmax_t)st.st_size > capacity) {
+        saved = errno ? errno : EINVAL;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    while (used < (size_t)st.st_size) {
+        ssize_t got = read(fd, (unsigned char *)data + used,
+            (size_t)st.st_size - used);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) {
+            saved = got == 0 ? EIO : errno;
+            (void)close(fd);
+            errno = saved;
+            return -1;
+        }
+        used += (size_t)got;
+    }
+    if (read(fd, &extra, 1) != 0) {
+        saved = errno ? errno : EIO;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    if (close(fd) != 0) return -1;
+    *length = used;
+    return 0;
+}
+
+int
+storage_load_tor_directory_cache_optional(void *data, size_t capacity, size_t *length)
+{
+    int rc;
+    if (length) *length = 0;
+    errno = 0;
+    rc = storage_load_tor_directory_cache(data, capacity, length);
+    if (rc == 0) return 0;
+    if (errno == ENOENT) return 1;
+    return -1;
+}
+
 int
 storage_load_ip_reputation_feed_snapshot(const char *source_id, void *data,
                                          size_t capacity, size_t *length)
