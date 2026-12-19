@@ -435,14 +435,14 @@ main(void)
     if (rc == 0) failure_stage = "read-only multisource reputation summary";
     if (rc == 0 &&
         (readonly_child_request(readonly_path,
-             "IP_REPUTATION_SUMMARY 8.8.8.8\\n",
+             "IP_REPUTATION_SUMMARY 8.8.8.8\n",
              "CONTAINS:OK provider=multisource category=malicious listed=0 evaluated=0 errors=0 stale=0 unsupported=0;spamcop_scbl=NEVER;dronebl=NEVER;psbl=NEVER;uceprotect_l1=NEVER;uceprotect_l2=NEVER;uceprotect_l3=NEVER;abuseipdb=NEVER") != 0 ||
          readonly_child_request(readonly_path,
-             "IP_REPUTATION_SUMMARY 2606:4700:4700::1111\\n",
+             "IP_REPUTATION_SUMMARY 2606:4700:4700::1111\n",
              "PREFIX:OK provider=multisource category=malicious listed=0 evaluated=0") != 0 ||
          readonly_child_request(readonly_path,
-             "IP_REPUTATION_SUMMARY invalid\\n",
-             "ERROR invalid IP reputation summary address\\n") != 0))
+             "IP_REPUTATION_SUMMARY invalid\n",
+             "ERROR invalid IP reputation summary address\n") != 0))
         rc = 1;
 
     /* PF_RULES_PAGE returns a real parsed rule snapshot from an isolated pfctl fixture. */
