@@ -736,10 +736,10 @@ class AirBotzDashboard final : public QMainWindow {
         iv->addWidget(label(subtitle, "font-size:12px;color:#8491a5;"));
         v->addWidget(intro);
         auto *tools = new QHBoxLayout;
-        auto *search = new QLineEdit; search->setPlaceholderText("Buscar en los datos simulados…"); search->setMaximumWidth(360);
-        auto *filter = new QComboBox; filter->addItems({"Todos los estados","Activos","En revisión","Informativos"}); filter->setMaximumWidth(190);
+        auto *search = new QLineEdit; search->setPlaceholderText(uiText("demo.search")); search->setMaximumWidth(360);
+        auto *filter = new QComboBox; filter->addItems({uiText("demo.filter.all"),uiText("demo.filter.active"),uiText("demo.filter.review"),uiText("demo.filter.info")}); filter->setMaximumWidth(190);
         tools->addWidget(search); tools->addWidget(filter); tools->addStretch();
-        tools->addWidget(label(QString("%1 registros de ejemplo").arg(rows.size()), "font-size:11px;color:#8491a5;"));
+        tools->addWidget(label(QString(uiText("demo.record_count")).arg(rows.size()), "font-size:11px;color:#8491a5;"));
         v->addLayout(tools);
         auto *box = panel(); auto *bv = new QVBoxLayout(box); bv->setContentsMargins(12,12,12,12);
         auto *table = new QTableWidget(rows.size(), headers.size());
@@ -1125,7 +1125,7 @@ class AirBotzDashboard final : public QMainWindow {
         feedLayout->addWidget(feedTable);
 
         auto refreshFeedStatus=[this,feedTable,feedStatus] {
-            feedStatus->setText("Actualizando…");
+            feedStatus->setText(uiText("admin.refreshing"));
             requestIpc("IP_REPUTATION_FEEDS_PAGE",
                 [feedTable,feedStatus](const QByteArray &line) {
                     if(!line.startsWith("OK ")) {
@@ -1137,7 +1137,7 @@ class AirBotzDashboard final : public QMainWindow {
                     bool countOk=false;
                     const int count=fields.value("feed_count").toInt(&countOk);
                     if(!countOk || count<0 || count>32) {
-                        feedStatus->setText("Respuesta IPC no válida");
+                        feedStatus->setText(uiText("admin.invalid_ipc"));
                         feedTable->setRowCount(0);
                         return;
                     }
@@ -1156,22 +1156,22 @@ class AirBotzDashboard final : public QMainWindow {
                         };
                         const QStringList display={
                             values.at(0),values.at(1),
-                            values.at(2)=="1"?"Sí":"No",
-                            values.at(3)=="1"?"Sí":"No",
+                            values.at(2)=="1"?uiText("common.yes"):uiText("common.no"),
+                            values.at(3)=="1"?uiText("common.yes"):uiText("common.no"),
                             values.at(4),values.at(5),
                             formatFeedTime(values.at(6)),
                             formatFeedTime(values.at(8)),
                             formatFeedTime(values.at(7)),
                             values.at(9)=="VALID"?
-                                QString("Válido · %1 prefijos").arg(values.at(10)):
+                                QString(uiText("admin.valid_prefixes")).arg(values.at(10)):
                                 values.at(9)
                         };
                         for(int col=0;col<display.size();col++)
                             feedTable->setItem(row,col,new QTableWidgetItem(display.at(col)));
                     }
                     feedStatus->setText(count==0?
-                        "Sin política de feeds aprobada":
-                        QString("%1 fuente(s) · solo lectura").arg(count));
+                        uiText("admin.no_approved_feeds"):
+                        QString(uiText("admin.source_count_readonly")).arg(count));
                 },16384);
         };
         QObject::connect(feedRefresh,&QPushButton::clicked,this,refreshFeedStatus);
@@ -1182,7 +1182,7 @@ class AirBotzDashboard final : public QMainWindow {
                 feedRefreshNow->setEnabled(row>=0 &&
                     feedTable->item(row,0)!=nullptr &&
                     feedTable->item(row,2)!=nullptr &&
-                    feedTable->item(row,2)->text()=="Sí");
+                    feedTable->item(row,2)->text()==uiText("common.yes"));
             });
         QObject::connect(feedRefreshNow,&QPushButton::clicked,this,
             [this,feedTable,feedRefreshNow,feedStatus,refreshFeedStatus] {
@@ -1193,7 +1193,7 @@ class AirBotzDashboard final : public QMainWindow {
                 }
                 const QString source=feedTable->item(row,0)->text();
                 feedRefreshNow->setEnabled(false);
-                feedStatus->setText(QString("Solicitando actualización de %1…").arg(source));
+                feedStatus->setText(QString(uiText("admin.requesting_update")).arg(source));
                 requestFeedAdmin(QString("FEED_REFRESH_NOW|%1|v1")
                     .arg(source).toUtf8(),
                     [feedTable,feedRefreshNow,feedStatus,refreshFeedStatus](
@@ -1204,7 +1204,7 @@ class AirBotzDashboard final : public QMainWindow {
                             const int row=feedTable->currentRow();
                             feedRefreshNow->setEnabled(row>=0 &&
                                 feedTable->item(row,2)!=nullptr &&
-                                feedTable->item(row,2)->text()=="Sí");
+                                feedTable->item(row,2)->text()==uiText("common.yes"));
                         }
                     },32768,30000);
             });
@@ -1218,7 +1218,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto *adminStatus=label(uiText("admin.catalog.not_queried"),
             "font-size:9px;color:#64748b;");
         adminHeader->addWidget(adminStatus,1);
-        auto *adminRefresh=new QPushButton("Actualizar");
+        auto *adminRefresh=new QPushButton(uiText("common.refresh"));
         feedAdminRefreshButton=adminRefresh;
         adminHeader->addWidget(adminRefresh);
         adminLayout->addLayout(adminHeader);
@@ -1260,7 +1260,7 @@ class AirBotzDashboard final : public QMainWindow {
                         const int row=adminTable->rowCount();
                         adminTable->insertRow(row);
                         const QStringList display={values.at(0),values.at(1),
-                            values.at(2)=="1"?"Sí":"No",
+                            values.at(2)=="1"?uiText("common.yes"):uiText("common.no"),
                             values.at(3)=="1"?"Sí":"No"};
                         for(int col=0;col<display.size();col++)
                             adminTable->setItem(row,col,
@@ -1942,7 +1942,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("IP_REPUTATION_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupAbuseIpdb) return;
             if(!line.startsWith("OK provider=abuseipdb ")) {
-                ipLookupAbuseIpdb->setText("AbuseIPDB: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                ipLookupAbuseIpdb->setText(uiText("reputation.provider.unavailable_prefix")+QString("AbuseIPDB: ")+QString::fromUtf8(line).left(100)+")");
                 return;
             }
             const auto fields=ipcFields(line);
@@ -1960,7 +1960,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             if(state!="COMPLETE") {
                 const QString http=fields.value("http_status");
-                ipLookupAbuseIpdb->setText("AbuseIPDB: consulta fallida ("+state+
+                ipLookupAbuseIpdb->setText(QString(uiText("reputation.abuse.failed")).arg(state)+
                     (http.isEmpty()?QString():QString(" · HTTP %1").arg(http))+"). No equivale a IP limpia.");
                 return;
             }
@@ -1989,10 +1989,10 @@ class AirBotzDashboard final : public QMainWindow {
             if(!usage.isEmpty()) summary<<usage;
             if(!isp.isEmpty()) summary<<isp;
             if(!last.isEmpty()) summary<<QString(uiText("reputation.abuse.last_report")).arg(last);
-            ipLookupAbuseIpdb->setText("AbuseIPDB: "+(summary.isEmpty()?QString(uiText("reputation.status.data_received")):summary.join(" · ")));
+            ipLookupAbuseIpdb->setText(QString(uiText("reputation.abuse.result_prefix"))+(summary.isEmpty()?QString(uiText("reputation.status.data_received")):summary.join(" · ")));
             if(score>=0 && reports>=0)
                 updateReputationPeerField(ip,5,
-                    QString("AbuseIPDB %1/100 · %2 informes").arg(score).arg(reports));
+                    QString(uiText("reputation.abuse.peer_summary")).arg(score).arg(reports));
         });
     }
 
@@ -2019,7 +2019,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("SPAMCOP_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
             if(!line.startsWith("OK provider=spamcop_scbl ")) {
-                ipLookupSpamcop->setText("SpamCop SCBL: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                ipLookupSpamcop->setText(uiText("reputation.provider.unavailable_prefix")+QString("SpamCop SCBL: ")+QString::fromUtf8(line).left(100)+")");
                 spamcopPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2076,7 +2076,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("DRONEBL_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupDronebl) return;
             if(!line.startsWith("OK provider=dronebl ")) {
-                ipLookupDronebl->setText("DroneBL: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                ipLookupDronebl->setText(uiText("reputation.provider.unavailable_prefix")+QString("DroneBL: ")+QString::fromUtf8(line).left(100)+")");
                 droneblPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2092,7 +2092,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             if(state=="LISTED") {
                 const QString code=fields.value("code");
-                ipLookupDronebl->setText("DroneBL: IP listada (categoría "+(code.isEmpty()?"desconocida":code)+").");
+                ipLookupDronebl->setText(QString(uiText("reputation.dronebl.listed")).arg(code.isEmpty()?uiText("common.unknown"):code));
                 droneblPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
                 ipLookupDronebl->setText(uiText("reputation.status.not_listed_dronebl"));
@@ -2132,7 +2132,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("PSBL_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
             if(!line.startsWith("OK provider=psbl ")) {
-                ipLookupPsbl->setText("PSBL: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                ipLookupPsbl->setText(uiText("reputation.provider.unavailable_prefix")+QString("PSBL: ")+QString::fromUtf8(line).left(100)+")");
                 psblPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2145,7 +2145,7 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             if(state=="LISTED") {
-                ipLookupPsbl->setText("PSBL: IP listada.");
+                ipLookupPsbl->setText(uiText("reputation.psbl.listed"));
                 psblPeerSummary[ip]="Listada";
             } else if(state=="NOT_LISTED") {
                 ipLookupPsbl->setText(uiText("reputation.status.not_listed_psbl"));
@@ -2185,7 +2185,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc(QByteArray("UCEPROTECT_STATUS ")+ip.toUtf8(),[this,ip,generation,attempt](const QByteArray &line) {
             if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
             if(!line.startsWith("OK provider=uceprotect ")) {
-                ipLookupUceprotect->setText("UCEPROTECT: estado no disponible ("+QString::fromUtf8(line).left(100)+")");
+                ipLookupUceprotect->setText(uiText("reputation.provider.unavailable_prefix")+QString("UCEPROTECT: ")+QString::fromUtf8(line).left(100)+")");
                 uceprotectPeerSummary[ip]="No concluyente";
                 updateDnsblPeerSummary(ip);
                 return;
@@ -2208,7 +2208,7 @@ class AirBotzDashboard final : public QMainWindow {
             };
             const QString summary=QString(uiText("reputation.uce.level_summary"))
                 .arg(describe(l1),describe(l2),describe(l3));
-            ipLookupUceprotect->setText("UCEPROTECT: "+summary+
+            ipLookupUceprotect->setText(uiText("reputation.uce.prefix")+summary+
                 uiText("reputation.uce.scope_note"));
             if(l1=="LISTED") uceprotectPeerSummary[ip]="L1 IP listada";
             else if(l1=="NOT_LISTED" && l2=="NOT_LISTED" && l3=="NOT_LISTED")
@@ -2242,7 +2242,7 @@ class AirBotzDashboard final : public QMainWindow {
             [this,ip,generation](const QByteArray &line) {
                 if(generation!=ipLookupGeneration || !ipLookupTor) return;
                 if(!line.startsWith("OK provider=tor_directory ")) {
-                    ipLookupTor->setText("Tor Project (Onionoo): consulta no disponible ("+
+                    ipLookupTor->setText(uiText("reputation.tor.unavailable_prefix")+
                         QString::fromUtf8(line).left(100)+").");
                     return;
                 }
@@ -4914,9 +4914,9 @@ public:
         pageTitle = label(uiText("page.home"), "font-size:22px;font-weight:750;color:#172338;");
         titles->addWidget(pageTitle); titles->addWidget(label(uiText("header.home_subtitle"), "font-size:11px;color:#8793a5;"));
         top->addLayout(titles); top->addStretch();
-        auto *feedAdminTopButton=new QPushButton("Administración avanzada");
+        auto *feedAdminTopButton=new QPushButton(uiText("admin.advanced"));
         feedAdminTopButton->setCursor(Qt::PointingHandCursor);
-        feedAdminTopButton->setToolTip("Abrir la administración de fuentes de reputación IP");
+        feedAdminTopButton->setToolTip(uiText("admin.open_tooltip"));
         top->addWidget(feedAdminTopButton); top->addSpacing(12);
         daemonStateLabel=label("●  CONECTANDO CON DAEMON", "color:#64748b;font-size:10px;font-weight:700;");
         top->addWidget(daemonStateLabel);
