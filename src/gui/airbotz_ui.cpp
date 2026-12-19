@@ -2024,7 +2024,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupSpamcop) return;
             if(!line.startsWith("OK provider=spamcop_scbl ")) {
                 ipLookupSpamcop->setText(uiText("reputation.provider.unavailable_prefix")+QString("SpamCop SCBL: ")+QString::fromUtf8(line).left(100)+")");
-                spamcopPeerSummary[ip]="No concluyente";
+                spamcopPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2041,16 +2041,16 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString code=fields.value("code");
                 const QString detail=code.isEmpty() || code=="-" ? "listada" : "listada ("+code+")";
                 ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.listed")).arg(detail));
-                spamcopPeerSummary[ip]="Listada";
+                spamcopPeerSummary[ip]=uiText("reputation.state.listed");
             } else if(state=="NOT_LISTED") {
                 ipLookupSpamcop->setText(uiText("reputation.status.not_listed_spamcop"));
-                spamcopPeerSummary[ip]="No listada";
+                spamcopPeerSummary[ip]=uiText("reputation.state.not_listed");
             } else if(state=="UNSUPPORTED_IP") {
                 ipLookupSpamcop->setText(uiText("reputation.spamcop.ipv6"));
-                spamcopPeerSummary[ip]="No compatible";
+                spamcopPeerSummary[ip]=uiText("reputation.state.unsupported");
             } else {
                 ipLookupSpamcop->setText(QString(uiText("reputation.spamcop.inconclusive")).arg(state));
-                spamcopPeerSummary[ip]="No concluyente ("+state+")";
+                spamcopPeerSummary[ip]=uiText("reputation.state.inconclusive_detail").arg(state);
             }
             updateDnsblPeerSummary(ip);
         });
@@ -2081,7 +2081,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupDronebl) return;
             if(!line.startsWith("OK provider=dronebl ")) {
                 ipLookupDronebl->setText(uiText("reputation.provider.unavailable_prefix")+QString("DroneBL: ")+QString::fromUtf8(line).left(100)+")");
-                droneblPeerSummary[ip]="No concluyente";
+                droneblPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2097,16 +2097,16 @@ class AirBotzDashboard final : public QMainWindow {
             if(state=="LISTED") {
                 const QString code=fields.value("code");
                 ipLookupDronebl->setText(QString(uiText("reputation.dronebl.listed")).arg(code.isEmpty()?uiText("common.unknown"):code));
-                droneblPeerSummary[ip]="Listada";
+                droneblPeerSummary[ip]=uiText("reputation.state.listed");
             } else if(state=="NOT_LISTED") {
                 ipLookupDronebl->setText(uiText("reputation.status.not_listed_dronebl"));
-                droneblPeerSummary[ip]="No listada";
+                droneblPeerSummary[ip]=uiText("reputation.state.not_listed");
             } else if(state=="UNSUPPORTED_IP") {
                 ipLookupDronebl->setText(uiText("reputation.status.ipv6_unsupported"));
-                droneblPeerSummary[ip]="No compatible";
+                droneblPeerSummary[ip]=uiText("reputation.state.unsupported");
             } else {
                 ipLookupDronebl->setText(QString(uiText("reputation.dronebl.inconclusive")).arg(state));
-                droneblPeerSummary[ip]="No concluyente ("+state+")";
+                droneblPeerSummary[ip]=uiText("reputation.state.inconclusive_detail").arg(state);
             }
             updateDnsblPeerSummary(ip);
         });
@@ -2137,7 +2137,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupPsbl) return;
             if(!line.startsWith("OK provider=psbl ")) {
                 ipLookupPsbl->setText(uiText("reputation.provider.unavailable_prefix")+QString("PSBL: ")+QString::fromUtf8(line).left(100)+")");
-                psblPeerSummary[ip]="No concluyente";
+                psblPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2150,16 +2150,16 @@ class AirBotzDashboard final : public QMainWindow {
             }
             if(state=="LISTED") {
                 ipLookupPsbl->setText(uiText("reputation.psbl.listed"));
-                psblPeerSummary[ip]="Listada";
+                psblPeerSummary[ip]=uiText("reputation.state.listed");
             } else if(state=="NOT_LISTED") {
                 ipLookupPsbl->setText(uiText("reputation.status.not_listed_psbl"));
-                psblPeerSummary[ip]="No listada";
+                psblPeerSummary[ip]=uiText("reputation.state.not_listed");
             } else if(state=="UNSUPPORTED_IP") {
                 ipLookupPsbl->setText(uiText("reputation.status.ipv6_unsupported"));
-                psblPeerSummary[ip]="No compatible";
+                psblPeerSummary[ip]=uiText("reputation.state.unsupported");
             } else {
                 ipLookupPsbl->setText(QString(uiText("reputation.psbl.inconclusive")).arg(state));
-                psblPeerSummary[ip]="No concluyente ("+state+")";
+                psblPeerSummary[ip]=uiText("reputation.state.inconclusive_detail").arg(state);
             }
             updateDnsblPeerSummary(ip);
         });
@@ -2190,7 +2190,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=ipLookupGeneration || !ipLookupUceprotect) return;
             if(!line.startsWith("OK provider=uceprotect ")) {
                 ipLookupUceprotect->setText(uiText("reputation.provider.unavailable_prefix")+QString("UCEPROTECT: ")+QString::fromUtf8(line).left(100)+")");
-                uceprotectPeerSummary[ip]="No concluyente";
+                uceprotectPeerSummary[ip]=uiText("reputation.state.inconclusive");
                 updateDnsblPeerSummary(ip);
                 return;
             }
@@ -2205,7 +2205,7 @@ class AirBotzDashboard final : public QMainWindow {
                 return;
             }
             auto describe=[](const QString &state) {
-                if(state=="LISTED") return QString("LISTED");
+                if(state=="LISTED") return QString(uiText("reputation.state.listed"));
                 if(state=="NOT_LISTED") return QString(uiText("reputation.state.not_listed"));
                 if(state=="UNSUPPORTED_IP") return QString(uiText("reputation.state.unsupported"));
                 return QString(uiText("reputation.state.inconclusive"));
@@ -2214,11 +2214,11 @@ class AirBotzDashboard final : public QMainWindow {
                 .arg(describe(l1),describe(l2),describe(l3));
             ipLookupUceprotect->setText(uiText("reputation.uce.prefix")+summary+
                 uiText("reputation.uce.scope_note"));
-            if(l1=="LISTED") uceprotectPeerSummary[ip]="L1 IP listada";
+            if(l1=="LISTED") uceprotectPeerSummary[ip]=uiText("reputation.uce.peer.l1_listed");
             else if(l1=="NOT_LISTED" && l2=="NOT_LISTED" && l3=="NOT_LISTED")
-                uceprotectPeerSummary[ip]="L1/L2/L3 no listada";
+                uceprotectPeerSummary[ip]=uiText("reputation.uce.peer.all_not_listed");
             else if(l1=="NOT_LISTED" && (l2=="LISTED" || l3=="LISTED"))
-                uceprotectPeerSummary[ip]="IP L1 no listada; red/ASN agregado listado";
+                uceprotectPeerSummary[ip]=uiText("reputation.uce.peer.aggregate_listed");
             else uceprotectPeerSummary[ip]="No concluyente";
             updateDnsblPeerSummary(ip);
         });
@@ -2342,11 +2342,11 @@ class AirBotzDashboard final : public QMainWindow {
                 if(row>=25) continue;
                 QString state=QStringLiteral("—");
                 if(protocol.startsWith("tcp",Qt::CaseInsensitive))
-                    state=remote=="*:*"?QStringLiteral("ESCUCHANDO / SIN PAR"):
-                        QStringLiteral("CONECTADA");
+                    state=remote=="*:*"?uiText("network.connections.state.listening"):
+                        uiText("network.connections.state.connected");
                 else if(protocol.startsWith("udp",Qt::CaseInsensitive))
-                    state=remote=="*:*"?QStringLiteral("SIN CONEXIÓN REMOTA"):
-                        QStringLiteral("ASOCIADA");
+                    state=remote=="*:*"?uiText("network.connections.state.no_remote"):
+                        uiText("network.connections.state.associated");
                 const QStringList values={
                     QString::fromLocal8Bit(cells.at(0)),
                     QString::fromLocal8Bit(cells.at(1)),
