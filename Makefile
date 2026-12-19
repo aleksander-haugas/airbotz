@@ -382,8 +382,6 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_psbl_worker
 	./tests/test_uceprotect_client
 	./tests/test_uceprotect_worker
-	./tests/test_uceprotect_client
-	./tests/test_uceprotect_worker
 	./tests/test_dronebl_worker
 	./tests/test_spamcop_worker
 	./tests/test_ip_reputation
