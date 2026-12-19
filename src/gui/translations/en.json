@@ -869,5 +869,12 @@
   "security.audit.severity.low": "LOW",
   "security.audit.severity.info": "INFORMATIONAL",
   "security.audit.severity.unknown": "UNKNOWN",
-  "security.audit.page": "%1–%2 of %3 checks · %4 shown"
+  "security.audit.page": "%1–%2 of %3 checks · %4 shown",
+  "security.integrity.verify_summary": "%1 · %2 entries · %3 unchanged · %4 added · %5 removed · %6 modified · %7 bytes examined",
+  "security.integrity.change.added": "ADDED",
+  "security.integrity.change.removed": "REMOVED",
+  "security.integrity.change.modified": "MODIFIED",
+  "security.integrity.change.unchanged": "UNCHANGED",
+  "security.integrity.change.unknown": "UNKNOWN",
+  "security.integrity.detected": "Detected"
 }
