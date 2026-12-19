@@ -20,7 +20,7 @@ main(void)
     };
     struct ip_rep_summary summary;
 
-    CHECK(ip_rep_source_count() == 3, "catalogue contains implemented sources");
+    CHECK(ip_rep_source_count() == 4, "catalogue contains implemented sources");
     source = ip_rep_source_find("spamcop_scbl");
     CHECK(source != NULL, "find SpamCop by stable ID");
     CHECK(source->kind == IP_REP_SOURCE_DNSBL, "SpamCop source kind");
@@ -31,6 +31,13 @@ main(void)
         "DroneBL is an independent malicious DNSBL source");
     CHECK(strcmp(source->independence_group, "dronebl") == 0,
         "DroneBL has its own independence group");
+    source = ip_rep_source_find("psbl");
+    CHECK(source != NULL, "find PSBL by stable ID");
+    CHECK(source->kind == IP_REP_SOURCE_DNSBL &&
+          source->category == IP_REP_CATEGORY_MALICIOUS,
+        "PSBL is an independent malicious DNSBL source");
+    CHECK(strcmp(source->independence_group, "psbl") == 0,
+        "PSBL has its own independence group");
     CHECK(ip_rep_source_find("unknown") == NULL, "unknown source is not invented");
     CHECK(ip_rep_source_at(IP_REPUTATION_SOURCE_MAX) == NULL,
         "out-of-range catalogue access");
