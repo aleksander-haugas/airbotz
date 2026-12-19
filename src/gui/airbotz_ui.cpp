@@ -3414,7 +3414,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        vulnPageLabel->setText(QStringLiteral("%1–%2 de %3 relaciones · 25 por página")
+        vulnPageLabel->setText(uiText("security.vuln.page")
             .arg(vulnTotal==0?QStringLiteral("0"):QString::number(vulnOffset+1),
                 QString::number(vulnOffset+static_cast<size_t>(row)),QString::number(vulnTotal)));
         vulnPrevious->setEnabled(vulnOffset>0);
@@ -3440,11 +3440,15 @@ class AirBotzDashboard final : public QMainWindow {
             d.at(10)=="elevated"||d.at(10)=="moderate"?
             "background:#ffedd5;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
             "background:#dcfce7;color:#15803d;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
-        vulnDetailPackage->setText(QStringLiteral("Paquete: %1 · Versión: %2\nOrigen: %3\nKEV: %4 · EPSS: %5 (%6 percentil) · Fecha EPSS: %7")
-            .arg(d.at(1),d.at(2),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        const QString kev=d.at(6)=="listed"?uiText("security.vuln.value.listed"):
+            d.at(6)=="not_listed"?uiText("security.vuln.value.not_listed"):uiText("security.vuln.value.unknown");
+        const QString epss=d.at(7)=="not_scored"?uiText("security.vuln.value.not_scored"):
+            d.at(7)=="unknown"?uiText("security.vuln.value.unknown"):d.at(7);
+        vulnDetailPackage->setText(uiText("security.vuln.package_detail")
+            .arg(d.at(1),d.at(2),d.at(4),kev,epss,d.at(8),d.at(9)));
         vulnDetailDescription->setText(d.at(11)=="unknown"||d.at(11).isEmpty()?uiText("security.vuln.subject_unavailable"):d.at(11));
-        vulnDetailSource->setText(QStringLiteral("VuXML: %1\nRango afectado: %2\nOrigen del paquete: %3\nCISA KEV: %4\nFIRST EPSS: %5 · percentil %6 · fecha %7")
-            .arg(d.at(3),d.at(5),d.at(4),d.at(6),d.at(7),d.at(8),d.at(9)));
+        vulnDetailSource->setText(uiText("security.vuln.source_detail")
+            .arg(d.at(3),d.at(5),d.at(4),kev,epss,d.at(8),d.at(9)));
         vulnDetailInterpretation->setText(d.at(6)=="listed"?uiText("security.vuln.interpretation.kev"):d.at(7)!="unknown"&&d.at(7)!="not_scored"?uiText("security.vuln.interpretation.epss"):uiText("security.vuln.interpretation.vuxml"));
     }
 
