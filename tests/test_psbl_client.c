@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/types.h>
-#include <netdb.h>\n#include <arpa/inet.h>
+#include <netdb.h>
+#include <arpa/inet.h>
 typedef unsigned char u_char;
 typedef unsigned short u_short;
 typedef unsigned int u_int;
