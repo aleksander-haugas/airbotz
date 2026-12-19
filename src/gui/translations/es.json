@@ -495,5 +495,8 @@
   "services.status.readonly": "DATOS REALES · SOLO LECTURA",
   "services.status.completed": "Consulta completada · %1 · %2 servicios",
   "services.inventory.summary": "Estados: %1 activos · %2 detenidos · %3 desconocidos. Arranque: %4 habilitados · %5 deshabilitados · %6 sin definir. La columna PID solo se rellena cuando rc.d lo comunica.",
-  "services.inventory.visible_count": "%1 de %2 servicios"
+  "services.inventory.visible_count": "%1 de %2 servicios",
+  "services.status.querying": "Consultando scripts rc.d y estado de los servicios…",
+  "services.error.incomplete_response": "RESPUESTA INCOMPLETA",
+  "services.resource.cpu_ram": "CPU %1% · RAM %2"
 }
