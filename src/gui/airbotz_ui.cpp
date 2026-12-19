@@ -1918,6 +1918,24 @@ class AirBotzDashboard final : public QMainWindow {
             QStringList values;
             for(const QJsonValue &column:columns) values<<column.toString();
             if(values.first()!=ip) continue;
+            // Stored table values may have been written in the other UI language.
+            // Normalize known status labels so the current catalog is always used.
+            const auto normalizeStoredStatus=[this](QString &value,const QString &key) {
+                const QString spanish=key=="reputation.peer.pending"?"Pendiente":
+                    key=="reputation.peer.querying"?"Consultando…":
+                    key=="reputation.peer.not_queried"?"No consultado":"Sin evaluar";
+                const QString english=key=="reputation.peer.pending"?"Pending":
+                    key=="reputation.peer.querying"?"Querying…":
+                    key=="reputation.peer.not_queried"?"Not queried":"Not evaluated";
+                if(value==spanish || value==english) value=uiText(key);
+            };
+            if(values.size()==6) {
+                normalizeStoredStatus(values[1],"reputation.peer.pending");
+                normalizeStoredStatus(values[2],"reputation.peer.pending");
+                normalizeStoredStatus(values[3],"reputation.peer.not_queried");
+                normalizeStoredStatus(values[4],"reputation.peer.pending");
+                normalizeStoredStatus(values[5],"reputation.peer.not_evaluated");
+            }
             reputationPeerData.insert(ip,values);
             const QDateTime first=QDateTime::fromString(record.value("first_seen").toString(),Qt::ISODate);
             const QDateTime last=QDateTime::fromString(record.value("last_seen").toString(),Qt::ISODate);
