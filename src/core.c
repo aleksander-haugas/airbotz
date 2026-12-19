@@ -13007,7 +13007,35 @@ ip_reputation_scheduler_poll_pending(void)
         int persisted = 0;
 
 
-        if (strcmp(source_id, "psbl") == 0 && psbl_worker_ready) {
+        if (strcmp(source_id, "uceprotect_l1") == 0 && uceprotect_worker_ready) {
+            struct uceprotect_job_result result;
+            int status_rc = uceprotect_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 && result.level1 != UCEPROTECT_JOB_NOT_FOUND) ||
+                result.level1 == UCEPROTECT_JOB_PENDING ||
+                result.level2 == UCEPROTECT_JOB_PENDING ||
+                result.level3 == UCEPROTECT_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.level1 == UCEPROTECT_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, "uceprotect_l1", "ERROR", missing_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l2", "ERROR", missing_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l3", "ERROR", missing_at) == 0;
+            } else if (result.completed_at > 0) {
+                terminal = 1;
+                persisted =
+                    ip_rep_history_record(address, "uceprotect_l1", uceprotect_history_state(result.level1), result.completed_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l2", uceprotect_history_state(result.level2), result.completed_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l3", uceprotect_history_state(result.level3), result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "psbl") == 0 && psbl_worker_ready) {
             struct psbl_job_result result;
             int status_rc = psbl_worker_status(address, &result);
             if (status_rc < 0 ||
@@ -13255,7 +13283,9 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
         return;
     }
-    if (strcmp(source_id, "psbl") == 0)
+    if (strcmp(source_id, "uceprotect_l1") == 0)
+        request_rc = uceprotect_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "psbl") == 0)
         request_rc = psbl_worker_request(batch.ips[0]);
     else if (strcmp(source_id, "dronebl") == 0)
         request_rc = dronebl_worker_request(batch.ips[0]);
@@ -13493,6 +13523,10 @@ static void
 ip_reputation_scheduler_tick(void)
 {
     ip_reputation_scheduler_poll_pending();
+    ip_reputation_scheduler_dispatch("uceprotect_l1",
+        ip_rep_uceprotect_cursor, sizeof(ip_rep_uceprotect_cursor),
+        uceprotect_worker_ready, &ip_rep_uceprotect_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
     ip_reputation_scheduler_dispatch("psbl",
         ip_rep_psbl_cursor, sizeof(ip_rep_psbl_cursor),
         psbl_worker_ready, &ip_rep_psbl_last_dispatch,
