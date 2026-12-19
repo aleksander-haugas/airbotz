@@ -732,7 +732,7 @@ class AirBotzDashboard final : public QMainWindow {
                 updateDashboardAttention();
             },65536);
         });
-        summaryUpdatedLabel->setText(uiText("home.check_started")+": "
+        summaryUpdatedLabel->setText(uiText("home.check_started")+": "+
             QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
     }
 
