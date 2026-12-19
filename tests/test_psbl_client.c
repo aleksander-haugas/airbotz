@@ -6,7 +6,7 @@
 
 #define CHECK(condition, message) do { \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL: %s\\n", message); \
+        fprintf(stderr, "FAIL: %s\n", message); \
         return 1; \
     } \
 } while (0)
@@ -31,11 +31,11 @@ main(int argc, char **argv)
 
     if (argc == 3 && strcmp(argv[1], "--live") == 0) {
         enum psbl_result result = psbl_check(argv[2]);
-        printf("PSBL_RESULT=%s\\n", psbl_result_name(result));
+        printf("PSBL_RESULT=%s\n", psbl_result_name(result));
         return result == PSBL_LISTED || result == PSBL_NOT_LISTED ? 0 : 2;
     }
     if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--live PUBLIC_IPV4]\\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--live PUBLIC_IPV4]\n", argv[0]);
         return 2;
     }
 
