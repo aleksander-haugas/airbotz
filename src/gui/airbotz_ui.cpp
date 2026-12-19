@@ -1524,7 +1524,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBody->addWidget(detailPanel,1);
         reputationLayout->addLayout(reputationBody,1);
         auto *reputationNote=label(
-            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. Tor identifica relays públicos del directorio Onionoo; no es una señal de abuso y no enumera bridges privados.",
+            uiText("reputation.privacy.explanation"),
             "font-size:9px;color:#64748b;");
         reputationNote->setWordWrap(true);
         reputationLayout->addWidget(reputationNote);
@@ -2707,11 +2707,11 @@ class AirBotzDashboard final : public QMainWindow {
             box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
             p->setFixedHeight(72); stats->addWidget(p,1);
         };
-        addAuditStat("CONTROLES",&auditTotalValue,"Catálogo ejecutado");
-        addAuditStat("CORRECTOS",&auditPassValue,"Estado pass / ok");
-        addAuditStat("REVISAR",&auditWarnValue,"Advertencias");
-        addAuditStat("ERRORES",&auditErrorValue,"Fallos y errores");
-        addAuditStat("INFO",&auditInfoValue,"Controles informativos");
+        addAuditStat(uiText("security.audit.metric.total"),&auditTotalValue,uiText("security.audit.metric.total_hint"));
+        addAuditStat(uiText("security.audit.metric.pass"),&auditPassValue,uiText("security.audit.metric.pass_hint"));
+        addAuditStat(uiText("security.audit.metric.review"),&auditWarnValue,uiText("security.audit.metric.review_hint"));
+        addAuditStat(uiText("security.audit.metric.errors"),&auditErrorValue,uiText("security.audit.metric.errors_hint"));
+        addAuditStat(uiText("security.audit.metric.info"),&auditInfoValue,uiText("security.audit.metric.info_hint"));
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         auditStateLabel=label(uiText("security.audit.waiting"),"font-size:10px;font-weight:650;color:#64748b;");
@@ -2970,10 +2970,10 @@ class AirBotzDashboard final : public QMainWindow {
             box->addWidget(*value); box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
             p->setFixedHeight(72); stats->addWidget(p,1);
         };
-        addVulnStat("PAQUETES AFECTADOS",&vulnPackagesValue,"Paquetes instalados con coincidencias VuXML.");
-        addVulnStat("CVEs ÚNICAS",&vulnCvesValue,"Identificadores únicos correlacionados.");
-        addVulnStat("CISA KEV",&vulnKevValue,"Coincidencias con explotación conocida.");
-        addVulnStat("EPSS MODERADO+",&vulnEpssValue,"Prioridad moderada o elevada.");
+        addVulnStat(uiText("security.vuln.metric.packages"),&vulnPackagesValue,uiText("security.vuln.metric.packages_hint"));
+        addVulnStat(uiText("security.vuln.metric.cves"),&vulnCvesValue,uiText("security.vuln.metric.cves_hint"));
+        addVulnStat(uiText("security.vuln.metric.kev"),&vulnKevValue,uiText("security.vuln.metric.kev_hint"));
+        addVulnStat(uiText("security.vuln.metric.epss"),&vulnEpssValue,uiText("security.vuln.metric.epss_hint"));
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         vulnStateLabel=label(uiText("security.vuln.waiting"),"font-size:10px;font-weight:650;color:#64748b;");
@@ -3060,10 +3060,10 @@ class AirBotzDashboard final : public QMainWindow {
             box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
             p->setFixedHeight(82); stats->addWidget(p,1);
         };
-        addMetric("ENTRADAS EN BASELINE",&integrityEntriesValue,"Objetos registrados en la referencia local.");
-        addMetric("ARCHIVOS",&integrityFilesValue,"Archivos regulares con metadatos y SHA-256.");
-        addMetric("DIRECTORIOS",&integrityDirectoriesValue,"Directorios incluidos en el perfil.");
-        addMetric("ENLACES SIMBÓLICOS",&integritySymlinksValue,"Enlaces registrados sin seguir su destino.");
+        addMetric(uiText("security.integrity.metric.entries"),&integrityEntriesValue,uiText("security.integrity.metric.entries_hint"));
+        addMetric(uiText("security.integrity.metric.files"),&integrityFilesValue,uiText("security.integrity.metric.files_hint"));
+        addMetric(uiText("security.integrity.metric.directories"),&integrityDirectoriesValue,uiText("security.integrity.metric.directories_hint"));
+        addMetric(uiText("security.integrity.metric.symlinks"),&integritySymlinksValue,uiText("security.integrity.metric.symlinks_hint"));
         v->addLayout(stats);
         auto *status=panel(); auto *sv=new QVBoxLayout(status);
         sv->setContentsMargins(15,12,15,12); sv->setSpacing(6);
