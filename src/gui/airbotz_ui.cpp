@@ -2394,8 +2394,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(ipLookupStatus) {
                 ipLookupStatus->setText(currentRemoteIps.isEmpty()
                     ?uiText("network.connections.no_public_ips")
-                    :uiText("network.connections.public_ips").arg(currentRemoteIps.size())
-                        .arg(currentRemoteIps.size()));
+                    :uiText("network.connections.public_ips").arg(currentRemoteIps.size()));
             }
         },131072);
     }
