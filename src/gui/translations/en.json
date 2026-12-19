@@ -774,5 +774,8 @@
   "reputation.peer.not_queried": "Not queried",
   "reputation.peer.not_evaluated": "Not evaluated",
   "network.interface.other": "Other",
-  "network.interface.unknown": "UNKNOWN"
+  "network.interface.unknown": "UNKNOWN",
+  "network.lan.daemon_error": "Could not query LAN data through the daemon: ",
+  "network.history.daemon_error": "Could not query device history: ",
+  "firewall.daemon_error": "Could not query firewall status: "
 }
