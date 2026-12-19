@@ -186,6 +186,9 @@ tor_directory_download_https(const char *last_modified, void *output,
     if (curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status) != CURLE_OK)
         goto done;
     if (status == 304) {
+        if (last_modified && *last_modified)
+            snprintf(new_last_modified, last_modified_capacity, "%s",
+                last_modified);
         result = TOR_DIRECTORY_DOWNLOAD_NOT_MODIFIED;
         goto done;
     }
