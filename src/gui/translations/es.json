@@ -927,5 +927,19 @@
   "reputation.state.inconclusive_detail": "No concluyente (%1)",
   "reputation.uce.peer.l1_listed": "L1: IP listada",
   "reputation.uce.peer.all_not_listed": "L1/L2/L3: no listada",
-  "reputation.uce.peer.aggregate_listed": "IP no listada en L1; red/ASN agregado listado"
+  "reputation.uce.peer.aggregate_listed": "IP no listada en L1; red/ASN agregado listado",
+  "reputation.feed.approval.reviewed": "Revisada",
+  "reputation.feed.approval.download_approved": "Descarga aprobada",
+  "reputation.feed.approval.reputation_approved": "Reputación aprobada",
+  "reputation.feed.approval.suspended": "Suspendida",
+  "reputation.feed.approval.unreviewed": "Sin revisar",
+  "reputation.feed.cycle.success": "Correcto",
+  "reputation.feed.cycle.retry": "Reintento pendiente",
+  "reputation.feed.cycle.blocked": "Bloqueado",
+  "reputation.feed.cycle.invalid": "No válido",
+  "reputation.feed.cycle.never": "Nunca ejecutado",
+  "reputation.feed.snapshot.absent": "Ausente",
+  "reputation.feed.snapshot.valid": "Válido",
+  "reputation.feed.snapshot.invalid": "No válido",
+  "reputation.feed.snapshot.not_authorized": "No autorizado"
 }
