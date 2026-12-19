@@ -29,6 +29,7 @@
 #include "dronebl_worker.h"
 #include "psbl_worker.h"
 #include "uceprotect_worker.h"
+#include "ip_reputation.h"
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
@@ -12183,6 +12184,106 @@ handle_feed_admin_request(const char *request, char *response,
     return 0;
 }
 
+static enum ip_rep_status
+ip_rep_summary_status(const char *status)
+{
+    if (!status) return IP_REP_STATUS_UNKNOWN;
+    if (strcmp(status, "LISTED") == 0) return IP_REP_STATUS_LISTED;
+    if (strcmp(status, "NOT_LISTED") == 0) return IP_REP_STATUS_NOT_LISTED;
+    if (strcmp(status, "ERROR") == 0) return IP_REP_STATUS_ERROR;
+    if (strcmp(status, "STALE") == 0) return IP_REP_STATUS_STALE;
+    if (strcmp(status, "UNSUPPORTED") == 0) return IP_REP_STATUS_UNSUPPORTED;
+    if (strcmp(status, "UNAVAILABLE") == 0) return IP_REP_STATUS_UNAVAILABLE;
+    return IP_REP_STATUS_UNKNOWN;
+}
+
+/* Read-only view over the daemon-owned latest observations. The IPC listener
+ * runs in the main loop, matching the history manager's single-thread contract. */
+static int
+readonly_ip_reputation_summary(const char *request, char *response,
+    size_t response_size)
+{
+    const char *address;
+    struct ip_rep_observation observations[IP_REPUTATION_SOURCE_MAX];
+    struct ip_rep_summary summary;
+    size_t observation_count = 0, i, used;
+    time_t now = time(NULL);
+    int n;
+
+    if (!request || !response || response_size == 0 ||
+        strncmp(request, "IP_REPUTATION_SUMMARY ", 22) != 0)
+        return -1;
+    address = request + 22;
+    if (!*address || strlen(address) >= STORAGE_IP_LEN ||
+        strpbrk(address, " \t\r\n") ||
+        tor_directory_lookup(NULL, 0, address, NULL) < 0 || now <= 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid IP reputation summary address\n");
+        return -1;
+    }
+    if (!ip_rep_history_ready) {
+        (void)snprintf(response, response_size,
+            "ERROR IP reputation history not ready\n");
+        return -1;
+    }
+
+    for (i = 0; i < ip_rep_source_count(); i++) {
+        const struct ip_rep_source *source = ip_rep_source_at(i);
+        struct storage_ip_reputation_observation stored;
+
+        if (!source)
+            continue;
+        if (source->category == IP_REP_CATEGORY_MALICIOUS &&
+            ip_rep_history_latest(address, source->id, &stored) == 0) {
+            if (observation_count >= IP_REPUTATION_SOURCE_MAX)
+                return -1;
+            observations[observation_count].source_id = source->id;
+            observations[observation_count].status =
+                ip_rep_summary_status(stored.status);
+            observations[observation_count].checked_at = stored.checked_at;
+            observations[observation_count].fresh_until = stored.fresh_until;
+            observation_count++;
+        }
+    }
+
+    if (ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations,
+            observation_count, now, &summary) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR IP reputation aggregation failed\n");
+        return -1;
+    }
+
+    n = snprintf(response, response_size,
+        "OK provider=multisource category=malicious listed=%u evaluated=%u errors=%u stale=%u unsupported=%u",
+        summary.listed_sources, summary.evaluated_sources,
+        summary.error_sources, summary.stale_sources,
+        summary.unsupported_sources);
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+
+    /* Keep the per-source observations alongside the ratio for drill-down. */
+    for (i = 0; i < ip_rep_source_count(); i++) {
+        const struct ip_rep_source *source = ip_rep_source_at(i);
+        struct storage_ip_reputation_observation stored;
+        const char *state = "NEVER";
+        if (!source)
+            continue;
+        if (ip_rep_history_latest(address, source->id, &stored) == 0)
+            state = stored.status;
+        n = snprintf(response + used, response_size - used,
+            " %s=%s", source->id, state);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+    }
+    if (used + 2U > response_size)
+        return -1;
+    response[used++] = '\n';
+    response[used] = '\0';
+    return 0;
+}
+
 static int
 readonly_tor_directory_status(const char *request, char *response,
     size_t response_size)
@@ -12231,6 +12332,8 @@ handle_readonly_status(const char *request, char *response,
         return readonly_ip_reputation_feeds(response, response_size);
     if (request && strncmp(request, "TOR_DIRECTORY_STATUS ", 21) == 0)
         return readonly_tor_directory_status(request, response, response_size);
+    if (request && strncmp(request, "IP_REPUTATION_SUMMARY ", 22) == 0)
+        return readonly_ip_reputation_summary(request, response, response_size);
     if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
                     strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
         return readonly_abuseipdb_request(request, response, response_size);
