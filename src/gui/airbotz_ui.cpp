@@ -3492,7 +3492,7 @@ class AirBotzDashboard final : public QMainWindow {
         firewallRulesStatus=label(uiText("firewall.querying_rules"),"font-size:11px;color:#64748b;");
         firewallRulesStatus->setWordWrap(true); rv->addWidget(firewallRulesStatus);
         firewallRulesTable=new QTableWidget(0,7);
-        firewallRulesTable->setHorizontalHeaderLabels({"N.º","ACCIÓN","DIRECCIÓN","FAMILIA","PAQUETES","BYTES","REGLA"});
+        firewallRulesTable->setHorizontalHeaderLabels({uiText("firewall.col_number"),uiText("firewall.col_action"),uiText("firewall.col_direction"),uiText("firewall.col_family"),uiText("firewall.col_packets"),uiText("firewall.col_bytes"),uiText("firewall.col_rule")});
         firewallRulesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         firewallRulesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         firewallRulesTable->setAlternatingRowColors(true);
@@ -3577,9 +3577,9 @@ class AirBotzDashboard final : public QMainWindow {
                 firewallRulesOffset=static_cast<size_t>(offset);
                 firewallRulesTotal=static_cast<size_t>(total);
                 firewallRulesStatus->setText(total==0?uiText("firewall.no_rules"):
-                    QString(uiText("firewall.rules_loaded").arg(total)).arg(total));
+                    uiText("firewall.rules_loaded").arg(total));
                 firewallRulesPageLabel->setText(total==0?uiText("common.page_zero"):
-                    QString(uiText("common.page_of").arg(offset/25+1).arg((total+24)/25)).arg(offset/25+1).arg((total+24)/25));
+                    uiText("common.page_of").arg(offset/25+1).arg((total+24)/25));
                 firewallRulesPrevious->setEnabled(offset>0);
                 firewallRulesNext->setEnabled(x.value("rules_next")=="more");
             },32768);
