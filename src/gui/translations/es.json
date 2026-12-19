@@ -498,5 +498,9 @@
   "services.inventory.visible_count": "%1 de %2 servicios",
   "services.status.querying": "Consultando scripts rc.d y estado de los servicios…",
   "services.error.incomplete_response": "RESPUESTA INCOMPLETA",
-  "services.resource.cpu_ram": "CPU %1% · RAM %2"
+  "services.resource.cpu_ram": "CPU %1% · RAM %2",
+  "services.metric.detected": "SERVICIOS DETECTADOS",
+  "services.metric.running": "EN EJECUCIÓN",
+  "services.metric.stopped": "DETENIDOS",
+  "services.metric.autostart": "INICIO AUTOMÁTICO"
 }
