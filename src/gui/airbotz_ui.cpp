@@ -1129,6 +1129,27 @@ class AirBotzDashboard final : public QMainWindow {
         feedTable->setMinimumHeight(72);
         feedLayout->addWidget(feedTable);
 
+        auto translateFeedState=[](const QString &state,const QString &kind) {
+            if(kind=="approval") {
+                if(state=="REVIEWED") return uiText("reputation.feed.approval.reviewed");
+                if(state=="DOWNLOAD_APPROVED") return uiText("reputation.feed.approval.download_approved");
+                if(state=="REPUTATION_APPROVED") return uiText("reputation.feed.approval.reputation_approved");
+                if(state=="SUSPENDED") return uiText("reputation.feed.approval.suspended");
+                if(state=="UNREVIEWED") return uiText("reputation.feed.approval.unreviewed");
+            } else if(kind=="cycle") {
+                if(state=="SUCCESS") return uiText("reputation.feed.cycle.success");
+                if(state=="RETRY") return uiText("reputation.feed.cycle.retry");
+                if(state=="BLOCKED") return uiText("reputation.feed.cycle.blocked");
+                if(state=="INVALID") return uiText("reputation.feed.cycle.invalid");
+                if(state=="NEVER") return uiText("reputation.feed.cycle.never");
+            } else if(kind=="snapshot") {
+                if(state=="ABSENT") return uiText("reputation.feed.snapshot.absent");
+                if(state=="VALID") return uiText("reputation.feed.snapshot.valid");
+                if(state=="INVALID") return uiText("reputation.feed.snapshot.invalid");
+                if(state=="NOT_AUTHORIZED") return uiText("reputation.feed.snapshot.not_authorized");
+            }
+            return state;
+        };
         auto refreshFeedStatus=[this,feedTable,feedStatus] {
             feedStatus->setText(uiText("admin.refreshing"));
             requestIpc("IP_REPUTATION_FEEDS_PAGE",
@@ -1160,16 +1181,16 @@ class AirBotzDashboard final : public QMainWindow {
                                 QDateTime::fromSecsSinceEpoch(timestamp).toString("yyyy-MM-dd HH:mm");
                         };
                         const QStringList display={
-                            values.at(0),values.at(1),
+                            values.at(0),translateFeedState(values.at(1),"approval"),
                             values.at(2)=="1"?uiText("common.yes"):uiText("common.no"),
                             values.at(3)=="1"?uiText("common.yes"):uiText("common.no"),
-                            values.at(4),values.at(5),
+                            translateFeedState(values.at(4),"cycle"),values.at(5),
                             formatFeedTime(values.at(6)),
                             formatFeedTime(values.at(8)),
                             formatFeedTime(values.at(7)),
                             values.at(9)=="VALID"?
                                 QString(uiText("admin.valid_prefixes")).arg(values.at(10)):
-                                values.at(9)
+                                translateFeedState(values.at(9),"snapshot")
                         };
                         for(int col=0;col<display.size();col++)
                             feedTable->setItem(row,col,new QTableWidgetItem(display.at(col)));
@@ -1264,9 +1285,9 @@ class AirBotzDashboard final : public QMainWindow {
                         if(values.size()!=4) continue;
                         const int row=adminTable->rowCount();
                         adminTable->insertRow(row);
-                        const QStringList display={values.at(0),values.at(1),
+                        const QStringList display={values.at(0),translateFeedState(values.at(1),"approval"),
                             values.at(2)=="1"?uiText("common.yes"):uiText("common.no"),
-                            values.at(3)=="1"?"Sí":"No"};
+                            values.at(3)=="1"?uiText("common.yes"):uiText("common.no")};
                         for(int col=0;col<display.size();col++)
                             adminTable->setItem(row,col,
                                 new QTableWidgetItem(display.at(col)));
