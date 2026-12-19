@@ -160,7 +160,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{}, *ipLookupUceprotect{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{}, *ipLookupUceprotect{}, *ipLookupTor{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -1475,7 +1475,8 @@ class AirBotzDashboard final : public QMainWindow {
         ipLookupDronebl=label("DroneBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupPsbl=label("PSBL: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
         ipLookupUceprotect=label("UCEPROTECT: no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl,ipLookupUceprotect}) {
+        ipLookupTor=label("Tor Project (Onionoo): no consultado","font-size:10px;color:#536176;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        for(QLabel *field:{ipLookupNetworkInfo,ipLookupRdap,ipLookupPtr,ipLookupWhois,ipLookupAbuseIpdb,ipLookupSpamhaus,ipLookupSpamcop,ipLookupDronebl,ipLookupPsbl,ipLookupUceprotect,ipLookupTor}) {
             field->setWordWrap(true);
             detailLayout->addWidget(field);
         }
@@ -1483,7 +1484,6 @@ class AirBotzDashboard final : public QMainWindow {
         detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
             "font-size:10px;font-weight:800;color:#334155;"));
         const QString checks[]={
-            "Tor / I2P: pendiente de integración",
             "Riesgo global: sin evaluación"
         };
         for(const QString &entry:checks) {
@@ -1495,7 +1495,7 @@ class AirBotzDashboard final : public QMainWindow {
         reputationBody->addWidget(detailPanel,1);
         reputationLayout->addLayout(reputationBody,1);
         auto *reputationNote=label(
-            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. Las consultas DNSBL dependen del soporte de cada lista; Tor e I2P quedan pendientes de integración.",
+            "GeoIP es aproximado. WHOIS/RDAP describe asignación registral, no necesariamente al usuario final. Tor identifica relays públicos del directorio Onionoo; no es una señal de abuso y no enumera bridges privados.",
             "font-size:9px;color:#64748b;");
         reputationNote->setWordWrap(true);
         reputationLayout->addWidget(reputationNote);
@@ -1545,6 +1545,8 @@ class AirBotzDashboard final : public QMainWindow {
             startPsblLookup(value,generation);
             ipLookupUceprotect->setText("UCEPROTECT: preparando consulta…");
             startUceprotectLookup(value,generation);
+            ipLookupTor->setText("Tor Project (Onionoo): consultando directorio local…");
+            startTorDirectoryLookup(value,generation);
             if(!reputationPeerData.contains(value))
                 reputationPeerData.insert(value,{value,"Pendiente","Pendiente","No consultado","Pendiente","Sin evaluar"});
             reputationPeerData[value][1]="Consultando…";
@@ -2250,6 +2252,35 @@ class AirBotzDashboard final : public QMainWindow {
             }
             pollUceprotect(ip,generation,0);
         });
+    }
+
+    void startTorDirectoryLookup(const QString &ip,quint64 generation) {
+        if(!ipLookupTor) return;
+        requestIpc(QByteArray("TOR_DIRECTORY_STATUS ")+ip.toUtf8(),
+            [this,ip,generation](const QByteArray &line) {
+                if(generation!=ipLookupGeneration || !ipLookupTor) return;
+                if(!line.startsWith("OK provider=tor_directory ")) {
+                    ipLookupTor->setText("Tor Project (Onionoo): consulta no disponible ("+
+                        QString::fromUtf8(line).left(100)+").");
+                    return;
+                }
+                const auto fields=ipcFields(line);
+                const QString state=fields.value("state");
+                const QString count=fields.value("addresses");
+                if(state=="TOR_RELAY") {
+                    const bool exit=fields.value("is_exit")=="1";
+                    ipLookupTor->setText(exit
+                        ? "Tor Project (Onionoo): relay público de salida confirmado · "+
+                            count+" direcciones en el directorio."
+                        : "Tor Project (Onionoo): relay público confirmado; no figura como salida · "+
+                            count+" direcciones en el directorio.");
+                } else if(state=="NOT_TOR_RELAY") {
+                    ipLookupTor->setText("Tor Project (Onionoo): no aparece como relay público activo · "+
+                        count+" direcciones comprobadas. No descarta bridges privados.");
+                } else {
+                    ipLookupTor->setText("Tor Project (Onionoo): directorio local no disponible; resultado inconcluso.");
+                }
+            });
     }
 
     void updateDnsblPeerSummary(const QString &ip) {
