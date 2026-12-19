@@ -67,8 +67,10 @@ main(void)
         };
         CHECK(ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, uce_levels, 3,
             200, &summary) == 0, "aggregate UCEPROTECT levels");
-        CHECK(summary.listed_sources == 1 && summary.evaluated_sources == 1,
-            "three UCEPROTECT levels count as one independent provider");
+        CHECK(summary.listed_sources == 0 && summary.evaluated_sources == 1,
+            "UCEPROTECT L1 alone determines direct-IP reputation");
+        CHECK(summary.scope_listed_sources == 1,
+            "positive L3 is preserved as one broader-scope finding");
     }
 
     observations[0].status = IP_REP_STATUS_ERROR;
