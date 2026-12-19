@@ -945,5 +945,7 @@
   "reputation.metric.tor_hint": "Opvragen van openbare Tor-relays beschikbaar",
   "reputation.metric.i2p_hint": "I2P-integratie is nog niet beschikbaar",
   "settings.language.et": "Ests",
-  "settings.language.nl": "Nederlands"
+  "settings.language.nl": "Nederlands",
+  "settings.language.fr": "Frans",
+  "settings.language.pt": "Portugees"
 }
