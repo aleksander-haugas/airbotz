@@ -495,5 +495,8 @@
   "services.status.readonly": "LIVE DATA · READ-ONLY",
   "services.status.completed": "Query completed · %1 · %2 services",
   "services.inventory.summary": "Status: %1 running · %2 stopped · %3 unknown. Startup: %4 enabled · %5 disabled · %6 not configured. The PID column is populated only when reported by rc.d.",
-  "services.inventory.visible_count": "%1 of %2 services"
+  "services.inventory.visible_count": "%1 of %2 services",
+  "services.status.querying": "Querying rc.d scripts and service status…",
+  "services.error.incomplete_response": "INCOMPLETE RESPONSE",
+  "services.resource.cpu_ram": "CPU %1% · RAM %2"
 }
