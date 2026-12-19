@@ -10739,7 +10739,7 @@ readonly_services_page(char *response, size_t response_size)
         return -1;
     if (geteuid() != 0) {
         (void)snprintf(response, response_size,
-            "ERROR root privileges required for complete FreeBSD service inventory\\n");
+            "ERROR root privileges required for complete FreeBSD service inventory\n");
         return -1;
     }
     if (pipe(pipefd) != 0)
@@ -11748,7 +11748,7 @@ feed_admin_review(const char *request, char *response, size_t response_size)
     if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
         ip_rep_feed_policy_restored = 0;
         (void)snprintf(response, response_size,
-            "ERROR policy saved but recovery failed; refresh disabled\\n");
+            "ERROR policy saved but recovery failed; refresh disabled\n");
         return -1;
     }
     /*
