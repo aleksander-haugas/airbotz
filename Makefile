@@ -197,8 +197,8 @@ tests/test_uceprotect_client: tests/test_uceprotect_client.c src/uceprotect_clie
 tests/test_tor_exit_client: tests/test_tor_exit_client.c src/tor_exit_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_exit_client.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_exit_client.c src/tor_exit_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
-tests/test_tor_directory_download: tests/test_tor_directory_download.c src/tor_directory_download.c include/tor_directory_download.h include/tor_directory.h
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory_download.c src/tor_directory_download.c `pkg-config --libs libcurl`
+tests/test_tor_directory_download: tests/test_tor_directory_download.c src/tor_directory_download.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_directory_download.h include/tor_directory.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory_download.c src/tor_directory_download.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
 tests/test_tor_directory: tests/test_tor_directory.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_directory.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
