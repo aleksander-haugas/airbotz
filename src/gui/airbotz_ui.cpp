@@ -427,23 +427,17 @@ class AirBotzDashboard final : public QMainWindow {
     void updateDashboardAttention() {
         QStringList items;
         if(summaryAuditReviewCount>0)
-            items.append(uiText("home.attention_audit").arg(summaryAuditReviewCount)
-                .arg(summaryAuditReviewCount));
+            items.append(uiText("home.attention_audit").arg(summaryAuditReviewCount));
         if(summaryKevCount>0)
-            items.append(uiText("home.attention_kev").arg(summaryKevCount)
-                .arg(summaryKevCount));
+            items.append(uiText("home.attention_kev").arg(summaryKevCount));
         if(summaryEpssPriorityCount>0)
-            items.append(uiText("home.attention_epss").arg(summaryEpssPriorityCount)
-                .arg(summaryEpssPriorityCount));
+            items.append(uiText("home.attention_epss").arg(summaryEpssPriorityCount));
         if(summaryIntegrityChanges>0)
-            items.append(uiText("home.attention_integrity").arg(summaryIntegrityChanges)
-                .arg(summaryIntegrityChanges));
+            items.append(uiText("home.attention_integrity").arg(summaryIntegrityChanges));
         if(summaryNetworkFindings>0)
-            items.append(uiText("home.attention_network").arg(summaryNetworkFindings)
-                .arg(summaryNetworkFindings));
+            items.append(uiText("home.attention_network").arg(summaryNetworkFindings));
         if(summarySshDetections>0)
-            items.append(uiText("home.attention_ssh").arg(summarySshDetections)
-                .arg(summarySshDetections));
+            items.append(uiText("home.attention_ssh").arg(summarySshDetections));
         if(summaryCaptureState=="DEGRADED")
             items.append(uiText("home.capture_degraded"));
         else if(summaryCaptureState=="UNAVAILABLE")
