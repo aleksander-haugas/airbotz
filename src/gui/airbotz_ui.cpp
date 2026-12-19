@@ -1960,8 +1960,7 @@ class AirBotzDashboard final : public QMainWindow {
             }
             if(state!="COMPLETE") {
                 const QString http=fields.value("http_status");
-                ipLookupAbuseIpdb->setText(QString(uiText("reputation.abuse.failed")).arg(state)+
-                    (http.isEmpty()?QString():QString(" · HTTP %1").arg(http))+"). No equivale a IP limpia.");
+                ipLookupAbuseIpdb->setText(QString(uiText("reputation.abuse.failed")).arg(state,http.isEmpty()?QString():QString(" · HTTP %1").arg(http)));
                 return;
             }
             const QByteArray body=QByteArray::fromBase64(fields.value("body_b64").toLatin1());
