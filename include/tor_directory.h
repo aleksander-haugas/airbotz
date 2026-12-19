@@ -24,4 +24,8 @@ int tor_directory_parse(const void *json, size_t json_length,
     struct tor_directory_address *addresses, size_t address_capacity,
     size_t *address_count);
 
+/* Returns 1 for a matching relay, 0 when absent, -1 for invalid input. */
+int tor_directory_lookup(const struct tor_directory_address *addresses,
+    size_t address_count, const char *address, int *is_exit);
+
 #endif
