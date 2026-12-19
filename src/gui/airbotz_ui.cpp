@@ -1090,8 +1090,8 @@ class AirBotzDashboard final : public QMainWindow {
         };
         addReputationMetric(0,uiText("reputation.metric.evaluated"),"0",uiText("reputation.metric.session_hint"),"#2563eb");
         addReputationMetric(1,uiText("reputation.metric.dnsbl"),"—",uiText("reputation.metric.pending"),"#dc2626");
-        addReputationMetric(2,uiText("reputation.metric.tor"),"—",uiText("reputation.metric.pending"),"#7c3aed");
-        addReputationMetric(3,uiText("reputation.metric.i2p"),"—",uiText("reputation.metric.pending"),"#0f766e");
+        addReputationMetric(2,uiText("reputation.metric.tor"),"—",uiText("reputation.metric.tor_hint"),"#7c3aed");
+        addReputationMetric(3,uiText("reputation.metric.i2p"),"—",uiText("reputation.metric.i2p_hint"),"#0f766e");
         reputationLayout->addLayout(reputationMetrics);
 
         auto *feedPanel=panel();
