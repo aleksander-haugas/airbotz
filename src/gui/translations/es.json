@@ -125,5 +125,12 @@
   "firewall.kernel_disabled": "El kernel informa que PF está deshabilitado.",
   "firewall.state_unknown": "El estado de PF no está disponible o no está configurado en AirBotz.",
   "firewall.disabled_no_rules": "PF está desactivado; no se consultan reglas activas.",
-  "firewall.cannot_query_rules": "El estado de PF no permite consultar reglas."
+  "firewall.cannot_query_rules": "El estado de PF no permite consultar reglas.",
+  "firewall.col_number": "N.º",
+  "firewall.col_action": "ACCIÓN",
+  "firewall.col_direction": "DIRECCIÓN",
+  "firewall.col_family": "FAMILIA",
+  "firewall.col_packets": "PAQUETES",
+  "firewall.col_bytes": "BYTES",
+  "firewall.col_rule": "REGLA"
 }
