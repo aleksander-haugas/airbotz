@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "tor_directory.h"
+#include "abuseipdb_client.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -124,7 +125,6 @@ valid_public_address(const char *text, char normalized[46])
     struct in6_addr v6;
     if (inet_pton(AF_INET, text, &v4) == 1) {
         /* Reuse the project's public IPv4 range policy. */
-        extern int abuseipdb_public_ip_valid(const char *);
         if (!abuseipdb_public_ip_valid(text)) return 0;
         return inet_ntop(AF_INET, &v4, normalized, 46) != NULL;
     }
