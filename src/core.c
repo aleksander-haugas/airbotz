@@ -11433,24 +11433,24 @@ readonly_uceprotect_request(const char *request, char *response,
         if (!*address || strchr(address, ' ') ||
             uceprotect_worker_request(address) < 0) {
             (void)snprintf(response, response_size,
-                "ERROR invalid or unavailable UCEPROTECT request\\n");
+                "ERROR invalid or unavailable UCEPROTECT request\n");
             return -1;
         }
         (void)snprintf(response, response_size,
-            "OK provider=uceprotect state=PENDING\\n");
+            "OK provider=uceprotect state=PENDING\n");
         return 0;
     }
     if (strncmp(request, "UCEPROTECT_STATUS ", 18) == 0) {
         address = request + 18;
         if (!*address || strchr(address, ' ')) {
             (void)snprintf(response, response_size,
-                "ERROR invalid UCEPROTECT status request\\n");
+                "ERROR invalid UCEPROTECT status request\n");
             return -1;
         }
         if (uceprotect_worker_status(address, &result) != 0 &&
             result.level1 != UCEPROTECT_JOB_NOT_FOUND) {
             (void)snprintf(response, response_size,
-                "ERROR UCEPROTECT status unavailable\\n");
+                "ERROR UCEPROTECT status unavailable\n");
             return -1;
         }
         if (ip_rep_history_ready && result.completed_at > 0) {
@@ -11463,7 +11463,7 @@ readonly_uceprotect_request(const char *request, char *response,
                 logger_log("WARN", "Cannot persist UCEPROTECT level observations for %s", address);
         }
         (void)snprintf(response, response_size,
-            "OK provider=uceprotect l1=%s l2=%s l3=%s\\n",
+            "OK provider=uceprotect l1=%s l2=%s l3=%s\n",
             uceprotect_job_state_name(result.level1),
             uceprotect_job_state_name(result.level2),
             uceprotect_job_state_name(result.level3));
