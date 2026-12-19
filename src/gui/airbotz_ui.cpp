@@ -1686,7 +1686,7 @@ class AirBotzDashboard final : public QMainWindow {
                         selected<<trimmed;
                     if(selected.size()>=4) break;
                 }
-                ipLookupWhois->setText(uiText("reputation.whois.prefix")+(selected.isEmpty()?QString("respuesta recibida"):selected.join(" · ")));
+                ipLookupWhois->setText(uiText("reputation.whois.prefix")+(selected.isEmpty()?QString(uiText("reputation.whois.received")):selected.join(" · ")));
             });
             QObject::connect(whois,&QProcess::errorOccurred,this,[this,whois,generation](QProcess::ProcessError) {
                 if(generation!=ipLookupGeneration) return;
