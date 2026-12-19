@@ -160,7 +160,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *networkLanTable{}, *networkHistoryTable{}, *networkConnectionsTable{}, *networkInterfacesTable{};
     QLineEdit *ipLookupInput{};
     QPushButton *ipLookupButton{};
-    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{}, *ipLookupUceprotect{}, *ipLookupTor{};
+    QLabel *ipLookupStatus{}, *ipLookupAddress{}, *ipLookupGeo{}, *ipLookupNetworkInfo{}, *ipLookupRdap{}, *ipLookupPtr{}, *ipLookupWhois{}, *ipLookupAbuseIpdb{}, *ipLookupSpamhaus{}, *ipLookupSpamcop{}, *ipLookupDronebl{}, *ipLookupPsbl{}, *ipLookupUceprotect{}, *ipLookupTor{}, *ipLookupMultiSource{};
     QTableWidget *ipLookupResultsTable{};
     QNetworkAccessManager *ipLookupNetworkAccess{};
     quint64 ipLookupGeneration=0;
@@ -1483,14 +1483,10 @@ class AirBotzDashboard final : public QMainWindow {
         detailLayout->addSpacing(4);
         detailLayout->addWidget(label("REPUTACIÓN POR FUENTE",
             "font-size:10px;font-weight:800;color:#334155;"));
-        const QString checks[]={
-            "Riesgo global: sin evaluación"
-        };
-        for(const QString &entry:checks) {
-            auto *line=label(entry,"font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
-            line->setWordWrap(true);
-            detailLayout->addWidget(line);
-        }
+        ipLookupMultiSource=label("Resultado multisource: sin evaluación. Solo cuentan fuentes independientes con observaciones frescas; los errores no cuentan como IP limpia.",
+            "font-size:9px;color:#64748b;background:#f8fafc;border:1px solid #edf1f5;border-radius:5px;padding:6px;");
+        ipLookupMultiSource->setWordWrap(true);
+        detailLayout->addWidget(ipLookupMultiSource);
         detailLayout->addStretch();
         reputationBody->addWidget(detailPanel,1);
         reputationLayout->addLayout(reputationBody,1);
@@ -1544,6 +1540,11 @@ class AirBotzDashboard final : public QMainWindow {
             startPsblLookup(value,generation);
             ipLookupUceprotect->setText("UCEPROTECT: preparando consulta…");
             startUceprotectLookup(value,generation);
+            if(ipLookupMultiSource)
+                ipLookupMultiSource->setText("Resultado multisource: recopilando observaciones frescas de proveedores…");
+            QTimer::singleShot(1000,this,[this,value,generation] {
+                pollMultiSourceSummary(value,generation,0);
+            });
             ipLookupTor->setText("Tor Project (Onionoo): consultando directorio local…");
             startTorDirectoryLookup(value,generation);
             if(!reputationPeerData.contains(value))
@@ -1870,6 +1871,38 @@ class AirBotzDashboard final : public QMainWindow {
             reputationPeerLastSeen.insert(ip,last.isValid()?last.toUTC():reputationPeerFirstSeen.value(ip));
         }
         rebuildReputationPeerTable();
+    }
+
+    void pollMultiSourceSummary(const QString &ip,quint64 generation,int attempt) {
+        if(generation!=ipLookupGeneration || !ipLookupMultiSource) return;
+        if(attempt>=25) {
+            ipLookupMultiSource->setText("Resultado multisource: actualización detenida; consulta los estados individuales. La ausencia de datos no equivale a IP limpia.");
+            return;
+        }
+        requestIpc(QByteArray("IP_REPUTATION_SUMMARY ")+ip.toUtf8(),
+            [this,ip,generation,attempt](const QByteArray &line) {
+                if(generation!=ipLookupGeneration || !ipLookupMultiSource) return;
+                if(!line.startsWith("OK provider=multisource ")) {
+                    ipLookupMultiSource->setText("Resultado multisource no disponible: "+
+                        QString::fromUtf8(line).left(120));
+                    return;
+                }
+                const auto fields=ipcFields(line);
+                const unsigned listed=fields.value("listed").toUInt();
+                const unsigned evaluated=fields.value("evaluated").toUInt();
+                const unsigned scope=fields.value("scope_listed").toUInt();
+                const unsigned errors=fields.value("errors").toUInt();
+                const unsigned stale=fields.value("stale").toUInt();
+                const unsigned unsupported=fields.value("unsupported").toUInt();
+                ipLookupMultiSource->setText(QString(
+                    "Fuentes independientes listadas: %1/%2 · errores: %3 · caducadas: %4 · no compatibles: %5 · agregados de red/ASN listados: %6. No es una probabilidad; sin observación fresca no hay voto.")
+                    .arg(listed).arg(evaluated).arg(errors).arg(stale).arg(unsupported).arg(scope));
+                if(attempt+1<25) {
+                    QTimer::singleShot(1000,this,[this,ip,generation,attempt] {
+                        pollMultiSourceSummary(ip,generation,attempt+1);
+                    });
+                }
+            });
     }
 
     void pollAbuseIpdb(const QString &ip,quint64 generation,int attempt) {
