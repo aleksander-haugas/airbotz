@@ -322,5 +322,15 @@
   "reputation.store.save_error_prefix": "Could not save the local reputation store: ",
   "reputation.store.read_error_prefix": "Could not read the local reputation store: ",
   "reputation.store.too_large": "The local reputation store exceeds the safety limit and was not loaded.",
-  "reputation.store.invalid": "The local reputation store has an invalid format; it is preserved without being overwritten."
+  "reputation.store.invalid": "The local reputation store has an invalid format; it is preserved without being overwritten.",
+  "reputation.geo.error_prefix": "GeoIP: unavailable (",
+  "reputation.rdap.error_prefix": "RDAP: unavailable (",
+  "reputation.geo.prefix": "GeoIP: ",
+  "reputation.rdap.prefix": "RDAP: ",
+  "reputation.whois.prefix": "Classic WHOIS: ",
+  "reputation.ptr.prefix": "Reverse DNS: ",
+  "reputation.common.no_data_es": "No data",
+  "reputation.geo.asn_unavailable": "ASN unavailable",
+  "reputation.peer.pending": "Pending",
+  "reputation.peer.querying": "Querying…"
 }
