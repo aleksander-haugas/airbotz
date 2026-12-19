@@ -11316,6 +11316,78 @@ spamcop_job_state_name(enum spamcop_job_state state)
     }
 }
 
+static const char *
+dronebl_job_state_name(enum dronebl_job_state state)
+{
+    switch (state) {
+    case DRONEBL_JOB_PENDING: return "PENDING";
+    case DRONEBL_JOB_LISTED: return "LISTED";
+    case DRONEBL_JOB_NOT_LISTED: return "NOT_LISTED";
+    case DRONEBL_JOB_DNS_ERROR: return "DNS_ERROR";
+    case DRONEBL_JOB_INVALID: return "INVALID";
+    case DRONEBL_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case DRONEBL_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_dronebl_request(const char *request, char *response,
+                         size_t response_size)
+{
+    const char *address;
+    struct dronebl_job_result result;
+
+    if (strncmp(request, "DRONEBL_CHECK ", 14) == 0) {
+        address = request + 14;
+        if (!*address || strchr(address, ' ') ||
+            dronebl_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable DroneBL request\\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=dronebl state=PENDING\\n");
+        return 0;
+    }
+    if (strncmp(request, "DRONEBL_STATUS ", 15) == 0) {
+        address = request + 15;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid DroneBL status request\\n");
+            return -1;
+        }
+        if (dronebl_worker_status(address, &result) != 0 &&
+            result.state != DRONEBL_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR DroneBL status unavailable\\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            const char *history_status = NULL;
+            switch (result.state) {
+            case DRONEBL_JOB_LISTED: history_status = "LISTED"; break;
+            case DRONEBL_JOB_NOT_LISTED: history_status = "NOT_LISTED"; break;
+            case DRONEBL_JOB_DNS_ERROR: history_status = "ERROR"; break;
+            case DRONEBL_JOB_UNSUPPORTED_IP: history_status = "UNSUPPORTED"; break;
+            default: break;
+            }
+            if (history_status &&
+                ip_rep_history_record(address, "dronebl", history_status,
+                    result.completed_at) != 0)
+                logger_log("WARN",
+                    "Cannot persist DroneBL reputation observation for %s",
+                    address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=dronebl state=%s code=%s\\n",
+            dronebl_job_state_name(result.state),
+            result.listing_code[0] ? result.listing_code : "-");
+        return 0;
+    }
+    return 1;
+}
+
 static int
 readonly_spamcop_request(const char *request, char *response,
                          size_t response_size)
@@ -11974,6 +12046,9 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "SPAMCOP_CHECK ", 14) == 0 ||
                     strncmp(request, "SPAMCOP_STATUS ", 15) == 0))
         return readonly_spamcop_request(request, response, response_size);
+    if (request && (strncmp(request, "DRONEBL_CHECK ", 14) == 0 ||
+                    strncmp(request, "DRONEBL_STATUS ", 15) == 0))
+        return readonly_dronebl_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
