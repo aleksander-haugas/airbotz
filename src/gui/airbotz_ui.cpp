@@ -453,9 +453,7 @@ class AirBotzDashboard final : public QMainWindow {
                 summarySshSourceState=="AVAILABLE";
             summaryAttentionText->setText(complete
                 ? uiText("home.no_pending")
-                : "No se han recibido hallazgos en los datos disponibles. "
-                  "Revisa los estados de los módulos: un informe ausente o una "
-                  "verificación pendiente no equivale a un resultado limpio.");
+                : uiText("home.no_findings_caveat"));
         } else {
             summaryAttentionText->setText(items.join("\n"));
         }
@@ -495,7 +493,7 @@ class AirBotzDashboard final : public QMainWindow {
         summarySshStatus->setText(uiText("home.status_querying"));
         summaryPfStatus->setText(uiText("home.status_querying"));
         summaryGatewayStatus->setText(uiText("home.status_querying"));
-        summaryAttentionText->setText("Consolidando los informes locales…");
+        summaryAttentionText->setText(uiText("home.consolidating"));
         summaryNetworkDetail->setText(uiText("home.reading_capture_counters"));
         summaryAuditDetail->setText(uiText("home.reading_audit_results"));
         summaryVulnDetail->setText(uiText("home.reading_vulnerabilities"));
@@ -507,12 +505,12 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=summaryGeneration) return;
             if(!line.startsWith("OK schema=1")) {
                 summaryDaemonStatus->setText(uiText("home.disconnected"));
-                summaryCaptureStatus->setText("NO DISPONIBLE");
+                summaryCaptureStatus->setText(uiText("common.unavailable"));
                 summaryDevicesHint->setText(uiText("home.daemon_unavailable"));
                 summaryPacketsHint->setText(uiText("home.daemon_unavailable"));
                 summarySshStatus->setText(uiText("home.no_data"));
-                summaryPfStatus->setText("NO DISPONIBLE");
-                summaryGatewayStatus->setText("NO DISPONIBLE");
+                summaryPfStatus->setText(uiText("common.unavailable"));
+                summaryGatewayStatus->setText(uiText("common.unavailable"));
                 summaryCaptureState="UNAVAILABLE";
                 summarySshSourceState="UNAVAILABLE";
                 updateDashboardAttention();
@@ -550,23 +548,23 @@ class AirBotzDashboard final : public QMainWindow {
             summaryNetworkFindings=network4+network6;
             summarySshDetections=sshBrute+sshSpray+sshInvalid+sshSuccess;
             summaryPacketsValue->setText(QString::number(packets));
-            summaryPacketsHint->setText(QString("Hallazgos retenidos: %1").arg(summaryNetworkFindings));
+            summaryPacketsHint->setText(uiText("home.retained_findings").arg(summaryNetworkFindings));
             summaryNetworkDetail->setText(
-                QString("Tráfico observado: %1\nIPv4: %2 · IPv6: %3\nTCP: %4 · UDP: %5\nPaquetes recibidos por kernel: %6 · descartados: %7\nErrores de lectura: %8 · registros malformados: %9")
+                uiText("home.network_detail")
                 .arg(QLocale().formattedDataSize(static_cast<qint64>(bytes)))
                 .arg(ipv4).arg(ipv6).arg(tcp).arg(udp).arg(kernelReceived)
                 .arg(kernelDropped).arg(readErrors).arg(malformed));
             summaryCaptureDetail->setText(
-                QString("Estado: %1\nInterfaces capturando: %2 / %3\nPérdida del kernel: %4 paquetes\nErrores de estadísticas: %5")
+                uiText("home.capture_detail")
                 .arg(capture=="ACTIVE"?"ACTIVA":capture)
                 .arg(x.value("network_interfaces","—"))
                 .arg(x.value("network_configured_interfaces","—"))
                 .arg(kernelDropped).arg(x.value("network_kernel_stats_errors","—")));
             summaryProtectionDetail->setText(
-                QString("SSH: %1 fallos de autenticación\nDetecciones: %2\nFuente: %3%4\nPF: %5\nReglas temporales: %6 · permanentes: %7\nDeriva temporal: %8\nDeriva permanente: %9")
+                uiText("home.protection_detail")
                 .arg(sshFailures).arg(summarySshDetections)
                 .arg(summarySshSourceState)
-                .arg(summarySshPartial?" · VISIBILIDAD PARCIAL":"")
+                .arg(summarySshPartial?uiText("home.partial_visibility_suffix"):QString())
                 .arg(summaryPfState).arg(pfTemp).arg(pfPerm)
                 .arg(pfTempDrift).arg(pfPermDrift));
             summaryGatewayStatus->setText(gatewayIp.isEmpty()
@@ -575,7 +573,7 @@ class AirBotzDashboard final : public QMainWindow {
             summaryCaptureStatus->setText(capture=="ACTIVE"?"ACTIVA":
                 capture=="DEGRADED"?"DEGRADADA":
                 capture=="DISABLED"?"DESACTIVADA":"NO DISPONIBLE");
-            summaryDaemonStatus->setText("CONECTADO");
+            summaryDaemonStatus->setText(uiText("status.connected"));
             summarySshStatus->setText(summarySshSourceState=="AVAILABLE"?
                 QString("%1 fallos · %2 detecciones%3")
                     .arg(sshFailures).arg(summarySshDetections)
@@ -591,7 +589,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(generation!=summaryGeneration) return;
             if(!line.startsWith("OK schema=4")) {
                 summaryDevicesValue->setText("—");
-                summaryDevicesHint->setText("Inventario de dispositivos no disponible");
+                summaryDevicesHint->setText(uiText("home.devices_unavailable"));
                 return;
             }
             const auto x=ipcFields(line);
@@ -599,14 +597,14 @@ class AirBotzDashboard final : public QMainWindow {
             const qulonglong online=x.value("lan_online","0").toULongLong();
             const qulonglong offline=x.value("lan_offline","0").toULongLong();
             summaryDevicesValue->setText(QString::number(devices));
-            summaryDevicesHint->setText(QString("%1 ONLINE · %2 sin observaciones recientes")
+            summaryDevicesHint->setText(uiText("home.devices_hint")
                 .arg(online).arg(offline));
         });
 
         requestIpc("AUDIT_PAGE 0 1",[this,generation](const QByteArray &line) {
             if(generation!=summaryGeneration) return;
             if(!line.startsWith("OK schema=1")) {
-                summaryAuditStatus->setText("NO DISPONIBLE");
+                summaryAuditStatus->setText(uiText("common.unavailable"));
                 summaryAuditValue->setText("—");
                 summaryAuditHint->setText(uiText("home.report_read_error"));
                 updateDashboardAttention();
@@ -622,22 +620,22 @@ class AirBotzDashboard final : public QMainWindow {
             summaryAuditReviewCount=warn+fail+error;
             summaryAuditAvailable=state=="complete" && total>0;
             summaryAuditValue->setText(QString::number(summaryAuditReviewCount));
-            summaryAuditHint->setText(QString("%1 controles · %2 informativos").arg(total).arg(info));
+            summaryAuditHint->setText(uiText("home.audit_hint").arg(total).arg(info));
             summaryAuditDetail->setText(
-                QString("Controles evaluados: %1\nPASS: %2\nWARN: %3 · FAIL: %4 · ERROR: %5\nINFO: %6")
+                uiText("home.audit_detail")
                 .arg(total).arg(x.value("audit_pass","0")).arg(warn).arg(fail).arg(error).arg(info));
             summaryAuditStatus->setText(state=="complete"?
-                QString("COMPLETA · %1 controles").arg(total):
-                state=="running"?"EN EJECUCIÓN":uiText("home.no_report"));
+                uiText("home.audit_complete").arg(total):
+                state=="running"?uiText("status.running"):uiText("home.no_report"));
             updateDashboardAttention();
         });
 
         requestIpc("VULN_PAGE summary 0",[this,generation](const QByteArray &line) {
             if(generation!=summaryGeneration) return;
             if(!line.startsWith("OK schema=1")) {
-                summaryVulnStatus->setText("NO DISPONIBLE");
+                summaryVulnStatus->setText(uiText("common.unavailable"));
                 summaryCvesValue->setText("—");
-                summaryCvesHint->setText("No se pudo leer la correlación");
+                summaryCvesHint->setText(uiText("home.correlation_read_error"));
                 updateDashboardAttention();
                 return;
             }
@@ -658,12 +656,12 @@ class AirBotzDashboard final : public QMainWindow {
             summaryEpssPriorityCount=epssPriority;
             summaryKevCount=x.value("priority_known_exploited","0").toULongLong();
             summaryCvesValue->setText(QString::number(cves));
-            summaryCvesHint->setText(QString("%1 paquetes · KEV: %2 · EPSS prioritaria: %3")
+            summaryCvesHint->setText(uiText("home.vulnerability_hint")
                 .arg(packages).arg(summaryKevCount).arg(epssPriority));
-            summaryVulnStatus->setText(QString("DISPONIBLE · KEV %1 · EPSS %2")
+            summaryVulnStatus->setText(uiText("home.vulnerability_status")
                 .arg(summaryKevCount).arg(epssPriority));
             summaryVulnDetail->setText(
-                QString("CVEs afectadas: %1\nPaquetes afectados: %2\nCISA KEV: %3\nEPSS elevada: %4 · moderada: %5")
+                uiText("home.vulnerability_detail")
                 .arg(cves).arg(packages).arg(summaryKevCount).arg(epssElevated).arg(epssModerate));
 
             updateDashboardAttention();
@@ -672,7 +670,7 @@ class AirBotzDashboard final : public QMainWindow {
         requestIpc("INTEGRITY_SUMMARY",[this,generation](const QByteArray &line) {
             if(generation!=summaryGeneration) return;
             if(!line.startsWith("OK schema=1")) {
-                summaryIntegrityStatus->setText("NO DISPONIBLE");
+                summaryIntegrityStatus->setText(uiText("common.unavailable"));
                 updateDashboardAttention();
                 return;
             }
@@ -685,18 +683,18 @@ class AirBotzDashboard final : public QMainWindow {
             }
             const qulonglong integrityEntries=x.value("integrity_entries","0").toULongLong();
             summaryIntegrityDetail->setText(
-                QString("Objetos protegidos: %1\nArchivos: %2 · directorios: %3\nEnlaces simbólicos: %4 · otros: %5\nPolítica: %6 · raíces: %7\nVerificación: consultando…")
+                uiText("home.integrity_detail")
                 .arg(integrityEntries).arg(x.value("integrity_files","—"))
                 .arg(x.value("integrity_directories","—")).arg(x.value("integrity_symlinks","—"))
                 .arg(x.value("integrity_other","—")).arg(x.value("integrity_policy","—"))
                 .arg(x.value("integrity_roots","—")));
-            summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · LEYENDO…")
+            summaryIntegrityStatus->setText(uiText("home.integrity_reading")
                 .arg(integrityEntries));
             requestIpcStream("INTEGRITY_RESULT",[this,generation,integrityEntries](const QByteArray &report) {
                 if(generation!=summaryGeneration) return;
                 if(!report.startsWith("OK schema=1 integrity_report=1 ")) {
                     summaryIntegrityVerified=false;
-                    summaryIntegrityStatus->setText(QString("BASELINE · %1 objetos · SIN VERIFICAR")
+                    summaryIntegrityStatus->setText(uiText("home.integrity_unverified")
                         .arg(integrityEntries));
                     updateDashboardAttention();
                     return;
