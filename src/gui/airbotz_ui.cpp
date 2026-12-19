@@ -4833,10 +4833,10 @@ class AirBotzDashboard final : public QMainWindow {
 
         auto *banner=panel(); auto *bv=new QHBoxLayout(banner);
         bv->setContentsMargins(14,10,14,10);
-        auto *demo=label("DEMO · DATOS FICTICIOS",
+        auto *demo=label(uiText("common.demo_fictitious"),
             "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         bv->addWidget(demo);
-        auto *bannerText=label("Ejemplo visual: no representa el estado real de este equipo.",
+        auto *bannerText=label(uiText("common.demo_disclaimer"),
             "font-size:10px;color:#64748b;");
         bv->addWidget(bannerText,1);
         v->addWidget(banner);
