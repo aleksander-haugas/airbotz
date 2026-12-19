@@ -12198,19 +12198,19 @@ readonly_tor_directory_status(const char *request, char *response,
     if (!*address || strchr(address, ' ') ||
         tor_directory_lookup(NULL, 0, address, NULL) < 0) {
         (void)snprintf(response, response_size,
-            "ERROR invalid Tor directory address\\n");
+            "ERROR invalid Tor directory address\n");
         return -1;
     }
     count = tor_directory_runtime_address_count();
     rc = tor_directory_runtime_lookup(address, &is_exit);
     if (rc < 0) {
         (void)snprintf(response, response_size,
-            "OK provider=tor_directory state=INCONCLUSIVE addresses=%zu\\n",
+            "OK provider=tor_directory state=INCONCLUSIVE addresses=%zu\n",
             count);
         return 0;
     }
     (void)snprintf(response, response_size,
-        "OK provider=tor_directory state=%s is_exit=%d addresses=%zu\\n",
+        "OK provider=tor_directory state=%s is_exit=%d addresses=%zu\n",
         rc == 1 ? "TOR_RELAY" : "NOT_TOR_RELAY",
         rc == 1 ? is_exit : 0, count);
     return 0;
