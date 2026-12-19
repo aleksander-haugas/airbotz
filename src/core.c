@@ -11397,6 +11397,82 @@ readonly_psbl_request(const char *request, char *response,
 }
 
 static const char *
+uceprotect_job_state_name(enum uceprotect_job_state state)
+{
+    switch (state) {
+    case UCEPROTECT_JOB_PENDING: return "PENDING";
+    case UCEPROTECT_JOB_LISTED: return "LISTED";
+    case UCEPROTECT_JOB_NOT_LISTED: return "NOT_LISTED";
+    case UCEPROTECT_JOB_DNS_ERROR: return "DNS_ERROR";
+    case UCEPROTECT_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case UCEPROTECT_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static const char *
+uceprotect_history_state(enum uceprotect_job_state state)
+{
+    switch (state) {
+    case UCEPROTECT_JOB_LISTED: return "LISTED";
+    case UCEPROTECT_JOB_NOT_LISTED: return "NOT_LISTED";
+    case UCEPROTECT_JOB_UNSUPPORTED_IP: return "UNSUPPORTED";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_uceprotect_request(const char *request, char *response,
+                            size_t response_size)
+{
+    const char *address;
+    struct uceprotect_job_result result;
+
+    if (strncmp(request, "UCEPROTECT_CHECK ", 17) == 0) {
+        address = request + 17;
+        if (!*address || strchr(address, ' ') ||
+            uceprotect_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable UCEPROTECT request\\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=uceprotect state=PENDING\\n");
+        return 0;
+    }
+    if (strncmp(request, "UCEPROTECT_STATUS ", 18) == 0) {
+        address = request + 18;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid UCEPROTECT status request\\n");
+            return -1;
+        }
+        if (uceprotect_worker_status(address, &result) != 0 &&
+            result.level1 != UCEPROTECT_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR UCEPROTECT status unavailable\\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            if (ip_rep_history_record(address, "uceprotect_l1",
+                    uceprotect_history_state(result.level1), result.completed_at) != 0 ||
+                ip_rep_history_record(address, "uceprotect_l2",
+                    uceprotect_history_state(result.level2), result.completed_at) != 0 ||
+                ip_rep_history_record(address, "uceprotect_l3",
+                    uceprotect_history_state(result.level3), result.completed_at) != 0)
+                logger_log("WARN", "Cannot persist UCEPROTECT level observations for %s", address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=uceprotect l1=%s l2=%s l3=%s\\n",
+            uceprotect_job_state_name(result.level1),
+            uceprotect_job_state_name(result.level2),
+            uceprotect_job_state_name(result.level3));
+        return 0;
+    }
+    return 1;
+}
+
+static const char *
 dronebl_job_state_name(enum dronebl_job_state state)
 {
     switch (state) {
@@ -12126,6 +12202,9 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "SPAMCOP_CHECK ", 14) == 0 ||
                     strncmp(request, "SPAMCOP_STATUS ", 15) == 0))
         return readonly_spamcop_request(request, response, response_size);
+    if (request && (strncmp(request, "UCEPROTECT_CHECK ", 17) == 0 ||
+                    strncmp(request, "UCEPROTECT_STATUS ", 18) == 0))
+        return readonly_uceprotect_request(request, response, response_size);
     if (request && (strncmp(request, "DRONEBL_CHECK ", 14) == 0 ||
                     strncmp(request, "DRONEBL_STATUS ", 15) == 0))
         return readonly_dronebl_request(request, response, response_size);
