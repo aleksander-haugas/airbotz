@@ -876,5 +876,17 @@
   "security.integrity.change.modified": "MODIFIED",
   "security.integrity.change.unchanged": "UNCHANGED",
   "security.integrity.change.unknown": "UNKNOWN",
-  "security.integrity.detected": "Detected"
+  "security.integrity.detected": "Detected",
+  "home.source_state.available": "AVAILABLE",
+  "home.source_state.partial": "PARTIAL",
+  "home.source_state.unavailable": "UNAVAILABLE",
+  "home.pf_state.active": "ACTIVE",
+  "home.pf_state.disabled": "DISABLED",
+  "home.pf_state.not_configured": "NOT CONFIGURED",
+  "home.pf_state.unavailable": "UNAVAILABLE",
+  "home.integrity.verifying": "Verification: checking…",
+  "home.integrity.verified_unchanged": "Verification: passed · no changes",
+  "home.integrity.verified_changes": "Verification: %1 changes detected",
+  "home.integrity.status_clean": "VERIFIED · %1 objects · NO CHANGES",
+  "home.integrity.status_changes": "CHANGES · %1 · %2 objects"
 }
