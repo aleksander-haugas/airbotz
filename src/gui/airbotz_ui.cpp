@@ -1264,7 +1264,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto refreshAdminStatus=[this,adminTable,adminStatus,refreshFeedStatus] {
             adminStatus->setText(uiText("admin.channel.querying"));
             requestFeedAdmin("FEED_ADMIN_STATUS",
-                [adminTable,adminStatus,refreshFeedStatus](const QByteArray &line) {
+                [adminTable,adminStatus,refreshFeedStatus,translateFeedState](const QByteArray &line) {
                     if(!line.startsWith("OK ")) {
                         adminStatus->setText(QString::fromUtf8(line).trimmed());
                         adminTable->setRowCount(0);
