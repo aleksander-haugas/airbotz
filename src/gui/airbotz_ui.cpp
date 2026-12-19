@@ -4806,6 +4806,8 @@ class AirBotzDashboard final : public QMainWindow {
         language->addItem(uiText("settings.language.nl"),"nl");
         language->addItem(uiText("settings.language.fr"),"fr");
         language->addItem(uiText("settings.language.pt"),"pt");
+        language->addItem(uiText("settings.language.zh"),"zh");
+        language->addItem(uiText("settings.language.hi"),"hi");
         auto *clock=new QComboBox;
         clock->addItem(uiText("settings.time.24"),"24h");
         clock->addItem(uiText("settings.time.12"),"12h");
