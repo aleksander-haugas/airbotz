@@ -99,14 +99,17 @@ static int
 psbl_health_check(struct __res_state *state)
 {
     char positive[128], negative[128];
+    int n;
 
-    if (psbl_build_query("127.0.0.2", positive, sizeof(positive)) == 0 ||
-        psbl_build_query("127.0.0.1", negative, sizeof(negative)) == 0)
+    /* RFC 6471 operational probes: 127.0.0.2 must be listed and
+     * 127.0.0.1 must not be listed. Build these separately because the
+     * public lookup path intentionally rejects loopback addresses. */
+    n = snprintf(positive, sizeof(positive), "2.0.0.127.%s", PSBL_ZONE);
+    if (n < 0 || (size_t)n >= sizeof(positive))
         return -1;
-    /* Test entries are deliberately constructed separately because the
-     * public-IP validator rejects loopback addresses. */
-    (void)snprintf(positive, sizeof(positive), "2.0.0.127.%s", PSBL_ZONE);
-    (void)snprintf(negative, sizeof(negative), "1.0.0.127.%s", PSBL_ZONE);
+    n = snprintf(negative, sizeof(negative), "1.0.0.127.%s", PSBL_ZONE);
+    if (n < 0 || (size_t)n >= sizeof(negative))
+        return -1;
     if (psbl_query_name(state, positive) != 1)
         return -1;
     if (psbl_query_name(state, negative) != 0)
