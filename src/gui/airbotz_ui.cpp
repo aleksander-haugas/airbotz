@@ -2312,8 +2312,7 @@ class AirBotzDashboard final : public QMainWindow {
             networkConnectionsTable->setRowCount(25);
             if(!line.startsWith("OK schema=1")) {
                 networkConnectionsStatus->setText(
-                    uiText("network.connections.daemon_error")+QString::fromUtf8(line)
-                    QString::fromUtf8(line));
+                    uiText("network.connections.daemon_error")+QString::fromUtf8(line));
                 return;
             }
             const auto fields=ipcFields(line);
