@@ -1153,7 +1153,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto refreshFeedStatus=[this,feedTable,feedStatus] {
             feedStatus->setText(uiText("admin.refreshing"));
             requestIpc("IP_REPUTATION_FEEDS_PAGE",
-                [feedTable,feedStatus](const QByteArray &line) {
+                [feedTable,feedStatus,translateFeedState](const QByteArray &line) {
                     if(!line.startsWith("OK ")) {
                         feedStatus->setText(QString::fromUtf8(line).trimmed());
                         feedTable->setRowCount(0);
@@ -1261,7 +1261,7 @@ class AirBotzDashboard final : public QMainWindow {
         adminTable->setMinimumHeight(90);
         adminLayout->addWidget(adminTable);
 
-        auto refreshAdminStatus=[this,adminTable,adminStatus,refreshFeedStatus] {
+        auto refreshAdminStatus=[this,adminTable,adminStatus,refreshFeedStatus,translateFeedState] {
             adminStatus->setText(uiText("admin.channel.querying"));
             requestFeedAdmin("FEED_ADMIN_STATUS",
                 [adminTable,adminStatus,refreshFeedStatus,translateFeedState](const QByteArray &line) {
