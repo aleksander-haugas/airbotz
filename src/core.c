@@ -27,6 +27,7 @@
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
 #include "dronebl_worker.h"
+#include "psbl_worker.h"
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
@@ -89,6 +90,7 @@ static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
 static int dronebl_worker_ready;
+static int psbl_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
 static struct ip_rep_feed_recovery ip_rep_feed_recovery;
 static int ip_rep_feed_recovery_ready;
@@ -98,9 +100,11 @@ static int ip_rep_feed_tick_started;
 static size_t ip_rep_feed_cursor;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
 static char ip_rep_dronebl_cursor[STORAGE_IP_LEN];
+static char ip_rep_psbl_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
 static time_t ip_rep_dronebl_last_dispatch;
+static time_t ip_rep_psbl_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
 static long ip_rep_abuseipdb_quota_limit;
 static long ip_rep_abuseipdb_quota_remaining;
@@ -11316,6 +11320,78 @@ spamcop_job_state_name(enum spamcop_job_state state)
     }
 }
 
+
+static const char *
+psbl_job_state_name(enum psbl_job_state state)
+{
+    switch (state) {
+    case PSBL_JOB_PENDING: return "PENDING";
+    case PSBL_JOB_LISTED: return "LISTED";
+    case PSBL_JOB_NOT_LISTED: return "NOT_LISTED";
+    case PSBL_JOB_DNS_ERROR: return "DNS_ERROR";
+    case PSBL_JOB_INVALID: return "INVALID";
+    case PSBL_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case PSBL_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_psbl_request(const char *request, char *response,
+                      size_t response_size)
+{
+    const char *address;
+    struct psbl_job_result result;
+
+    if (strncmp(request, "PSBL_CHECK ", 11) == 0) {
+        address = request + 11;
+        if (!*address || strchr(address, ' ') ||
+            psbl_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable PSBL request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=psbl state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "PSBL_STATUS ", 12) == 0) {
+        address = request + 12;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid PSBL status request\n");
+            return -1;
+        }
+        if (psbl_worker_status(address, &result) != 0 &&
+            result.state != PSBL_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR PSBL status unavailable\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            const char *history_status = NULL;
+            switch (result.state) {
+            case PSBL_JOB_LISTED: history_status = "LISTED"; break;
+            case PSBL_JOB_NOT_LISTED: history_status = "NOT_LISTED"; break;
+            case PSBL_JOB_DNS_ERROR: history_status = "ERROR"; break;
+            case PSBL_JOB_UNSUPPORTED_IP: history_status = "UNSUPPORTED"; break;
+            default: break;
+            }
+            if (history_status &&
+                ip_rep_history_record(address, "psbl", history_status,
+                    result.completed_at) != 0)
+                logger_log("WARN",
+                    "Cannot persist PSBL reputation observation for %s",
+                    address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=psbl state=%s\n",
+            psbl_job_state_name(result.state));
+        return 0;
+    }
+    return 1;
+}
+
 static const char *
 dronebl_job_state_name(enum dronebl_job_state state)
 {
@@ -12049,6 +12125,9 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "DRONEBL_CHECK ", 14) == 0 ||
                     strncmp(request, "DRONEBL_STATUS ", 15) == 0))
         return readonly_dronebl_request(request, response, response_size);
+    if (request && (strncmp(request, "PSBL_CHECK ", 11) == 0 ||
+                    strncmp(request, "PSBL_STATUS ", 12) == 0))
+        return readonly_psbl_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
@@ -12923,7 +13002,35 @@ ip_reputation_scheduler_poll_pending(void)
         int terminal = 0;
         int persisted = 0;
 
-        if (strcmp(source_id, "dronebl") == 0 && dronebl_worker_ready) {
+
+        if (strcmp(source_id, "psbl") == 0 && psbl_worker_ready) {
+            struct psbl_job_result result;
+            int status_rc = psbl_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 && result.state != PSBL_JOB_NOT_FOUND) ||
+                result.state == PSBL_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == PSBL_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+            } else if (result.completed_at > 0) {
+                const char *status = "ERROR";
+                if (result.state == PSBL_JOB_LISTED) status = "LISTED";
+                else if (result.state == PSBL_JOB_NOT_LISTED) status = "NOT_LISTED";
+                else if (result.state == PSBL_JOB_UNSUPPORTED_IP) status = "UNSUPPORTED";
+                terminal = 1;
+                persisted = ip_rep_history_record(address, source_id,
+                    status, result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "dronebl") == 0 && dronebl_worker_ready) {
             struct dronebl_job_result result;
             int status_rc = dronebl_worker_status(address, &result);
             if (status_rc < 0 ||
@@ -13144,7 +13251,9 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
         return;
     }
-    if (strcmp(source_id, "dronebl") == 0)
+    if (strcmp(source_id, "psbl") == 0)
+        request_rc = psbl_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "dronebl") == 0)
         request_rc = dronebl_worker_request(batch.ips[0]);
     else if (strcmp(source_id, "spamcop_scbl") == 0)
         request_rc = spamcop_worker_request(batch.ips[0]);
@@ -13380,6 +13489,10 @@ static void
 ip_reputation_scheduler_tick(void)
 {
     ip_reputation_scheduler_poll_pending();
+    ip_reputation_scheduler_dispatch("psbl",
+        ip_rep_psbl_cursor, sizeof(ip_rep_psbl_cursor),
+        psbl_worker_ready, &ip_rep_psbl_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
     ip_reputation_scheduler_dispatch("dronebl",
         ip_rep_dronebl_cursor, sizeof(ip_rep_dronebl_cursor),
         dronebl_worker_ready, &ip_rep_dronebl_last_dispatch,
@@ -13417,9 +13530,11 @@ core_init(const char *path)
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
     ip_rep_dronebl_cursor[0] = '\0';
+    ip_rep_psbl_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
     ip_rep_dronebl_last_dispatch = 0;
+    ip_rep_psbl_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
     ip_rep_abuseipdb_quota_limit = 0;
     ip_rep_abuseipdb_quota_remaining = 0;
@@ -13436,6 +13551,7 @@ core_init(const char *path)
     spamhaus_dqs_worker_ready = 0;
     spamcop_worker_ready = 0;
     dronebl_worker_ready = 0;
+    psbl_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -13676,6 +13792,12 @@ core_init(const char *path)
             return -1;
         }
         dronebl_worker_ready = 1;
+        if (psbl_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous PSBL worker");
+            core_shutdown();
+            return -1;
+        }
+        psbl_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -13809,6 +13931,10 @@ core_shutdown(void)
     if (spamcop_worker_ready) {
         spamcop_worker_shutdown();
         spamcop_worker_ready = 0;
+    }
+    if (psbl_worker_ready) {
+        psbl_worker_shutdown();
+        psbl_worker_ready = 0;
     }
     if (dronebl_worker_ready) {
         dronebl_worker_shutdown();
