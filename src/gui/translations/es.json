@@ -888,5 +888,6 @@
   "home.integrity.verified_unchanged": "Verificación: correcta · sin cambios",
   "home.integrity.verified_changes": "Verificación: %1 cambios detectados",
   "home.integrity.status_clean": "VERIFICADA · %1 objetos · SIN CAMBIOS",
-  "home.integrity.status_changes": "CAMBIOS · %1 · %2 objetos"
+  "home.integrity.status_changes": "CAMBIOS · %1 · %2 objetos",
+  "security.vuln.page": "%1–%2 de %3 relaciones · 25 por página"
 }
