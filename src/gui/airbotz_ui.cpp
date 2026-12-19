@@ -1631,7 +1631,7 @@ class AirBotzDashboard final : public QMainWindow {
                         ipLookupNetworkInfo->setText(QString(uiText("reputation.geo.network_summary"))
                             .arg(asn.isEmpty()?uiText("reputation.common.no_data"):asn,org.isEmpty()?uiText("reputation.common.no_data"):org,
                                  isp.isEmpty()?uiText("reputation.common.no_data"):isp,type.isEmpty()?uiText("reputation.common.no_data"):type));
-                        updateReputationPeerField(value,1,location.isEmpty()?uiText("reputation.common.no_data_es"):location);
+                        updateReputationPeerField(value,1,location.isEmpty()?uiText("services.common.no_data"):location);
                         updateReputationPeerField(value,2,asn.isEmpty()?uiText("reputation.geo.asn_unavailable"):("AS"+asn+" · "+(org.isEmpty()?isp:org)));
                     } else {
                         const QString name=obj.value("name").toString();
@@ -3621,10 +3621,10 @@ class AirBotzDashboard final : public QMainWindow {
         auto *banner = panel();
         auto *bannerLayout = new QHBoxLayout(banner);
         bannerLayout->setContentsMargins(14,9,14,9);
-        servicesStatusLabel = label("DATOS REALES · SOLO LECTURA",
+        servicesStatusLabel = label(uiText("services.status.readonly"),
             "background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
         bannerLayout->addWidget(servicesStatusLabel);
-        servicesBannerText = label("Consultando el inventario de servicios de FreeBSD…",
+        servicesBannerText = label(uiText("services.status.initial_query"),
             "font-size:10px;color:#64748b;");
         bannerLayout->addWidget(servicesBannerText,1);
         root->addWidget(banner);
@@ -3648,7 +3648,7 @@ class AirBotzDashboard final : public QMainWindow {
         metrics->setSpacing(9);
         const QStringList metricNames = {uiText("services.metric.detected"),uiText("services.metric.running"),uiText("services.metric.stopped"),uiText("services.metric.autostart")};
         const QStringList metricValues = {"—","—","—","—"};
-        const QStringList metricHints = {"Esperando datos reales…","Esperando datos reales…","Esperando datos reales…","Esperando datos reales…"};
+        const QStringList metricHints = {uiText("services.metric.waiting"),uiText("services.metric.waiting"),uiText("services.metric.waiting"),uiText("services.metric.waiting")};
         for (int i=0;i<metricNames.size();++i) {
             auto *card=panel(); auto *cv=new QVBoxLayout(card);
             cv->setContentsMargins(13,10,13,10); cv->setSpacing(4);
@@ -3855,7 +3855,7 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityCurrentTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         servicesActivityCurrentTable->setMinimumHeight(150);
         av->addWidget(servicesActivityCurrentTable,2);
-        av->addWidget(label("HISTORIAL DE CAMBIOS OBSERVADOS","font-size:10px;font-weight:800;color:#334155;"));
+        av->addWidget(label(uiText("services.activity.observed_history"),"font-size:10px;font-weight:800;color:#334155;"));
         servicesActivityTable=new QTableWidget(0,4);
         servicesActivityTable->setHorizontalHeaderLabels({uiText("services.col.time"),uiText("services.col.service"),uiText("services.col.event"),uiText("security.integrity.col.result")});
         servicesActivityTable->verticalHeader()->setVisible(false);
@@ -4240,11 +4240,11 @@ class AirBotzDashboard final : public QMainWindow {
             servicesMetricValues[0]->setText(QString::number(total));
             servicesMetricHints[0]->setText(uiText("services.metric.rc_scripts"));
             servicesMetricValues[1]->setText(QString::number(running));
-            servicesMetricHints[1]->setText(QString(uiText("services.metric.percent_total")).arg(total?running*100/total:0));
+            servicesMetricHints[1]->setText(uiText("services.metric.percent_total").arg(total?running*100/total:0));
             servicesMetricValues[2]->setText(QString::number(stopped));
-            servicesMetricHints[2]->setText(QString(uiText("services.metric.percent_total")).arg(total?stopped*100/total:0));
+            servicesMetricHints[2]->setText(uiText("services.metric.percent_total").arg(total?stopped*100/total:0));
             servicesMetricValues[3]->setText(QString::number(enabled));
-            servicesMetricHints[3]->setText(QString(uiText("services.metric.percent_total")).arg(total?enabled*100/total:0));
+            servicesMetricHints[3]->setText(uiText("services.metric.percent_total").arg(total?enabled*100/total:0));
             const qulonglong stateCounts[]={running,stopped,unknown};
             const qulonglong startupCounts[]={enabled,disabled,manual};
             for(int i=0;i<3;i++) {
