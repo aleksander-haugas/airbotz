@@ -251,5 +251,6 @@
   "reputation.detail.no_selection": "Sin dirección seleccionada",
   "reputation.detail.by_source": "REPUTACIÓN POR FUENTE",
   "network.tab.connections": "Conexiones",
-  "network.tab.ip_reputation": "Reputación IP"
+  "network.tab.ip_reputation": "Reputación IP",
+  "reputation.spamhaus.paused": "Spamhaus: en pausa. Sin clave ZEN/DQS; no se realiza ninguna consulta."
 }
