@@ -951,5 +951,7 @@
   "settings.language.zh": "الصينية (المبسطة)",
   "settings.language.hi": "الهندية",
   "settings.language.ru": "الروسية",
-  "settings.language.ar": "العربية"
+  "settings.language.ar": "العربية",
+  "services.dependencies.declared": "مُعلن في نص rc.d",
+  "services.dependencies.none": "لا توجد بيانات وصفية مُعلنة"
 }
