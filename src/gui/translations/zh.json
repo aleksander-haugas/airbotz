@@ -953,5 +953,6 @@
   "settings.language.ru": "俄语",
   "settings.language.ar": "阿拉伯语",
   "services.dependencies.declared": "在 rc.d 脚本中声明",
-  "services.dependencies.none": "未声明元数据"
+  "services.dependencies.none": "未声明元数据",
+  "services.dependencies.search": "搜索服务、REQUIRE、BEFORE 或 KEYWORD…"
 }
