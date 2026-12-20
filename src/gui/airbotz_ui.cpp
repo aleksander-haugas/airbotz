@@ -3587,7 +3587,7 @@ class AirBotzDashboard final : public QMainWindow {
                     return;
                 }
                 const QByteArray payload=QByteArray::fromBase64(x.value("rules_b64").toLatin1());
-            const QList<QByteArray> records=payload.split(char(10));
+            const QList<QByteArray> records=payload.split(QByteArray(1, 10));
                 firewallRulesTable->setRowCount(0);
                 size_t added=0;
                 for(const QByteArray &record:records) {
