@@ -4867,17 +4867,6 @@ class AirBotzDashboard final : public QMainWindow {
         root->setContentsMargins(0,8,0,0);
         root->setSpacing(10);
 
-        auto *banner=panel();
-        auto *bannerLayout=new QHBoxLayout(banner);
-        bannerLayout->setContentsMargins(14,10,14,10);
-        auto *demo=label(uiText("protection.demo.badge"),
-            "background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:6px;padding:7px 10px;font-size:10px;font-weight:800;");
-        bannerLayout->addWidget(demo);
-        auto *bannerText=label(uiText("protection.demo.description"),
-            "font-size:10px;color:#64748b;");
-        bannerLayout->addWidget(bannerText,1);
-        root->addWidget(banner);
-
         auto *tabs=new QTabWidget(page);
         tabs->setDocumentMode(true);
         tabs->setAutoFillBackground(true);
