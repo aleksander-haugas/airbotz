@@ -153,6 +153,22 @@ static QString auditRecommendationText(const QString &code) {
         {"review_file_flags_and_unsafe_sensitive_paths_in_host_context","security.audit.recommendation.sensitive_flags"},
         {"review_ssh_host_key_ownership_permissions_and_path_safety","security.audit.recommendation.ssh_host_keys"},
         {"run_audit_with_root_privileges","security.audit.recommendation.root_privilege"},
+        {"review_airbotz_installation_directory_ownership_permissions_and_paths","security.audit.recommendation.airbotz_directories"},
+        {"review_airbotz_installation_file_ownership_and_permissions","security.audit.recommendation.airbotz_files"},
+        {"review_configured_airbotz_log_path_type_owner_and_permissions","security.audit.recommendation.airbotz_log"},
+        {"review_configured_ipc_socket_and_lock_metadata","security.audit.recommendation.airbotz_ipc"},
+        {"review_console_root_login_in_context_of_physical_access_controls","security.audit.recommendation.console_root"},
+        {"review_ttys_policy_database_access_and_parse_errors","security.audit.recommendation.ttys_errors"},
+        {"review_ssh_tcp_agent_x11_and_stream_local_forwarding_gateway_ports_user_environment_user_rc_tunneling_strict_modes_idle_session_timeouts_verbose_authentication_logging_and_client_environment_forwarding_auth_info_exposure_and_tcp_and_reverse_tunnel_destinations_and_global_forwarding_policy_against_host_role","security.audit.recommendation.ssh_forwarding"},
+        {"review_sensitive_file_hard_link_counts_and_paths_in_host_context","security.audit.recommendation.hardlinks"},
+        {"review_sensitive_path_indirection_and_object_types","security.audit.recommendation.sensitive_paths"},
+        {"review_loaded_kernel_modules_and_their_origin_outside_this_aggregate_inventory","security.audit.recommendation.kernel_modules"},
+        {"review_kernel_linker_inventory_access_and_runtime_changes","security.audit.recommendation.kernel_modules_error"},
+        {"review_local_pkg_database_and_package_manager_health","security.audit.recommendation.pkg_health"},
+        {"review_each_advisory_and_update_affected_packages_from_trusted_repositories","security.audit.recommendation.pkg_advisories"},
+        {"review_broad_outbound_pass_rules_against_host_egress_policy","security.audit.recommendation.pf_egress"},
+        {"remove_secure_flag_from_enabled_network_or_dialup_terminals_and_use_controlled_administration","security.audit.recommendation.remote_tty_root"},
+        {"review_profile_change_before_explicit_baseline_update","security.audit.recommendation.integrity_profile"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
     };
     if(code.isEmpty()||code=="none")
