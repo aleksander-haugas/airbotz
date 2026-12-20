@@ -4902,12 +4902,6 @@ class AirBotzDashboard final : public QMainWindow {
                     background:%2; color:%4; border:1px solid %3; padding:9px 11px;
                     border-radius:8px; min-height:20px;
                 }
-                QTableWidget, QTableView, QTreeWidget, QListWidget {
-                    background:%2; alternate-background-color:%1; color:%4;
-                }
-                QTableWidget::item, QTableView::item, QTreeWidget::item, QListWidget::item {
-                    background:%2; color:%4; border-color:%3;
-                }
                 QHeaderView::section { background:%1; color:%5; border-color:%3; }
                 QTableWidget, QTableView, QTreeWidget, QListWidget {
                     background:%2; alternate-background-color:%1; color:%4;
@@ -4930,8 +4924,8 @@ class AirBotzDashboard final : public QMainWindow {
                 QCheckBox { color:%4; spacing:9px; }
                 QCheckBox::indicator { width:17px; height:17px; }
                 QPushButton[nav="true"]:checked { border-left-color:%6; }
-            )").arg(background,surface,border,foreground,muted,accentColor,
-                    accentSurface,dark?"#334155":"#eef2f7"));
+            )").arg(background,surface,border,foreground,muted,accentColor)
+                .arg(accentSurface,dark?"#334155":"#eef2f7"));
 
             const QMap<QString,QString> replacements={
                 {"#172338",dark?"#f1f5f9":"#172338"},
