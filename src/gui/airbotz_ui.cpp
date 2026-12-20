@@ -68,6 +68,9 @@
 #include <QStyle>
 #include <QPainter>
 #include <QPixmap>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
 #include <QLocale>
 #include <QStringList>
 #include <memory>
@@ -189,6 +192,9 @@ class AirBotzDashboard final : public QMainWindow {
     enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5, PageSettings=6 };
     QStackedWidget *pages{};
     QString baseStyleSheet;
+    QGraphicsOpacityEffect *themeOpacityEffect{};
+    QPropertyAnimation *themeOpacityAnimation{};
+    bool themePreviewInitialized=false;
     QTabWidget *networkFirewallTabs{}, *securityTabs{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
@@ -4870,7 +4876,7 @@ class AirBotzDashboard final : public QMainWindow {
         const QString accentColor=accents.value(accentName,"#2563eb");
         QPalette palette=QApplication::palette();
         palette.setColor(QPalette::Window,QColor(dark?"#111827":"#f4f6fa"));
-        palette.setColor(QPalette::WindowText,QColor(dark?"#e5e7eb":"#172338"));
+        palette.setColor(QPalette::WindowText,QColor(dark?"#f1f5f9":"#172338"));
         palette.setColor(QPalette::Base,QColor(dark?"#1f2937":"#ffffff"));
         palette.setColor(QPalette::AlternateBase,QColor(dark?"#273449":"#f8fafc"));
         palette.setColor(QPalette::Text,QColor(dark?"#e5e7eb":"#334155"));
@@ -4878,28 +4884,120 @@ class AirBotzDashboard final : public QMainWindow {
         palette.setColor(QPalette::ButtonText,QColor(dark?"#e5e7eb":"#334155"));
         palette.setColor(QPalette::Highlight,QColor(accentColor));
         palette.setColor(QPalette::HighlightedText,Qt::white);
-        QApplication::setPalette(palette);
+
         const QString surface=dark?"#1f2937":"#ffffff";
         const QString background=dark?"#111827":"#f4f6fa";
         const QString foreground=dark?"#e5e7eb":"#334155";
         const QString border=dark?"#374151":"#e6ebf2";
-        const QString muted=dark?"#9ca3af":"#64748b";
-        setStyleSheet(baseStyleSheet+QString(R"(
-            QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
-            #panel { background:%2; border:1px solid %3; }
-            QLineEdit, QComboBox, QSpinBox, QDateEdit {
-                background:%2; color:%4; border:1px solid %3; padding:9px 11px;
-                border-radius:8px; min-height:20px;
+        const QString muted=dark?"#a8b5c7":"#64748b";
+        const QString accentSurface=dark?"#263b5b":"#eaf2ff";
+
+        auto applyTheme=[this,palette,dark,surface,background,foreground,border,muted,
+                         accentColor,accentSurface] {
+            QApplication::setPalette(palette);
+            setStyleSheet(baseStyleSheet+QString(R"(
+                QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
+                #panel { background:%2; border:1px solid %3; }
+                QLineEdit, QComboBox, QSpinBox, QDateEdit {
+                    background:%2; color:%4; border:1px solid %3; padding:9px 11px;
+                    border-radius:8px; min-height:20px;
+                }
+                QTableWidget, QTableView, QTreeWidget, QListWidget {
+                    background:%2; alternate-background-color:%1; color:%4;
+                }
+                QTableWidget::item, QTableView::item, QTreeWidget::item, QListWidget::item {
+                    background:%2; color:%4; border-color:%3;
+                }
+                QHeaderView::section { background:%1; color:%5; border-color:%3; }
+                QPushButton#quick { background:%1; color:%4; border:1px solid %3; }
+                QPushButton#quick:hover { background:%2; color:%6; border-color:%6; }
+                QCheckBox { color:%4; spacing:9px; }
+                QCheckBox::indicator { width:17px; height:17px; }
+                QTabBar::tab:selected { background:%2; color:%6; border-color:%3; }
+                QPushButton[nav="true"]:checked { border-left-color:%6; }
+            )").arg(background,surface,border,foreground,muted,accentColor));
+
+            const QList<QPair<QString,QString>> replacements={
+                {"#172338",dark?"#f1f5f9":"#172338"},
+                {"#334155",dark?"#e2e8f0":"#334155"},
+                {"#536176",dark?"#cbd5e1":"#536176"},
+                {"#526176",dark?"#cbd5e1":"#526176"},
+                {"#475569",dark?"#cbd5e1":"#475569"},
+                {"#64748b",dark?"#a8b5c7":"#64748b"},
+                {"#68758a",dark?"#a8b5c7":"#68758a"},
+                {"#8491a5",dark?"#94a3b8":"#8491a5"},
+                {"#8793a5",dark?"#94a3b8":"#8793a5"},
+                {"#94a3b8",dark?"#94a3b8":"#94a3b8"},
+                {"#f4f6fa",background},
+                {"#ffffff",surface},
+                {"#f8fafc",dark?"#273449":"#f8fafc"},
+                {"#edf1f5",dark?"#374151":"#edf1f5"},
+                {"#edf2f7",dark?"#273449":"#edf2f7"},
+                {"#e9eef5",dark?"#273449":"#e9eef5"},
+                {"#f1f5f9",dark?"#273449":"#f1f5f9"},
+                {"#e6ebf2",border},
+                {"#e1e7ef",border},
+                {"#dfe6ef",border},
+                {"#e2e8f0",border},
+                {"#e5eaf1",border},
+                {"#dbe3ed",border},
+                {"#1d4ed8",accentColor},
+                {"#2563eb",accentColor},
+                {"#60a5fa",accentColor},
+                {"#eaf2ff",accentSurface},
+                {"#e8f1ff",accentSurface},
+                {"#eff6ff",accentSurface},
+                {"#bfdbfe",border}
+            };
+            const auto widgets=findChildren<QWidget*>();
+            for(QWidget *widget:widgets) {
+                if(!widget->property("airbotzOriginalStyleSheet").isValid())
+                    widget->setProperty("airbotzOriginalStyleSheet",widget->styleSheet());
+                QString themed=widget->property("airbotzOriginalStyleSheet").toString();
+                for(const auto &entry:replacements)
+                    themed.replace(entry.first,entry.second,Qt::CaseInsensitive);
+                if(widget->styleSheet()!=themed)
+                    widget->setStyleSheet(themed);
             }
-            QTableWidget, QTableView, QTreeWidget, QListWidget {
-                background:%2; alternate-background-color:%1; color:%4;
-            }
-            QHeaderView::section { background:%1; color:%5; border-color:%3; }
-            QPushButton#quick { background:%1; color:%4; border:1px solid %3; }
-            QPushButton#quick:hover { background:%2; color:%6; border-color:%6; }
-            QCheckBox { color:%4; spacing:9px; }
-            QCheckBox::indicator { width:17px; height:17px; }
-        )").arg(background,surface,border,foreground,muted,accentColor));
+        };
+
+        if(!themePreviewInitialized || !centralWidget()) {
+            applyTheme();
+            themePreviewInitialized=true;
+            return;
+        }
+        if(!themeOpacityEffect) {
+            themeOpacityEffect=new QGraphicsOpacityEffect(centralWidget());
+            themeOpacityEffect->setOpacity(1.0);
+            centralWidget()->setGraphicsEffect(themeOpacityEffect);
+        }
+        if(themeOpacityAnimation) {
+            themeOpacityAnimation->stop();
+            themeOpacityAnimation->deleteLater();
+            themeOpacityAnimation=nullptr;
+        }
+        auto *fadeOut=new QPropertyAnimation(themeOpacityEffect,"opacity",this);
+        themeOpacityAnimation=fadeOut;
+        fadeOut->setDuration(90);
+        fadeOut->setEasingCurve(QEasingCurve::InOutQuad);
+        fadeOut->setStartValue(themeOpacityEffect->opacity());
+        fadeOut->setEndValue(0.88);
+        QObject::connect(fadeOut,&QPropertyAnimation::finished,this,
+            [this,applyTheme] {
+                applyTheme();
+                auto *fadeIn=new QPropertyAnimation(themeOpacityEffect,"opacity",this);
+                themeOpacityAnimation=fadeIn;
+                fadeIn->setDuration(180);
+                fadeIn->setEasingCurve(QEasingCurve::InOutQuad);
+                fadeIn->setStartValue(themeOpacityEffect->opacity());
+                fadeIn->setEndValue(1.0);
+                QObject::connect(fadeIn,&QPropertyAnimation::finished,this,[this,fadeIn] {
+                    if(themeOpacityAnimation==fadeIn) themeOpacityAnimation=nullptr;
+                    fadeIn->deleteLater();
+                });
+                fadeIn->start();
+            });
+        fadeOut->start();
     }
 
     QWidget *settingsPage() {
