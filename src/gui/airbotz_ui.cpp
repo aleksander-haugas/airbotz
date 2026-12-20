@@ -269,6 +269,7 @@ class AirBotzDashboard final : public QMainWindow {
     QTimer *servicesRefreshTimer{};
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
     QTreeWidget *servicesDependenciesTree{};
+    QLineEdit *servicesDependenciesSearch{};
     QListWidget *logsSourceList{};
     QLabel *logsOriginBadge{}, *logsSelectedName{}, *logsSelectedPath{}, *logsSelectedInfo{}, *logsCatalogStatus{};
     QList<QFileInfo> logsSources;
@@ -3918,6 +3919,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *dv=new QVBoxLayout(dependencies);
         dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
         dv->addWidget(label(uiText("services.dependencies.title"),"font-size:10px;font-weight:800;color:#334155;"));
+        servicesDependenciesSearch=new QLineEdit;
+        servicesDependenciesSearch->setPlaceholderText(uiText("services.dependencies.search"));
+        servicesDependenciesSearch->setClearButtonEnabled(true);
+        servicesDependenciesSearch->setStyleSheet("QLineEdit{background:#ffffff;color:#334155;border:1px solid #dbe3ed;border-radius:7px;padding:8px 10px;font-size:10px;} QLineEdit:focus{border:1px solid #3b82f6;}");
+        dv->addWidget(servicesDependenciesSearch);
         servicesDependenciesTree=new QTreeWidget;
         servicesDependenciesTree->setColumnCount(2);
         servicesDependenciesTree->setHeaderLabels({uiText("services.col.service"),uiText("services.dependencies.relation")});
@@ -3928,9 +3934,13 @@ class AirBotzDashboard final : public QMainWindow {
         servicesDependenciesTree->setUniformRowHeights(true);
         servicesDependenciesTree->setAnimated(true);
         servicesDependenciesTree->setIndentation(20);
+        servicesDependenciesTree->setStyleSheet("QTreeWidget{background:#ffffff;alternate-background-color:#f8fafc;color:#334155;border:1px solid #dbe3ed;border-radius:7px;outline:0;} QTreeWidget::item{background:#ffffff;color:#334155;padding:5px 4px;border-bottom:1px solid #edf1f5;} QTreeWidget::item:alternate{background:#f8fafc;color:#334155;} QTreeWidget::item:selected{background:#e8f1ff;color:#1d4ed8;} QTreeWidget::item:selected:active{background:#e8f1ff;color:#1d4ed8;} QHeaderView::section{background:#f1f5f9;color:#526176;border:0;border-bottom:1px solid #dbe3ed;padding:8px 7px;font-size:9px;font-weight:750;}");
         servicesDependenciesTree->header()->setSectionResizeMode(0,QHeaderView::Stretch);
         servicesDependenciesTree->header()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
         dv->addWidget(servicesDependenciesTree,1);
+        QObject::connect(servicesDependenciesSearch,&QLineEdit::textChanged,this,[this] {
+            filterServicesDependencies();
+        });
         auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
         dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
         dn->addWidget(label(uiText("services.dependencies.note_title"),"font-size:9px;font-weight:800;color:#64748b;"));
@@ -4010,6 +4020,27 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityCurrentSummary->setText(
             uiText("services.activity.snapshot").arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown)
             .arg(QDateTime::currentDateTime().toString("HH:mm:ss")));
+    }
+
+    void filterServicesDependencies() {
+        if(!servicesDependenciesTree||!servicesDependenciesSearch) return;
+        const QString query=servicesDependenciesSearch->text().trimmed();
+        std::function<bool(QTreeWidgetItem*,bool)> applyFilter =
+            [&](QTreeWidgetItem *item,bool inheritedMatch) {
+                bool ownMatch=inheritedMatch;
+                if(!ownMatch && !query.isEmpty()) {
+                    ownMatch=item->text(0).contains(query,Qt::CaseInsensitive)||
+                             item->text(1).contains(query,Qt::CaseInsensitive);
+                }
+                bool descendantMatch=false;
+                for(int i=0;i<item->childCount();++i)
+                    descendantMatch=applyFilter(item->child(i),ownMatch)||descendantMatch;
+                const bool visible=query.isEmpty()||ownMatch||descendantMatch;
+                item->setHidden(!visible);
+                return visible;
+            };
+        for(int i=0;i<servicesDependenciesTree->topLevelItemCount();++i)
+            applyFilter(servicesDependenciesTree->topLevelItem(i),false);
     }
 
     void loadServicesDependencies() {
