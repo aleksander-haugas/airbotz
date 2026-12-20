@@ -4917,7 +4917,7 @@ class AirBotzDashboard final : public QMainWindow {
                 QPushButton[nav="true"]:checked { border-left-color:%6; }
             )").arg(background,surface,border,foreground,muted,accentColor));
 
-            const QList<QPair<QString,QString>> replacements={
+            const QMap<QString,QString> replacements={
                 {"#172338",dark?"#f1f5f9":"#172338"},
                 {"#334155",dark?"#e2e8f0":"#334155"},
                 {"#536176",dark?"#cbd5e1":"#536176"},
@@ -4938,7 +4938,7 @@ class AirBotzDashboard final : public QMainWindow {
                 {"#e6ebf2",border},
                 {"#e1e7ef",border},
                 {"#dfe6ef",border},
-                {"#e2e8f0",border},
+                {"#e2e8f0",dark?"#374151":"#e2e8f0"},
                 {"#e5eaf1",border},
                 {"#dbe3ed",border},
                 {"#1d4ed8",accentColor},
@@ -4953,9 +4953,19 @@ class AirBotzDashboard final : public QMainWindow {
             for(QWidget *widget:widgets) {
                 if(!widget->property("airbotzOriginalStyleSheet").isValid())
                     widget->setProperty("airbotzOriginalStyleSheet",widget->styleSheet());
-                QString themed=widget->property("airbotzOriginalStyleSheet").toString();
-                for(const auto &entry:replacements)
-                    themed.replace(entry.first,entry.second,Qt::CaseInsensitive);
+                const QString original=widget->property("airbotzOriginalStyleSheet").toString();
+                QString themed;
+                int position=0;
+                const QRegularExpression colorToken(QStringLiteral("#[0-9a-fA-F]{6}"));
+                auto matches=colorToken.globalMatch(original);
+                while(matches.hasNext()) {
+                    const auto match=matches.next();
+                    themed+=original.mid(position,match.capturedStart()-position);
+                    const QString token=match.captured().toLower();
+                    themed+=replacements.value(token,match.captured());
+                    position=match.capturedEnd();
+                }
+                themed+=original.mid(position);
                 if(widget->styleSheet()!=themed)
                     widget->setStyleSheet(themed);
             }
@@ -4983,7 +4993,8 @@ class AirBotzDashboard final : public QMainWindow {
         fadeOut->setStartValue(themeOpacityEffect->opacity());
         fadeOut->setEndValue(0.88);
         QObject::connect(fadeOut,&QPropertyAnimation::finished,this,
-            [this,applyTheme] {
+            [this,applyTheme,fadeOut] {
+                fadeOut->deleteLater();
                 applyTheme();
                 auto *fadeIn=new QPropertyAnimation(themeOpacityEffect,"opacity",this);
                 themeOpacityAnimation=fadeIn;
