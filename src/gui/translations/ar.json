@@ -953,5 +953,6 @@
   "settings.language.ru": "الروسية",
   "settings.language.ar": "العربية",
   "services.dependencies.declared": "مُعلن في نص rc.d",
-  "services.dependencies.none": "لا توجد بيانات وصفية مُعلنة"
+  "services.dependencies.none": "لا توجد بيانات وصفية مُعلنة",
+  "services.dependencies.search": "ابحث عن خدمة أو REQUIRE أو BEFORE أو KEYWORD…"
 }
