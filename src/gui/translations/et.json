@@ -954,5 +954,17 @@
   "settings.language.ar": "Araabia",
   "services.dependencies.declared": "Deklareeritud rc.d skriptis",
   "services.dependencies.none": "Metaandmeid pole deklareeritud",
-  "services.dependencies.search": "Otsi teenust, REQUIRE, BEFORE või KEYWORD…"
+  "services.dependencies.search": "Otsi teenust, REQUIRE, BEFORE või KEYWORD…",
+  "security.audit.recommendation.ssh_auth": "Vaadake üle SSH tegelik poliitika: root-konto ligipääs, parooli- ja avaliku võtme autentimine, interaktiivsed meetodid, seansi piirangud ning logimine. Säilitage ainult vajalikud meetodid ja kontrollige enne piiranguid alternatiivse haldusjuurdepääsu olemasolu.",
+  "security.audit.recommendation.ssh_config_files": "Kontrollige, et SSH konfiguratsioonifailid ja nende ülemkataloogid kuuluvad rootile ning volitamata kasutajad ei saa neid muuta. Muutke omanikku või õigusi alles pärast tegelike radade kontrollimist.",
+  "security.audit.recommendation.ssh_includes": "Kontrollige kõiki sshd_config faili Include direktiiviga kaasatud faile. Veenduge, et rajad eksisteerivad, on loetavad ja inventuuris; kontrollige ka omanikke ja õigusi.",
+  "security.audit.recommendation.ssh_pam_service": "Kontrollige, et sshd PAM-teenus on olemas ja vastab hosti autentimiskavale. Taastage või seadistage PAM alles pärast vajalike ligipääsumeetodite ülevaatamist.",
+  "security.audit.recommendation.ssh_pam_path": "Kontrollige faili /etc/pam.d/sshd ja kõiki ülemkatalooge. Veenduge, et seal pole ootamatuid sümbollinke ega tavakasutajatele kirjutatavaid radu.",
+  "security.audit.recommendation.ssh_pam_stack": "Vaadake SSH PAM-moodulid ja nende järjekord üle vastavalt kavandatud autentimispoliitikale. Enne muutmist kinnitage konto-, autentimis- ja seansinõuded.",
+  "security.audit.recommendation.ssh_access_lists": "Kontrollige AllowUsers, AllowGroups, DenyUsers ja DenyGroups reegleid halduskontode ning hosti rolli suhtes. Ärge blokeerige õiguspärast haldusjuurdepääsu.",
+  "security.audit.recommendation.ssh_restrict_users": "Kui SSH ligipääsu tuleb piirata, kaaluge AllowUsers või AllowGroups kasutamist kavandatud kontode/rühmade jaoks. Katsetage reeglit alternatiivsest seansist enne praeguse sulgemist.",
+  "security.audit.recommendation.ssh_algorithms": "Vaadake üle pärandkrüptod, MAC-id ja võtmevahetusalgoritmid. Eemaldage nõrgad algoritmid alles pärast vajalike klientide ühilduvuse kontrollimist.",
+  "security.audit.recommendation.ssh_syntax": "Kontrollige sshd_config ja Include failide süntaksit käsuga sshd -t ning vaadake üle omanikud, õigused ja rajad. Ärge laadige SSH-d uuesti enne edukat kontrolli ja alternatiivse ligipääsu olemasolu.",
+  "security.audit.recommendation.ssh_keys": "Kontrollige mõjutatud kontode ~/.ssh ja authorized_keys omanikke ning õigusi. Tavaliselt peaks neile ligi pääsema ainult omanik; kinnitage ka võtmete õiguspärasus.",
+  "security.audit.recommendation.ssh_forced_command": "Uurige authorized_keys faili command= ja environment= suvandeid. Veenduge, et iga sunnitud käsk ja muutuja on vajalik ega võimalda konto piirangutest mööduda."
 }
