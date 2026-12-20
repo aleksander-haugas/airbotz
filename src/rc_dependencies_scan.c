@@ -38,7 +38,7 @@ read_script(int directory_fd, const char *name,
 
     if (fstatat(directory_fd, name, &before, AT_SYMLINK_NOFOLLOW) != 0)
         return -1;
-    if (!S_ISREG(before.st_mode) || before.st_size < 0 ||
+    if (!S_ISREG(before.st_mode) || (before.st_mode & 0111) == 0 || before.st_size < 0 ||
         (uintmax_t)before.st_size > RC_DEPENDENCY_FILE_MAX)
         return 1;
 
@@ -71,6 +71,15 @@ read_script(int directory_fd, const char *name,
         return -1;
     *length = used;
     return 0;
+}
+
+static int
+compare_services(const void *left, const void *right)
+{
+    const struct rc_dependency_service *a = left;
+    const struct rc_dependency_service *b = right;
+    int origin = strcmp(a->origin, b->origin);
+    return origin != 0 ? origin : strcmp(a->name, b->name);
 }
 
 static int
@@ -153,6 +162,7 @@ rc_dependencies_scan(const char *system_dir, const char *local_dir,
         memset(services, 0, capacity * sizeof(services[0]));
         return -1;
     }
+    qsort(services, count, sizeof(services[0]), compare_services);
     *service_count = count;
     return 0;
 }
