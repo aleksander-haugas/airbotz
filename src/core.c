@@ -44,6 +44,7 @@
 #include "ip_reputation_feed_approval_transition.h"
 #include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
+#include "rc_dependencies_scan.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -12319,6 +12320,98 @@ readonly_tor_directory_status(const char *request, char *response,
 }
 
 static int
+readonly_service_dependencies_page(const char *request, char *response,
+                                   size_t response_size)
+{
+    struct rc_dependency_service *services = NULL;
+    char payload[40U * 1024U];
+    char offset_text[24], extra;
+    char *end = NULL;
+    size_t count = 0, offset, used = 0, i;
+    int parsed, n, rc = -1;
+
+    parsed = sscanf(request, "SERVICE_DEPENDENCIES_PAGE %23s%c",
+                    offset_text, &extra);
+    errno = 0;
+    offset = parsed == 1 ? (size_t)strtoul(offset_text, &end, 10) : 0;
+    if (parsed != 1 || errno != 0 || !end || end == offset_text ||
+        *end != '\0' || offset_text[0] == '-' || offset > RC_DEPENDENCY_SERVICES_MAX) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid service dependency page request\n");
+        return -1;
+    }
+
+    services = calloc(RC_DEPENDENCY_SERVICES_MAX, sizeof(*services));
+    if (!services)
+        return -1;
+    if (rc_dependencies_scan("/etc/rc.d", "/usr/local/etc/rc.d",
+            services, RC_DEPENDENCY_SERVICES_MAX, &count) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR rc.d dependency inventory unavailable or incomplete\n");
+        goto out;
+    }
+    if (offset > count) {
+        (void)snprintf(response, response_size,
+            "ERROR service dependency offset exceeds record count %zu\n", count);
+        goto out;
+    }
+
+    for (i = offset; i < count; i++) {
+        const struct rc_dependency_metadata *m = &services[i].metadata;
+        size_t j;
+        n = snprintf(payload + used, sizeof(payload) - used, "%s|%s|",
+            services[i].name, services[i].origin);
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->require_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->require[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "|");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->before_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->before[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "|");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->keyword_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->keyword[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "\n");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+    }
+
+    n = snprintf(response, response_size,
+        "OK schema=1 dep_state=available dep_total=%zu dep_offset=%zu dep_count=%zu",
+        count, offset, count - offset);
+    if (n < 0 || (size_t)n >= response_size) goto out;
+    {
+        size_t response_used = (size_t)n;
+        if (audit_page_append_b64(response, response_size, &response_used,
+                "dep_b64", payload, used) != 0 ||
+            response_used + 2U > response_size)
+            goto out;
+        response[response_used++] = '\n';
+        response[response_used] = '\0';
+    }
+    rc = 0;
+out:
+    free(services);
+    return rc;
+}
+
+static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
@@ -12328,6 +12421,8 @@ handle_readonly_status(const char *request, char *response,
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
+    if (request && strncmp(request, "SERVICE_DEPENDENCIES_PAGE ", 26) == 0)
+        return readonly_service_dependencies_page(request, response, response_size);
     if (request && strcmp(request, "IP_REPUTATION_FEEDS_PAGE") == 0)
         return readonly_ip_reputation_feeds(response, response_size);
     if (request && strncmp(request, "TOR_DIRECTORY_STATUS ", 21) == 0)
