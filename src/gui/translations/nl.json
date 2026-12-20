@@ -1093,5 +1093,7 @@
   "security.audit.recommendation.mount_flags": "Beoordeel mountopties voor elk bestandssysteem op basis van het doel ervan. Overweeg opties zoals `nosuid`, `nodev` en `noexec` alleen waar ze compatibel zijn; stel geen algemene opties in die services, updates of het opstarten kunnen verstoren.",
   "security.audit.recommendation.mount_separation": "Beoordeel of afzonderlijke bestandssystemen voor `/var`, `/tmp`, `/home` of andere gevoelige paden nuttige isolatie bieden voor deze host. Houd rekening met capaciteit, groei, herstel en afhankelijkheden tijdens het opstarten voordat u partitioneert of gegevens verplaatst.",
   "security.audit.recommendation.storage_capacity": "Sommige bestandssystemen hebben weinig vrije ruimte. Bekijk groei, logbewaring, snapshots en gereserveerde ruimte; stel de oorzaak vast voordat u opruimt of uitbreidt en verwijder geen gegevens die nodig zijn voor audits.",
-  "security.audit.recommendation.swap": "Bekijk trends in swapgebruik en geheugendruk voordat u capaciteit of beleid wijzigt. Vergelijk het gebruik met de werklast en het beschikbare geheugen; swapgebruik op zichzelf is geen storing en aanpassingen moeten op gemeten effecten berusten."
+  "security.audit.recommendation.swap": "Bekijk trends in swapgebruik en geheugendruk voordat u capaciteit of beleid wijzigt. Vergelijk het gebruik met de werklast en het beschikbare geheugen; swapgebruik op zichzelf is geen storing en aanpassingen moeten op gemeten effecten berusten.",
+  "services.dependencies.expand_all": "Alles uitklappen",
+  "services.dependencies.collapse_all": "Alles inklappen"
 }
