@@ -470,7 +470,7 @@
   "services.dependencies.relation": "العلاقة",
   "services.dependencies.observation": "الملاحظة",
   "services.dependencies.note_title": "ملاحظة التبعيات",
-  "services.dependencies.note": "لم يتم تحميل تبعيات مؤكدة. ستُضاف عندما يتمكن AirBotz من استخراج بيانات REQUIRE وBEFORE وKEYWORD الوصفية من نصوص rc.d؛ ولن تُستنتج العلاقات من تشابه الأسماء.",
+  "services.dependencies.note": "تعرض البيانات الوصفية المعلنة في نصوص rc.d. يوضح REQUIRE وBEFORE الترتيب المعلن؛ أما KEYWORD فهو وسم وليس اعتماداً. لا يتم تشغيل النصوص ولا استنتاج علاقات غير معلنة.",
   "services.tab.dependencies": "التبعيات",
   "services.inventory.unavailable": "المخزون غير متاح",
   "services.common.unavailable": "غير متاح",
