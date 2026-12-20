@@ -185,6 +185,22 @@ static QString auditRecommendationText(const QString &code) {
         {"review_pfctl_info_output_and_supported_freebsd_version","security.audit.recommendation.pf_version"},
         {"verify_pfctl_access_and_supported_freebsd_output_before_reviewing_rules","security.audit.recommendation.pf_access"},
         {"review_service_inventory_sources_and_command_availability","security.audit.recommendation.service_inventory"},
+        {"confirm_superuser_policy_through_kernel_and_jail_configuration","security.audit.recommendation.superuser_policy"},
+        {"prioritize_affected_packages_and_validate_exposure_and_mitigations","security.audit.recommendation.kev_prioritize"},
+        {"refresh_cisa_kev_catalog","security.audit.recommendation.kev_refresh"},
+        {"refresh_cisa_kev_catalog_from_official_feed","security.audit.recommendation.kev_refresh_invalid"},
+        {"resolve_sys_pkg_002_before_kev_comparison","security.audit.recommendation.kev_package_inventory"},
+        {"retry_local_pkg_audit_and_check_package_manager_health","security.audit.recommendation.pkg_audit_retry"},
+        {"review_bsm_event_selection_and_retention_for_host_role","security.audit.recommendation.bsm_retention"},
+        {"review_and_correct_sshd_pam_service_file_manually","security.audit.recommendation.pam_service_file"},
+        {"review_pam_requirement_against_host_authentication_design","security.audit.recommendation.pam_design"},
+        {"review_pkg_checksum_diagnostics_and_verify_changes_against_trusted_package_sources","security.audit.recommendation.pkg_checksums"},
+        {"review_root_owned_private_integrity_state_directory","security.audit.recommendation.integrity_state_dir"},
+        {"review_truncated_package_cve_inventory","security.audit.recommendation.kev_truncated"},
+        {"review_truncated_pkg_audit_output","security.audit.recommendation.pkg_audit_truncated"},
+        {"review_unparsed_pkg_audit_findings","security.audit.recommendation.pkg_audit_unparsed"},
+        {"run_sudo_airbotz_audit_refresh_kev","security.audit.recommendation.kev_refresh_command"},
+        {"verify_procstat_and_audit_control_access_before_reviewing_bsm_runtime","security.audit.recommendation.bsm_access"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
     };
     if(code.isEmpty()||code=="none")
