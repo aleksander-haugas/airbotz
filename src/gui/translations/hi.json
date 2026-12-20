@@ -470,7 +470,7 @@
   "services.dependencies.relation": "संबंध",
   "services.dependencies.observation": "अवलोकन",
   "services.dependencies.note_title": "निर्भरता नोट",
-  "services.dependencies.note": "कोई सत्यापित निर्भरता लोड नहीं हुई है। AirBotz जब rc.d स्क्रिप्ट से REQUIRE, BEFORE और KEYWORD मेटाडेटा निकाल सकेगा, तब इन्हें जोड़ा जाएगा; मिलते-जुलते नामों से संबंध का अनुमान नहीं लगाया जाएगा।",
+  "services.dependencies.note": "rc.d स्क्रिप्ट में घोषित मेटाडेटा दिखाता है। REQUIRE और BEFORE घोषित क्रम बताते हैं; KEYWORD एक टैग है, निर्भरता नहीं। स्क्रिप्ट निष्पादित नहीं होतीं और अघोषित संबंधों का अनुमान नहीं लगाया जाता।",
   "services.tab.dependencies": "निर्भरताएँ",
   "services.inventory.unavailable": "सूची अनुपलब्ध",
   "services.common.unavailable": "अनुपलब्ध",
