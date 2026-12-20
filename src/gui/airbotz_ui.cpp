@@ -265,7 +265,7 @@ class AirBotzDashboard final : public QMainWindow {
     QLabel *servicesResourceChartNames[5]{}, *servicesResourceListNames[5]{}, *servicesResourceListValues[5]{}, *servicesResourceNote{};
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
-    QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
+    QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{}, *servicesDependenciesTable{};
     QListWidget *logsSourceList{};
     QLabel *logsOriginBadge{}, *logsSelectedName{}, *logsSelectedPath{}, *logsSelectedInfo{}, *logsCatalogStatus{};
     QList<QFileInfo> logsSources;
@@ -3915,14 +3915,14 @@ class AirBotzDashboard final : public QMainWindow {
         auto *dv=new QVBoxLayout(dependencies);
         dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
         dv->addWidget(label(uiText("services.dependencies.title"),"font-size:10px;font-weight:800;color:#334155;"));
-        auto *depTable=new QTableWidget(0,4);
-        depTable->setHorizontalHeaderLabels({uiText("services.col.service"),uiText("services.dependencies.depends_on"),uiText("services.dependencies.relation"),uiText("services.dependencies.observation")});
-        depTable->verticalHeader()->setVisible(false);
-        depTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        depTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-        depTable->setAlternatingRowColors(true);
-        depTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        dv->addWidget(depTable,1);
+        servicesDependenciesTable=new QTableWidget(0,4);
+        servicesDependenciesTable->setHorizontalHeaderLabels({uiText("services.col.service"),uiText("services.dependencies.depends_on"),uiText("services.dependencies.relation"),uiText("services.dependencies.observation")});
+        servicesDependenciesTable->verticalHeader()->setVisible(false);
+        servicesDependenciesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        servicesDependenciesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        servicesDependenciesTable->setAlternatingRowColors(true);
+        servicesDependenciesTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        dv->addWidget(servicesDependenciesTable,1);
         auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
         dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
         dn->addWidget(label(uiText("services.dependencies.note_title"),"font-size:9px;font-weight:800;color:#64748b;"));
@@ -3931,6 +3931,7 @@ class AirBotzDashboard final : public QMainWindow {
         depText->setWordWrap(true); dn->addWidget(depText);
         dv->addWidget(depNote);
         tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),uiText("services.tab.dependencies"));
+        loadServicesDependencies();
 
         root->addWidget(tabs,1);
         return page;
@@ -4001,6 +4002,64 @@ class AirBotzDashboard final : public QMainWindow {
         servicesActivityCurrentSummary->setText(
             uiText("services.activity.snapshot").arg(servicesActivityCurrentTable->rowCount()).arg(running).arg(stopped).arg(unknown)
             .arg(QDateTime::currentDateTime().toString("HH:mm:ss")));
+    }
+
+    void loadServicesDependencies() {
+        if(!servicesDependenciesTable) return;
+        servicesDependenciesTable->setRowCount(0);
+        requestIpc("SERVICE_DEPENDENCIES_PAGE 0",[this](const QByteArray &line) {
+            if(!line.startsWith("OK schema=1")) {
+                const int row=servicesDependenciesTable->rowCount();
+                servicesDependenciesTable->insertRow(row);
+                servicesDependenciesTable->setItem(row,0,new QTableWidgetItem(uiText("home.no_data")));
+                servicesDependenciesTable->setItem(row,1,new QTableWidgetItem("—"));
+                servicesDependenciesTable->setItem(row,2,new QTableWidgetItem("—"));
+                servicesDependenciesTable->setItem(row,3,new QTableWidgetItem(QString::fromUtf8(line).trimmed()));
+                return;
+            }
+            const auto fields=ipcFields(line);
+            const QByteArray payload=QByteArray::fromBase64(fields.value("dep_b64").toLatin1());
+            if(payload.isEmpty() && fields.value("dep_total").toInt()>0) {
+                const int row=servicesDependenciesTable->rowCount();
+                servicesDependenciesTable->insertRow(row);
+                servicesDependenciesTable->setItem(row,0,new QTableWidgetItem(uiText("home.no_data")));
+                servicesDependenciesTable->setItem(row,3,new QTableWidgetItem(uiText("services.error.daemon_incomplete")));
+                return;
+            }
+            const QList<QByteArray> records=payload.split('\n');
+            for(const QByteArray &record:records) {
+                if(record.isEmpty()) continue;
+                const QList<QByteArray> columns=record.split('|');
+                if(columns.size()!=5) continue;
+                const QString service=QString::fromUtf8(columns.at(0))+
+                    (columns.at(1)=="system"?" [system]":" [third-party]");
+                const QStringList requires=columns.at(2).isEmpty()?QStringList():
+                    QString::fromUtf8(columns.at(2)).split(',');
+                const QStringList befores=columns.at(3).isEmpty()?QStringList():
+                    QString::fromUtf8(columns.at(3)).split(',');
+                const QStringList keywords=columns.at(4).isEmpty()?QStringList():
+                    QString::fromUtf8(columns.at(4)).split(',');
+                auto addRelation=[this,&service](const QString &target,const QString &relation) {
+                    const int row=servicesDependenciesTable->rowCount();
+                    servicesDependenciesTable->insertRow(row);
+                    servicesDependenciesTable->setItem(row,0,new QTableWidgetItem(service));
+                    servicesDependenciesTable->setItem(row,1,new QTableWidgetItem(target));
+                    servicesDependenciesTable->setItem(row,2,new QTableWidgetItem(relation));
+                    servicesDependenciesTable->setItem(row,3,new QTableWidgetItem(uiText("services.dependencies.declared")));
+                };
+                for(const QString &target:requires) addRelation(target,"REQUIRE");
+                for(const QString &target:befores) addRelation(target,"BEFORE");
+                for(const QString &keyword:keywords) addRelation(keyword,"KEYWORD");
+                if(requires.isEmpty() && befores.isEmpty() && keywords.isEmpty())
+                    addRelation("—",uiText("services.dependencies.none"));
+            }
+            if(servicesDependenciesTable->rowCount()==0) {
+                const int row=servicesDependenciesTable->rowCount();
+                servicesDependenciesTable->insertRow(row);
+                servicesDependenciesTable->setItem(row,0,new QTableWidgetItem(uiText("home.no_data")));
+                servicesDependenciesTable->setItem(row,3,new QTableWidgetItem(uiText("services.dependencies.none")));
+            }
+        });
     }
 
     void loadServicesActivity() {
