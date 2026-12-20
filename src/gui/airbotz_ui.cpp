@@ -411,6 +411,8 @@ class AirBotzDashboard final : public QMainWindow {
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
     QTreeWidget *servicesDependenciesTree{};
     QLineEdit *servicesDependenciesSearch{};
+    QComboBox *servicesDependenciesOriginFilter{};
+    QPushButton *servicesDependenciesExpandToggle{};
     QListWidget *logsSourceList{};
     QLabel *logsOriginBadge{}, *logsSelectedName{}, *logsSelectedPath{}, *logsSelectedInfo{}, *logsCatalogStatus{};
     QList<QFileInfo> logsSources;
@@ -4197,7 +4199,19 @@ class AirBotzDashboard final : public QMainWindow {
         servicesDependenciesSearch=new QLineEdit;
         servicesDependenciesSearch->setPlaceholderText(uiText("services.dependencies.search"));
         servicesDependenciesSearch->setClearButtonEnabled(true);
-        dv->addWidget(servicesDependenciesSearch);
+        servicesDependenciesOriginFilter=new QComboBox;
+        servicesDependenciesOriginFilter->addItem(uiText("services.filter.all_origins"),"all");
+        servicesDependenciesOriginFilter->addItem(uiText("services.origin.system"),"system");
+        servicesDependenciesOriginFilter->addItem(uiText("services.origin.third_party"),"third-party");
+        servicesDependenciesExpandToggle=new QPushButton(uiText("services.dependencies.expand_all"));
+        servicesDependenciesExpandToggle->setCheckable(true);
+        servicesDependenciesExpandToggle->setCursor(Qt::PointingHandCursor);
+        auto *dependencyControls=new QHBoxLayout;
+        dependencyControls->setSpacing(8);
+        dependencyControls->addWidget(servicesDependenciesSearch,1);
+        dependencyControls->addWidget(servicesDependenciesOriginFilter);
+        dependencyControls->addWidget(servicesDependenciesExpandToggle);
+        dv->addLayout(dependencyControls);
         servicesDependenciesTree=new QTreeWidget;
         servicesDependenciesTree->setColumnCount(2);
         servicesDependenciesTree->setHeaderLabels({uiText("services.col.service"),uiText("services.dependencies.relation")});
@@ -4214,6 +4228,19 @@ class AirBotzDashboard final : public QMainWindow {
         QObject::connect(servicesDependenciesSearch,&QLineEdit::textChanged,this,[this] {
             filterServicesDependencies();
         });
+        QObject::connect(servicesDependenciesOriginFilter,qOverload<int>(&QComboBox::currentIndexChanged),this,[this] {
+            filterServicesDependencies();
+        });
+        QObject::connect(servicesDependenciesExpandToggle,&QPushButton::toggled,this,[this](bool expanded) {
+            if(!servicesDependenciesTree||!servicesDependenciesExpandToggle) return;
+            if(expanded) {
+                servicesDependenciesTree->expandAll();
+                servicesDependenciesExpandToggle->setText(uiText("services.dependencies.collapse_all"));
+            } else {
+                servicesDependenciesTree->collapseAll();
+                servicesDependenciesExpandToggle->setText(uiText("services.dependencies.expand_all"));
+            }
+        });
         auto *depNote=panel(); auto *dn=new QVBoxLayout(depNote);
         dn->setContentsMargins(13,10,13,10); dn->setSpacing(3);
         dn->addWidget(label(uiText("services.dependencies.note_title"),"font-size:9px;font-weight:800;color:#64748b;"));
@@ -4223,6 +4250,18 @@ class AirBotzDashboard final : public QMainWindow {
         dv->addWidget(depNote);
         tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),uiText("services.tab.dependencies"));
         loadServicesDependencies();
+        QObject::connect(servicesDependenciesTree,&QTreeWidget::itemExpanded,this,[this] {
+            if(servicesDependenciesExpandToggle && !servicesDependenciesExpandToggle->isChecked())
+                servicesDependenciesExpandToggle->setChecked(true);
+        });
+        QObject::connect(servicesDependenciesTree,&QTreeWidget::itemCollapsed,this,[this] {
+            if(servicesDependenciesExpandToggle && servicesDependenciesExpandToggle->isChecked()) {
+                servicesDependenciesExpandToggle->blockSignals(true);
+                servicesDependenciesExpandToggle->setChecked(false);
+                servicesDependenciesExpandToggle->setText(uiText("services.dependencies.expand_all"));
+                servicesDependenciesExpandToggle->blockSignals(false);
+            }
+        });
 
         root->addWidget(tabs,1);
         return page;
@@ -4296,8 +4335,10 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void filterServicesDependencies() {
-        if(!servicesDependenciesTree||!servicesDependenciesSearch) return;
+        if(!servicesDependenciesTree||!servicesDependenciesSearch||
+           !servicesDependenciesOriginFilter) return;
         const QString query=servicesDependenciesSearch->text().trimmed();
+        const QString origin=servicesDependenciesOriginFilter->currentData().toString();
         std::function<bool(QTreeWidgetItem*,bool)> applyFilter =
             [&](QTreeWidgetItem *item,bool inheritedMatch) {
                 bool ownMatch=inheritedMatch;
@@ -4308,7 +4349,10 @@ class AirBotzDashboard final : public QMainWindow {
                 bool descendantMatch=false;
                 for(int i=0;i<item->childCount();++i)
                     descendantMatch=applyFilter(item->child(i),ownMatch)||descendantMatch;
-                const bool visible=query.isEmpty()||ownMatch||descendantMatch;
+                const bool searchVisible=query.isEmpty()||ownMatch||descendantMatch;
+                const bool originVisible=item->parent()!=nullptr || origin=="all" ||
+                    item->data(0,Qt::UserRole+1).toString()==origin;
+                const bool visible=searchVisible&&originVisible;
                 item->setHidden(!visible);
                 return visible;
             };
@@ -4353,6 +4397,7 @@ class AirBotzDashboard final : public QMainWindow {
                 serviceNode->setText(0,service);
                 serviceNode->setText(1,"—");
                 serviceNode->setData(0,Qt::UserRole,serviceName);
+                serviceNode->setData(0,Qt::UserRole+1,origin);
 
                 auto addGroup=[serviceNode](const QString &name,const QStringList &values) {
                     if(values.isEmpty()) return;
