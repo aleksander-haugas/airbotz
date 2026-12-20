@@ -763,7 +763,7 @@
   "network.interface.running": "ВКЛЮЧЁН / РАБОТАЕТ",
   "network.interface.no_link": "ВКЛЮЧЁН / НЕТ СВЯЗИ",
   "network.interface.down": "ОТКЛЮЧЁН",
-  "network.interface.loopback": "Loopback",
+  "network.interface.loopback": "Loopback (петлевой интерфейс)",
   "network.interface.bridge": "Мост",
   "network.interface.vlan": "VLAN",
   "network.interface.wifi": "Wi-Fi",
