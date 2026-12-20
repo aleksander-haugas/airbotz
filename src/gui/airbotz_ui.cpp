@@ -5022,6 +5022,17 @@ class AirBotzDashboard final : public QMainWindow {
                     table->setAutoFillBackground(true);
                     table->viewport()->setPalette(tablePalette);
                     table->viewport()->setAutoFillBackground(true);
+                    const QString tableStyle=QString(
+                        "QTableWidget{background:%1;color:%2;alternate-background-color:%3;"
+                        "gridline-color:%4;selection-background-color:%5;selection-color:#ffffff;}"
+                        "QTableWidget::item{background-color:%1;color:%2;}"
+                        "QTableWidget::item:alternate{background-color:%3;color:%2;}"
+                        "QTableWidget::item:selected{background-color:%5;color:#ffffff;}")
+                        .arg(tableBase.name(),tableText.name(),tableAlternate.name(),
+                             tableBorder.name(),QColor(accentColor).name());
+                    table->setStyleSheet(tableStyle);
+                    table->viewport()->setStyleSheet(QString(
+                        "background-color:%1;color:%2;").arg(tableBase.name(),tableText.name()));
 
                     QHeaderView *header=table->horizontalHeader();
                     QPalette headerPalette=header->palette();
