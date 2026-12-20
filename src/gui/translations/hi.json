@@ -953,5 +953,6 @@
   "settings.language.ru": "रूसी",
   "settings.language.ar": "अरबी",
   "services.dependencies.declared": "rc.d स्क्रिप्ट में घोषित",
-  "services.dependencies.none": "कोई मेटाडेटा घोषित नहीं"
+  "services.dependencies.none": "कोई मेटाडेटा घोषित नहीं",
+  "services.dependencies.search": "सेवा, REQUIRE, BEFORE या KEYWORD खोजें…"
 }
