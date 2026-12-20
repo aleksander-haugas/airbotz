@@ -470,7 +470,7 @@
   "services.dependencies.relation": "RELATIE",
   "services.dependencies.observation": "WAARNEMING",
   "services.dependencies.note_title": "OPMERKING OVER AFHANKELIJKHEDEN",
-  "services.dependencies.note": "Er zijn geen geverifieerde afhankelijkheden geladen. Ze worden toegevoegd zodra AirBotz REQUIRE-, BEFORE- en KEYWORD-metadata uit rc.d-scripts kan halen; relaties worden niet afgeleid uit overeenkomende namen.",
+  "services.dependencies.note": "Toont metadata die in rc.d-scripts is gedeclareerd. REQUIRE en BEFORE geven de gedeclareerde volgorde aan; KEYWORD is een label, geen afhankelijkheid. Scripts worden niet uitgevoerd en niet-gedeclareerde relaties worden niet afgeleid.",
   "services.tab.dependencies": "Afhankelijkheden",
   "services.inventory.unavailable": "Inventaris niet beschikbaar",
   "services.common.unavailable": "Niet beschikbaar",
