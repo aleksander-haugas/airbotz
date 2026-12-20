@@ -5397,26 +5397,246 @@ class AirBotzDashboard final : public QMainWindow {
             auto tab=makeTab(uiText("protection.cleanup.title"),
                 uiText("protection.cleanup.description"));
             auto *layout=tab.second;
-            auto *metrics=new QGridLayout;
-            metrics->setSpacing(9);
-            metrics->addWidget(makeCard(uiText("protection.cleanup.candidate_space"),"1.8 GB",uiText("protection.cleanup.fake_estimate"),"#0f766e"),0,0);
-            metrics->addWidget(makeCard(uiText("protection.cleanup.categories"),"4",uiText("protection.cleanup.no_disk_changes"),"#2563eb"),0,1);
-            metrics->addWidget(makeCard(uiText("protection.cleanup.items"),"328",uiText("protection.cleanup.example_count"),"#7c3aed"),0,2);
-            metrics->addWidget(makeCard(uiText("protection.cleanup.actions"),"0",uiText("protection.cleanup.nothing_deleted"),"#64748b"),0,3);
-            layout->addLayout(metrics);
-            auto *items=panel();
-            auto *iv=new QVBoxLayout(items);
-            iv->setContentsMargins(12,10,12,10);
-            iv->setSpacing(7);
-            iv->addWidget(label(uiText("protection.cleanup.candidates_demo"),
+            const bool spanish=gUiLanguage.startsWith("es");
+            auto tr=[&](const QString &es,const QString &en){return spanish?es:en;};
+
+            auto *modePanel=panel();
+            auto *modeLayout=new QVBoxLayout(modePanel);
+            modeLayout->setContentsMargins(12,10,12,10);
+            modeLayout->setSpacing(8);
+            modeLayout->addWidget(label(tr("NIVEL DE LIMPIEZA","CLEANUP LEVEL"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            iv->addWidget(makeTable({uiText("protection.col.category"),uiText("protection.col.example_location"),uiText("protection.col.size"),uiText("protection.col.policy")},
-                {{uiText("protection.cleanup.browser_cache"),uiText("protection.cleanup.user_profile"),"1.2 GB",uiText("protection.cleanup.review_before_clean")},
-                 {uiText("protection.cleanup.temp_files"),"/tmp","420 MB",uiText("protection.cleanup.exclude_in_use")},
-                 {uiText("protection.cleanup.thumbnails"),uiText("protection.cleanup.user_cache"),"96 MB",uiText("protection.cleanup.selective_clean")},
-                 {uiText("protection.cleanup.duplicate_downloads"),uiText("protection.cleanup.downloads_folder"),"82 MB",uiText("protection.cleanup.never_auto_delete")}}));
-            layout->addWidget(items,1);
-            addNote(layout,uiText("protection.cleanup.disclaimer"));
+            auto *modeButtons=new QHBoxLayout;
+            modeButtons->setSpacing(7);
+            const QStringList modeIds={"automatic","conservative","balanced","advanced"};
+            const QStringList modeNames={
+                tr("Automático","Automatic"),tr("Conservador","Conservative"),
+                tr("Equilibrado","Balanced"),tr("Avanzado","Advanced")};
+            QHash<QString,QPushButton*> modeControls;
+            QString currentMode="automatic";
+            for(int i=0;i<modeIds.size();++i) {
+                auto *button=new QPushButton(modeNames.at(i));
+                button->setCheckable(true);
+                button->setCursor(Qt::PointingHandCursor);
+                button->setMinimumHeight(34);
+                button->setProperty("cleanupMode",modeIds.at(i));
+                modeControls.insert(modeIds.at(i),button);
+                modeButtons->addWidget(button,1);
+            }
+            modeControls.value(currentMode)->setChecked(true);
+            modeLayout->addLayout(modeButtons);
+            auto *modeDescription=label(
+                tr("Solo se seleccionan temporales seguros y cachés regenerables. Las demás tareas quedan desactivadas.",
+                   "Only safe temporary files and regenerable caches are selected. All other tasks remain disabled."),
+                "font-size:10px;color:#64748b;");
+            modeDescription->setWordWrap(true);
+            modeLayout->addWidget(modeDescription);
+            layout->addWidget(modePanel);
+
+            struct CleanupTask { QString id; QString es; QString en; };
+            struct CleanupCategory { QString id; QString es; QString en; QList<CleanupTask> tasks; };
+            QList<CleanupCategory> categories={
+                {"packages",tr("Paquetes y Ports","Packages and Ports"),tr("Cachés, dependencias y residuos de compilación","Caches, dependencies and build leftovers"),{
+                    {"pkg_stale_cache","Caché obsoleta de paquetes","Outdated package cache"},
+                    {"pkg_full_cache","Caché completa de paquetes","Entire package cache"},
+                    {"pkg_orphans","Dependencias huérfanas de pkg","Orphaned pkg dependencies"},
+                    {"pkg_old_installed","Paquetes instalados antiguos","Old installed packages"},
+                    {"ports_work","Directorios de trabajo de Ports","Ports work directories"},
+                    {"ports_distfiles","Archivos distfiles antiguos","Old Ports distfiles"},
+                    {"pkg_repo_metadata","Metadatos de repositorios","Repository metadata cache"},
+                    {"pkg_duplicate_archives","Archivos de paquetes duplicados","Duplicate package archives"}}},
+                {"logs",tr("Logs y registros","Logs and records"),tr("Registros históricos y rotados","Historical and rotated logs"),{
+                    {"logs_active","Logs activos de gran tamaño","Oversized active logs"},
+                    {"logs_rotated_plain","Logs rotados sin comprimir","Rotated uncompressed logs"},
+                    {"logs_compressed","Logs comprimidos antiguos","Old compressed logs"},
+                    {"logs_app_history","Logs históricos de aplicaciones","Historical application logs"},
+                    {"logs_removed_services","Logs de servicios desinstalados","Logs from uninstalled services"},
+                    {"logs_periodic","Informes antiguos de periodic","Old periodic reports"},
+                    {"logs_pkg","Registros de instalación de paquetes","Package installation records"},
+                    {"logs_desktop","Logs de aplicaciones de escritorio","Desktop application logs"},
+                    {"logs_security","Logs de seguridad, autenticación, auditoría y PF","Security, authentication, audit and PF logs"}}},
+                {"temporary",tr("Temporales y cachés","Temporary files and caches"),tr("Archivos temporales del sistema y datos regenerables","System temporary files and regenerable data"),{
+                    {"tmp_files","Archivos regulares antiguos de /tmp","Old regular files in /tmp"},
+                    {"tmp_empty_dirs","Directorios vacíos antiguos de /tmp","Old empty directories in /tmp"},
+                    {"var_tmp","Archivos de /var/tmp","Files in /var/tmp"},
+                    {"app_temp","Temporales de aplicaciones","Application temporary files"},
+                    {"session_temp","Temporales de sesiones","Session temporary files"},
+                    {"thumbnails","Caché de miniaturas regenerables","Regenerable thumbnail cache"},
+                    {"icons_fonts","Caché de iconos y fuentes","Icon and font cache"},
+                    {"build_cache","Cachés de compilación","Build caches"},
+                    {"app_cache","Cachés generales de aplicaciones","General application caches"},
+                    {"update_temp","Temporales de actualizaciones completadas","Completed update temporary files"},
+                    {"recovery_files","Archivos de recuperación de aplicaciones","Application recovery files"}}},
+                {"browsers",tr("Navegadores","Browsers"),tr("Cachés por navegador y perfil","Caches by browser and profile"),{
+                    {"browser_http","Caché HTTP","HTTP cache"},
+                    {"browser_images","Caché de imágenes","Image cache"},
+                    {"browser_media","Caché multimedia","Media cache"},
+                    {"browser_gpu","Caché GPU","GPU cache"},
+                    {"browser_code","Caché de código","Code cache"},
+                    {"browser_service_worker","Caché Service Worker","Service Worker cache"},
+                    {"browser_partial_downloads","Descargas parciales abandonadas","Abandoned partial downloads"},
+                    {"browser_cookies","Cookies","Cookies"},
+                    {"browser_sessions","Sesiones","Sessions"},
+                    {"browser_profile_data","Historial, contraseñas, marcadores, extensiones y perfiles","History, passwords, bookmarks, extensions and profiles"}}},
+                {"backups",tr("Backups y snapshots","Backups and snapshots"),tr("Copias locales, ZFS y recuperación","Local backups, ZFS and recovery"),{
+                    {"zfs_old_snapshots","Snapshots ZFS antiguos","Old ZFS snapshots"},
+                    {"zfs_repeated_snapshots","Snapshots repetidos","Repeated snapshots"},
+                    {"backup_local_old","Backups locales antiguos","Old local backups"},
+                    {"backup_incomplete","Backups incompletos","Incomplete backups"},
+                    {"backup_removed_apps","Backups de aplicaciones desinstaladas","Backups of uninstalled applications"},
+                    {"old_iso","Imágenes ISO antiguas","Old ISO images"},
+                    {"boot_environments","Boot Environments antiguos","Old Boot Environments"},
+                    {"install_images","Imágenes de instalación antiguas","Old installation images"}}},
+                {"duplicates",tr("Duplicados y archivos huérfanos","Duplicates and orphaned files"),tr("Archivos repetidos, antiguos o sin propietario válido","Duplicate, old or ownerless files"),{
+                    {"duplicate_sha","Archivos duplicados por SHA-256","SHA-256 duplicate files"},
+                    {"duplicate_downloads","Descargas duplicadas","Duplicate downloads"},
+                    {"large_old_files","Archivos grandes sin uso reciente","Large files without recent use"},
+                    {"invalid_owner","Archivos con UID/GID inexistente","Files with invalid UID/GID"},
+                    {"abandoned_dirs","Directorios temporales abandonados","Abandoned temporary directories"},
+                    {"old_installers","Instaladores antiguos","Old installers"},
+                    {"package_extracts","Archivos extraídos de paquetes","Extracted package archives"},
+                    {"old_reports","Informes y exportaciones antiguos","Old reports and exports"},
+                    {"vm_images","Imágenes de máquinas virtuales sin uso reciente","VM images without recent use"},
+                    {"unreferenced_files","Archivos sin referencias conocidas","Files without known references"}}},
+                {"diagnostics",tr("Diagnósticos y volcados","Diagnostics and dumps"),tr("Informes de fallos y datos de recuperación","Crash reports and recovery data"),{
+                    {"core_dumps","Core dumps de aplicaciones","Application core dumps"},
+                    {"kernel_dumps","Volcados del kernel en /var/crash","Kernel dumps in /var/crash"},
+                    {"crash_reports","Informes de fallos","Crash reports"},
+                    {"service_diagnostics","Diagnósticos de servicios","Service diagnostics"},
+                    {"failed_update_logs","Registros de actualizaciones fallidas","Failed update logs"},
+                    {"debug_temp","Temporales de depuración","Debug temporary files"},
+                    {"database_dumps","Volcados de bases de datos","Database dumps"},
+                    {"vm_diagnostics","Diagnósticos de máquinas virtuales","Virtual machine diagnostics"}}}
+            };
+
+            QHash<QString,QSet<QString>> modeSelections;
+            QSet<QString> automatic;
+            automatic.insert("tmp_files");
+            automatic.insert("tmp_empty_dirs");
+            automatic.insert("thumbnails");
+            modeSelections.insert("automatic",automatic);
+            QSet<QString> conservative=automatic;
+            conservative.insert("pkg_stale_cache");
+            conservative.insert("browser_http");
+            conservative.insert("browser_images");
+            conservative.insert("browser_gpu");
+            modeSelections.insert("conservative",conservative);
+            QSet<QString> balanced=conservative;
+            for(const QString &id:QStringList{"pkg_orphans","ports_work","ports_distfiles","logs_rotated_plain","logs_compressed","logs_app_history","logs_periodic","app_temp","var_tmp","browser_media","browser_code","browser_service_worker","browser_partial_downloads","old_installers","package_extracts"})
+                balanced.insert(id);
+            modeSelections.insert("balanced",balanced);
+            QSet<QString> advanced;
+            for(const auto &category:categories)
+                for(const auto &task:category.tasks) advanced.insert(task.id);
+            modeSelections.insert("advanced",advanced);
+
+            QHash<QString,QCheckBox*> taskChecks;
+            QHash<QString,QPushButton*> categoryHeaders;
+            QHash<QString,QWidget*> categoryContents;
+            auto *categoryLayout=new QVBoxLayout;
+            categoryLayout->setContentsMargins(0,0,0,0);
+            categoryLayout->setSpacing(8);
+            for(const auto &category:categories) {
+                auto *card=panel();
+                auto *cardLayout=new QVBoxLayout(card);
+                cardLayout->setContentsMargins(10,8,10,8);
+                cardLayout->setSpacing(6);
+                auto *header=new QPushButton(QString("%1  ·  %2 %3")
+                    .arg(category.es).arg(category.tasks.size()).arg(tr("tareas","tasks")));
+                header->setCheckable(true);
+                header->setChecked(category.id=="temporary");
+                header->setCursor(Qt::PointingHandCursor);
+                header->setMinimumHeight(32);
+                header->setStyleSheet("text-align:left;font-weight:800;padding:6px 8px;");
+                cardLayout->addWidget(header);
+                auto *body=new QWidget;
+                auto *bodyLayout=new QVBoxLayout(body);
+                bodyLayout->setContentsMargins(8,3,8,4);
+                bodyLayout->setSpacing(4);
+                for(const auto &task:category.tasks) {
+                    auto *check=new QCheckBox(spanish?task.es:task.en);
+                    check->setChecked(modeSelections.value(currentMode).contains(task.id));
+                    check->setProperty("cleanupTaskId",task.id);
+                    taskChecks.insert(task.id,check);
+                    bodyLayout->addWidget(check);
+                }
+                body->setVisible(category.id=="temporary");
+                categoryContents.insert(category.id,body);
+                categoryHeaders.insert(category.id,header);
+                cardLayout->addWidget(body);
+                QObject::connect(header,&QPushButton::toggled,body,&QWidget::setVisible);
+                categoryLayout->addWidget(card);
+            }
+            layout->addLayout(categoryLayout,1);
+
+            auto *summary=panel();
+            auto *summaryLayout=new QVBoxLayout(summary);
+            summaryLayout->setContentsMargins(12,9,12,9);
+            summaryLayout->setSpacing(5);
+            auto *selectionLabel=label("", "font-size:11px;font-weight:800;color:#334155;");
+            auto *safetyLabel=label(
+                tr("Las tareas en uso, con dependencias o de riesgo se omitirán o requerirán revisión. No se eliminan datos automáticamente al cambiar de nivel.",
+                   "In-use, dependent or risky items will be skipped or require review. Changing the level never deletes data."),
+                "font-size:10px;color:#64748b;");
+            safetyLabel->setWordWrap(true);
+            summaryLayout->addWidget(selectionLabel);
+            summaryLayout->addWidget(safetyLabel);
+            layout->addWidget(summary);
+
+            auto updateSelection=[&](){
+                int selected=0,total=0;
+                for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+                    ++total;
+                    if(it.value()->isChecked()) ++selected;
+                }
+                selectionLabel->setText(tr("Tareas seleccionadas: %1 de %2","Selected tasks: %1 of %2").arg(selected).arg(total));
+            };
+            for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+                const QString id=it.key();
+                QObject::connect(it.value(),&QCheckBox::toggled,this,[&,id](bool checked){
+                    QSet<QString> selected=modeSelections.value(currentMode);
+                    if(checked) selected.insert(id); else selected.remove(id);
+                    modeSelections.insert(currentMode,selected);
+                    updateSelection();
+                });
+            }
+            for(const QString &mode:modeIds) {
+                QObject::connect(modeControls.value(mode),&QPushButton::clicked,this,[&,mode](){
+                    currentMode=mode;
+                    for(const QString &id:modeIds)
+                        modeControls.value(id)->setChecked(id==mode);
+                    const QSet<QString> selected=modeSelections.value(mode);
+                    for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+                        const QSignalBlocker blocker(it.value());
+                        it.value()->setChecked(selected.contains(it.key()));
+                    }
+                    if(mode=="automatic")
+                        modeDescription->setText(tr("Solo se seleccionan temporales seguros y cachés regenerables. Las demás tareas quedan desactivadas.",
+                            "Only safe temporary files and regenerable caches are selected. All other tasks remain disabled."));
+                    else if(mode=="conservative")
+                        modeDescription->setText(tr("Limpieza de bajo riesgo. Puedes revisar y modificar cada selección antes de analizar.",
+                            "Low-risk cleanup. Review and adjust each selection before analysis."));
+                    else if(mode=="balanced")
+                        modeDescription->setText(tr("Incluye más cachés, residuos y registros. Los elementos delicados requieren revisión.",
+                            "Includes more caches, leftovers and logs. Sensitive items require review."));
+                    else
+                        modeDescription->setText(tr("Muestra todas las categorías. Copias, snapshots, paquetes y datos personales requieren revisión individual.",
+                            "Shows every category. Backups, snapshots, packages and personal data require individual review."));
+                    updateSelection();
+                });
+            }
+            updateSelection();
+
+            auto *actions=new QHBoxLayout;
+            auto *analyze=new QPushButton(tr("Analizar selección","Analyze selection"));
+            auto *clean=new QPushButton(tr("Limpiar seleccionados","Clean selected"));
+            analyze->setEnabled(false);
+            clean->setEnabled(false);
+            actions->addWidget(analyze);
+            actions->addWidget(clean);
+            layout->addLayout(actions);
+            addNote(layout,tr("Configuración visual en esta fase: el análisis y la eliminación todavía no están conectados. No se ejecutan comandos ni se modifican archivos.",
+                "Configuration layout in this phase: analysis and deletion are not connected yet. No commands are run and no files are modified."));
             tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),uiText("protection.module.cleanup"));
         }
 
