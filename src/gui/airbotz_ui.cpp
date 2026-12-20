@@ -4903,8 +4903,9 @@ class AirBotzDashboard final : public QMainWindow {
             const int row=protectionBrowserTable->rowCount();
             protectionBrowserTable->insertRow(row);
             const QStringList values={
-                QString::fromLatin1(candidate.name),version,executable,
-                uiText("protection.value.third_party"),QString::number(profileCount),uiText("protection.state.detected")
+                QString::fromLatin1(candidate.name),version,
+                uiText("protection.value.third_party"),QString::number(profileCount),
+                uiText("protection.state.detected")
             };
             for(int col=0;col<values.size();++col) {
                 auto *item=new QTableWidgetItem(values.at(col));
