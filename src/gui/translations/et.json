@@ -470,7 +470,7 @@
   "services.dependencies.relation": "SEOS",
   "services.dependencies.observation": "VAATLUS",
   "services.dependencies.note_title": "SÕLTUVUSE MÄRKUS",
-  "services.dependencies.note": "Kinnitatud sõltuvusi pole laaditud. Need lisatakse siis, kui AirBotz suudab rc.d skriptidest eraldada REQUIRE-, BEFORE- ja KEYWORD-metaandmed; seoseid ei tuletata kattuvatest nimedest.",
+  "services.dependencies.note": "Kuvatakse rc.d skriptides deklareeritud metaandmeid. REQUIRE ja BEFORE näitavad deklareeritud järjestust; KEYWORD on silt, mitte sõltuvus. Skripte ei käivitata ega tuletata deklareerimata seoseid.",
   "services.tab.dependencies": "Sõltuvused",
   "services.inventory.unavailable": "Inventar pole saadaval",
   "services.common.unavailable": "Pole saadaval",
