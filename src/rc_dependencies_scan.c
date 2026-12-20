@@ -115,9 +115,6 @@ scan_directory(const char *path, const char *origin,
             closedir(directory);
             return -1;
         }
-        if (metadata.require_count == 0 && metadata.before_count == 0 &&
-            metadata.keyword_count == 0)
-            continue;
         if (*count >= capacity) {
             closedir(directory);
             return -1;
