@@ -1093,5 +1093,7 @@
   "security.audit.recommendation.mount_flags": "Revisa las opciones de montaje de cada sistema de archivos según su función. Comprueba `nosuid`, `nodev`, `noexec` y otras opciones solo donde sean compatibles; no apliques flags globales que puedan impedir servicios, actualizaciones o arranque.",
   "security.audit.recommendation.mount_separation": "Evalúa si separar `/var`, `/tmp`, `/home` u otras rutas sensibles aporta aislamiento útil para este equipo. Considera capacidad, crecimiento, recuperación y dependencias de arranque antes de particionar o migrar datos.",
   "security.audit.recommendation.storage_capacity": "Hay sistemas de archivos con poca capacidad disponible. Revisa crecimiento, retención de logs, snapshots y reservas; identifica la causa antes de limpiar o ampliar y evita borrar registros necesarios para auditoría.",
-  "security.audit.recommendation.swap": "Revisa tendencias de uso de swap y presión de memoria antes de cambiar su capacidad o política. Correlaciona actividad, carga y memoria disponible; no interpretes el uso de swap por sí solo como fallo ni cambies parámetros sin medir el impacto."
+  "security.audit.recommendation.swap": "Revisa tendencias de uso de swap y presión de memoria antes de cambiar su capacidad o política. Correlaciona actividad, carga y memoria disponible; no interpretes el uso de swap por sí solo como fallo ni cambies parámetros sin medir el impacto.",
+  "services.dependencies.expand_all": "Expandir todo",
+  "services.dependencies.collapse_all": "Contraer todo"
 }
