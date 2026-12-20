@@ -3046,7 +3046,13 @@ class AirBotzDashboard final : public QMainWindow {
             "background:#fee2e2;color:#b91c1c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;":
             "background:#fff7ed;color:#c2410c;border-radius:5px;padding:5px 8px;font-size:9px;font-weight:700;");
         auditDetailSummary->setText(d.at(4));
-        auditDetailEvidence->setText(d.at(5));
+        QStringList evidenceLines;
+        const QStringList evidenceParts=d.at(5).split(';',Qt::SkipEmptyParts);
+        for(QString part:evidenceParts) {
+            part=part.trimmed();
+            if(!part.isEmpty()) evidenceLines.append(part);
+        }
+        auditDetailEvidence->setText(evidenceLines.isEmpty()?d.at(5):evidenceLines.join('\n'));
         auditDetailRecommendation->setText(d.at(6));
         auditDetailMeta->setText(uiText("security.audit.meta")
             .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
