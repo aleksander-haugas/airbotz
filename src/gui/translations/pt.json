@@ -1093,5 +1093,7 @@
   "security.audit.recommendation.mount_flags": "Analise as opções de montagem de cada sistema de ficheiros de acordo com a sua finalidade. Considere `nosuid`, `nodev`, `noexec` e outras opções apenas quando forem compatíveis; evite aplicar sinalizadores globais que possam afetar serviços, atualizações ou o arranque.",
   "security.audit.recommendation.mount_separation": "Avalie se separar `/var`, `/tmp`, `/home` ou outros caminhos sensíveis em sistemas de ficheiros distintos proporciona isolamento útil neste sistema. Considere capacidade, crescimento, recuperação e dependências de arranque antes de particionar ou migrar dados.",
   "security.audit.recommendation.storage_capacity": "Alguns sistemas de ficheiros têm pouco espaço livre. Analise o crescimento, a retenção de registos, os snapshots e o espaço reservado; identifique a causa antes de limpar ou expandir e evite eliminar registos necessários para auditoria.",
-  "security.audit.recommendation.swap": "Analise as tendências de utilização da swap e a pressão sobre a memória antes de alterar a capacidade ou a política. Relacione a atividade com a carga de trabalho e a memória disponível; utilizar swap não constitui, por si só, uma falha, e os ajustes devem basear-se em impacto medido."
+  "security.audit.recommendation.swap": "Analise as tendências de utilização da swap e a pressão sobre a memória antes de alterar a capacidade ou a política. Relacione a atividade com a carga de trabalho e a memória disponível; utilizar swap não constitui, por si só, uma falha, e os ajustes devem basear-se em impacto medido.",
+  "services.dependencies.expand_all": "Expandir tudo",
+  "services.dependencies.collapse_all": "Recolher tudo"
 }
