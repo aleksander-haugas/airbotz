@@ -4904,17 +4904,17 @@ class AirBotzDashboard final : public QMainWindow {
             protectionBrowserTable->insertRow(row);
             const QStringList values={
                 QString::fromLatin1(candidate.name),version,executable,
-                QString::number(profileCount),uiText("protection.state.detected")
+                uiText("protection.value.third_party"),QString::number(profileCount),uiText("protection.state.detected")
             };
             for(int col=0;col<values.size();++col) {
                 auto *item=new QTableWidgetItem(values.at(col));
-                if(col==2) item->setToolTip(values.at(col));
+                if(col==2) item->setToolTip(executable);
                 protectionBrowserTable->setItem(row,col,item);
             }
         }
         if(protectionBrowserTable->rowCount()==0) {
             protectionBrowserTable->setRowCount(1);
-            auto *item=new QTableWidgetItem(uiText("protection.browsers.none_detected"));
+            auto *item=new QTableWidgetItem(uiText("home.no_data"));
             item->setFlags(item->flags() & ~Qt::ItemIsEditable);
             protectionBrowserTable->setItem(0,0,item);
             protectionBrowserTable->setSpan(0,0,1,5);
