@@ -4030,7 +4030,7 @@ class AirBotzDashboard final : public QMainWindow {
                 error->setText(1,uiText("services.error.daemon_incomplete"));
                 return;
             }
-            const QList<QByteArray> records=payload.split('\\n');
+            const QList<QByteArray> records=payload.split(QByteArray(1, 10));
             for(const QByteArray &record:records) {
                 if(record.isEmpty()) continue;
                 const QList<QByteArray> columns=record.split('|');
