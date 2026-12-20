@@ -4927,13 +4927,15 @@ class AirBotzDashboard final : public QMainWindow {
         const QString border=dark?"#374151":"#e6ebf2";
         const QString muted=dark?"#a8b5c7":"#64748b";
         const QString accentSurface=dark?"#263b5b":"#eaf2ff";
+        const QString tileSurface=dark?"#273449":"#f8fafc";
 
         auto applyTheme=[this,palette,dark,surface,background,foreground,border,muted,
-                         accentColor,accentSurface] {
+                         accentColor,accentSurface,tileSurface] {
             QApplication::setPalette(palette);
             setStyleSheet(baseStyleSheet+QString(R"(
                 QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
                 #panel { background:%2; border:1px solid %3; }
+                #areaTile { background:%9; border:1px solid %3; }
                 QLineEdit, QComboBox, QSpinBox, QDateEdit {
                     background:%2; color:%4; border:1px solid %3; padding:9px 11px;
                     border-radius:8px; min-height:20px;
@@ -4961,7 +4963,8 @@ class AirBotzDashboard final : public QMainWindow {
                 QCheckBox::indicator { width:17px; height:17px; }
                 QPushButton[nav="true"]:checked { border-left-color:%6; }
             )").arg(background,surface,border,foreground,muted,accentColor)
-                .arg(accentSurface,dark?"#334155":"#eef2f7"));
+                .arg(accentSurface,dark?"#334155":"#eef2f7")
+                .arg(tileSurface));
 
             const QMap<QString,QString> replacements={
                 {"#172338",dark?"#f1f5f9":"#172338"},
