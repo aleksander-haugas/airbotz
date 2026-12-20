@@ -4878,8 +4878,24 @@ class AirBotzDashboard final : public QMainWindow {
         protectionBrowserTable->setRowCount(0);
         const QString home=QDir::homePath();
         for(const auto &candidate:candidates) {
-            const QString executable=QStandardPaths::findExecutable(
+            QString executable=QStandardPaths::findExecutable(
                 QString::fromLatin1(candidate.executable));
+            if(executable.isEmpty()) {
+                const QString binary=QString::fromLatin1(candidate.executable);
+                const QStringList commonPaths={
+                    QStringLiteral("/usr/local/bin/")+binary,
+                    QStringLiteral("/usr/bin/")+binary,
+                    QStringLiteral("/usr/local/sbin/")+binary
+                };
+                for(const QString &path:commonPaths) {
+                    const QFileInfo info(path);
+                    if(info.isFile() && info.isExecutable()) {
+                        executable=info.canonicalFilePath();
+                        if(executable.isEmpty()) executable=info.absoluteFilePath();
+                        break;
+                    }
+                }
+            }
             if(executable.isEmpty()) continue;
             QString version=uiText("common.unknown");
             QProcess process;
