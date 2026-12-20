@@ -954,5 +954,17 @@
   "settings.language.ar": "Arabic",
   "services.dependencies.declared": "Declared in rc.d script",
   "services.dependencies.none": "No metadata declared",
-  "services.dependencies.search": "Search service, REQUIRE, BEFORE or KEYWORD…"
+  "services.dependencies.search": "Search service, REQUIRE, BEFORE or KEYWORD…",
+  "security.audit.recommendation.ssh_auth": "Review the effective SSH policy: root access, password and public-key authentication, interactive methods, session limits, and logging. Keep only required methods and confirm an alternative administrative path before restricting access.",
+  "security.audit.recommendation.ssh_config_files": "Check that SSH configuration files and parent directories are owned by root and cannot be modified by unauthorized users. Correct ownership or permissions only after confirming the effective paths.",
+  "security.audit.recommendation.ssh_includes": "Review every file included through Include in sshd_config. Confirm paths exist, are readable, and are covered by the inventory; also check ownership and permissions.",
+  "security.audit.recommendation.ssh_pam_service": "Verify that the sshd PAM service exists and matches the host authentication design. Restore or configure PAM only after reviewing which access methods the system requires.",
+  "security.audit.recommendation.ssh_pam_path": "Review /etc/pam.d/sshd and each parent directory. Ensure there are no unexpected symbolic links or paths writable by unprivileged users.",
+  "security.audit.recommendation.ssh_pam_stack": "Review SSH PAM modules and their order against the intended authentication policy. Confirm account, authentication, and session requirements before changing the stack.",
+  "security.audit.recommendation.ssh_access_lists": "Check AllowUsers, AllowGroups, DenyUsers, and DenyGroups against administrative accounts and the host role. Ensure legitimate management access is not blocked.",
+  "security.audit.recommendation.ssh_restrict_users": "If SSH access should be restricted, consider AllowUsers or AllowGroups for the intended accounts/groups. Test the rule through an alternative session before closing the current one.",
+  "security.audit.recommendation.ssh_algorithms": "Review legacy ciphers, MACs, and key-exchange algorithms. Remove weak algorithms only after checking compatibility with clients that must connect.",
+  "security.audit.recommendation.ssh_syntax": "Validate sshd_config and its Include files with sshd -t; also review ownership, permissions, and paths. Do not reload SSH until validation succeeds and an alternative access path is available.",
+  "security.audit.recommendation.ssh_keys": "Review ownership and permissions of ~/.ssh and authorized_keys for each affected account. They should normally be accessible only to their owner; also confirm authorized keys are legitimate.",
+  "security.audit.recommendation.ssh_forced_command": "Inspect command= and environment= options in authorized_keys. Confirm each forced command and variable is intentional and cannot bypass the account's restrictions."
 }
