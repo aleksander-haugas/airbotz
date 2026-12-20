@@ -953,5 +953,6 @@
   "settings.language.ru": "Russisch",
   "settings.language.ar": "Arabisch",
   "services.dependencies.declared": "Gedeclareerd in rc.d-script",
-  "services.dependencies.none": "Geen metadata gedeclareerd"
+  "services.dependencies.none": "Geen metadata gedeclareerd",
+  "services.dependencies.search": "Zoek service, REQUIRE, BEFORE of KEYWORD…"
 }
