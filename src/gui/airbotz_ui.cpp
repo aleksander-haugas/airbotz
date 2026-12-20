@@ -4859,30 +4859,94 @@ class AirBotzDashboard final : public QMainWindow {
         return page;
     }
 
+    void applySettingsPreview(const QString &themeName,const QString &accentName) {
+        const bool dark=themeName=="dark" ||
+            (themeName=="system" && QApplication::palette().color(QPalette::Window).lightness()<128);
+        const QMap<QString,QString> accents={
+            {"blue","#2563eb"},{"green","#16a34a"},{"purple","#7c3aed"},{"orange","#ea580c"}
+        };
+        const QString accentColor=accents.value(accentName,"#2563eb");
+        QPalette palette=QApplication::palette();
+        palette.setColor(QPalette::Window,QColor(dark?"#111827":"#f4f6fa"));
+        palette.setColor(QPalette::WindowText,QColor(dark?"#e5e7eb":"#172338"));
+        palette.setColor(QPalette::Base,QColor(dark?"#1f2937":"#ffffff"));
+        palette.setColor(QPalette::AlternateBase,QColor(dark?"#273449":"#f8fafc"));
+        palette.setColor(QPalette::Text,QColor(dark?"#e5e7eb":"#334155"));
+        palette.setColor(QPalette::Button,QColor(dark?"#273449":"#f8fafc"));
+        palette.setColor(QPalette::ButtonText,QColor(dark?"#e5e7eb":"#334155"));
+        palette.setColor(QPalette::Highlight,QColor(accentColor));
+        palette.setColor(QPalette::HighlightedText,Qt::white);
+        QApplication::setPalette(palette);
+        const QString surface=dark?"#1f2937":"#ffffff";
+        const QString background=dark?"#111827":"#f4f6fa";
+        const QString foreground=dark?"#e5e7eb":"#334155";
+        const QString border=dark?"#374151":"#e6ebf2";
+        const QString muted=dark?"#9ca3af":"#64748b";
+        setStyleSheet(styleSheet()+QString(R"(
+            QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
+            #panel { background:%2; border:1px solid %3; }
+            QLineEdit, QComboBox, QSpinBox, QDateEdit {
+                background:%2; color:%4; border:1px solid %3; padding:9px 11px;
+                border-radius:8px; min-height:20px;
+            }
+            QTableWidget, QTableView, QTreeWidget, QListWidget {
+                background:%2; alternate-background-color:%1; color:%4;
+            }
+            QHeaderView::section { background:%1; color:%5; border-color:%3; }
+            QPushButton#quick { background:%1; color:%4; border:1px solid %3; }
+            QPushButton#quick:hover { background:%2; color:%6; border-color:%6; }
+            QCheckBox { color:%4; spacing:9px; }
+            QCheckBox::indicator { width:17px; height:17px; }
+        )").arg(background,surface,border,foreground,muted,accentColor));
+    }
+
     QWidget *settingsPage() {
         auto *page=new QWidget;
         auto *root=new QVBoxLayout(page);
         root->setContentsMargins(0,0,0,0);
-        root->setSpacing(12);
+        root->setSpacing(14);
 
+        auto makeSection=[&](const QString &heading,const QString &description) {
+            auto *card=panel();
+            auto *layout=new QVBoxLayout(card);
+            layout->setContentsMargins(20,17,20,18);
+            layout->setSpacing(7);
+            auto *title=label(heading,"font-size:13px;font-weight:800;color:#172338;");
+            layout->addWidget(title);
+            if(!description.isEmpty()) {
+                auto *hint=label(description,"font-size:10px;color:#64748b;");
+                hint->setWordWrap(true);
+                layout->addWidget(hint);
+            }
+            return qMakePair(card,layout);
+        };
         auto *intro=panel();
-        auto *iv=new QVBoxLayout(intro);
-        iv->setContentsMargins(16,14,16,14);
-        iv->setSpacing(5);
-        iv->addWidget(label(uiText("settings.title"),"font-size:16px;font-weight:750;color:#172338;"));
-        auto *description=label(uiText("settings.description"),"font-size:11px;color:#64748b;");
-        description->setWordWrap(true);
-        iv->addWidget(description);
+        auto *introLayout=new QVBoxLayout(intro);
+        introLayout->setContentsMargins(20,17,20,17);
+        introLayout->setSpacing(5);
+        introLayout->addWidget(label(uiText("settings.title"),
+            "font-size:20px;font-weight:800;color:#172338;"));
+        auto *introText=label(uiText("settings.description"),
+            "font-size:11px;color:#64748b;");
+        introText->setWordWrap(true);
+        introLayout->addWidget(introText);
         root->addWidget(intro);
 
-        auto *appearance=panel();
-        auto *av=new QVBoxLayout(appearance);
-        av->setContentsMargins(16,13,16,14);
-        av->setSpacing(10);
-        av->addWidget(label(uiText("settings.appearance"),"font-size:10px;font-weight:800;color:#64748b;"));
-        auto *appearanceForm=new QFormLayout;
-        appearanceForm->setHorizontalSpacing(18);
-        appearanceForm->setVerticalSpacing(10);
+        auto fieldWidget=[](const QString &caption,QComboBox *combo) {
+            auto *field=new QWidget;
+            auto *layout=new QVBoxLayout(field);
+            layout->setContentsMargins(0,0,0,0);
+            layout->setSpacing(7);
+            auto *name=new QLabel(caption);
+            name->setStyleSheet("font-size:11px;font-weight:700;color:#475569;");
+            layout->addWidget(name);
+            combo->setMinimumHeight(42);
+            combo->setMinimumWidth(230);
+            layout->addWidget(combo);
+            return field;
+        };
+
+        auto appearance=makeSection(uiText("settings.appearance"),uiText("settings.description"));
         auto *theme=new QComboBox;
         theme->addItem(uiText("settings.theme.light"),"light");
         theme->addItem(uiText("settings.theme.dark"),"dark");
@@ -4892,19 +4956,15 @@ class AirBotzDashboard final : public QMainWindow {
         accent->addItem(uiText("settings.accent.green"),"green");
         accent->addItem(uiText("settings.accent.purple"),"purple");
         accent->addItem(uiText("settings.accent.orange"),"orange");
-        appearanceForm->addRow(uiText("settings.theme"),theme);
-        appearanceForm->addRow(uiText("settings.accent"),accent);
-        av->addLayout(appearanceForm);
-        root->addWidget(appearance);
+        auto *appearanceGrid=new QGridLayout;
+        appearanceGrid->setHorizontalSpacing(20);
+        appearanceGrid->setVerticalSpacing(12);
+        appearanceGrid->addWidget(fieldWidget(uiText("settings.theme"),theme),0,0);
+        appearanceGrid->addWidget(fieldWidget(uiText("settings.accent"),accent),0,1);
+        appearance.second->addLayout(appearanceGrid);
+        root->addWidget(appearance.first);
 
-        auto *regional=panel();
-        auto *rv=new QVBoxLayout(regional);
-        rv->setContentsMargins(16,13,16,14);
-        rv->setSpacing(10);
-        rv->addWidget(label(uiText("settings.region"),"font-size:10px;font-weight:800;color:#64748b;"));
-        auto *regionalForm=new QFormLayout;
-        regionalForm->setHorizontalSpacing(18);
-        regionalForm->setVerticalSpacing(10);
+        auto regional=makeSection(uiText("settings.region"),QString());
         auto *language=new QComboBox;
         language->addItem(uiText("settings.language.es"),"es");
         language->addItem(uiText("settings.language.en"),"en");
@@ -4919,34 +4979,37 @@ class AirBotzDashboard final : public QMainWindow {
         auto *clock=new QComboBox;
         clock->addItem(uiText("settings.time.24"),"24h");
         clock->addItem(uiText("settings.time.12"),"12h");
-        regionalForm->addRow(uiText("settings.language"),language);
-        regionalForm->addRow(uiText("settings.time"),clock);
-        rv->addLayout(regionalForm);
-        root->addWidget(regional);
+        auto *regionalGrid=new QGridLayout;
+        regionalGrid->setHorizontalSpacing(20);
+        regionalGrid->setVerticalSpacing(12);
+        regionalGrid->addWidget(fieldWidget(uiText("settings.language"),language),0,0);
+        regionalGrid->addWidget(fieldWidget(uiText("settings.time"),clock),0,1);
+        regional.second->addLayout(regionalGrid);
+        root->addWidget(regional.first);
 
-        auto *behavior=panel();
-        auto *bv=new QVBoxLayout(behavior);
-        bv->setContentsMargins(16,13,16,14);
-        bv->setSpacing(9);
-        bv->addWidget(label(uiText("settings.behavior"),"font-size:10px;font-weight:800;color:#64748b;"));
+        auto behavior=makeSection(uiText("settings.behavior"),uiText("settings.behavior.note"));
+        auto *checks=new QGridLayout;
+        checks->setHorizontalSpacing(24);
         auto *tray=new QCheckBox(uiText("settings.tray"));
         auto *startMinimized=new QCheckBox(uiText("settings.minimized"));
-        bv->addWidget(tray);
-        bv->addWidget(startMinimized);
-        auto *behaviorNote=label(uiText("settings.behavior.note"),"font-size:10px;color:#94a3b8;");
-        behaviorNote->setWordWrap(true);
-        bv->addWidget(behaviorNote);
-        root->addWidget(behavior);
+        tray->setMinimumHeight(34);
+        startMinimized->setMinimumHeight(34);
+        checks->addWidget(tray,0,0);
+        checks->addWidget(startMinimized,0,1);
+        behavior.second->addLayout(checks);
+        root->addWidget(behavior.first);
 
         auto *footer=panel();
-        auto *fv=new QHBoxLayout(footer);
-        fv->setContentsMargins(14,10,14,10);
+        auto *footerLayout=new QHBoxLayout(footer);
+        footerLayout->setContentsMargins(18,12,18,12);
         auto *status=label(uiText("settings.unsaved"),"font-size:10px;color:#64748b;");
-        fv->addWidget(status,1);
+        footerLayout->addWidget(status,1);
         auto *save=new QPushButton(uiText("settings.save"));
         save->setObjectName("quick");
+        save->setMinimumHeight(42);
+        save->setMinimumWidth(170);
         save->setCursor(Qt::PointingHandCursor);
-        fv->addWidget(save);
+        footerLayout->addWidget(save);
         root->addWidget(footer);
         root->addStretch(1);
 
@@ -4961,6 +5024,12 @@ class AirBotzDashboard final : public QMainWindow {
         selectData(clock,settings.value("gui/time_format","24h").toString());
         tray->setChecked(settings.value("gui/system_tray",false).toBool());
         startMinimized->setChecked(settings.value("gui/start_minimized",false).toBool());
+        auto preview=[this,theme,accent,status] {
+            applySettingsPreview(theme->currentData().toString(),accent->currentData().toString());
+            status->setText(uiText("settings.unsaved"));
+        };
+        QObject::connect(theme,&QComboBox::currentIndexChanged,this,[preview](int){preview();});
+        QObject::connect(accent,&QComboBox::currentIndexChanged,this,[preview](int){preview();});
         QObject::connect(save,&QPushButton::clicked,this,[=] {
             QSettings stored("AirBotz","AirBotz");
             stored.setValue("gui/theme",theme->currentData().toString());
@@ -5180,6 +5249,7 @@ public:
             QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
         )");
+        { QSettings s("AirBotz","AirBotz"); applySettingsPreview(s.value("gui/theme","light").toString(),s.value("gui/accent","blue").toString()); }
         loadReputationStore();
         refreshNetworkData();
         refreshAuditPage();
