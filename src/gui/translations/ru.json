@@ -953,5 +953,6 @@
   "settings.language.ru": "Русский",
   "settings.language.ar": "Арабский",
   "services.dependencies.declared": "Объявлено в скрипте rc.d",
-  "services.dependencies.none": "Метаданные не объявлены"
+  "services.dependencies.none": "Метаданные не объявлены",
+  "services.dependencies.search": "Поиск службы, REQUIRE, BEFORE или KEYWORD…"
 }
