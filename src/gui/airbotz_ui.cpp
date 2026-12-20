@@ -5000,16 +5000,17 @@ class AirBotzDashboard final : public QMainWindow {
                 }
             }
 
-            // Network & Firewall tables own viewport/header widgets which may
-            // retain the light palette inherited before the theme preview.
-            if(networkFirewallTabs) {
+            // Network & Firewall and Security tables own viewport/header
+            // widgets which may retain the light palette inherited before preview.
+            for(QTabWidget *sectionTabs : {networkFirewallTabs,securityTabs}) {
+                if(!sectionTabs) continue;
                 const QColor tableBase(dark?"#1f2937":"#ffffff");
                 const QColor tableAlternate(dark?"#273449":"#f8fafc");
                 const QColor tableText(dark?"#e5e7eb":"#334155");
                 const QColor headerBase(dark?"#273449":"#f1f5f9");
                 const QColor headerText(dark?"#cbd5e1":"#64748b");
                 const QColor tableBorder(dark?"#374151":"#e2e8f0");
-                for(QTableWidget *table:networkFirewallTabs->findChildren<QTableWidget*>()) {
+                for(QTableWidget *table:sectionTabs->findChildren<QTableWidget*>()) {
                     QPalette tablePalette=table->palette();
                     tablePalette.setColor(QPalette::Base,tableBase);
                     tablePalette.setColor(QPalette::AlternateBase,tableAlternate);
@@ -5020,6 +5021,7 @@ class AirBotzDashboard final : public QMainWindow {
                     tablePalette.setColor(QPalette::HighlightedText,Qt::white);
                     table->setPalette(tablePalette);
                     table->setAutoFillBackground(true);
+                    table->setAlternatingRowColors(true);
                     table->viewport()->setPalette(tablePalette);
                     table->viewport()->setAutoFillBackground(true);
                     const QString tableStyle=QString(
