@@ -50,20 +50,25 @@ main(void)
 
     check(rc_dependencies_scan(system_dir, local_dir, services, 8, &count) == 0,
           "bounded rc.d scan succeeds");
-    check(count == 2, "only scripts with metadata are returned");
+    check(count == 3, "all regular scripts are returned, including those without metadata");
     check(strcmp(services[0].name, "netif") == 0 &&
           strcmp(services[0].origin, "system") == 0 &&
           services[0].metadata.require_count == 1 &&
           strcmp(services[0].metadata.require[0], "NETWORKING") == 0,
           "system script metadata and origin captured");
-    check(strcmp(services[1].name, "appsvc") == 0 &&
-          strcmp(services[1].origin, "third_party") == 0 &&
-          services[1].metadata.require_count == 2 &&
-          services[1].metadata.before_count == 1,
+    check(strcmp(services[1].name, "plain") == 0 &&
+          services[1].metadata.require_count == 0 &&
+          services[1].metadata.before_count == 0 &&
+          services[1].metadata.keyword_count == 0,
+          "script without declarations is explicitly retained");
+    check(strcmp(services[2].name, "appsvc") == 0 &&
+          strcmp(services[2].origin, "third_party") == 0 &&
+          services[2].metadata.require_count == 2 &&
+          services[2].metadata.before_count == 1,
           "third-party script metadata captured");
 
     check(rc_dependencies_scan(system_dir, "/path/that/does/not/exist",
-              services, 8, &count) == 0 && count == 1,
+              services, 8, &count) == 0 && count == 2,
           "missing optional local directory tolerated");
     check(rc_dependencies_scan(system_dir, local_dir, services, 1, &count) != 0,
           "capacity overflow fails closed");
