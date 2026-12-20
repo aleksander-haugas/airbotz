@@ -951,5 +951,7 @@
   "settings.language.zh": "Chinês simplificado",
   "settings.language.hi": "Hindi",
   "settings.language.ru": "Russo",
-  "settings.language.ar": "Árabe"
+  "settings.language.ar": "Árabe",
+  "services.dependencies.declared": "Declarado no script rc.d",
+  "services.dependencies.none": "Nenhum metadado declarado"
 }
