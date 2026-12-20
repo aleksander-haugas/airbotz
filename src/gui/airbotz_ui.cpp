@@ -3919,11 +3919,41 @@ class AirBotzDashboard final : public QMainWindow {
         servicesTabs=tabs;
         tabs->setDocumentMode(true);
         tabs->setMovable(false);
+        tabs->setAutoFillBackground(true);
         tabs->setStyleSheet(R"(
+            QTabWidget {
+                background:#f4f6fa;
+            }
+            QTabWidget::pane {
+                background:#f4f6fa;
+                border:0;
+                top:-1px;
+            }
+            QTabBar {
+                background:#f4f6fa;
+            }
+            QTabBar::tab-bar {
+                background:#f4f6fa;
+            }
             QTabBar::tab {
-                padding:8px 18px; margin-right:4px;
-                border-top-left-radius:7px; border-top-right-radius:7px;
-                font-size:11px; font-weight:650;
+                background:#e9eef5;
+                color:#536176;
+                border:1px solid #dfe6ef;
+                border-bottom:0;
+                border-top-left-radius:7px;
+                border-top-right-radius:7px;
+                padding:8px 18px;
+                margin-right:4px;
+                font-size:11px;
+                font-weight:650;
+            }
+            QTabBar::tab:selected {
+                background:#ffffff;
+                color:#1d4ed8;
+                border-color:#dfe6ef;
+            }
+            QTabBar::tab:hover:!selected {
+                background:#f8fafc;
             }
         )");
 
