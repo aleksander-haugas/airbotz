@@ -83,7 +83,7 @@ static QString uiText(const QString &key) {
 }
 
 static bool loadUiTranslations(const QString &language) {
-    const QStringList supported={"es","en","et","nl","fr","pt","zh","hi"};
+    const QStringList supported={"es","en","et","nl","fr","pt","zh","hi","ru","ar"};
     const QString lang=supported.contains(language)?language:"es";
     const QStringList candidates={
         QCoreApplication::applicationDirPath()+"/src/gui/translations/"+lang+".json",
@@ -4808,6 +4808,8 @@ class AirBotzDashboard final : public QMainWindow {
         language->addItem(uiText("settings.language.pt"),"pt");
         language->addItem(uiText("settings.language.zh"),"zh");
         language->addItem(uiText("settings.language.hi"),"hi");
+        language->addItem(uiText("settings.language.ru"),"ru");
+        language->addItem(uiText("settings.language.ar"),"ar");
         auto *clock=new QComboBox;
         clock->addItem(uiText("settings.time.24"),"24h");
         clock->addItem(uiText("settings.time.12"),"12h");
@@ -5096,6 +5098,8 @@ int main(int argc, char **argv) {
     app.setApplicationName("AirBotz");
     QSettings guiSettings("AirBotz","AirBotz");
     loadUiTranslations(guiSettings.value("gui/language","es").toString());
+    QLocale::setDefault(QLocale(gUiLanguage));
+    QApplication::setLayoutDirection(gUiLanguage=="ar" ? Qt::RightToLeft : Qt::LeftToRight);
     AirBotzDashboard window;
     window.show();
     return app.exec();
