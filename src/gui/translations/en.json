@@ -470,7 +470,7 @@
   "services.dependencies.relation": "RELATIONSHIP",
   "services.dependencies.observation": "OBSERVATION",
   "services.dependencies.note_title": "DEPENDENCY NOTE",
-  "services.dependencies.note": "No verified dependencies have been loaded. They will be added when AirBotz can extract REQUIRE, BEFORE, and KEYWORD metadata from rc.d scripts; relationships will not be inferred from matching names.",
+  "services.dependencies.note": "Displays metadata declared in rc.d scripts. REQUIRE and BEFORE express declared ordering; KEYWORD is a tag, not a dependency. Scripts are not executed and undeclared relationships are not inferred.",
   "services.tab.dependencies": "Dependencies",
   "services.inventory.unavailable": "Inventory unavailable",
   "services.common.unavailable": "Unavailable",
