@@ -3000,7 +3000,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(auditOffset>=25) { auditOffset-=25; renderAuditRows(); }
         });
         QObject::connect(auditNext,&QPushButton::clicked,this,[this] {
-            if(auditOffset+25<auditFilteredRows.size()) { auditOffset+=25; renderAuditRows(); }
+            if(auditOffset+25<static_cast<size_t>(auditFilteredRows.size())) { auditOffset+=25; renderAuditRows(); }
         });
         QObject::connect(auditSearch,&QLineEdit::textChanged,this,[this] { filterAuditRows(); });
         QObject::connect(auditFilter,&QComboBox::currentTextChanged,this,[this] { filterAuditRows(); });
@@ -3211,9 +3211,10 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void showAuditDetail(int row) {
-        if(row<0||row>=auditRows.size()) return;
-        if(row<0||row>=auditFilteredRows.size()) return;
-        const int sourceIndex=auditFilteredRows.at(row+static_cast<qsizetype>(auditOffset));
+        if(row<0) return;
+        const qsizetype filteredIndex=static_cast<qsizetype>(auditOffset)+row;
+        if(filteredIndex>=auditFilteredRows.size()) return;
+        const int sourceIndex=auditFilteredRows.at(filteredIndex);
         if(sourceIndex<0||sourceIndex>=auditRows.size()) return;
         const QStringList d=auditRows.at(sourceIndex);
         if(d.size()<12) return;
