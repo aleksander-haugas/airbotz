@@ -4033,7 +4033,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(columns.size()!=5) continue;
                 const QString service=QString::fromUtf8(columns.at(0))+
                     (columns.at(1)=="system"?" [system]":" [third-party]");
-                const QStringList requires=columns.at(2).isEmpty()?QStringList():
+                const QStringList requireList=columns.at(2).isEmpty()?QStringList():
                     QString::fromUtf8(columns.at(2)).split(',');
                 const QStringList befores=columns.at(3).isEmpty()?QStringList():
                     QString::fromUtf8(columns.at(3)).split(',');
@@ -4047,10 +4047,10 @@ class AirBotzDashboard final : public QMainWindow {
                     servicesDependenciesTable->setItem(row,2,new QTableWidgetItem(relation));
                     servicesDependenciesTable->setItem(row,3,new QTableWidgetItem(uiText("services.dependencies.declared")));
                 };
-                for(const QString &target:requires) addRelation(target,"REQUIRE");
+                for(const QString &target:requireList) addRelation(target,"REQUIRE");
                 for(const QString &target:befores) addRelation(target,"BEFORE");
                 for(const QString &keyword:keywords) addRelation(keyword,"KEYWORD");
-                if(requires.isEmpty() && befores.isEmpty() && keywords.isEmpty())
+                if(requireList.isEmpty() && befores.isEmpty() && keywords.isEmpty())
                     addRelation("—",uiText("services.dependencies.none"));
             }
             if(servicesDependenciesTable->rowCount()==0) {
