@@ -951,5 +951,7 @@
   "settings.language.zh": "सरलीकृत चीनी",
   "settings.language.hi": "हिन्दी",
   "settings.language.ru": "रूसी",
-  "settings.language.ar": "अरबी"
+  "settings.language.ar": "अरबी",
+  "services.dependencies.declared": "rc.d स्क्रिप्ट में घोषित",
+  "services.dependencies.none": "कोई मेटाडेटा घोषित नहीं"
 }
