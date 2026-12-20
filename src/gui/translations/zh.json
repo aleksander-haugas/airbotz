@@ -949,5 +949,7 @@
   "settings.language.fr": "法语",
   "settings.language.pt": "葡萄牙语",
   "settings.language.zh": "简体中文",
-  "settings.language.hi": "印地语"
+  "settings.language.hi": "印地语",
+  "settings.language.ru": "俄语",
+  "settings.language.ar": "阿拉伯语"
 }
