@@ -409,7 +409,7 @@ class AirBotzDashboard final : public QMainWindow {
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
-    QTableWidget *protectionBrowserTable{}, *protectionBrowserProfilesTable{};
+    QTableWidget *protectionBrowserTable{}, *protectionBrowserProfilesTable{}, *protectionBrowserExtensionsTable{};
     QTreeWidget *servicesDependenciesTree{};
     QLineEdit *servicesDependenciesSearch{};
     QComboBox *servicesDependenciesOriginFilter{};
@@ -4879,6 +4879,7 @@ class AirBotzDashboard final : public QMainWindow {
         };
         protectionBrowserTable->setRowCount(0);
         if(protectionBrowserProfilesTable) protectionBrowserProfilesTable->setRowCount(0);
+        if(protectionBrowserExtensionsTable) protectionBrowserExtensionsTable->setRowCount(0);
         const QString home=QDir::homePath();
         for(const auto &candidate:candidates) {
             QString executable=QStandardPaths::findExecutable(
@@ -5008,6 +5009,87 @@ class AirBotzDashboard final : public QMainWindow {
                             new QTableWidgetItem(profileValues.at(col)));
                 }
             }
+            if(protectionBrowserExtensionsTable) {
+                auto addExtension=[&](const QString &name,const QString &version,
+                                      const QString &permissions,const QString &profileName,
+                                      const QString &extensionId,const QString &path,bool broad) {
+                    const int r=protectionBrowserExtensionsTable->rowCount();
+                    protectionBrowserExtensionsTable->insertRow(r);
+                    const QStringList values={
+                        name.isEmpty()?extensionId:name,
+                        QString::fromLatin1(candidate.name),
+                        permissions.isEmpty()?uiText("common.unknown"):permissions,
+                        profileName,
+                        uiText(broad?"protection.state.review":"protection.state.information")
+                    };
+                    for(int c=0;c<values.size();++c) {
+                        auto *item=new QTableWidgetItem(values.at(c));
+                        if(c==3) item->setToolTip(QStringLiteral("ID: ")+extensionId+
+                            QStringLiteral("\nPath: ")+path+
+                            (version.isEmpty()?QString():QStringLiteral("\nVersion: ")+version));
+                        protectionBrowserExtensionsTable->setItem(r,c,item);
+                    }
+                };
+                for(const auto &profile:profiles) {
+                    if(kind=="chromium") {
+                        QDir root(profile.second+"/Extensions");
+                        const QStringList ids=root.entryList(QDir::Dirs|QDir::NoDotAndDotDot);
+                        for(const QString &id:ids) {
+                            QDir idDir(root.filePath(id));
+                            const QStringList versions=idDir.entryList(QDir::Dirs|QDir::NoDotAndDotDot,QDir::Name|QDir::Reversed);
+                            if(versions.isEmpty()) continue;
+                            const QString path=idDir.filePath(versions.first());
+                            QFile file(path+"/manifest.json");
+                            if(!file.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError error;
+                            const QJsonDocument doc=QJsonDocument::fromJson(file.readAll(),&error);
+                            if(error.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject manifest=doc.object();
+                            QStringList perms;
+                            for(const QJsonValue &v:manifest.value("permissions").toArray())
+                                if(v.isString()) perms.append(v.toString());
+                            for(const QJsonValue &v:manifest.value("host_permissions").toArray())
+                                if(v.isString()) perms.append(v.toString());
+                            perms.removeDuplicates();
+                            bool broad=false;
+                            for(const QString &p:perms)
+                                if(p=="<all_urls>" || p=="http://*/*" || p=="https://*/*" ||
+                                   p=="debugger" || p=="nativeMessaging" || p=="proxy" ||
+                                   p=="webRequestBlocking" || p=="management") broad=true;
+                            addExtension(manifest.value("name").toString(),
+                                manifest.value("version").toString(),perms.join(", "),
+                                profile.first,id,path,broad);
+                        }
+                    } else {
+                        QFile file(profile.second+"/extensions.json");
+                        if(!file.open(QIODevice::ReadOnly)) continue;
+                        QJsonParseError error;
+                        const QJsonDocument doc=QJsonDocument::fromJson(file.readAll(),&error);
+                        if(error.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                        const QJsonArray addons=doc.object().value("addons").toArray();
+                        for(const QJsonValue &value:addons) {
+                            const QJsonObject addon=value.toObject();
+                            if(addon.value("type").toString()!="extension" ||
+                               !addon.value("active").toBool()) continue;
+                            const QJsonObject user=addon.value("userPermissions").toObject();
+                            QStringList perms;
+                            for(const QJsonValue &v:user.value("permissions").toArray())
+                                if(v.isString()) perms.append(v.toString());
+                            for(const QJsonValue &v:user.value("origins").toArray())
+                                if(v.isString()) perms.append(v.toString());
+                            perms.removeDuplicates();
+                            bool broad=false;
+                            for(const QString &p:perms)
+                                if(p=="<all_urls>" || p=="http://*/*" || p=="https://*/*" ||
+                                   p=="nativeMessaging" || p=="webRequestFilterResponse") broad=true;
+                            addExtension(addon.value("name").toString(),
+                                addon.value("version").toString(),perms.join(", "),
+                                profile.first,addon.value("id").toString(),
+                                addon.value("path").toString(),broad);
+                        }
+                    }
+                }
+            }
         }
         if(protectionBrowserTable->rowCount()==0) {
             protectionBrowserTable->setRowCount(1);
@@ -5015,6 +5097,13 @@ class AirBotzDashboard final : public QMainWindow {
             item->setFlags(item->flags() & ~Qt::ItemIsEditable);
             protectionBrowserTable->setItem(0,0,item);
             protectionBrowserTable->setSpan(0,0,1,5);
+        }
+        if(protectionBrowserExtensionsTable && protectionBrowserExtensionsTable->rowCount()==0) {
+            protectionBrowserExtensionsTable->setRowCount(1);
+            auto *item=new QTableWidgetItem(uiText("home.no_data"));
+            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+            protectionBrowserExtensionsTable->setItem(0,0,item);
+            protectionBrowserExtensionsTable->setSpan(0,0,1,5);
         }
         if(protectionBrowserProfilesTable && protectionBrowserProfilesTable->rowCount()==0) {
             protectionBrowserProfilesTable->setRowCount(1);
@@ -5025,6 +5114,7 @@ class AirBotzDashboard final : public QMainWindow {
         }
         protectionBrowserTable->resizeRowsToContents();
         if(protectionBrowserProfilesTable) protectionBrowserProfilesTable->resizeRowsToContents();
+        if(protectionBrowserExtensionsTable) protectionBrowserExtensionsTable->resizeRowsToContents();
     }
 
     QWidget *protectionPage() {
@@ -5213,10 +5303,11 @@ class AirBotzDashboard final : public QMainWindow {
             ev->setSpacing(7);
             ev->addWidget(label(uiText("protection.metric.extensions"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            ev->addWidget(makeTable(
+            protectionBrowserExtensionsTable=makeTable(
                 {uiText("protection.col.name"),uiText("protection.col.browser"),
                  uiText("protection.col.permissions"),uiText("protection.col.origin"),
-                 uiText("protection.col.risk")},{}));
+                 uiText("protection.col.risk")},{});
+            ev->addWidget(protectionBrowserExtensionsTable,1);
             layout->addWidget(extensions,1);
             addNote(layout,uiText("protection.browsers.privacy_note"));
             tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),
