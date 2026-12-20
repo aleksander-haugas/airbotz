@@ -201,6 +201,17 @@ static QString auditRecommendationText(const QString &code) {
         {"review_unparsed_pkg_audit_findings","security.audit.recommendation.pkg_audit_unparsed"},
         {"run_sudo_airbotz_audit_refresh_kev","security.audit.recommendation.kev_refresh_command"},
         {"verify_procstat_and_audit_control_access_before_reviewing_bsm_runtime","security.audit.recommendation.bsm_access"},
+        {"review_airbotz_directory_metadata_errors","security.audit.recommendation.airbotz_dir_errors"},
+        {"review_airbotz_installation_metadata_errors","security.audit.recommendation.airbotz_file_errors"},
+        {"review_airbotz_ipc_metadata_in_host_context","security.audit.recommendation.airbotz_ipc_context"},
+        {"review_authorized_keys_inventory_errors","security.audit.recommendation.authorized_keys_errors"},
+        {"review_boot_config_metadata_inventory_errors","security.audit.recommendation.boot_config_errors"},
+        {"review_console_tty_policy_inventory_errors","security.audit.recommendation.console_tty_errors"},
+        {"review_critical_directory_metadata_errors","security.audit.recommendation.critical_dir_errors"},
+        {"review_identity_file_metadata_errors","security.audit.recommendation.identity_file_errors"},
+        {"review_incomplete_suid_sgid_inventory","security.audit.recommendation.suid_inventory_errors"},
+        {"review_ssh_host_key_metadata_inventory_in_host_context","security.audit.recommendation.ssh_host_key_context"},
+        {"review_sysctl_config_metadata_inventory_errors","security.audit.recommendation.sysctl_config_errors"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
     };
     if(code.isEmpty()||code=="none")
