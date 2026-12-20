@@ -4951,8 +4951,11 @@ class AirBotzDashboard final : public QMainWindow {
             };
             const auto widgets=findChildren<QWidget*>();
             for(QWidget *widget:widgets) {
-                if(!widget->property("airbotzOriginalStyleSheet").isValid())
-                    widget->setProperty("airbotzOriginalStyleSheet",widget->styleSheet());
+                const QString current=widget->styleSheet();
+                const QString lastThemed=widget->property("airbotzLastThemedStyleSheet").toString();
+                if(!widget->property("airbotzOriginalStyleSheet").isValid() ||
+                   current!=lastThemed)
+                    widget->setProperty("airbotzOriginalStyleSheet",current);
                 const QString original=widget->property("airbotzOriginalStyleSheet").toString();
                 QString themed;
                 int position=0;
@@ -4968,6 +4971,7 @@ class AirBotzDashboard final : public QMainWindow {
                 themed+=original.mid(position);
                 if(widget->styleSheet()!=themed)
                     widget->setStyleSheet(themed);
+                widget->setProperty("airbotzLastThemedStyleSheet",themed);
             }
         };
 
