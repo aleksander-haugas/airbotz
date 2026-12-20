@@ -3743,7 +3743,7 @@ class AirBotzDashboard final : public QMainWindow {
     QWidget *firewallPage() {
         auto *page=new QWidget;
         auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
+        v->setContentsMargins(0,8,0,0); v->setSpacing(10);
 
         auto *status=panel(); auto *sv=new QVBoxLayout(status);
         sv->setContentsMargins(15,13,15,13); sv->setSpacing(5);
