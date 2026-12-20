@@ -951,5 +951,7 @@
   "settings.language.zh": "Chinees (vereenvoudigd)",
   "settings.language.hi": "Hindi",
   "settings.language.ru": "Russisch",
-  "settings.language.ar": "Arabisch"
+  "settings.language.ar": "Arabisch",
+  "services.dependencies.declared": "Gedeclareerd in rc.d-script",
+  "services.dependencies.none": "Geen metadata gedeclareerd"
 }
