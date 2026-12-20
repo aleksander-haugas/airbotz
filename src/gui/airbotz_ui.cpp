@@ -4864,8 +4864,8 @@ class AirBotzDashboard final : public QMainWindow {
     QWidget *protectionPage() {
         auto *page=new QWidget;
         auto *root=new QVBoxLayout(page);
-        root->setContentsMargins(0,8,0,0);
-        root->setSpacing(10);
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(8);
 
         auto *tabs=new QTabWidget(page);
         tabs->setDocumentMode(true);
