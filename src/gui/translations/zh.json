@@ -954,5 +954,17 @@
   "settings.language.ar": "阿拉伯语",
   "services.dependencies.declared": "在 rc.d 脚本中声明",
   "services.dependencies.none": "未声明元数据",
-  "services.dependencies.search": "搜索服务、REQUIRE、BEFORE 或 KEYWORD…"
+  "services.dependencies.search": "搜索服务、REQUIRE、BEFORE 或 KEYWORD…",
+  "security.audit.recommendation.ssh_auth": "检查 SSH 的实际策略：root 登录、密码和公钥认证、交互式认证方式、会话限制及日志级别。仅保留必需的方法；限制访问前，先确认存在可用的备用管理通道。",
+  "security.audit.recommendation.ssh_config_files": "检查 SSH 配置文件及其父目录是否归 root 所有，并且不能被未授权用户修改。确认实际路径后再调整所有者或权限。",
+  "security.audit.recommendation.ssh_includes": "检查 sshd_config 中通过 Include 引入的所有文件。确认路径存在、可读取且已纳入清单，同时检查所有者和权限。",
+  "security.audit.recommendation.ssh_pam_service": "确认 sshd 的 PAM 服务文件存在，并符合主机的认证设计。先审查系统需要的访问方式，再恢复或配置 PAM。",
+  "security.audit.recommendation.ssh_pam_path": "检查 /etc/pam.d/sshd 及其每一级父目录。确保不存在意外符号链接，也不存在可被非特权用户写入的路径。",
+  "security.audit.recommendation.ssh_pam_stack": "根据预期认证策略检查 SSH 的 PAM 模块及其顺序。修改前确认账户、认证和会话方面的要求。",
+  "security.audit.recommendation.ssh_access_lists": "结合管理账户和主机用途检查 AllowUsers、AllowGroups、DenyUsers、DenyGroups，避免阻断合法的管理访问。",
+  "security.audit.recommendation.ssh_restrict_users": "若需要限制 SSH 访问，可考虑用 AllowUsers 或 AllowGroups 指定账户或组。关闭当前会话前，先通过备用会话测试规则。",
+  "security.audit.recommendation.ssh_algorithms": "检查过时的加密算法、MAC 和密钥交换算法。确认必要客户端兼容后，再移除弱算法。",
+  "security.audit.recommendation.ssh_syntax": "使用 sshd -t 验证 sshd_config 及其 Include 文件，并检查所有者、权限和路径。只有验证通过且备用访问可用时才重新加载 SSH。",
+  "security.audit.recommendation.ssh_keys": "检查受影响账户的 ~/.ssh 和 authorized_keys 的所有者及权限。通常应仅允许账户所有者访问；同时确认授权密钥确实可信。",
+  "security.audit.recommendation.ssh_forced_command": "检查 authorized_keys 中的 command= 和 environment= 选项。确认强制命令及环境变量均为预期设置，且不会绕过账户限制。"
 }
