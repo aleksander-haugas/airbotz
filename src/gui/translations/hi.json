@@ -954,5 +954,17 @@
   "settings.language.ar": "अरबी",
   "services.dependencies.declared": "rc.d स्क्रिप्ट में घोषित",
   "services.dependencies.none": "कोई मेटाडेटा घोषित नहीं",
-  "services.dependencies.search": "सेवा, REQUIRE, BEFORE या KEYWORD खोजें…"
+  "services.dependencies.search": "सेवा, REQUIRE, BEFORE या KEYWORD खोजें…",
+  "security.audit.recommendation.ssh_auth": "प्रभावी SSH नीति की जाँच करें: root पहुँच, पासवर्ड और सार्वजनिक-कुंजी प्रमाणीकरण, इंटरैक्टिव तरीके, सत्र सीमाएँ और लॉग स्तर। केवल आवश्यक तरीके रखें और पहुँच सीमित करने से पहले वैकल्पिक प्रशासनिक रास्ता सुनिश्चित करें।",
+  "security.audit.recommendation.ssh_config_files": "जाँचें कि SSH कॉन्फ़िगरेशन फ़ाइलें और उनके parent directories root के स्वामित्व में हैं और अनधिकृत उपयोगकर्ता उन्हें बदल नहीं सकते। वास्तविक paths की पुष्टि के बाद ही स्वामित्व या permissions सुधारें।",
+  "security.audit.recommendation.ssh_includes": "sshd_config के Include निर्देशों से शामिल सभी फ़ाइलों की जाँच करें। पुष्टि करें कि paths मौजूद हैं, पढ़े जा सकते हैं और inventory में शामिल हैं; स्वामित्व और permissions भी जाँचें।",
+  "security.audit.recommendation.ssh_pam_service": "पुष्टि करें कि sshd की PAM service मौजूद है और host की authentication योजना से मेल खाती है। आवश्यक access methods की समीक्षा के बाद ही PAM बहाल या configure करें।",
+  "security.audit.recommendation.ssh_pam_path": "/etc/pam.d/sshd और हर parent directory की जाँच करें। अप्रत्याशित symbolic links या गैर-विशेषाधिकार प्राप्त उपयोगकर्ताओं द्वारा लिखे जा सकने वाले paths न हों।",
+  "security.audit.recommendation.ssh_pam_stack": "निर्धारित authentication नीति के अनुसार SSH PAM modules और उनका क्रम जाँचें। बदलाव से पहले account, authentication और session आवश्यकताओं की पुष्टि करें।",
+  "security.audit.recommendation.ssh_access_lists": "प्रशासनिक खातों और host की भूमिका के अनुसार AllowUsers, AllowGroups, DenyUsers और DenyGroups जाँचें। वैध प्रबंधन पहुँच अवरुद्ध न करें।",
+  "security.audit.recommendation.ssh_restrict_users": "यदि SSH पहुँच सीमित करनी हो, तो निर्धारित खातों/समूहों के लिए AllowUsers या AllowGroups पर विचार करें। मौजूदा session बंद करने से पहले वैकल्पिक session से नियम जाँचें।",
+  "security.audit.recommendation.ssh_algorithms": "पुराने ciphers, MAC और key-exchange algorithms की समीक्षा करें। आवश्यक clients की compatibility जाँचने के बाद ही कमजोर algorithms हटाएँ।",
+  "security.audit.recommendation.ssh_syntax": "sshd -t से sshd_config और Include फ़ाइलों की syntax जाँचें; स्वामित्व, permissions और paths भी देखें। सफल validation और वैकल्पिक पहुँच सुनिश्चित होने से पहले SSH reload न करें।",
+  "security.audit.recommendation.ssh_keys": "प्रभावित खातों के ~/.ssh और authorized_keys के स्वामित्व तथा permissions जाँचें। सामान्यतः केवल मालिक को पहुँच होनी चाहिए; अधिकृत keys की वैधता भी पुष्टि करें।",
+  "security.audit.recommendation.ssh_forced_command": "authorized_keys में command= और environment= विकल्पों की जाँच करें। पुष्टि करें कि हर forced command और variable जानबूझकर निर्धारित है और खाते की पाबंदियों को दरकिनार नहीं करता।"
 }
