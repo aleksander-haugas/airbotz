@@ -954,5 +954,17 @@
   "settings.language.ar": "Árabe",
   "services.dependencies.declared": "Declarado en el script rc.d",
   "services.dependencies.none": "Sin metadatos declarados",
-  "services.dependencies.search": "Buscar servicio, REQUIRE, BEFORE o KEYWORD…"
+  "services.dependencies.search": "Buscar servicio, REQUIRE, BEFORE o KEYWORD…",
+  "security.audit.recommendation.ssh_auth": "Revisa la política efectiva de SSH: acceso de root, autenticación por contraseña y clave pública, métodos interactivos, límites de sesión y nivel de registro. Mantén solo los métodos necesarios y comprueba que existe una vía administrativa alternativa antes de restringir el acceso.",
+  "security.audit.recommendation.ssh_config_files": "Comprueba que los archivos de configuración de SSH y sus directorios padre pertenecen a root y no permiten modificaciones a usuarios no autorizados. Corrige propietario o permisos solo después de confirmar las rutas efectivas.",
+  "security.audit.recommendation.ssh_includes": "Comprueba todos los archivos incluidos mediante Include en sshd_config. Verifica que las rutas existen, se pueden leer y no quedan fuera del inventario; revisa también permisos y propietarios.",
+  "security.audit.recommendation.ssh_pam_service": "Verifica que el servicio PAM de sshd existe y coincide con el diseño de autenticación del equipo. Restaura o configura la política PAM únicamente tras revisar los métodos de acceso que necesita el sistema.",
+  "security.audit.recommendation.ssh_pam_path": "Revisa /etc/pam.d/sshd y cada directorio padre. Asegúrate de que no hay enlaces simbólicos inesperados ni rutas modificables por usuarios no privilegiados.",
+  "security.audit.recommendation.ssh_pam_stack": "Revisa los módulos y el orden de la pila PAM de SSH frente a la política de autenticación prevista. Confirma los requisitos de cuenta, autenticación y sesión antes de cambiarla.",
+  "security.audit.recommendation.ssh_access_lists": "Comprueba AllowUsers, AllowGroups, DenyUsers y DenyGroups frente a las cuentas administrativas y al rol del equipo. Asegúrate de no bloquear el acceso de gestión legítimo.",
+  "security.audit.recommendation.ssh_restrict_users": "Si SSH debe estar limitado, considera AllowUsers o AllowGroups con las cuentas/grupos de administración previstos. Prueba la regla con una sesión alternativa antes de cerrar la sesión actual.",
+  "security.audit.recommendation.ssh_algorithms": "Revisa cifrados, MAC y mecanismos de intercambio de claves heredados. Retira algoritmos débiles solo después de comprobar la compatibilidad de los clientes que deben conectarse.",
+  "security.audit.recommendation.ssh_syntax": "Valida la sintaxis de sshd_config y sus Include con sshd -t; revisa además propietario, permisos y rutas. No recargues SSH hasta que la validación sea correcta y exista acceso alternativo.",
+  "security.audit.recommendation.ssh_keys": "Revisa los permisos y propietarios de ~/.ssh y authorized_keys para cada cuenta afectada. Normalmente deben ser accesibles solo por su propietario; confirma también que las claves autorizadas son legítimas.",
+  "security.audit.recommendation.ssh_forced_command": "Inspecciona las opciones command= y environment= de authorized_keys. Confirma que cada comando forzado y variable está previsto y no permite eludir las restricciones de la cuenta."
 }
