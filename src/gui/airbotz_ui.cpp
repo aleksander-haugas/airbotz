@@ -4909,13 +4909,29 @@ class AirBotzDashboard final : public QMainWindow {
                     background:%2; color:%4; border-color:%3;
                 }
                 QHeaderView::section { background:%1; color:%5; border-color:%3; }
+                QTableWidget, QTableView, QTreeWidget, QListWidget {
+                    background:%2; alternate-background-color:%1; color:%4;
+                    gridline-color:%3; outline:0;
+                }
+                QTableWidget::item, QTableView::item, QTreeWidget::item, QListWidget::item {
+                    background:%2; color:%4; border-bottom:1px solid %3;
+                }
+                QTableWidget::item:selected, QTableView::item:selected,
+                QTreeWidget::item:selected, QListWidget::item:selected {
+                    background:%7; color:%4;
+                }
+                QTabBar::tab { background:%1; color:%5; border-color:%3; }
+                QTabBar::tab:hover:!selected { background:%8; color:%4; border-color:%3; }
+                QTabBar::tab:selected { background:%2; color:%6; border-color:%3; }
+                QTabBar::tab:selected:hover { background:%2; color:%6; border-color:%6; }
                 QPushButton#quick { background:%1; color:%4; border:1px solid %3; }
-                QPushButton#quick:hover { background:%2; color:%6; border-color:%6; }
+                QPushButton#quick:hover { background:%8; color:%6; border-color:%6; }
+                QPushButton#filterChip:hover { background:%8; color:%4; border-color:%6; }
                 QCheckBox { color:%4; spacing:9px; }
                 QCheckBox::indicator { width:17px; height:17px; }
-                QTabBar::tab:selected { background:%2; color:%6; border-color:%3; }
                 QPushButton[nav="true"]:checked { border-left-color:%6; }
-            )").arg(background,surface,border,foreground,muted,accentColor));
+            )").arg(background,surface,border,foreground,muted,accentColor,
+                    accentSurface,dark?"#334155":"#eef2f7"));
 
             const QMap<QString,QString> replacements={
                 {"#172338",dark?"#f1f5f9":"#172338"},
@@ -4972,6 +4988,22 @@ class AirBotzDashboard final : public QMainWindow {
                 if(widget->styleSheet()!=themed)
                     widget->setStyleSheet(themed);
                 widget->setProperty("airbotzLastThemedStyleSheet",themed);
+                if(auto *table=qobject_cast<QTableWidget*>(widget)) {
+                    const QBrush oldText=QBrush(QColor("#536176"));
+                    const QBrush oldTextAlt=QBrush(QColor("#526176"));
+                    const QBrush oldTextDark=QBrush(QColor("#475569"));
+                    const QBrush newText=QBrush(QColor(dark?"#cbd5e1":"#536176"));
+                    for(int row=0;row<table->rowCount();++row) {
+                        for(int column=0;column<table->columnCount();++column) {
+                            auto *item=table->item(row,column);
+                            if(!item) continue;
+                            const QColor itemColor=item->foreground().color();
+                            if(itemColor==oldText.color() || itemColor==oldTextAlt.color() ||
+                               itemColor==oldTextDark.color())
+                                item->setForeground(newText);
+                        }
+                    }
+                }
             }
         };
 
