@@ -328,7 +328,7 @@ class AirBotzDashboard final : public QMainWindow {
     QGraphicsOpacityEffect *themeOpacityEffect{};
     QPropertyAnimation *themeOpacityAnimation{};
     bool themePreviewInitialized=false;
-    QTabWidget *networkFirewallTabs{}, *securityTabs{};
+    QTabWidget *networkFirewallTabs{}, *securityTabs{}, *servicesTabs{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
     QLabel *networkContextValue{}, *networkContextBody{}, *networkGatewayValue{};
@@ -3916,8 +3916,16 @@ class AirBotzDashboard final : public QMainWindow {
         root->addWidget(banner);
 
         auto *tabs = new QTabWidget;
+        servicesTabs=tabs;
         tabs->setDocumentMode(true);
         tabs->setMovable(false);
+        tabs->setStyleSheet(R"(
+            QTabBar::tab {
+                padding:8px 18px; margin-right:4px;
+                border-top-left-radius:7px; border-top-right-radius:7px;
+                font-size:11px; font-weight:650;
+            }
+        )");
 
         // RESUMEN
         auto *summary = new QWidget;
@@ -5236,7 +5244,7 @@ class AirBotzDashboard final : public QMainWindow {
 
             // Network & Firewall and Security tables own viewport/header
             // widgets which may retain the light palette inherited before preview.
-            for(QTabWidget *sectionTabs : {networkFirewallTabs,securityTabs}) {
+            for(QTabWidget *sectionTabs : {networkFirewallTabs,securityTabs,servicesTabs}) {
                 if(!sectionTabs) continue;
                 const QColor tableBase(dark?"#1f2937":"#ffffff");
                 const QColor tableAlternate(dark?"#273449":"#f8fafc");
@@ -5282,6 +5290,37 @@ class AirBotzDashboard final : public QMainWindow {
                         "QHeaderView::section{background:%1;color:%2;border:0;"
                         "border-bottom:1px solid %3;padding:8px 7px;}")
                         .arg(headerBase.name(),headerText.name(),tableBorder.name()));
+                }
+                for(QTreeWidget *tree:sectionTabs->findChildren<QTreeWidget*>()) {
+                    QPalette treePalette=tree->palette();
+                    treePalette.setColor(QPalette::Base,tableBase);
+                    treePalette.setColor(QPalette::AlternateBase,tableAlternate);
+                    treePalette.setColor(QPalette::Text,tableText);
+                    treePalette.setColor(QPalette::Window,tableBase);
+                    treePalette.setColor(QPalette::WindowText,tableText);
+                    treePalette.setColor(QPalette::Highlight,QColor(accentColor));
+                    treePalette.setColor(QPalette::HighlightedText,Qt::white);
+                    tree->setPalette(treePalette);
+                    tree->setAutoFillBackground(true);
+                    tree->setAlternatingRowColors(true);
+                    tree->viewport()->setPalette(treePalette);
+                    tree->viewport()->setAutoFillBackground(true);
+                    tree->setStyleSheet(QString(
+                        "QTreeWidget{background:%1;color:%2;alternate-background-color:%3;border:1px solid %4;}"
+                        "QTreeWidget::item{background:%1;color:%2;border-bottom:1px solid %4;padding:5px 4px;}"
+                        "QTreeWidget::item:alternate{background:%3;color:%2;}"
+                        "QTreeWidget::item:selected{background:%5;color:#ffffff;}"
+                        "QHeaderView::section{background:%6;color:%7;border:0;border-bottom:1px solid %4;padding:8px 7px;}")
+                        .arg(tableBase.name(),tableText.name(),tableAlternate.name(),tableBorder.name(),
+                             QColor(accentColor).name(),headerBase.name(),headerText.name()));
+                    QHeaderView *header=tree->header();
+                    QPalette headerPalette=header->palette();
+                    headerPalette.setColor(QPalette::Button,headerBase);
+                    headerPalette.setColor(QPalette::ButtonText,headerText);
+                    headerPalette.setColor(QPalette::Window,headerBase);
+                    headerPalette.setColor(QPalette::WindowText,headerText);
+                    header->setPalette(headerPalette);
+                    header->setAutoFillBackground(true);
                 }
             }
         };
