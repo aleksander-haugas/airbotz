@@ -5018,15 +5018,26 @@ class AirBotzDashboard final : public QMainWindow {
                     const QStringList values={
                         name.isEmpty()?extensionId:name,
                         QString::fromLatin1(candidate.name),
-                        permissions.isEmpty()?uiText("common.unknown"):permissions,
+                        QString::number(permissions.isEmpty()?0:permissions.split(", ",Qt::SkipEmptyParts).size()),
                         profileName,
                         uiText(broad?"protection.state.review":"protection.state.information")
                     };
                     for(int c=0;c<values.size();++c) {
                         auto *item=new QTableWidgetItem(values.at(c));
-                        if(c==3) item->setToolTip(QStringLiteral("ID: ")+extensionId+
-                            QStringLiteral("\nPath: ")+path+
-                            (version.isEmpty()?QString():QStringLiteral("\nVersion: ")+version));
+                        if(c==0) {
+                            item->setData(Qt::UserRole,QStringList{
+                                name.isEmpty()?extensionId:name,
+                                QString::fromLatin1(candidate.name),
+                                version,
+                                extensionId,
+                                profileName,
+                                path,
+                                permissions.isEmpty()?uiText("common.unknown"):permissions,
+                                uiText(broad?"protection.state.review":"protection.state.information")
+                            });
+                            item->setToolTip(uiText("protection.col.name")+QStringLiteral(": ")+values.at(0)+
+                                QStringLiteral("\n")+uiText("common.refresh"));
+                        }
                         protectionBrowserExtensionsTable->setItem(r,c,item);
                     }
                 };
@@ -5307,6 +5318,45 @@ class AirBotzDashboard final : public QMainWindow {
                 {uiText("protection.col.name"),uiText("protection.col.browser"),
                  uiText("protection.col.permissions"),uiText("protection.col.origin"),
                  uiText("protection.col.risk")},{});
+            protectionBrowserExtensionsTable->setColumnHidden(3,true);
+            protectionBrowserExtensionsTable->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+            protectionBrowserExtensionsTable->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+            protectionBrowserExtensionsTable->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
+            protectionBrowserExtensionsTable->horizontalHeader()->setSectionResizeMode(4,QHeaderView::ResizeToContents);
+            protectionBrowserExtensionsTable->setWordWrap(false);
+            QObject::connect(protectionBrowserExtensionsTable,&QTableWidget::cellDoubleClicked,
+                this,[this](int row,int column) {
+                    Q_UNUSED(column);
+                    if(!protectionBrowserExtensionsTable) return;
+                    auto *item=protectionBrowserExtensionsTable->item(row,0);
+                    if(!item) return;
+                    const QStringList detail=item->data(Qt::UserRole).toStringList();
+                    if(detail.size()<8) return;
+                    QDialog dialog(this);
+                    dialog.setWindowTitle(detail.at(0));
+                    dialog.resize(640,460);
+                    auto *layout=new QVBoxLayout(&dialog);
+                    auto *form=new QFormLayout;
+                    auto makeValue=[](const QString &value) {
+                        auto *field=new QLabel(value.isEmpty()?uiText("common.unknown"):value);
+                        field->setWordWrap(true);
+                        field->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                        field->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+                        return field;
+                    };
+                    form->addRow(uiText("protection.col.browser"),makeValue(detail.at(1)));
+                    form->addRow("Version",makeValue(detail.at(2)));
+                    form->addRow("ID",makeValue(detail.at(3)));
+                    form->addRow(uiText("protection.browsers.profiles"),makeValue(detail.at(4)));
+                    form->addRow("Path",makeValue(detail.at(5)));
+                    form->addRow(uiText("protection.col.permissions"),makeValue(detail.at(6)));
+                    form->addRow(uiText("protection.col.risk"),makeValue(detail.at(7)));
+                    layout->addLayout(form,1);
+                    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close);
+                    QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+                    layout->addWidget(buttons);
+                    dialog.exec();
+                });
             ev->addWidget(protectionBrowserExtensionsTable,1);
             layout->addWidget(extensions,1);
             addNote(layout,uiText("protection.browsers.privacy_note"));
