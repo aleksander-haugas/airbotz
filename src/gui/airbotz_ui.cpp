@@ -3918,17 +3918,11 @@ class AirBotzDashboard final : public QMainWindow {
         auto *tabs = new QTabWidget;
         tabs->setDocumentMode(true);
         tabs->setMovable(false);
-        tabs->setStyleSheet(R"(
-            QTabWidget::pane { background:#ffffff; border:1px solid #e6ebf2; border-radius:9px; top:-1px; }
-            QTabBar::tab { background:#edf2f7; color:#526176; padding:9px 16px; margin-right:4px; border:1px solid #e2e8f0; border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px; font-size:10px; font-weight:650; }
-            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; }
-            QTabBar::tab:hover:!selected { background:#e2eaf4; }
-        )");
 
         // RESUMEN
         auto *summary = new QWidget;
         auto *sv = new QVBoxLayout(summary);
-        sv->setContentsMargins(14,14,14,14);
+        sv->setContentsMargins(0,8,0,0);
         sv->setSpacing(12);
         auto *metrics = new QGridLayout;
         metrics->setSpacing(9);
@@ -4044,7 +4038,7 @@ class AirBotzDashboard final : public QMainWindow {
         // INVENTARIO
         auto *inventory=new QWidget;
         auto *iv=new QVBoxLayout(inventory);
-        iv->setContentsMargins(12,12,12,12); iv->setSpacing(8);
+        iv->setContentsMargins(0,8,0,0); iv->setSpacing(8);
         auto *inventoryHead=new QHBoxLayout;
         inventoryHead->addWidget(label(uiText("services.inventory.title"),"font-size:10px;font-weight:800;color:#334155;"));
         inventoryHead->addStretch();
@@ -4112,7 +4106,7 @@ class AirBotzDashboard final : public QMainWindow {
         // ACTIVIDAD
         auto *activity=new QWidget;
         auto *av=new QVBoxLayout(activity);
-        av->setContentsMargins(14,14,14,14); av->setSpacing(10);
+        av->setContentsMargins(0,8,0,0); av->setSpacing(10);
         av->addWidget(label(uiText("services.activity.title"),"font-size:10px;font-weight:800;color:#334155;"));
         auto *activityMetrics=new QGridLayout; activityMetrics->setSpacing(9);
         const QStringList activityNames={uiText("services.activity.starts"),uiText("services.activity.stops"),uiText("services.activity.changes")};
@@ -4160,12 +4154,11 @@ class AirBotzDashboard final : public QMainWindow {
         // DEPENDENCIAS
         auto *dependencies=new QWidget;
         auto *dv=new QVBoxLayout(dependencies);
-        dv->setContentsMargins(14,14,14,14); dv->setSpacing(9);
+        dv->setContentsMargins(0,8,0,0); dv->setSpacing(9);
         dv->addWidget(label(uiText("services.dependencies.title"),"font-size:10px;font-weight:800;color:#334155;"));
         servicesDependenciesSearch=new QLineEdit;
         servicesDependenciesSearch->setPlaceholderText(uiText("services.dependencies.search"));
         servicesDependenciesSearch->setClearButtonEnabled(true);
-        servicesDependenciesSearch->setStyleSheet("QLineEdit{background:#ffffff;color:#334155;border:1px solid #dbe3ed;border-radius:7px;padding:8px 10px;font-size:10px;} QLineEdit:focus{border:1px solid #3b82f6;}");
         dv->addWidget(servicesDependenciesSearch);
         servicesDependenciesTree=new QTreeWidget;
         servicesDependenciesTree->setColumnCount(2);
@@ -4177,7 +4170,6 @@ class AirBotzDashboard final : public QMainWindow {
         servicesDependenciesTree->setUniformRowHeights(true);
         servicesDependenciesTree->setAnimated(true);
         servicesDependenciesTree->setIndentation(20);
-        servicesDependenciesTree->setStyleSheet("QTreeWidget{background:#ffffff;alternate-background-color:#f8fafc;color:#334155;border:1px solid #dbe3ed;border-radius:7px;outline:0;} QTreeWidget::item{background:#ffffff;color:#334155;padding:5px 4px;border-bottom:1px solid #edf1f5;} QTreeWidget::item:alternate{background:#f8fafc;color:#334155;} QTreeWidget::item:selected{background:#e8f1ff;color:#1d4ed8;} QTreeWidget::item:selected:active{background:#e8f1ff;color:#1d4ed8;} QHeaderView::section{background:#f1f5f9;color:#526176;border:0;border-bottom:1px solid #dbe3ed;padding:8px 7px;font-size:9px;font-weight:750;}");
         servicesDependenciesTree->header()->setSectionResizeMode(0,QHeaderView::Stretch);
         servicesDependenciesTree->header()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
         dv->addWidget(servicesDependenciesTree,1);
