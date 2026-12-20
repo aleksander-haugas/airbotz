@@ -4867,13 +4867,14 @@ class AirBotzDashboard final : public QMainWindow {
         struct BrowserCandidate {
             const char *name;
             const char *executable;
+            const char *package;
             const char *profile;
         };
         static const BrowserCandidate candidates[] = {
-            {"Firefox","firefox",".mozilla/firefox"},
-            {"Chromium","chromium",".config/chromium"},
-            {"Google Chrome","google-chrome",".config/google-chrome"},
-            {"LibreWolf","librewolf",".librewolf"}
+            {"Firefox","firefox","firefox",".mozilla/firefox"},
+            {"Chromium","chromium","chromium",".config/chromium"},
+            {"Google Chrome","google-chrome","google-chrome",".config/google-chrome"},
+            {"LibreWolf","librewolf","librewolf",".librewolf"}
         };
         protectionBrowserTable->setRowCount(0);
         const QString home=QDir::homePath();
@@ -4896,19 +4897,47 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
             }
-            if(executable.isEmpty()) continue;
-            QString version=uiText("common.unknown");
-            QProcess process;
-            process.setProgram(executable);
-            process.setArguments({"--version"});
-            process.setProcessChannelMode(QProcess::MergedChannels);
-            process.start();
-            if(process.waitForStarted(1000) && process.waitForFinished(1800)) {
-                const QString output=QString::fromLocal8Bit(process.readAll()).trimmed();
-                if(!output.isEmpty()) version=output.left(160);
+
+            QString packageVersion;
+            QProcess pkg;
+            pkg.setProgram(QStringLiteral("/usr/sbin/pkg"));
+            pkg.setArguments({"query","%v",QString::fromLatin1(candidate.package)});
+            pkg.setProcessChannelMode(QProcess::MergedChannels);
+            pkg.start();
+            if(pkg.waitForStarted(1000) && pkg.waitForFinished(2500) &&
+               pkg.exitStatus()==QProcess::NormalExit && pkg.exitCode()==0) {
+                packageVersion=QString::fromLocal8Bit(pkg.readAll()).trimmed();
             } else {
-                process.kill();
-                process.waitForFinished(300);
+                if(pkg.state()!=QProcess::NotRunning) {
+                    pkg.kill();
+                    pkg.waitForFinished(300);
+                }
+                QProcess fallbackPkg;
+                fallbackPkg.setProgram(QStringLiteral("/usr/local/sbin/pkg"));
+                fallbackPkg.setArguments({"query","%v",QString::fromLatin1(candidate.package)});
+                fallbackPkg.setProcessChannelMode(QProcess::MergedChannels);
+                fallbackPkg.start();
+                if(fallbackPkg.waitForStarted(1000) && fallbackPkg.waitForFinished(2500) &&
+                   fallbackPkg.exitStatus()==QProcess::NormalExit && fallbackPkg.exitCode()==0)
+                    packageVersion=QString::fromLocal8Bit(fallbackPkg.readAll()).trimmed();
+            }
+            if(executable.isEmpty() && packageVersion.isEmpty()) continue;
+
+            QString version=packageVersion.isEmpty()?uiText("common.unknown"):
+                packageVersion.left(160);
+            if(!executable.isEmpty()) {
+                QProcess process;
+                process.setProgram(executable);
+                process.setArguments({"--version"});
+                process.setProcessChannelMode(QProcess::MergedChannels);
+                process.start();
+                if(process.waitForStarted(1000) && process.waitForFinished(1800)) {
+                    const QString output=QString::fromLocal8Bit(process.readAll()).trimmed();
+                    if(!output.isEmpty()) version=output.left(160);
+                } else {
+                    process.kill();
+                    process.waitForFinished(300);
+                }
             }
             const QString profileRoot=home+"/"+QString::fromLatin1(candidate.profile);
             int profileCount=0;
@@ -4925,7 +4954,12 @@ class AirBotzDashboard final : public QMainWindow {
             };
             for(int col=0;col<values.size();++col) {
                 auto *item=new QTableWidgetItem(values.at(col));
-                if(col==2) item->setToolTip(executable);
+                if(col==2) {
+                    const QString detail=executable.isEmpty()
+                        ? QStringLiteral("pkg: ")+QString::fromLatin1(candidate.package)
+                        : executable;
+                    item->setToolTip(detail);
+                }
                 protectionBrowserTable->setItem(row,col,item);
             }
         }
