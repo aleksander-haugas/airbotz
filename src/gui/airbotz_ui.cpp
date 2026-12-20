@@ -188,6 +188,7 @@ static QPushButton *navButton(const QString &text, bool active = false) {
 class AirBotzDashboard final : public QMainWindow {
     enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5, PageSettings=6 };
     QStackedWidget *pages{};
+    QString baseStyleSheet;
     QTabWidget *networkFirewallTabs{}, *securityTabs{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
@@ -4860,8 +4861,9 @@ class AirBotzDashboard final : public QMainWindow {
     }
 
     void applySettingsPreview(const QString &themeName,const QString &accentName) {
+        static const QPalette systemPalette=QApplication::palette();
         const bool dark=themeName=="dark" ||
-            (themeName=="system" && QApplication::palette().color(QPalette::Window).lightness()<128);
+            (themeName=="system" && systemPalette.color(QPalette::Window).lightness()<128);
         const QMap<QString,QString> accents={
             {"blue","#2563eb"},{"green","#16a34a"},{"purple","#7c3aed"},{"orange","#ea580c"}
         };
@@ -4882,7 +4884,7 @@ class AirBotzDashboard final : public QMainWindow {
         const QString foreground=dark?"#e5e7eb":"#334155";
         const QString border=dark?"#374151":"#e6ebf2";
         const QString muted=dark?"#9ca3af":"#64748b";
-        setStyleSheet(styleSheet()+QString(R"(
+        setStyleSheet(baseStyleSheet+QString(R"(
             QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
             #panel { background:%2; border:1px solid %3; }
             QLineEdit, QComboBox, QSpinBox, QDateEdit {
@@ -5225,7 +5227,7 @@ public:
         QObject::connect(securityTabs,&QTabWidget::currentChanged,this,[this](int index) {
             if(pages && pages->currentIndex()==PageSecurity && index==2) refreshIntegrityPage();
         });
-        setStyleSheet(R"(
+        baseStyleSheet=R"(
             QMainWindow { background:#f4f6fa; }
             #sidebar { background:#111c2e; }
             #workspace { background:#f4f6fa; }
@@ -5248,7 +5250,8 @@ public:
             QScrollBar:vertical { background:transparent; width:8px; margin:0; }
             QScrollBar::handle:vertical { background:#cbd5e1; border-radius:4px; min-height:24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
-        )");
+        )";
+        setStyleSheet(baseStyleSheet);
         { QSettings s("AirBotz","AirBotz"); applySettingsPreview(s.value("gui/theme","light").toString(),s.value("gui/accent","blue").toString()); }
         loadReputationStore();
         refreshNetworkData();
