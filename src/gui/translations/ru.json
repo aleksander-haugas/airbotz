@@ -470,7 +470,7 @@
   "services.dependencies.relation": "СВЯЗЬ",
   "services.dependencies.observation": "НАБЛЮДЕНИЕ",
   "services.dependencies.note_title": "ПРИМЕЧАНИЕ О ЗАВИСИМОСТЯХ",
-  "services.dependencies.note": "Проверенные зависимости не загружены. Они будут добавлены, когда AirBotz сможет извлекать метаданные REQUIRE, BEFORE и KEYWORD из скриптов rc.d; связи не будут выводиться только по совпадению имён.",
+  "services.dependencies.note": "Показываются метаданные, объявленные в скриптах rc.d. REQUIRE и BEFORE задают объявленный порядок; KEYWORD — это метка, а не зависимость. Скрипты не запускаются, не объявленные связи не выводятся.",
   "services.tab.dependencies": "Зависимости",
   "services.inventory.unavailable": "Инвентарь недоступен",
   "services.common.unavailable": "Недоступно",
