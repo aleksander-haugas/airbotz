@@ -5401,6 +5401,19 @@ class AirBotzDashboard final : public QMainWindow {
             const bool spanish=gUiLanguage.startsWith("es");
             auto tr=[spanish](const QString &es,const QString &en){return spanish?es:en;};
 
+            struct CleanupTask { QString id; QString es; QString en; };
+            struct CleanupCategory { QString id; QString es; QString en; QString detailEs; QString detailEn; QList<CleanupTask> tasks; };
+            struct CleanupUiState {
+                QString currentMode="automatic";
+                QHash<QString,QPushButton*> modeControls;
+                QHash<QString,QCheckBox*> taskChecks;
+                QHash<QString,QSet<QString>> modeSelections;
+                QLabel *modeDescription=nullptr;
+                QLabel *selectionLabel=nullptr;
+                std::function<void()> updateSelection;
+            };
+            auto state=std::make_shared<CleanupUiState>();
+
             auto *modePanel=panel();
             auto *modeLayout=new QVBoxLayout(modePanel);
             modeLayout->setContentsMargins(12,10,12,10);
@@ -5413,21 +5426,11 @@ class AirBotzDashboard final : public QMainWindow {
             const QStringList modeNames={
                 tr("Automático","Automatic"),tr("Conservador","Conservative"),
                 tr("Equilibrado","Balanced"),tr("Avanzado","Advanced")};
-            struct CleanupUiState {
-                QString currentMode="automatic";
-                QHash<QString,QPushButton*> modeControls;
-                    QHash<QString,QSet<QString>> modeSelections;
-                QLabel *modeDescription=nullptr;
-                QLabel *selectionLabel=nullptr;
-                std::function<void()> updateSelection;
-            };
-            auto state=std::make_shared<CleanupUiState>();
             for(int i=0;i<modeIds.size();++i) {
                 auto *button=new QPushButton(modeNames.at(i));
                 button->setCheckable(true);
                 button->setCursor(Qt::PointingHandCursor);
                 button->setMinimumHeight(34);
-                button->setProperty("cleanupMode",modeIds.at(i));
                 state->modeControls.insert(modeIds.at(i),button);
                 modeButtons->addWidget(button,1);
             }
@@ -5442,10 +5445,8 @@ class AirBotzDashboard final : public QMainWindow {
             modeLayout->addWidget(modeDescription);
             layout->addWidget(modePanel);
 
-            struct CleanupTask { QString id; QString es; QString en; };
-            struct CleanupCategory { QString id; QString es; QString en; QList<CleanupTask> tasks; };
             QList<CleanupCategory> categories={
-                {"packages",tr("Paquetes y Ports","Packages and Ports"),tr("Cachés, dependencias y residuos de compilación","Caches, dependencies and build leftovers"),{
+                {"packages",tr("Paquetes y Ports","Packages and Ports"),"","Cachés, dependencias y residuos de compilación","Caches, dependencies and build leftovers",{
                     {"pkg_stale_cache","Caché obsoleta de paquetes","Outdated package cache"},
                     {"pkg_full_cache","Caché completa de paquetes","Entire package cache"},
                     {"pkg_orphans","Dependencias huérfanas de pkg","Orphaned pkg dependencies"},
@@ -5454,7 +5455,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"ports_distfiles","Archivos distfiles antiguos","Old Ports distfiles"},
                     {"pkg_repo_metadata","Metadatos de repositorios","Repository metadata cache"},
                     {"pkg_duplicate_archives","Archivos de paquetes duplicados","Duplicate package archives"}}},
-                {"logs",tr("Logs y registros","Logs and records"),tr("Registros históricos y rotados","Historical and rotated logs"),{
+                {"logs",tr("Logs y registros","Logs and records"),"","Registros históricos y rotados","Historical and rotated logs",{
                     {"logs_active","Logs activos de gran tamaño","Oversized active logs"},
                     {"logs_rotated_plain","Logs rotados sin comprimir","Rotated uncompressed logs"},
                     {"logs_compressed","Logs comprimidos antiguos","Old compressed logs"},
@@ -5464,7 +5465,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"logs_pkg","Registros de instalación de paquetes","Package installation records"},
                     {"logs_desktop","Logs de aplicaciones de escritorio","Desktop application logs"},
                     {"logs_security","Logs de seguridad, autenticación, auditoría y PF","Security, authentication, audit and PF logs"}}},
-                {"temporary",tr("Temporales y cachés","Temporary files and caches"),tr("Archivos temporales del sistema y datos regenerables","System temporary files and regenerable data"),{
+                {"temporary",tr("Temporales y cachés","Temporary files and caches"),"","Archivos temporales del sistema y datos regenerables","System temporary files and regenerable data",{
                     {"tmp_files","Archivos regulares antiguos de /tmp","Old regular files in /tmp"},
                     {"tmp_empty_dirs","Directorios vacíos antiguos de /tmp","Old empty directories in /tmp"},
                     {"var_tmp","Archivos de /var/tmp","Files in /var/tmp"},
@@ -5476,7 +5477,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"app_cache","Cachés generales de aplicaciones","General application caches"},
                     {"update_temp","Temporales de actualizaciones completadas","Completed update temporary files"},
                     {"recovery_files","Archivos de recuperación de aplicaciones","Application recovery files"}}},
-                {"browsers",tr("Navegadores","Browsers"),tr("Cachés por navegador y perfil","Caches by browser and profile"),{
+                {"browsers",tr("Navegadores","Browsers"),"","Cachés por navegador y perfil","Caches by browser and profile",{
                     {"browser_http","Caché HTTP","HTTP cache"},
                     {"browser_images","Caché de imágenes","Image cache"},
                     {"browser_media","Caché multimedia","Media cache"},
@@ -5487,7 +5488,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"browser_cookies","Cookies","Cookies"},
                     {"browser_sessions","Sesiones","Sessions"},
                     {"browser_profile_data","Historial, contraseñas, marcadores, extensiones y perfiles","History, passwords, bookmarks, extensions and profiles"}}},
-                {"backups",tr("Backups y snapshots","Backups and snapshots"),tr("Copias locales, ZFS y recuperación","Local backups, ZFS and recovery"),{
+                {"backups",tr("Backups y snapshots","Backups and snapshots"),"","Copias locales, ZFS y recuperación","Local backups, ZFS and recovery",{
                     {"zfs_old_snapshots","Snapshots ZFS antiguos","Old ZFS snapshots"},
                     {"zfs_repeated_snapshots","Snapshots repetidos","Repeated snapshots"},
                     {"backup_local_old","Backups locales antiguos","Old local backups"},
@@ -5496,7 +5497,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"old_iso","Imágenes ISO antiguas","Old ISO images"},
                     {"boot_environments","Boot Environments antiguos","Old Boot Environments"},
                     {"install_images","Imágenes de instalación antiguas","Old installation images"}}},
-                {"duplicates",tr("Duplicados y archivos huérfanos","Duplicates and orphaned files"),tr("Archivos repetidos, antiguos o sin propietario válido","Duplicate, old or ownerless files"),{
+                {"duplicates",tr("Duplicados y archivos huérfanos","Duplicates and orphaned files"),"","Archivos repetidos, antiguos o sin propietario válido","Duplicate, old or ownerless files",{
                     {"duplicate_sha","Archivos duplicados por SHA-256","SHA-256 duplicate files"},
                     {"duplicate_downloads","Descargas duplicadas","Duplicate downloads"},
                     {"large_old_files","Archivos grandes sin uso reciente","Large files without recent use"},
@@ -5507,7 +5508,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"old_reports","Informes y exportaciones antiguos","Old reports and exports"},
                     {"vm_images","Imágenes de máquinas virtuales sin uso reciente","VM images without recent use"},
                     {"unreferenced_files","Archivos sin referencias conocidas","Files without known references"}}},
-                {"diagnostics",tr("Diagnósticos y volcados","Diagnostics and dumps"),tr("Informes de fallos y datos de recuperación","Crash reports and recovery data"),{
+                {"diagnostics",tr("Diagnósticos y volcados","Diagnostics and dumps"),"","Informes de fallos y datos de recuperación","Crash reports and recovery data",{
                     {"core_dumps","Core dumps de aplicaciones","Application core dumps"},
                     {"kernel_dumps","Volcados del kernel en /var/crash","Kernel dumps in /var/crash"},
                     {"crash_reports","Informes de fallos","Crash reports"},
@@ -5538,9 +5539,6 @@ class AirBotzDashboard final : public QMainWindow {
                 for(const auto &task:category.tasks) advanced.insert(task.id);
             state->modeSelections.insert("advanced",advanced);
 
-            QHash<QString,QCheckBox*> taskChecks;
-            QHash<QString,QPushButton*> categoryHeaders;
-            QHash<QString,QWidget*> categoryContents;
             auto *categoryLayout=new QVBoxLayout;
             categoryLayout->setContentsMargins(0,0,0,0);
             categoryLayout->setSpacing(8);
@@ -5557,6 +5555,10 @@ class AirBotzDashboard final : public QMainWindow {
                 header->setMinimumHeight(32);
                 header->setStyleSheet("text-align:left;font-weight:800;padding:6px 8px;");
                 cardLayout->addWidget(header);
+                auto *detail=label(spanish?category.detailEs:category.detailEn,
+                    "font-size:10px;color:#64748b;");
+                detail->setWordWrap(true);
+                cardLayout->addWidget(detail);
                 auto *body=new QWidget;
                 auto *bodyLayout=new QVBoxLayout(body);
                 bodyLayout->setContentsMargins(8,3,8,4);
@@ -5569,10 +5571,10 @@ class AirBotzDashboard final : public QMainWindow {
                     bodyLayout->addWidget(check);
                 }
                 body->setVisible(category.id=="temporary");
-                categoryContents.insert(category.id,body);
-                categoryHeaders.insert(category.id,header);
-                cardLayout->addWidget(body);
+                detail->setVisible(category.id!="temporary");
                 QObject::connect(header,&QPushButton::toggled,body,&QWidget::setVisible);
+                QObject::connect(header,&QPushButton::toggled,detail,&QWidget::setHidden);
+                cardLayout->addWidget(body);
                 categoryLayout->addWidget(card);
             }
             layout->addLayout(categoryLayout,1);
@@ -5583,8 +5585,8 @@ class AirBotzDashboard final : public QMainWindow {
             summaryLayout->setSpacing(5);
             auto *selectionLabel=label("", "font-size:11px;font-weight:800;color:#334155;");
             auto *safetyLabel=label(
-                tr("Las tareas en uso, con dependencias o de riesgo se omitirán o requerirán revisión. No se eliminan datos automáticamente al cambiar de nivel.",
-                   "In-use, dependent or risky items will be skipped or require review. Changing the level never deletes data."),
+                tr("Los elementos en uso, con dependencias o de riesgo se omitirán o requerirán revisión. Cambiar de nivel solo modifica la selección; nunca elimina archivos.",
+                   "In-use, dependent or risky items will be skipped or require review. Changing the level only changes selections; it never deletes files."),
                 "font-size:10px;color:#64748b;");
             safetyLabel->setWordWrap(true);
             summaryLayout->addWidget(selectionLabel);
@@ -5592,13 +5594,16 @@ class AirBotzDashboard final : public QMainWindow {
             layout->addWidget(summary);
 
             state->selectionLabel=selectionLabel;
-            state->updateSelection=[state,tr](){
+            std::weak_ptr<CleanupUiState> weakState=state;
+            state->updateSelection=[weakState,tr](){
+                auto locked=weakState.lock();
+                if(!locked) return;
                 int selected=0,total=0;
-                for(auto it=state->taskChecks.begin();it!=state->taskChecks.end();++it) {
+                for(auto it=locked->taskChecks.begin();it!=locked->taskChecks.end();++it) {
                     ++total;
                     if(it.value()->isChecked()) ++selected;
                 }
-                state->selectionLabel->setText(tr("Tareas seleccionadas: %1 de %2","Selected tasks: %1 of %2").arg(selected).arg(total));
+                locked->selectionLabel->setText(tr("Tareas seleccionadas: %1 de %2","Selected tasks: %1 of %2").arg(selected).arg(total));
             };
             for(auto it=state->taskChecks.begin();it!=state->taskChecks.end();++it) {
                 const QString id=it.key();
@@ -5635,9 +5640,6 @@ class AirBotzDashboard final : public QMainWindow {
                 });
             }
             state->updateSelection();
-                });
-            }
-            updateSelection();
 
             auto *actions=new QHBoxLayout;
             auto *analyze=new QPushButton(tr("Analizar selección","Analyze selection"));
@@ -5651,7 +5653,6 @@ class AirBotzDashboard final : public QMainWindow {
                 "Configuration layout in this phase: analysis and deletion are not connected yet. No commands are run and no files are modified."));
             tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),uiText("protection.module.cleanup"));
         }
-
         // PRIVACIDAD
         {
             auto tab=makeTab(uiText("protection.privacy.title"),
