@@ -2909,7 +2909,7 @@ class AirBotzDashboard final : public QMainWindow {
         head->addWidget(label(uiText("security.audit.controls"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
         auditSearch=new QLineEdit; auditSearch->setPlaceholderText(uiText("security.audit.search")); auditSearch->setMaximumWidth(190);
-        auditFilter=new QComboBox; auditFilter->addItems({uiText("security.filter.all"),uiText("security.filter.review"),uiText("security.filter.pass"),uiText("security.filter.errors"),uiText("security.filter.info"),uiText("security.filter.skipped")});
+        auditFilter=new QComboBox; auditFilter->addItem(uiText("security.filter.all"),"all"); auditFilter->addItem(uiText("security.filter.review"),"warn"); auditFilter->addItem(uiText("security.filter.pass"),"pass"); auditFilter->addItem(uiText("security.filter.errors"),"error"); auditFilter->addItem(uiText("security.filter.info"),"info"); auditFilter->addItem(uiText("security.filter.skipped"),"skip");
         head->addWidget(auditSearch); head->addWidget(auditFilter); lv->addLayout(head);
         auditTable=new QTableWidget(25,4);
         auditTable->setHorizontalHeaderLabels({uiText("security.audit.col.control"),uiText("security.audit.col.area"),uiText("security.audit.col.result"),uiText("security.audit.col.level")});
@@ -3101,11 +3101,9 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->clearContents();
         auditTable->setRowCount(25);
         int row=0;
-        int firstValidRow=-1;
         size_t displayed=0;
         for(const QStringList &data:auditRows) {
             if(data.size()<12) { ++row; continue; }
-            if(firstValidRow<0) firstValidRow=row;
             ++displayed;
             const QString status=data.at(2).trimmed().toUpper();
             const QString statusKey=status=="PASS"||status=="OK"?"pass":
@@ -3119,9 +3117,9 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *item=new QTableWidgetItem(cells.at(col));
                 if(col==2) item->setData(Qt::UserRole,status);
                 if(col==3) item->setText(data.at(3).trimmed().toUpper());
-                item->setForeground(statusLabel=="Correcto"?QColor("#15803d"):
-                    statusLabel=="Error"?QColor("#dc2626"):
-                    statusLabel=="Revisar"?QColor("#c2410c"):QColor("#536176"));
+                item->setForeground(statusKey=="pass"?QColor("#15803d"):
+                    statusKey=="error"?QColor("#dc2626"):
+                    statusKey=="warn"?QColor("#c2410c"):QColor("#536176"));
                 if(col==0) item->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
                 auditTable->setItem(row,col,item);
             }
@@ -3134,29 +3132,35 @@ class AirBotzDashboard final : public QMainWindow {
         auditPrevious->setEnabled(auditOffset>0);
         auditNext->setEnabled(auditOffset+25<auditTotal);
         filterAuditRows();
-        if(firstValidRow>=0) {
-            auditTable->selectRow(firstValidRow);
-            showAuditDetail(firstValidRow);
+        for(int visibleRow=0;visibleRow<auditTable->rowCount();++visibleRow) {
+            if(!auditTable->isRowHidden(visibleRow)&&auditTable->item(visibleRow,0)) {
+                auditTable->selectRow(visibleRow);
+                showAuditDetail(visibleRow);
+                break;
+            }
         }
     }
 
     void filterAuditRows() {
         if(!auditTable||!auditSearch||!auditFilter) return;
         const QString query=auditSearch->text().trimmed();
-        const QString filter=auditFilter->currentText();
+        const QString filter=auditFilter->currentData().toString();
         for(int row=0;row<auditTable->rowCount();++row) {
             bool match=true;
             QString joined;
-            for(int col=0;col<auditTable->columnCount();++col)
-                if(auditTable->item(row,col)) joined+=auditTable->item(row,col)->text()+" ";
+            if(row<auditRows.size()) {
+                const QStringList &data=auditRows.at(row);
+                for(const QString &field:data) joined+=field+" ";
+                joined+=uiText("security.audit.area."+data.value(1).toLower());
+            }
             if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) match=false;
-            const auto *statusItem=auditTable->item(row,2);
-            const QString status=statusItem?statusItem->data(Qt::UserRole).toString().trimmed().toUpper():QString();
-            if(filter=="Revisar"&&status!="WARN"&&status!="WARNING") match=false;
-            else if(filter=="Correctos"&&status!="PASS"&&status!="OK") match=false;
-            else if(filter=="Errores"&&status!="FAIL"&&status!="ERROR") match=false;
-            else if(filter=="Informativos"&&status!="INFO") match=false;
-            else if(filter=="Omitidos"&&status!="SKIP") match=false;
+            const QString status=row<auditRows.size()?
+                auditRows.at(row).value(2).trimmed().toUpper():QString();
+            if(filter=="warn"&&status!="WARN"&&status!="WARNING") match=false;
+            else if(filter=="pass"&&status!="PASS"&&status!="OK") match=false;
+            else if(filter=="error"&&status!="FAIL"&&status!="ERROR") match=false;
+            else if(filter=="info"&&status!="INFO") match=false;
+            else if(filter=="skip"&&status!="SKIP") match=false;
             auditTable->setRowHidden(row,!match||!auditTable->item(row,0));
         }
     }
