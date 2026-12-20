@@ -953,5 +953,6 @@
   "settings.language.ru": "Vene",
   "settings.language.ar": "Araabia",
   "services.dependencies.declared": "Deklareeritud rc.d skriptis",
-  "services.dependencies.none": "Metaandmeid pole deklareeritud"
+  "services.dependencies.none": "Metaandmeid pole deklareeritud",
+  "services.dependencies.search": "Otsi teenust, REQUIRE, BEFORE või KEYWORD…"
 }
