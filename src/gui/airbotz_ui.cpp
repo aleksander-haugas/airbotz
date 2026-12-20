@@ -87,6 +87,28 @@ static QString uiText(const QString &key) {
     return gUiTranslations.value(key,key);
 }
 
+
+static QString auditRecommendationText(const QString &code) {
+    static const QHash<QString,QString> keys={
+        {"review_root_login_password_auth_empty_passwords_publickey_hostbased_gssapi_keyboard_interactive_authentication_methods_session_limits_and_ssh_log_level","security.audit.recommendation.ssh_auth"},
+        {"review_ssh_config_file_ownership_permissions_and_paths","security.audit.recommendation.ssh_config_files"},
+        {"review_ssh_config_include_inventory_completeness","security.audit.recommendation.ssh_includes"},
+        {"restore_or_configure_the_sshd_pam_service_for_host_policy","security.audit.recommendation.ssh_pam_service"},
+        {"review_sshd_pam_path_parent_and_symlink_integrity","security.audit.recommendation.ssh_pam_path"},
+        {"review_pam_stack_modules_against_host_authentication_policy","security.audit.recommendation.ssh_pam_stack"},
+        {"review_access_lists_for_host_role","security.audit.recommendation.ssh_access_lists"},
+        {"consider_allowusers_or_allowgroups_for_restricted_access","security.audit.recommendation.ssh_restrict_users"},
+        {"review_legacy_ssh_algorithms_against_client_compatibility","security.audit.recommendation.ssh_algorithms"},
+        {"review_sshd_config_permissions_syntax_and_includes","security.audit.recommendation.ssh_syntax"},
+        {"review_home_ssh_directory_and_authorized_keys_permissions","security.audit.recommendation.ssh_keys"},
+        {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
+    };
+    if(code.isEmpty()||code=="none")
+        return uiText("security.audit.value.no_recommendation");
+    const auto it=keys.constFind(code);
+    return it==keys.cend()?code:uiText(it.value());
+}
+
 static bool loadUiTranslations(const QString &language) {
     const QStringList supported={"es","en","et","nl","fr","pt","zh","hi","ru","ar"};
     const QString lang=supported.contains(language)?language:"es";
@@ -3053,7 +3075,7 @@ class AirBotzDashboard final : public QMainWindow {
             if(!part.isEmpty()) evidenceLines.append(part);
         }
         auditDetailEvidence->setText(evidenceLines.isEmpty()?d.at(5):evidenceLines.join('\n'));
-        auditDetailRecommendation->setText(d.at(6));
+        auditDetailRecommendation->setText(auditRecommendationText(d.at(6)));
         auditDetailMeta->setText(uiText("security.audit.meta")
             .arg(d.at(7),d.at(8),d.at(9),d.at(10),d.at(11)));
     }
