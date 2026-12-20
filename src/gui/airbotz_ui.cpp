@@ -2793,7 +2793,7 @@ class AirBotzDashboard final : public QMainWindow {
         auditTable->setMinimumHeight(300); auditTable->setMaximumHeight(520);
         lv->addWidget(auditTable);
         auto *paging=new QHBoxLayout;
-        auditPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#8491a5;");
+        auditPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#536176;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:6px 9px;");
         auditPrevious=new QPushButton(uiText("common.previous")); auditNext=new QPushButton(uiText("common.next"));
         auditPrevious->setEnabled(false); auditNext->setEnabled(false);
         paging->addWidget(auditPageLabel); paging->addStretch(); paging->addWidget(auditPrevious); paging->addWidget(auditNext);
@@ -2809,6 +2809,9 @@ class AirBotzDashboard final : public QMainWindow {
         auditDetailSummary->setWordWrap(true); dv->addWidget(auditDetailSummary);
         dv->addWidget(label(uiText("security.common.evidence"),"font-size:9px;font-weight:800;color:#8793a5;"));
         auditDetailEvidence=label("—"); auditDetailEvidence->setWordWrap(true);
+        auditDetailEvidence->setMinimumWidth(0);
+        auditDetailEvidence->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+        auditDetailEvidence->setTextInteractionFlags(Qt::TextSelectableByMouse);
         auditDetailEvidence->setStyleSheet("background:#f8fafc;color:#536176;border:1px solid #edf1f5;border-radius:6px;padding:8px;font-size:10px;");
         dv->addWidget(auditDetailEvidence);
         dv->addWidget(label(uiText("security.common.recommendation"),"font-size:9px;font-weight:800;color:#8793a5;"));
@@ -3047,14 +3050,14 @@ class AirBotzDashboard final : public QMainWindow {
         vulnTable->setSelectionMode(QAbstractItemView::SingleSelection);
         vulnTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
         vulnTable->setSortingEnabled(false);
-        vulnTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        vulnTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        vulnTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        vulnTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         vulnTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         vulnTable->verticalHeader()->setDefaultSectionSize(29);
-        vulnTable->setFixedHeight(25*29+58);
+        vulnTable->setMinimumHeight(300); vulnTable->setMaximumHeight(520);
         lv->addWidget(vulnTable);
         auto *paging=new QHBoxLayout;
-        vulnPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#8491a5;");
+        vulnPageLabel=label(uiText("common.page_unknown"),"font-size:10px;color:#536176;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:6px 9px;");
         vulnPrevious=new QPushButton(uiText("common.previous")); vulnNext=new QPushButton(uiText("common.next"));
         vulnPrevious->setEnabled(false); vulnNext->setEnabled(false);
         paging->addWidget(vulnPageLabel); paging->addStretch(); paging->addWidget(vulnPrevious); paging->addWidget(vulnNext);
