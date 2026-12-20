@@ -3389,8 +3389,8 @@ class AirBotzDashboard final : public QMainWindow {
         integrityChangesTable->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
         integrityChangesTable->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
         integrityChangesTable->setMinimumHeight(130);
-        vv->addWidget(integrityChangesTable);
-        v->addWidget(verify); v->addStretch();
+        vv->addWidget(integrityChangesTable,1);
+        v->addWidget(verify,1);
         QObject::connect(reload,&QPushButton::clicked,this,[this] { refreshIntegrityPage(); });
         return page;
     }
