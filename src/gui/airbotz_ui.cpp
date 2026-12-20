@@ -4047,9 +4047,7 @@ class AirBotzDashboard final : public QMainWindow {
 
                 auto *serviceNode=new QTreeWidgetItem(servicesDependenciesTree);
                 serviceNode->setText(0,service);
-                serviceNode->setText(1,origin=="system"?
-                    uiText("services.dependencies.origin_system"):
-                    uiText("services.dependencies.origin_third_party"));
+                serviceNode->setText(1,"—");
                 serviceNode->setData(0,Qt::UserRole,serviceName);
 
                 auto addGroup=[this,serviceNode](const QString &name,const QStringList &values) {
