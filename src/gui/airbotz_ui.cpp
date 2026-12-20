@@ -835,7 +835,7 @@ class AirBotzDashboard final : public QMainWindow {
         connectionsLayout->setContentsMargins(0,8,0,0); connectionsLayout->setSpacing(8);
         auto addMetric=[&](QHBoxLayout *row,const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
-            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->setContentsMargins(15,12,15,12); box->setSpacing(6);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
             *value=label("—","font-size:17px;font-weight:750;color:#172338;");
             box->addWidget(*value);
@@ -2747,16 +2747,16 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *auditPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
-        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        v->setContentsMargins(4,4,4,4); v->setSpacing(13);
+        auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addAuditStat=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
-            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->setContentsMargins(15,12,15,12); box->setSpacing(6);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
             *value=label("—","font-size:19px;font-weight:750;color:#172338;");
             box->addWidget(*value);
             box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
-            p->setFixedHeight(72); stats->addWidget(p,1);
+            p->setFixedHeight(84); stats->addWidget(p,1);
         };
         addAuditStat(uiText("security.audit.metric.total"),&auditTotalValue,uiText("security.audit.metric.total_hint"));
         addAuditStat(uiText("security.audit.metric.pass"),&auditPassValue,uiText("security.audit.metric.pass_hint"));
@@ -2769,9 +2769,9 @@ class AirBotzDashboard final : public QMainWindow {
         auditReload=new QPushButton(uiText("security.common.refresh"));
         stateLine->addWidget(auditStateLabel); stateLine->addStretch(); stateLine->addWidget(auditReload);
         v->addLayout(stateLine);
-        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *body=new QHBoxLayout; body->setSpacing(13);
         auto *list=panel(); auto *lv=new QVBoxLayout(list);
-        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        lv->setContentsMargins(16,14,16,14); lv->setSpacing(11);
         auto *head=new QHBoxLayout;
         head->addWidget(label(uiText("security.audit.controls"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
@@ -2799,7 +2799,7 @@ class AirBotzDashboard final : public QMainWindow {
         paging->addWidget(auditPageLabel); paging->addStretch(); paging->addWidget(auditPrevious); paging->addWidget(auditNext);
         lv->addLayout(paging);
         auto *detail=panel(); detail->setMinimumWidth(270);
-        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(17,15,17,15); dv->setSpacing(11);
         dv->addWidget(label(uiText("security.audit.detail"),"font-size:14px;font-weight:750;color:#172338;"));
         auditDetailTitle=label(uiText("security.audit.select"),"font-size:12px;font-weight:750;color:#334155;");
         auditDetailTitle->setWordWrap(true); dv->addWidget(auditDetailTitle);
@@ -3011,15 +3011,15 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *vulnerabilityPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(8);
-        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        v->setContentsMargins(4,4,4,4); v->setSpacing(13);
+        auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addVulnStat=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
-            box->setContentsMargins(12,8,12,8); box->setSpacing(3);
+            box->setContentsMargins(15,12,15,12); box->setSpacing(6);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
             *value=label("—","font-size:19px;font-weight:750;color:#172338;");
             box->addWidget(*value); box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
-            p->setFixedHeight(72); stats->addWidget(p,1);
+            p->setFixedHeight(84); stats->addWidget(p,1);
         };
         addVulnStat(uiText("security.vuln.metric.packages"),&vulnPackagesValue,uiText("security.vuln.metric.packages_hint"));
         addVulnStat(uiText("security.vuln.metric.cves"),&vulnCvesValue,uiText("security.vuln.metric.cves_hint"));
@@ -3031,9 +3031,9 @@ class AirBotzDashboard final : public QMainWindow {
         vulnReload=new QPushButton(uiText("security.common.refresh"));
         stateLine->addWidget(vulnStateLabel); stateLine->addStretch(); stateLine->addWidget(vulnReload);
         v->addLayout(stateLine);
-        auto *body=new QHBoxLayout; body->setSpacing(8);
+        auto *body=new QHBoxLayout; body->setSpacing(13);
         auto *left=panel(); auto *lv=new QVBoxLayout(left);
-        lv->setContentsMargins(12,10,12,10); lv->setSpacing(7);
+        lv->setContentsMargins(16,14,16,14); lv->setSpacing(11);
         auto *head=new QHBoxLayout;
         head->addWidget(label(uiText("security.vuln.title"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
@@ -3060,7 +3060,7 @@ class AirBotzDashboard final : public QMainWindow {
         paging->addWidget(vulnPageLabel); paging->addStretch(); paging->addWidget(vulnPrevious); paging->addWidget(vulnNext);
         lv->addLayout(paging);
         auto *detail=panel(); detail->setMinimumWidth(270);
-        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(13,11,13,11); dv->setSpacing(7);
+        auto *dv=new QVBoxLayout(detail); dv->setContentsMargins(17,15,17,15); dv->setSpacing(11);
         dv->addWidget(label(uiText("security.vuln.detail"),"font-size:14px;font-weight:750;color:#172338;"));
         vulnDetailCve=label(uiText("security.vuln.select"),"font-size:12px;font-weight:750;color:#172338;");
         vulnDetailCve->setWordWrap(true); dv->addWidget(vulnDetailCve);
@@ -3100,16 +3100,16 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *integrityPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(0,0,0,0); v->setSpacing(10);
-        auto *stats=new QHBoxLayout; stats->setSpacing(8);
+        v->setContentsMargins(4,4,4,4); v->setSpacing(14);
+        auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addMetric=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
-            box->setContentsMargins(13,10,13,9); box->setSpacing(4);
+            box->setContentsMargins(16,13,16,12); box->setSpacing(6);
             box->addWidget(label(title,"font-size:9px;font-weight:800;color:#68758a;"));
             *value=label("—","font-size:22px;font-weight:750;color:#172338;");
             box->addWidget(*value);
             box->addWidget(label(hint,"font-size:9px;color:#8491a5;"));
-            p->setFixedHeight(82); stats->addWidget(p,1);
+            p->setFixedHeight(90); stats->addWidget(p,1);
         };
         addMetric(uiText("security.integrity.metric.entries"),&integrityEntriesValue,uiText("security.integrity.metric.entries_hint"));
         addMetric(uiText("security.integrity.metric.files"),&integrityFilesValue,uiText("security.integrity.metric.files_hint"));
@@ -3117,7 +3117,7 @@ class AirBotzDashboard final : public QMainWindow {
         addMetric(uiText("security.integrity.metric.symlinks"),&integritySymlinksValue,uiText("security.integrity.metric.symlinks_hint"));
         v->addLayout(stats);
         auto *status=panel(); auto *sv=new QVBoxLayout(status);
-        sv->setContentsMargins(15,12,15,12); sv->setSpacing(6);
+        sv->setContentsMargins(18,16,18,16); sv->setSpacing(10);
         auto *head=new QHBoxLayout;
         head->addWidget(label(uiText("security.integrity.title"),"font-size:14px;font-weight:750;color:#172338;"));
         head->addStretch();
