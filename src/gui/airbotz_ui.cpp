@@ -169,6 +169,22 @@ static QString auditRecommendationText(const QString &code) {
         {"review_broad_outbound_pass_rules_against_host_egress_policy","security.audit.recommendation.pf_egress"},
         {"remove_secure_flag_from_enabled_network_or_dialup_terminals_and_use_controlled_administration","security.audit.recommendation.remote_tty_root"},
         {"review_profile_change_before_explicit_baseline_update","security.audit.recommendation.integrity_profile"},
+        {"review_bsm_event_selection_and_trail_retention_for_host_role","security.audit.recommendation.bsm_events"},
+        {"review_auditd_process_kernel_condition_and_audit_trail_directory_permissions_and_retention","security.audit.recommendation.bsm_runtime"},
+        {"review_capacity_trends_and_treat_the_5pct_threshold_as_a_heuristic","security.audit.recommendation.storage_capacity_trend"},
+        {"review_effective_process_visibility_and_debug_controls_in_host_context","security.audit.recommendation.process_visibility"},
+        {"review_icmp_redirect_handling_and_reply_exposure_without_blind_tuning","security.audit.recommendation.icmp_policy"},
+        {"review_entropy_initialization_diagnostics_and_healthtest_policy","security.audit.recommendation.entropy_health"},
+        {"review_rule_references_to_undeclared_pf_tables","security.audit.recommendation.pf_tables"},
+        {"review_sensitive_file_acl_support_and_access_policy","security.audit.recommendation.acl_policy"},
+        {"review_sensitive_file_hard_link_inventory_in_host_context","security.audit.recommendation.hardlink_inventory"},
+        {"review_sensitive_path_symlink_inventory_in_host_context","security.audit.recommendation.symlink_inventory"},
+        {"review_tcp_syn_protection_and_refused_packet_behavior_without_blind_tuning","security.audit.recommendation.tcp_syn"},
+        {"review_whether_sensitive_files_need_explicit_protection_flags","security.audit.recommendation.file_flags"},
+        {"run_airbotz_integrity_init_after_reviewing_host_profile","security.audit.recommendation.integrity_init_review"},
+        {"review_pfctl_info_output_and_supported_freebsd_version","security.audit.recommendation.pf_version"},
+        {"verify_pfctl_access_and_supported_freebsd_output_before_reviewing_rules","security.audit.recommendation.pf_access"},
+        {"review_service_inventory_sources_and_command_availability","security.audit.recommendation.service_inventory"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
     };
     if(code.isEmpty()||code=="none")
