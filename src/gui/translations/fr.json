@@ -953,5 +953,6 @@
   "settings.language.ru": "Russe",
   "settings.language.ar": "Arabe",
   "services.dependencies.declared": "Déclaré dans le script rc.d",
-  "services.dependencies.none": "Aucune métadonnée déclarée"
+  "services.dependencies.none": "Aucune métadonnée déclarée",
+  "services.dependencies.search": "Rechercher un service, REQUIRE, BEFORE ou KEYWORD…"
 }
