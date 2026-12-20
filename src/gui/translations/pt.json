@@ -949,5 +949,7 @@
   "settings.language.fr": "Francês",
   "settings.language.pt": "Português",
   "settings.language.zh": "Chinês simplificado",
-  "settings.language.hi": "Hindi"
+  "settings.language.hi": "Hindi",
+  "settings.language.ru": "Russo",
+  "settings.language.ar": "Árabe"
 }
