@@ -373,6 +373,7 @@ class AirBotzDashboard final : public QMainWindow {
     QComboBox *auditFilter{};
     QPushButton *auditPrevious{}, *auditNext{}, *auditReload{};
     QList<QStringList> auditRows;
+    QList<int> auditFilteredRows;
     size_t auditOffset=0, auditTotal=0;
     quint64 auditGeneration=0;
     QLabel *vulnPackagesValue{}, *vulnCvesValue{}, *vulnKevValue{}, *vulnEpssValue{};
@@ -2996,10 +2997,10 @@ class AirBotzDashboard final : public QMainWindow {
         body->addWidget(list,7); body->addWidget(detail,3); v->addLayout(body,1);
         QObject::connect(auditReload,&QPushButton::clicked,this,[this] { refreshAuditPage(); });
         QObject::connect(auditPrevious,&QPushButton::clicked,this,[this] {
-            if(auditOffset>=25) { auditOffset-=25; refreshAuditPage(); }
+            if(auditOffset>=25) { auditOffset-=25; renderAuditRows(); }
         });
         QObject::connect(auditNext,&QPushButton::clicked,this,[this] {
-            if(auditOffset+25<auditTotal) { auditOffset+=25; refreshAuditPage(); }
+            if(auditOffset+25<auditFilteredRows.size()) { auditOffset+=25; renderAuditRows(); }
         });
         QObject::connect(auditSearch,&QLineEdit::textChanged,this,[this] { filterAuditRows(); });
         QObject::connect(auditFilter,&QComboBox::currentTextChanged,this,[this] { filterAuditRows(); });
@@ -3012,6 +3013,8 @@ class AirBotzDashboard final : public QMainWindow {
         auditStateLabel->setText(uiText("security.audit.loading"));
         auditReload->setEnabled(false);
         auditRows.clear();
+        auditFilteredRows.clear();
+        auditOffset=0;
         auditTable->clearContents();
         auditTable->setRowCount(25);
         auditDetailTitle->setText(uiText("security.audit.select"));
@@ -3019,52 +3022,71 @@ class AirBotzDashboard final : public QMainWindow {
         auditDetailSummary->setText(uiText("security.audit.readonly_loading"));
         auditDetailEvidence->setText("—");
         auditDetailRecommendation->setText("—");
-        const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(auditOffset)+QByteArray(" 25");
-        requestIpcStream(command,[this,generation](const QByteArray &response) {
+        fetchAuditChunk(generation,0,0);
+    }
+
+    void fetchAuditChunk(quint64 generation,size_t sourceOffset,size_t unreadable) {
+        const QByteArray command=QByteArray("AUDIT_PAGE ")+QByteArray::number(sourceOffset)+QByteArray(" 25");
+        requestIpcStream(command,[this,generation,sourceOffset,unreadable](const QByteArray &response) {
             if(generation!=auditGeneration) return;
-                            const QList<QByteArray> lines=response.split('\n');
+            const QList<QByteArray> lines=response.split('\n');
             if(lines.isEmpty()||!lines.first().startsWith("OK schema=1")) {
                 auditStateLabel->setText(QString::fromUtf8(response).trimmed());
-                auditReload->setEnabled(true); return;
+                auditReload->setEnabled(true);
+                if(!auditRows.isEmpty()) {
+                    auditStateLabel->setText(uiText("security.audit.partial_summary")
+                        .arg(auditTotal).arg(unreadable+(auditTotal-sourceOffset)));
+                    filterAuditRows();
+                }
+                return;
             }
             const auto header=ipcFields(lines.first());
             const QString state=header.value("audit_state");
             bool totalOk=false,countOk=false;
             const qulonglong total=header.value("audit_total").toULongLong(&totalOk);
             const qulonglong count=header.value("audit_count","0").toULongLong(&countOk);
-            if(!totalOk||!countOk||total>1024||count>25||count>total) {
+            if(!totalOk||!countOk||total>1024||count>25||count>total||
+               sourceOffset>total||count>total-sourceOffset||
+               (sourceOffset>0&&total!=auditTotal)) {
                 auditStateLabel->setText(uiText("security.audit.invalid"));
-                auditReload->setEnabled(true); return;
-            }
-            auditTotal=static_cast<size_t>(total);
-            if(auditTotal>0&&auditOffset>=auditTotal) {
-                auditOffset=0;
                 auditReload->setEnabled(true);
-                QTimer::singleShot(0,this,[this] { refreshAuditPage(); });
                 return;
             }
-            auditTotalValue->setText(QString::number(total));
-            auditPassValue->setText(header.value("audit_pass","—"));
-            auditWarnValue->setText(header.value("audit_warn","—"));
-            auditInfoValue->setText(header.value("audit_info","0"));
-            const qulonglong fail=header.value("audit_fail","0").toULongLong();
-            const qulonglong error=header.value("audit_error","0").toULongLong();
-            auditErrorValue->setText(QString::number(fail+error));
-            if(state=="running") {
-                auditStateLabel->setText(uiText("security.audit.running"));
-                auditPageLabel->setText(uiText("security.common.running")); auditReload->setEnabled(true); return;
+            if(sourceOffset==0) {
+                auditTotal=static_cast<size_t>(total);
+                auditTotalValue->setText(QString::number(total));
+                auditPassValue->setText(header.value("audit_pass","—"));
+                auditWarnValue->setText(header.value("audit_warn","—"));
+                auditInfoValue->setText(header.value("audit_info","0"));
+                const qulonglong fail=header.value("audit_fail","0").toULongLong();
+                const qulonglong error=header.value("audit_error","0").toULongLong();
+                auditErrorValue->setText(QString::number(fail+error));
+                if(state=="running") {
+                    auditStateLabel->setText(uiText("security.audit.running"));
+                    auditPageLabel->setText(uiText("security.common.running"));
+                    auditReload->setEnabled(true);
+                    return;
+                }
+                if(state=="none"||total==0) {
+                    auditStateLabel->setText(uiText("security.audit.none"));
+                    auditPageLabel->setText(uiText("security.common.no_results"));
+                    auditReload->setEnabled(true);
+                    return;
+                }
+            } else if(state!="complete") {
+                auditStateLabel->setText(uiText("security.audit.invalid"));
+                auditReload->setEnabled(true);
+                return;
             }
-            if(state=="none"||total==0) {
-                auditStateLabel->setText(uiText("security.audit.none"));
-                auditPageLabel->setText(uiText("security.common.no_results")); auditReload->setEnabled(true); return;
-            }
-            auditRows.clear();
-            size_t unreadable=0;
+
+            size_t pageUnreadable=0;
+            size_t parsed=0;
             for(qsizetype i=1;i<lines.size();++i) {
                 if(!lines.at(i).startsWith("OK schema=1")) continue;
                 const auto x=ipcFields(lines.at(i));
                 if(x.value("audit_state")!="complete"||x.value("audit_check").isEmpty()) {
-                    ++unreadable; continue;
+                    ++pageUnreadable;
+                    continue;
                 }
                 const auto decodeText=[&x](const QString &key,const QString &fallback) {
                     const QByteArray encoded=x.value(key).toLatin1();
@@ -3083,28 +3105,43 @@ class AirBotzDashboard final : public QMainWindow {
                     x.value("audit_context","unknown"),x.value("audit_duration_ms","—"),
                     x.value("audit_timestamp","—")
                 });
+                ++parsed;
             }
-            if(auditRows.size()!=static_cast<qsizetype>(count))
-                unreadable+=static_cast<size_t>(count>static_cast<qulonglong>(auditRows.size())?
-                    count-static_cast<qulonglong>(auditRows.size()):0);
-            renderAuditRows();
-            auditStateLabel->setText(unreadable>0?
+            pageUnreadable+=static_cast<size_t>(count)-std::min(static_cast<size_t>(count),parsed);
+            const size_t nextOffset=sourceOffset+static_cast<size_t>(count);
+            const size_t totalUnreadable=unreadable+pageUnreadable;
+            if(nextOffset<auditTotal) {
+                if(count==0) {
+                    auditStateLabel->setText(uiText("security.audit.partial_summary")
+                        .arg(auditTotal).arg(totalUnreadable+(auditTotal-nextOffset)));
+                    auditReload->setEnabled(true);
+                    filterAuditRows();
+                    return;
+                }
+                fetchAuditChunk(generation,nextOffset,totalUnreadable);
+                return;
+            }
+            auditStateLabel->setText(totalUnreadable>0?
                 uiText("security.audit.partial_summary")
-                    .arg(total).arg(unreadable):
+                    .arg(auditTotal).arg(totalUnreadable):
                 uiText("security.audit.summary")
-                    .arg(total));
+                    .arg(auditTotal));
             auditReload->setEnabled(true);
+            filterAuditRows();
         },262144);
     }
 
     void renderAuditRows() {
         auditTable->clearContents();
         auditTable->setRowCount(25);
+        const size_t filteredTotal=static_cast<size_t>(auditFilteredRows.size());
+        const size_t pageEnd=std::min(filteredTotal,auditOffset+25);
         int row=0;
-        size_t displayed=0;
-        for(const QStringList &data:auditRows) {
-            if(data.size()<12) { ++row; continue; }
-            ++displayed;
+        for(size_t position=auditOffset;position<pageEnd;++position) {
+            const int sourceIndex=auditFilteredRows.at(static_cast<qsizetype>(position));
+            if(sourceIndex<0||sourceIndex>=auditRows.size()) continue;
+            const QStringList &data=auditRows.at(sourceIndex);
+            if(data.size()<12) continue;
             const QString status=data.at(2).trimmed().toUpper();
             const QString statusKey=status=="PASS"||status=="OK"?"pass":
                 status=="WARN"||status=="WARNING"?"warn":
@@ -3125,19 +3162,27 @@ class AirBotzDashboard final : public QMainWindow {
             }
             ++row;
         }
-        const size_t pageEnd=std::min(auditTotal,auditOffset+static_cast<size_t>(auditRows.size()));
         auditPageLabel->setText(uiText("security.audit.page")
-            .arg(auditRows.isEmpty()?QStringLiteral("0"):QString::number(auditOffset+1),
-                QString::number(pageEnd),QString::number(auditTotal),QString::number(displayed)));
+            .arg(filteredTotal==0?QStringLiteral("0"):QString::number(auditOffset+1),
+                QString::number(pageEnd),QString::number(filteredTotal),QString::number(row)));
         auditPrevious->setEnabled(auditOffset>0);
-        auditNext->setEnabled(auditOffset+25<auditTotal);
-        filterAuditRows();
-        for(int visibleRow=0;visibleRow<auditTable->rowCount();++visibleRow) {
-            if(!auditTable->isRowHidden(visibleRow)&&auditTable->item(visibleRow,0)) {
+        auditNext->setEnabled(auditOffset+25<filteredTotal);
+        bool selected=false;
+        for(int visibleRow=0;visibleRow<row;++visibleRow) {
+            if(auditTable->item(visibleRow,0)) {
                 auditTable->selectRow(visibleRow);
                 showAuditDetail(visibleRow);
+                selected=true;
                 break;
             }
+        }
+        if(!selected) {
+            auditDetailTitle->setText(uiText("security.audit.select"));
+            auditDetailStatus->setText("—");
+            auditDetailSummary->setText("—");
+            auditDetailEvidence->setText("—");
+            auditDetailRecommendation->setText("—");
+            auditDetailMeta->setText("—");
         }
     }
 
@@ -3145,29 +3190,32 @@ class AirBotzDashboard final : public QMainWindow {
         if(!auditTable||!auditSearch||!auditFilter) return;
         const QString query=auditSearch->text().trimmed();
         const QString filter=auditFilter->currentData().toString();
-        for(int row=0;row<auditTable->rowCount();++row) {
-            bool match=true;
+        auditFilteredRows.clear();
+        for(qsizetype index=0;index<auditRows.size();++index) {
+            const QStringList &data=auditRows.at(index);
+            if(data.size()<12) continue;
             QString joined;
-            if(row<auditRows.size()) {
-                const QStringList &data=auditRows.at(row);
-                for(const QString &field:data) joined+=field+" ";
-                joined+=uiText("security.audit.area."+data.value(1).toLower());
-            }
-            if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) match=false;
-            const QString status=row<auditRows.size()?
-                auditRows.at(row).value(2).trimmed().toUpper():QString();
-            if(filter=="warn"&&status!="WARN"&&status!="WARNING") match=false;
-            else if(filter=="pass"&&status!="PASS"&&status!="OK") match=false;
-            else if(filter=="error"&&status!="FAIL"&&status!="ERROR") match=false;
-            else if(filter=="info"&&status!="INFO") match=false;
-            else if(filter=="skip"&&status!="SKIP") match=false;
-            auditTable->setRowHidden(row,!match||!auditTable->item(row,0));
+            for(const QString &field:data) joined+=field+" ";
+            joined+=uiText("security.audit.area."+data.value(1).toLower());
+            if(!query.isEmpty()&&!joined.contains(query,Qt::CaseInsensitive)) continue;
+            const QString status=data.value(2).trimmed().toUpper();
+            if(filter=="warn"&&status!="WARN"&&status!="WARNING") continue;
+            if(filter=="pass"&&status!="PASS"&&status!="OK") continue;
+            if(filter=="error"&&status!="FAIL"&&status!="ERROR") continue;
+            if(filter=="info"&&status!="INFO") continue;
+            if(filter=="skip"&&status!="SKIP") continue;
+            auditFilteredRows.append(static_cast<int>(index));
         }
+        auditOffset=0;
+        renderAuditRows();
     }
 
     void showAuditDetail(int row) {
         if(row<0||row>=auditRows.size()) return;
-        const QStringList d=auditRows.at(row);
+        if(row<0||row>=auditFilteredRows.size()) return;
+        const int sourceIndex=auditFilteredRows.at(row+static_cast<qsizetype>(auditOffset));
+        if(sourceIndex<0||sourceIndex>=auditRows.size()) return;
+        const QStringList d=auditRows.at(sourceIndex);
         if(d.size()<12) return;
         const QString status=d.at(2).toUpper();
         auditDetailTitle->setText(d.at(0)+" · "+d.at(1));
