@@ -328,7 +328,7 @@ class AirBotzDashboard final : public QMainWindow {
     QGraphicsOpacityEffect *themeOpacityEffect{};
     QPropertyAnimation *themeOpacityAnimation{};
     bool themePreviewInitialized=false;
-    QTabWidget *networkFirewallTabs{}, *securityTabs{}, *servicesTabs{};
+    QTabWidget *networkFirewallTabs{}, *securityTabs{}, *servicesTabs{}, *protectionTabs{};
     QList<QPushButton*> nav;
     QLabel *pageTitle{};
     QLabel *networkContextValue{}, *networkContextBody{}, *networkGatewayValue{};
@@ -4864,7 +4864,7 @@ class AirBotzDashboard final : public QMainWindow {
     QWidget *protectionPage() {
         auto *page=new QWidget;
         auto *root=new QVBoxLayout(page);
-        root->setContentsMargins(0,0,0,0);
+        root->setContentsMargins(0,8,0,0);
         root->setSpacing(10);
 
         auto *banner=panel();
@@ -4884,15 +4884,21 @@ class AirBotzDashboard final : public QMainWindow {
         tabs->setStyleSheet(R"(
             QTabWidget { background:#f4f6fa; }
             QTabWidget::pane { background:#f4f6fa; border:0; top:-1px; }
-            QTabBar, QTabBar::tab-bar { background:#f4f6fa; }
+            QTabBar { background:#f4f6fa; }
+            QTabBar::tab-bar { background:#f4f6fa; }
             QTabBar::tab {
-                background:#e9eef5; color:#536176; border:1px solid #dfe6ef;
-                border-bottom:0; border-top-left-radius:7px; border-top-right-radius:7px;
-                padding:8px 15px; margin-right:4px; font-size:11px; font-weight:650;
+                background:#e9eef5; color:#536176;
+                border:1px solid #dfe6ef; border-bottom:0;
+                border-top-left-radius:7px; border-top-right-radius:7px;
+                padding:8px 18px; margin-right:4px;
+                font-size:11px; font-weight:650;
             }
-            QTabBar::tab:selected { background:#ffffff; color:#1d4ed8; border-color:#dfe6ef; }
+            QTabBar::tab:selected {
+                background:#ffffff; color:#1d4ed8; border-color:#dfe6ef;
+            }
             QTabBar::tab:hover:!selected { background:#f8fafc; }
         )");
+        protectionTabs=tabs;
 
         auto makeCard=[](const QString &heading,const QString &value,const QString &hint,
                          const QString &accent) {
@@ -5261,7 +5267,10 @@ class AirBotzDashboard final : public QMainWindow {
                 {"#eaf2ff",accentSurface},
                 {"#e8f1ff",accentSurface},
                 {"#eff6ff",accentSurface},
-                {"#bfdbfe",border}
+                {"#bfdbfe",border},
+                {"#fff7ed",dark?"#3b2b1f":"#fff7ed"},
+                {"#9a3412",dark?"#fdba74":"#9a3412"},
+                {"#fed7aa",dark?"#7c4a2d":"#fed7aa"}
             };
             const auto widgets=findChildren<QWidget*>();
             for(QWidget *widget:widgets) {
@@ -5306,7 +5315,7 @@ class AirBotzDashboard final : public QMainWindow {
 
             // Network & Firewall and Security tables own viewport/header
             // widgets which may retain the light palette inherited before preview.
-            for(QTabWidget *sectionTabs : {networkFirewallTabs,securityTabs,servicesTabs}) {
+            for(QTabWidget *sectionTabs : {networkFirewallTabs,securityTabs,servicesTabs,protectionTabs}) {
                 if(!sectionTabs) continue;
                 const QColor tableBase(dark?"#1f2937":"#ffffff");
                 const QColor tableAlternate(dark?"#273449":"#f8fafc");
