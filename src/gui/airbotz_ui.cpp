@@ -409,6 +409,7 @@ class AirBotzDashboard final : public QMainWindow {
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
+    QTableWidget *protectionBrowserTable{};
     QTreeWidget *servicesDependenciesTree{};
     QLineEdit *servicesDependenciesSearch{};
     QComboBox *servicesDependenciesOriginFilter{};
@@ -4861,6 +4862,66 @@ class AirBotzDashboard final : public QMainWindow {
         return page;
     }
 
+    void refreshProtectionBrowserInventory() {
+        if(!protectionBrowserTable) return;
+        struct BrowserCandidate {
+            const char *name;
+            const char *executable;
+            const char *profile;
+        };
+        static const BrowserCandidate candidates[] = {
+            {"Firefox","firefox",".mozilla/firefox"},
+            {"Chromium","chromium",".config/chromium"},
+            {"Google Chrome","google-chrome",".config/google-chrome"},
+            {"LibreWolf","librewolf",".librewolf"}
+        };
+        protectionBrowserTable->setRowCount(0);
+        const QString home=QDir::homePath();
+        for(const auto &candidate:candidates) {
+            const QString executable=QStandardPaths::findExecutable(
+                QString::fromLatin1(candidate.executable));
+            if(executable.isEmpty()) continue;
+            QString version=uiText("common.unknown");
+            QProcess process;
+            process.setProgram(executable);
+            process.setArguments({"--version"});
+            process.setProcessChannelMode(QProcess::MergedChannels);
+            process.start();
+            if(process.waitForStarted(1000) && process.waitForFinished(1800)) {
+                const QString output=QString::fromLocal8Bit(process.readAll()).trimmed();
+                if(!output.isEmpty()) version=output.left(160);
+            } else {
+                process.kill();
+                process.waitForFinished(300);
+            }
+            const QString profileRoot=home+"/"+QString::fromLatin1(candidate.profile);
+            int profileCount=0;
+            if(QDir(profileRoot).exists()) {
+                QDir dir(profileRoot);
+                profileCount=dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden).size();
+            }
+            const int row=protectionBrowserTable->rowCount();
+            protectionBrowserTable->insertRow(row);
+            const QStringList values={
+                QString::fromLatin1(candidate.name),version,executable,
+                QString::number(profileCount),uiText("protection.state.detected")
+            };
+            for(int col=0;col<values.size();++col) {
+                auto *item=new QTableWidgetItem(values.at(col));
+                if(col==2) item->setToolTip(values.at(col));
+                protectionBrowserTable->setItem(row,col,item);
+            }
+        }
+        if(protectionBrowserTable->rowCount()==0) {
+            protectionBrowserTable->setRowCount(1);
+            auto *item=new QTableWidgetItem(uiText("protection.browsers.none_detected"));
+            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+            protectionBrowserTable->setItem(0,0,item);
+            protectionBrowserTable->setSpan(0,0,1,5);
+        }
+        protectionBrowserTable->resizeRowsToContents();
+    }
+
     QWidget *protectionPage() {
         auto *page=new QWidget;
         auto *root=new QVBoxLayout(page);
@@ -5011,37 +5072,40 @@ class AirBotzDashboard final : public QMainWindow {
             auto tab=makeTab(uiText("protection.browsers.title"),
                 uiText("protection.browsers.description"));
             auto *layout=tab.second;
-            auto *metrics=new QGridLayout;
-            metrics->setSpacing(9);
-            metrics->addWidget(makeCard(uiText("protection.browsers.detected"),"3",uiText("protection.browsers.inventory_demo"),"#2563eb"),0,0);
-            metrics->addWidget(makeCard(uiText("protection.browsers.profiles"),"5",uiText("protection.browsers.profiles_demo"),"#0f766e"),0,1);
-            metrics->addWidget(makeCard(uiText("protection.metric.extensions"),"12",uiText("protection.browsers.permissions_pending"),"#7c3aed"),0,2);
-            metrics->addWidget(makeCard(uiText("protection.browsers.versions"),"1",uiText("protection.browsers.update_pending"),"#b45309"),0,3);
-            layout->addLayout(metrics);
             auto *browsers=panel();
             auto *bv=new QVBoxLayout(browsers);
             bv->setContentsMargins(12,10,12,10);
             bv->setSpacing(7);
-            bv->addWidget(label(uiText("protection.browsers.installed_demo"),
-                "font-size:10px;font-weight:800;color:#334155;"));
-            bv->addWidget(makeTable({uiText("protection.col.browser"),uiText("protection.col.version"),uiText("protection.col.origin"),uiText("protection.browsers.profiles"),uiText("protection.col.assessment")},
-                {{"Firefox","145.0",uiText("protection.value.third_party"),"2",uiText("protection.state.review_pending")},
-                 {"Chromium","143.0",uiText("protection.value.third_party"),"2",uiText("protection.state.updated_demo")},
-                 {"LibreWolf","140.2",uiText("protection.value.third_party"),"1",uiText("protection.state.review_pending")}}));
+            auto *heading=new QHBoxLayout;
+            heading->addWidget(label(uiText("protection.browsers.title"),
+                "font-size:10px;font-weight:800;color:#334155;"),1);
+            auto *refresh=new QPushButton(uiText("common.refresh"));
+            refresh->setCursor(Qt::PointingHandCursor);
+            heading->addWidget(refresh);
+            bv->addLayout(heading);
+            protectionBrowserTable=makeTable(
+                {uiText("protection.col.browser"),uiText("protection.col.version"),
+                 uiText("protection.col.origin"),uiText("protection.browsers.profiles"),
+                 uiText("protection.col.assessment")},{});
+            bv->addWidget(protectionBrowserTable,1);
             layout->addWidget(browsers,1);
+            QObject::connect(refresh,&QPushButton::clicked,this,
+                [this]{refreshProtectionBrowserInventory();});
             auto *extensions=panel();
             auto *ev=new QVBoxLayout(extensions);
             ev->setContentsMargins(12,10,12,10);
             ev->setSpacing(7);
-            ev->addWidget(label(uiText("protection.extensions.demo_title"),
+            ev->addWidget(label(uiText("protection.metric.extensions"),
                 "font-size:10px;font-weight:800;color:#334155;"));
-            ev->addWidget(makeTable({uiText("protection.col.name"),uiText("protection.col.browser"),uiText("protection.col.permissions"),uiText("protection.col.origin"),uiText("protection.col.risk")},
-                {{"Example Privacy Guard","Firefox",uiText("protection.permission.read_site_data"),uiText("protection.value.official_store"),uiText("protection.risk.low")},
-                 {"PDF Helper Pro","Chromium",uiText("protection.permission.read_modify_all_sites"),uiText("protection.value.official_store"),uiText("protection.risk.high")},
-                 {"Video Tools","LibreWolf",uiText("protection.permission.history_tabs"),uiText("protection.value.manual_install"),uiText("protection.risk.medium")}}));
+            ev->addWidget(makeTable(
+                {uiText("protection.col.name"),uiText("protection.col.browser"),
+                 uiText("protection.col.permissions"),uiText("protection.col.origin"),
+                 uiText("protection.col.risk")},{}));
             layout->addWidget(extensions,1);
             addNote(layout,uiText("protection.browsers.privacy_note"));
-            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),uiText("protection.module.browsers"));
+            tabs->addTab(tab.first,tabIcon(QStyle::SP_BrowserReload,QColor("#7c3aed")),
+                uiText("protection.module.browsers"));
+            refreshProtectionBrowserInventory();
         }
 
         // ANTIVIRUS
