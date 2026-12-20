@@ -2827,12 +2827,20 @@ class AirBotzDashboard final : public QMainWindow {
 
         auto addAuditDetailBlock=[&](const QString &heading,QLabel **target,int minimumHeight) {
             auto *card=new QFrame;
-            card->setObjectName("areaTile");
+            const bool recommendation=target==&auditDetailRecommendation;
+            card->setObjectName(recommendation?"auditRecommendationTile":"areaTile");
             auto *layout=new QVBoxLayout(card);
-            layout->setContentsMargins(12,10,12,12);
-            layout->setSpacing(8);
-            layout->addWidget(label(heading,"font-size:10px;font-weight:800;color:#64748b;"));
-            *target=label("—","font-size:11px;color:#334155;");
+            layout->setContentsMargins(14,12,14,14);
+            layout->setSpacing(10);
+            auto *caption=label(heading,"font-size:10px;font-weight:800;color:#64748b;");
+            caption->setMinimumWidth(0);
+            caption->setWordWrap(true);
+            layout->addWidget(caption);
+            *target=label("—",recommendation
+                ?"font-size:12px;font-weight:600;color:#334155;"
+                :"font-size:12px;font-weight:500;color:#334155;");
+            (*target)->setObjectName(recommendation?"auditRecommendationText":"auditEvidenceText");
+            (*target)->setTextFormat(Qt::PlainText);
             (*target)->setWordWrap(true);
             (*target)->setMinimumWidth(0);
             (*target)->setMinimumHeight(minimumHeight);
@@ -2842,8 +2850,8 @@ class AirBotzDashboard final : public QMainWindow {
             layout->addWidget(*target);
             dv->addWidget(card);
         };
-        addAuditDetailBlock(uiText("security.common.evidence"),&auditDetailEvidence,110);
-        addAuditDetailBlock(uiText("security.common.recommendation"),&auditDetailRecommendation,100);
+        addAuditDetailBlock(uiText("security.common.evidence"),&auditDetailEvidence,130);
+        addAuditDetailBlock(uiText("security.common.recommendation"),&auditDetailRecommendation,120);
         auditDetailMeta=label("—","font-size:9px;color:#8491a5;");
         auditDetailMeta->setWordWrap(true);
         auditDetailMeta->setMinimumWidth(0);
@@ -4936,6 +4944,9 @@ class AirBotzDashboard final : public QMainWindow {
                 QMainWindow, #workspace, #workspace QStackedWidget { background:%1; }
                 #panel { background:%2; border:1px solid %3; }
                 #areaTile { background:%9; border:1px solid %3; }
+                #auditRecommendationTile { background:%7; border:1px solid %6; border-radius:8px; }
+                QLabel#auditEvidenceText { color:%4; }
+                QLabel#auditRecommendationText { color:%4; }
                 QLineEdit, QComboBox, QSpinBox, QDateEdit {
                     background:%2; color:%4; border:1px solid %3; padding:9px 11px;
                     border-radius:8px; min-height:20px;
