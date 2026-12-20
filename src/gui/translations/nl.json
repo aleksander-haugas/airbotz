@@ -954,5 +954,17 @@
   "settings.language.ar": "Arabisch",
   "services.dependencies.declared": "Gedeclareerd in rc.d-script",
   "services.dependencies.none": "Geen metadata gedeclareerd",
-  "services.dependencies.search": "Zoek service, REQUIRE, BEFORE of KEYWORD…"
+  "services.dependencies.search": "Zoek service, REQUIRE, BEFORE of KEYWORD…",
+  "security.audit.recommendation.ssh_auth": "Controleer het effectieve SSH-beleid: root-toegang, wachtwoord- en publieke-sleutelauthenticatie, interactieve methoden, sessielimieten en logging. Behoud alleen noodzakelijke methoden en bevestig een alternatieve beheerroute voordat u toegang beperkt.",
+  "security.audit.recommendation.ssh_config_files": "Controleer of SSH-configuratiebestanden en bovenliggende mappen eigendom zijn van root en niet door onbevoegde gebruikers kunnen worden gewijzigd. Pas eigenaar of rechten pas aan nadat de effectieve paden zijn bevestigd.",
+  "security.audit.recommendation.ssh_includes": "Controleer alle bestanden die via Include in sshd_config worden opgenomen. Bevestig dat paden bestaan, leesbaar zijn en in de inventaris staan; controleer ook eigenaar en rechten.",
+  "security.audit.recommendation.ssh_pam_service": "Controleer of de PAM-service voor sshd bestaat en overeenkomt met het authenticatieontwerp van de host. Herstel of configureer PAM pas nadat de vereiste toegangsmethoden zijn beoordeeld.",
+  "security.audit.recommendation.ssh_pam_path": "Controleer /etc/pam.d/sshd en elke bovenliggende map. Zorg dat er geen onverwachte symbolische koppelingen of door onbevoegde gebruikers schrijfbare paden zijn.",
+  "security.audit.recommendation.ssh_pam_stack": "Controleer de SSH-PAM-modules en hun volgorde aan de hand van het beoogde authenticatiebeleid. Bevestig account-, authenticatie- en sessievereisten voordat u iets wijzigt.",
+  "security.audit.recommendation.ssh_access_lists": "Controleer AllowUsers, AllowGroups, DenyUsers en DenyGroups tegenover beheeraccounts en de rol van de host. Blokkeer geen legitieme beheertoegang.",
+  "security.audit.recommendation.ssh_restrict_users": "Als SSH-toegang beperkt moet worden, overweeg AllowUsers of AllowGroups voor de bedoelde accounts/groepen. Test de regel via een alternatieve sessie voordat u de huidige sluit.",
+  "security.audit.recommendation.ssh_algorithms": "Controleer verouderde ciphers, MAC's en sleuteluitwisselingsalgoritmen. Verwijder zwakke algoritmen pas nadat de compatibiliteit met noodzakelijke clients is gecontroleerd.",
+  "security.audit.recommendation.ssh_syntax": "Valideer sshd_config en de Include-bestanden met sshd -t; controleer ook eigenaar, rechten en paden. Herlaad SSH pas na een geslaagde validatie en wanneer alternatieve toegang beschikbaar is.",
+  "security.audit.recommendation.ssh_keys": "Controleer eigenaar en rechten van ~/.ssh en authorized_keys voor elk betrokken account. Normaal gesproken hoort alleen de eigenaar toegang te hebben; controleer ook of de sleutels legitiem zijn.",
+  "security.audit.recommendation.ssh_forced_command": "Controleer command= en environment= opties in authorized_keys. Bevestig dat elke geforceerde opdracht en variabele bewust is ingesteld en accountbeperkingen niet omzeilt."
 }
