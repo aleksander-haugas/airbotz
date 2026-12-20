@@ -953,5 +953,6 @@
   "settings.language.ru": "Ruso",
   "settings.language.ar": "Árabe",
   "services.dependencies.declared": "Declarado en el script rc.d",
-  "services.dependencies.none": "Sin metadatos declarados"
+  "services.dependencies.none": "Sin metadatos declarados",
+  "services.dependencies.search": "Buscar servicio, REQUIRE, BEFORE o KEYWORD…"
 }
