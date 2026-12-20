@@ -4928,7 +4928,7 @@ class AirBotzDashboard final : public QMainWindow {
         auto makeTab=[](const QString &heading,const QString &description) {
             auto *tab=new QWidget;
             auto *layout=new QVBoxLayout(tab);
-            layout->setContentsMargins(12,13,12,12);
+            layout->setContentsMargins(0,8,0,0);
             layout->setSpacing(10);
             auto *intro=panel();
             auto *introLayout=new QVBoxLayout(intro);
