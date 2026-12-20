@@ -409,7 +409,7 @@ class AirBotzDashboard final : public QMainWindow {
     QProgressBar *servicesResourceBars[5]{};
     QTimer *servicesRefreshTimer{};
     QTableWidget *servicesActivityTable{}, *servicesActivityCurrentTable{};
-    QTableWidget *protectionBrowserTable{};
+    QTableWidget *protectionBrowserTable{}, *protectionBrowserProfilesTable{};
     QTreeWidget *servicesDependenciesTree{};
     QLineEdit *servicesDependenciesSearch{};
     QComboBox *servicesDependenciesOriginFilter{};
@@ -4868,15 +4868,17 @@ class AirBotzDashboard final : public QMainWindow {
             const char *name;
             const char *executable;
             const char *package;
-            const char *profile;
+            const char *profileRoot;
+            const char *kind;
         };
         static const BrowserCandidate candidates[] = {
-            {"Firefox","firefox","firefox",".mozilla/firefox"},
-            {"Chromium","chromium","chromium",".config/chromium"},
-            {"Google Chrome","google-chrome","google-chrome",".config/google-chrome"},
-            {"LibreWolf","librewolf","librewolf",".librewolf"}
+            {"Firefox","firefox","firefox",".mozilla/firefox","firefox"},
+            {"Chromium","chromium","chromium",".config/chromium","chromium"},
+            {"Google Chrome","google-chrome","google-chrome",".config/google-chrome","chromium"},
+            {"LibreWolf","librewolf","librewolf",".librewolf","firefox"}
         };
         protectionBrowserTable->setRowCount(0);
+        if(protectionBrowserProfilesTable) protectionBrowserProfilesTable->setRowCount(0);
         const QString home=QDir::homePath();
         for(const auto &candidate:candidates) {
             QString executable=QStandardPaths::findExecutable(
@@ -4899,29 +4901,66 @@ class AirBotzDashboard final : public QMainWindow {
             }
 
             QString packageVersion;
-            QProcess pkg;
-            pkg.setProgram(QStringLiteral("/usr/sbin/pkg"));
-            pkg.setArguments({"query","%v",QString::fromLatin1(candidate.package)});
-            pkg.setProcessChannelMode(QProcess::MergedChannels);
-            pkg.start();
-            if(pkg.waitForStarted(1000) && pkg.waitForFinished(2500) &&
-               pkg.exitStatus()==QProcess::NormalExit && pkg.exitCode()==0) {
-                packageVersion=QString::fromLocal8Bit(pkg.readAll()).trimmed();
-            } else {
+            auto queryPackage=[&](const QString &pkgPath) {
+                QProcess pkg;
+                pkg.setProgram(pkgPath);
+                pkg.setArguments({"query","%v",QString::fromLatin1(candidate.package)});
+                pkg.setProcessChannelMode(QProcess::MergedChannels);
+                pkg.start();
+                if(pkg.waitForStarted(1000) && pkg.waitForFinished(2500) &&
+                   pkg.exitStatus()==QProcess::NormalExit && pkg.exitCode()==0)
+                    return QString::fromLocal8Bit(pkg.readAll()).trimmed();
                 if(pkg.state()!=QProcess::NotRunning) {
                     pkg.kill();
                     pkg.waitForFinished(300);
                 }
-                QProcess fallbackPkg;
-                fallbackPkg.setProgram(QStringLiteral("/usr/local/sbin/pkg"));
-                fallbackPkg.setArguments({"query","%v",QString::fromLatin1(candidate.package)});
-                fallbackPkg.setProcessChannelMode(QProcess::MergedChannels);
-                fallbackPkg.start();
-                if(fallbackPkg.waitForStarted(1000) && fallbackPkg.waitForFinished(2500) &&
-                   fallbackPkg.exitStatus()==QProcess::NormalExit && fallbackPkg.exitCode()==0)
-                    packageVersion=QString::fromLocal8Bit(fallbackPkg.readAll()).trimmed();
-            }
+                return QString();
+            };
+            packageVersion=queryPackage(QStringLiteral("/usr/sbin/pkg"));
+            if(packageVersion.isEmpty())
+                packageVersion=queryPackage(QStringLiteral("/usr/local/sbin/pkg"));
             if(executable.isEmpty() && packageVersion.isEmpty()) continue;
+
+            const QString profileRoot=home+"/"+QString::fromLatin1(candidate.profileRoot);
+            QList<QPair<QString,QString>> profiles;
+            const QString kind=QString::fromLatin1(candidate.kind);
+            if(kind=="firefox") {
+                const QString iniPath=profileRoot+"/profiles.ini";
+                if(QFileInfo::exists(iniPath)) {
+                    QSettings ini(iniPath,QSettings::IniFormat);
+                    const QStringList groups=ini.childGroups();
+                    for(const QString &group:groups) {
+                        if(!group.startsWith("Profile",Qt::CaseInsensitive)) continue;
+                        ini.beginGroup(group);
+                        const QString path=ini.value("Path").toString().trimmed();
+                        const bool relative=ini.value("IsRelative",1).toInt()!=0;
+                        const QString name=ini.value("Name",group).toString().trimmed();
+                        ini.endGroup();
+                        if(path.isEmpty()) continue;
+                        const QString absolute=relative?QDir(profileRoot).filePath(path):path;
+                        if(QFileInfo(absolute).isDir())
+                            profiles.append(qMakePair(name.isEmpty()?group:name,
+                                QDir::cleanPath(absolute)));
+                    }
+                }
+            } else {
+                const QString statePath=profileRoot+"/Local State";
+                QFile stateFile(statePath);
+                if(stateFile.open(QIODevice::ReadOnly)) {
+                    QJsonParseError parseError;
+                    const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                    if(parseError.error==QJsonParseError::NoError && doc.isObject()) {
+                        const QJsonObject profileInfo=doc.object().value("profile").toObject()
+                            .value("info_cache").toObject();
+                        for(auto it=profileInfo.begin();it!=profileInfo.end();++it) {
+                            const QString profilePath=QDir(profileRoot).filePath(it.key());
+                            if(!QFileInfo(profilePath).isDir()) continue;
+                            const QString name=it.value().toObject().value("name").toString(it.key());
+                            profiles.append(qMakePair(name,QDir::cleanPath(profilePath)));
+                        }
+                    }
+                }
+            }
 
             QString version=packageVersion.isEmpty()?uiText("common.unknown"):
                 packageVersion.left(160);
@@ -4939,17 +4978,11 @@ class AirBotzDashboard final : public QMainWindow {
                     process.waitForFinished(300);
                 }
             }
-            const QString profileRoot=home+"/"+QString::fromLatin1(candidate.profile);
-            int profileCount=0;
-            if(QDir(profileRoot).exists()) {
-                QDir dir(profileRoot);
-                profileCount=dir.entryList(QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden).size();
-            }
             const int row=protectionBrowserTable->rowCount();
             protectionBrowserTable->insertRow(row);
             const QStringList values={
                 QString::fromLatin1(candidate.name),version,
-                uiText("protection.value.third_party"),QString::number(profileCount),
+                uiText("protection.value.third_party"),QString::number(profiles.size()),
                 uiText("protection.state.detected")
             };
             for(int col=0;col<values.size();++col) {
@@ -4962,6 +4995,19 @@ class AirBotzDashboard final : public QMainWindow {
                 }
                 protectionBrowserTable->setItem(row,col,item);
             }
+            if(protectionBrowserProfilesTable) {
+                for(const auto &profile:profiles) {
+                    const int profileRow=protectionBrowserProfilesTable->rowCount();
+                    protectionBrowserProfilesTable->insertRow(profileRow);
+                    const QStringList profileValues={
+                        QString::fromLatin1(candidate.name),profile.first,profile.second,
+                        uiText("protection.state.detected")
+                    };
+                    for(int col=0;col<profileValues.size();++col)
+                        protectionBrowserProfilesTable->setItem(profileRow,col,
+                            new QTableWidgetItem(profileValues.at(col)));
+                }
+            }
         }
         if(protectionBrowserTable->rowCount()==0) {
             protectionBrowserTable->setRowCount(1);
@@ -4970,7 +5016,15 @@ class AirBotzDashboard final : public QMainWindow {
             protectionBrowserTable->setItem(0,0,item);
             protectionBrowserTable->setSpan(0,0,1,5);
         }
+        if(protectionBrowserProfilesTable && protectionBrowserProfilesTable->rowCount()==0) {
+            protectionBrowserProfilesTable->setRowCount(1);
+            auto *item=new QTableWidgetItem(uiText("home.no_data"));
+            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+            protectionBrowserProfilesTable->setItem(0,0,item);
+            protectionBrowserProfilesTable->setSpan(0,0,1,4);
+        }
         protectionBrowserTable->resizeRowsToContents();
+        if(protectionBrowserProfilesTable) protectionBrowserProfilesTable->resizeRowsToContents();
     }
 
     QWidget *protectionPage() {
@@ -5142,6 +5196,17 @@ class AirBotzDashboard final : public QMainWindow {
             layout->addWidget(browsers,1);
             QObject::connect(refresh,&QPushButton::clicked,this,
                 [this]{refreshProtectionBrowserInventory();});
+            auto *profilesPanel=panel();
+            auto *profilesLayout=new QVBoxLayout(profilesPanel);
+            profilesLayout->setContentsMargins(12,10,12,10);
+            profilesLayout->setSpacing(7);
+            profilesLayout->addWidget(label(uiText("protection.browsers.profiles"),
+                "font-size:10px;font-weight:800;color:#334155;"));
+            protectionBrowserProfilesTable=makeTable(
+                {uiText("protection.col.browser"),uiText("protection.col.name"),
+                 uiText("protection.col.origin"),uiText("protection.col.assessment")},{});
+            profilesLayout->addWidget(protectionBrowserProfilesTable,1);
+            layout->addWidget(profilesPanel,1);
             auto *extensions=panel();
             auto *ev=new QVBoxLayout(extensions);
             ev->setContentsMargins(12,10,12,10);
