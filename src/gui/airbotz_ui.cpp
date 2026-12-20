@@ -5446,7 +5446,7 @@ class AirBotzDashboard final : public QMainWindow {
             layout->addWidget(modePanel);
 
             QList<CleanupCategory> categories={
-                {"packages",tr("Paquetes y Ports","Packages and Ports"),"","Cachés, dependencias y residuos de compilación","Caches, dependencies and build leftovers",{
+                {"packages","Paquetes y Ports","Packages and Ports","Cachés, dependencias y residuos de compilación","Caches, dependencies and build leftovers",{
                     {"pkg_stale_cache","Caché obsoleta de paquetes","Outdated package cache"},
                     {"pkg_full_cache","Caché completa de paquetes","Entire package cache"},
                     {"pkg_orphans","Dependencias huérfanas de pkg","Orphaned pkg dependencies"},
@@ -5455,7 +5455,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"ports_distfiles","Archivos distfiles antiguos","Old Ports distfiles"},
                     {"pkg_repo_metadata","Metadatos de repositorios","Repository metadata cache"},
                     {"pkg_duplicate_archives","Archivos de paquetes duplicados","Duplicate package archives"}}},
-                {"logs",tr("Logs y registros","Logs and records"),"","Registros históricos y rotados","Historical and rotated logs",{
+                {"logs","Logs y registros","Logs and records","Registros históricos y rotados","Historical and rotated logs",{
                     {"logs_active","Logs activos de gran tamaño","Oversized active logs"},
                     {"logs_rotated_plain","Logs rotados sin comprimir","Rotated uncompressed logs"},
                     {"logs_compressed","Logs comprimidos antiguos","Old compressed logs"},
@@ -5465,7 +5465,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"logs_pkg","Registros de instalación de paquetes","Package installation records"},
                     {"logs_desktop","Logs de aplicaciones de escritorio","Desktop application logs"},
                     {"logs_security","Logs de seguridad, autenticación, auditoría y PF","Security, authentication, audit and PF logs"}}},
-                {"temporary",tr("Temporales y cachés","Temporary files and caches"),"","Archivos temporales del sistema y datos regenerables","System temporary files and regenerable data",{
+                {"temporary","Temporales y cachés","Temporary files and caches","Archivos temporales del sistema y datos regenerables","System temporary files and regenerable data",{
                     {"tmp_files","Archivos regulares antiguos de /tmp","Old regular files in /tmp"},
                     {"tmp_empty_dirs","Directorios vacíos antiguos de /tmp","Old empty directories in /tmp"},
                     {"var_tmp","Archivos de /var/tmp","Files in /var/tmp"},
@@ -5477,7 +5477,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"app_cache","Cachés generales de aplicaciones","General application caches"},
                     {"update_temp","Temporales de actualizaciones completadas","Completed update temporary files"},
                     {"recovery_files","Archivos de recuperación de aplicaciones","Application recovery files"}}},
-                {"browsers",tr("Navegadores","Browsers"),"","Cachés por navegador y perfil","Caches by browser and profile",{
+                {"browsers","Navegadores","Browsers","Cachés por navegador y perfil","Caches by browser and profile",{
                     {"browser_http","Caché HTTP","HTTP cache"},
                     {"browser_images","Caché de imágenes","Image cache"},
                     {"browser_media","Caché multimedia","Media cache"},
@@ -5488,7 +5488,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"browser_cookies","Cookies","Cookies"},
                     {"browser_sessions","Sesiones","Sessions"},
                     {"browser_profile_data","Historial, contraseñas, marcadores, extensiones y perfiles","History, passwords, bookmarks, extensions and profiles"}}},
-                {"backups",tr("Backups y snapshots","Backups and snapshots"),"","Copias locales, ZFS y recuperación","Local backups, ZFS and recovery",{
+                {"backups","Backups y snapshots","Backups and snapshots","Copias locales, ZFS y recuperación","Local backups, ZFS and recovery",{
                     {"zfs_old_snapshots","Snapshots ZFS antiguos","Old ZFS snapshots"},
                     {"zfs_repeated_snapshots","Snapshots repetidos","Repeated snapshots"},
                     {"backup_local_old","Backups locales antiguos","Old local backups"},
@@ -5497,7 +5497,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"old_iso","Imágenes ISO antiguas","Old ISO images"},
                     {"boot_environments","Boot Environments antiguos","Old Boot Environments"},
                     {"install_images","Imágenes de instalación antiguas","Old installation images"}}},
-                {"duplicates",tr("Duplicados y archivos huérfanos","Duplicates and orphaned files"),"","Archivos repetidos, antiguos o sin propietario válido","Duplicate, old or ownerless files",{
+                {"duplicates","Duplicados y archivos huérfanos","Duplicates and orphaned files","Archivos repetidos, antiguos o sin propietario válido","Duplicate, old or ownerless files",{
                     {"duplicate_sha","Archivos duplicados por SHA-256","SHA-256 duplicate files"},
                     {"duplicate_downloads","Descargas duplicadas","Duplicate downloads"},
                     {"large_old_files","Archivos grandes sin uso reciente","Large files without recent use"},
@@ -5508,7 +5508,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"old_reports","Informes y exportaciones antiguos","Old reports and exports"},
                     {"vm_images","Imágenes de máquinas virtuales sin uso reciente","VM images without recent use"},
                     {"unreferenced_files","Archivos sin referencias conocidas","Files without known references"}}},
-                {"diagnostics",tr("Diagnósticos y volcados","Diagnostics and dumps"),"","Informes de fallos y datos de recuperación","Crash reports and recovery data",{
+                {"diagnostics","Diagnósticos y volcados","Diagnostics and dumps","Informes de fallos y datos de recuperación","Crash reports and recovery data",{
                     {"core_dumps","Core dumps de aplicaciones","Application core dumps"},
                     {"kernel_dumps","Volcados del kernel en /var/crash","Kernel dumps in /var/crash"},
                     {"crash_reports","Informes de fallos","Crash reports"},
