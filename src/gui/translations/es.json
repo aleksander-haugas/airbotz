@@ -470,7 +470,7 @@
   "services.dependencies.relation": "RELACIÓN",
   "services.dependencies.observation": "OBSERVACIÓN",
   "services.dependencies.note_title": "NOTA SOBRE DEPENDENCIAS",
-  "services.dependencies.note": "No se han cargado dependencias verificadas. Se incorporarán cuando AirBotz pueda extraer metadatos REQUIRE, BEFORE y KEYWORD de los scripts rc.d; no se inferirán relaciones por coincidencia de nombres.",
+  "services.dependencies.note": "Se muestran los metadatos declarados en los scripts rc.d. REQUIRE y BEFORE indican orden declarado; KEYWORD es una etiqueta, no una dependencia. No se ejecutan scripts ni se infieren relaciones no declaradas.",
   "services.tab.dependencies": "Dependencias",
   "services.inventory.unavailable": "Inventario no disponible",
   "services.common.unavailable": "No disponible",
