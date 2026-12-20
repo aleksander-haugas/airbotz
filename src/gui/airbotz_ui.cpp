@@ -2881,7 +2881,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *auditPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(4,4,4,4); v->setSpacing(13);
+        v->setContentsMargins(0,8,0,0); v->setSpacing(13);
         auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addAuditStat=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
@@ -3247,7 +3247,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *vulnerabilityPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(4,4,4,4); v->setSpacing(13);
+        v->setContentsMargins(0,8,0,0); v->setSpacing(13);
         auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addVulnStat=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
@@ -3336,7 +3336,7 @@ class AirBotzDashboard final : public QMainWindow {
 
     QWidget *integrityPage() {
         auto *page=new QWidget; auto *v=new QVBoxLayout(page);
-        v->setContentsMargins(4,4,4,4); v->setSpacing(14);
+        v->setContentsMargins(0,8,0,0); v->setSpacing(14);
         auto *stats=new QHBoxLayout; stats->setSpacing(12);
         auto addMetric=[&](const QString &title,QLabel **value,const QString &hint) {
             auto *p=panel(); auto *box=new QVBoxLayout(p);
