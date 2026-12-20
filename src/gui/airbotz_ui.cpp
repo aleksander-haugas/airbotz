@@ -4250,19 +4250,6 @@ class AirBotzDashboard final : public QMainWindow {
         dv->addWidget(depNote);
         tabs->addTab(dependencies,tabIcon(QStyle::SP_DirLinkIcon,QColor("#475569")),uiText("services.tab.dependencies"));
         loadServicesDependencies();
-        QObject::connect(servicesDependenciesTree,&QTreeWidget::itemExpanded,this,[this] {
-            if(servicesDependenciesExpandToggle && !servicesDependenciesExpandToggle->isChecked())
-                servicesDependenciesExpandToggle->setChecked(true);
-        });
-        QObject::connect(servicesDependenciesTree,&QTreeWidget::itemCollapsed,this,[this] {
-            if(servicesDependenciesExpandToggle && servicesDependenciesExpandToggle->isChecked()) {
-                servicesDependenciesExpandToggle->blockSignals(true);
-                servicesDependenciesExpandToggle->setChecked(false);
-                servicesDependenciesExpandToggle->setText(uiText("services.dependencies.expand_all"));
-                servicesDependenciesExpandToggle->blockSignals(false);
-            }
-        });
-
         root->addWidget(tabs,1);
         return page;
     }
