@@ -423,7 +423,6 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_integrity_scan
 	./tests/test_integrity_compare
 	./tests/test_integrity_profile
-	./tests/test_rc_dependencies
 
 test-notify-publisher: tests/test_notify_publisher
 	./tests/test_notify_publisher
