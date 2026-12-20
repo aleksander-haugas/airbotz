@@ -137,6 +137,22 @@ static QString auditRecommendationText(const QString &code) {
         {"review_legacy_ssh_algorithms_against_client_compatibility","security.audit.recommendation.ssh_algorithms"},
         {"review_sshd_config_permissions_syntax_and_includes","security.audit.recommendation.ssh_syntax"},
         {"review_home_ssh_directory_and_authorized_keys_permissions","security.audit.recommendation.ssh_keys"},
+        {"investigate_changes_and_update_baseline_only_after_explicit_review","security.audit.recommendation.integrity_changes"},
+        {"investigate_integrity_manifest_or_scan_error","security.audit.recommendation.integrity_error"},
+        {"run_airbotz_integrity_init_then_sign_baseline_offline","security.audit.recommendation.integrity_initialize"},
+        {"verify_manifest_signature_and_root_owned_public_key_before_audit","security.audit.recommendation.integrity_signature"},
+        {"review_critical_directory_ownership_permissions_and_sticky_tmp","security.audit.recommendation.critical_directories"},
+        {"review_enabled_services_and_listening_sockets_against_host_role","security.audit.recommendation.services_exposure"},
+        {"review_auditd_enable_audit_control_fields_and_audit_directory_permissions","security.audit.recommendation.auditd_configuration"},
+        {"bsm_is_not_active_review_whether_auditd_should_be_enabled_for_host_role","security.audit.recommendation.auditd_enable"},
+        {"review_whether_pf_should_be_enabled_for_this_host_role","security.audit.recommendation.pf_enable"},
+        {"review_exposure_of_inbound_ssh_services_and_management_source_restrictions","security.audit.recommendation.pf_ssh_exposure"},
+        {"review_pf_rule_inventory_against_intended_host_policy","security.audit.recommendation.pf_policy"},
+        {"review_each_suid_sgid_binary_for_necessity_and_package_ownership","security.audit.recommendation.suid_sgid"},
+        {"review_extended_acls_and_sensitive_file_access_in_host_context","security.audit.recommendation.sensitive_acls"},
+        {"review_file_flags_and_unsafe_sensitive_paths_in_host_context","security.audit.recommendation.sensitive_flags"},
+        {"review_ssh_host_key_ownership_permissions_and_path_safety","security.audit.recommendation.ssh_host_keys"},
+        {"run_audit_with_root_privileges","security.audit.recommendation.root_privilege"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
     };
     if(code.isEmpty()||code=="none")
