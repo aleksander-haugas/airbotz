@@ -4050,7 +4050,7 @@ class AirBotzDashboard final : public QMainWindow {
                 serviceNode->setText(1,"—");
                 serviceNode->setData(0,Qt::UserRole,serviceName);
 
-                auto addGroup=[this,serviceNode](const QString &name,const QStringList &values) {
+                auto addGroup=[serviceNode](const QString &name,const QStringList &values) {
                     if(values.isEmpty()) return;
                     auto *group=new QTreeWidgetItem(serviceNode);
                     group->setText(0,name);
