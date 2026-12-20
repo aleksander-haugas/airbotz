@@ -58,6 +58,7 @@
 #include <QDialogButtonBox>
 #include <QMessageBox>
 #include <QCheckBox>
+#include <QSignalBlocker>
 #include <QScrollArea>
 #include <QListWidget>
 #include <QDirIterator>
@@ -5398,7 +5399,7 @@ class AirBotzDashboard final : public QMainWindow {
                 uiText("protection.cleanup.description"));
             auto *layout=tab.second;
             const bool spanish=gUiLanguage.startsWith("es");
-            auto tr=[&](const QString &es,const QString &en){return spanish?es:en;};
+            auto tr=[spanish](const QString &es,const QString &en){return spanish?es:en;};
 
             auto *modePanel=panel();
             auto *modeLayout=new QVBoxLayout(modePanel);
@@ -5412,24 +5413,32 @@ class AirBotzDashboard final : public QMainWindow {
             const QStringList modeNames={
                 tr("Automático","Automatic"),tr("Conservador","Conservative"),
                 tr("Equilibrado","Balanced"),tr("Avanzado","Advanced")};
-            QHash<QString,QPushButton*> modeControls;
-            QString currentMode="automatic";
+            struct CleanupUiState {
+                QString currentMode="automatic";
+                QHash<QString,QPushButton*> modeControls;
+                    QHash<QString,QSet<QString>> modeSelections;
+                QLabel *modeDescription=nullptr;
+                QLabel *selectionLabel=nullptr;
+                std::function<void()> updateSelection;
+            };
+            auto state=std::make_shared<CleanupUiState>();
             for(int i=0;i<modeIds.size();++i) {
                 auto *button=new QPushButton(modeNames.at(i));
                 button->setCheckable(true);
                 button->setCursor(Qt::PointingHandCursor);
                 button->setMinimumHeight(34);
                 button->setProperty("cleanupMode",modeIds.at(i));
-                modeControls.insert(modeIds.at(i),button);
+                state->modeControls.insert(modeIds.at(i),button);
                 modeButtons->addWidget(button,1);
             }
-            modeControls.value(currentMode)->setChecked(true);
+            state->modeControls.value(state->currentMode)->setChecked(true);
             modeLayout->addLayout(modeButtons);
             auto *modeDescription=label(
                 tr("Solo se seleccionan temporales seguros y cachés regenerables. Las demás tareas quedan desactivadas.",
                    "Only safe temporary files and regenerable caches are selected. All other tasks remain disabled."),
                 "font-size:10px;color:#64748b;");
             modeDescription->setWordWrap(true);
+            state->modeDescription=modeDescription;
             modeLayout->addWidget(modeDescription);
             layout->addWidget(modePanel);
 
@@ -5509,26 +5518,25 @@ class AirBotzDashboard final : public QMainWindow {
                     {"vm_diagnostics","Diagnósticos de máquinas virtuales","Virtual machine diagnostics"}}}
             };
 
-            QHash<QString,QSet<QString>> modeSelections;
             QSet<QString> automatic;
             automatic.insert("tmp_files");
             automatic.insert("tmp_empty_dirs");
             automatic.insert("thumbnails");
-            modeSelections.insert("automatic",automatic);
+            state->modeSelections.insert("automatic",automatic);
             QSet<QString> conservative=automatic;
             conservative.insert("pkg_stale_cache");
             conservative.insert("browser_http");
             conservative.insert("browser_images");
             conservative.insert("browser_gpu");
-            modeSelections.insert("conservative",conservative);
+            state->modeSelections.insert("conservative",conservative);
             QSet<QString> balanced=conservative;
             for(const QString &id:QStringList{"pkg_orphans","ports_work","ports_distfiles","logs_rotated_plain","logs_compressed","logs_app_history","logs_periodic","app_temp","var_tmp","browser_media","browser_code","browser_service_worker","browser_partial_downloads","old_installers","package_extracts"})
                 balanced.insert(id);
-            modeSelections.insert("balanced",balanced);
+            state->modeSelections.insert("balanced",balanced);
             QSet<QString> advanced;
             for(const auto &category:categories)
                 for(const auto &task:category.tasks) advanced.insert(task.id);
-            modeSelections.insert("advanced",advanced);
+            state->modeSelections.insert("advanced",advanced);
 
             QHash<QString,QCheckBox*> taskChecks;
             QHash<QString,QPushButton*> categoryHeaders;
@@ -5542,7 +5550,7 @@ class AirBotzDashboard final : public QMainWindow {
                 cardLayout->setContentsMargins(10,8,10,8);
                 cardLayout->setSpacing(6);
                 auto *header=new QPushButton(QString("%1  ·  %2 %3")
-                    .arg(category.es).arg(category.tasks.size()).arg(tr("tareas","tasks")));
+                    .arg(spanish?category.es:category.en).arg(category.tasks.size()).arg(tr("tareas","tasks")));
                 header->setCheckable(true);
                 header->setChecked(category.id=="temporary");
                 header->setCursor(Qt::PointingHandCursor);
@@ -5555,9 +5563,9 @@ class AirBotzDashboard final : public QMainWindow {
                 bodyLayout->setSpacing(4);
                 for(const auto &task:category.tasks) {
                     auto *check=new QCheckBox(spanish?task.es:task.en);
-                    check->setChecked(modeSelections.value(currentMode).contains(task.id));
+                    check->setChecked(state->modeSelections.value(state->currentMode).contains(task.id));
                     check->setProperty("cleanupTaskId",task.id);
-                    taskChecks.insert(task.id,check);
+                    state->taskChecks.insert(task.id,check);
                     bodyLayout->addWidget(check);
                 }
                 body->setVisible(category.id=="temporary");
@@ -5583,46 +5591,50 @@ class AirBotzDashboard final : public QMainWindow {
             summaryLayout->addWidget(safetyLabel);
             layout->addWidget(summary);
 
-            auto updateSelection=[&](){
+            state->selectionLabel=selectionLabel;
+            state->updateSelection=[state,tr](){
                 int selected=0,total=0;
-                for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+                for(auto it=state->taskChecks.begin();it!=state->taskChecks.end();++it) {
                     ++total;
                     if(it.value()->isChecked()) ++selected;
                 }
-                selectionLabel->setText(tr("Tareas seleccionadas: %1 de %2","Selected tasks: %1 of %2").arg(selected).arg(total));
+                state->selectionLabel->setText(tr("Tareas seleccionadas: %1 de %2","Selected tasks: %1 of %2").arg(selected).arg(total));
             };
-            for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+            for(auto it=state->taskChecks.begin();it!=state->taskChecks.end();++it) {
                 const QString id=it.key();
-                QObject::connect(it.value(),&QCheckBox::toggled,this,[&,id](bool checked){
-                    QSet<QString> selected=modeSelections.value(currentMode);
+                QObject::connect(it.value(),&QCheckBox::toggled,this,[state,id](bool checked){
+                    QSet<QString> selected=state->modeSelections.value(state->currentMode);
                     if(checked) selected.insert(id); else selected.remove(id);
-                    modeSelections.insert(currentMode,selected);
-                    updateSelection();
+                    state->modeSelections.insert(state->currentMode,selected);
+                    state->updateSelection();
                 });
             }
             for(const QString &mode:modeIds) {
-                QObject::connect(modeControls.value(mode),&QPushButton::clicked,this,[&,mode](){
-                    currentMode=mode;
+                QObject::connect(state->modeControls.value(mode),&QPushButton::clicked,this,[state,mode,modeIds,tr](){
+                    state->currentMode=mode;
                     for(const QString &id:modeIds)
-                        modeControls.value(id)->setChecked(id==mode);
-                    const QSet<QString> selected=modeSelections.value(mode);
-                    for(auto it=taskChecks.begin();it!=taskChecks.end();++it) {
+                        state->modeControls.value(id)->setChecked(id==mode);
+                    const QSet<QString> selected=state->modeSelections.value(mode);
+                    for(auto it=state->taskChecks.begin();it!=state->taskChecks.end();++it) {
                         const QSignalBlocker blocker(it.value());
                         it.value()->setChecked(selected.contains(it.key()));
                     }
                     if(mode=="automatic")
-                        modeDescription->setText(tr("Solo se seleccionan temporales seguros y cachés regenerables. Las demás tareas quedan desactivadas.",
+                        state->modeDescription->setText(tr("Solo se seleccionan temporales seguros y cachés regenerables. Las demás tareas quedan desactivadas.",
                             "Only safe temporary files and regenerable caches are selected. All other tasks remain disabled."));
                     else if(mode=="conservative")
-                        modeDescription->setText(tr("Limpieza de bajo riesgo. Puedes revisar y modificar cada selección antes de analizar.",
+                        state->modeDescription->setText(tr("Limpieza de bajo riesgo. Puedes revisar y modificar cada selección antes de analizar.",
                             "Low-risk cleanup. Review and adjust each selection before analysis."));
                     else if(mode=="balanced")
-                        modeDescription->setText(tr("Incluye más cachés, residuos y registros. Los elementos delicados requieren revisión.",
+                        state->modeDescription->setText(tr("Incluye más cachés, residuos y registros. Los elementos delicados requieren revisión.",
                             "Includes more caches, leftovers and logs. Sensitive items require review."));
                     else
-                        modeDescription->setText(tr("Muestra todas las categorías. Copias, snapshots, paquetes y datos personales requieren revisión individual.",
+                        state->modeDescription->setText(tr("Muestra todas las categorías. Copias, snapshots, paquetes y datos personales requieren revisión individual.",
                             "Shows every category. Backups, snapshots, packages and personal data require individual review."));
-                    updateSelection();
+                    state->updateSelection();
+                });
+            }
+            state->updateSelection();
                 });
             }
             updateSelection();
