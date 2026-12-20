@@ -470,7 +470,7 @@
   "services.dependencies.relation": "关系",
   "services.dependencies.observation": "观察",
   "services.dependencies.note_title": "依赖说明",
-  "services.dependencies.note": "尚未加载经过验证的依赖关系。待 AirBotz 能够从 rc.d 脚本提取 REQUIRE、BEFORE 和 KEYWORD 元数据后再添加；不会根据名称匹配推断关系。",
+  "services.dependencies.note": "显示 rc.d 脚本中声明的元数据。REQUIRE 和 BEFORE 表示声明的顺序；KEYWORD 是标签，不是依赖项。不会执行脚本，也不会推断未声明的关系。",
   "services.tab.dependencies": "依赖关系",
   "services.inventory.unavailable": "清单不可用",
   "services.common.unavailable": "不可用",
