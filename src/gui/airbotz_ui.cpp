@@ -5761,10 +5761,6 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(table,1);
                 const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
-                const bool hasThumbnails=std::any_of(candidates.cbegin(),candidates.cend(),[](const Candidate &c) {
-                    return c.kind==QStringLiteral("Regenerable thumbnails") ||
-                        c.kind==QStringLiteral("Miniaturas regenerables");
-                });
                 auto *details=label(tr(
                     "Solo se permite limpiar archivos de miniaturas dentro de la caché conocida, propiedad del usuario y con más de 30 días. Los temporales de /tmp siguen bloqueados hasta completar sus comprobaciones.",
                     "Only thumbnail files inside the known cache, owned by this user and older than 30 days can be cleaned. /tmp items remain blocked pending further checks."),
