@@ -5750,6 +5750,12 @@ class AirBotzDashboard final : public QMainWindow {
                              !name.contains(QStringLiteral("recovery")))) continue;
                         const QString canonicalDir=entry.canonicalFilePath();
                         if(canonicalDir.isEmpty()) continue;
+                        // Show the recovery directory itself as informational
+                        // inventory. It is deliberately not selectable for deletion.
+                        if(candidates.size()<5000)
+                            candidates.append({canonicalDir,
+                                tr("Directorio de recuperación (solo información)",
+                                   "Recovery directory (information only)"),entry.lastModified()});
                         QDirIterator files(canonicalDir,QDir::Files|QDir::NoDotAndDotDot|
                             QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
                         while(files.hasNext() && candidates.size()<5000) {
