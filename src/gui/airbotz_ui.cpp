@@ -6002,8 +6002,8 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         if(selectedCount==0) return;
                         const QString prompt=tr(
-                            "Se eliminarán los %1 elementos seleccionados que superen de nuevo las comprobaciones de ruta, tipo y uso activo. En recuperación solo se borrarán archivos regulares dentro del directorio; el directorio se conservará. Los temporales de /tmp deben tener al menos 7 días y las miniaturas 30 días. Esta acción no se puede deshacer. ¿Continuar?",
-                            "%1 selected items will be deleted only if they pass path, type and active-use checks again. For recovery data, only regular files inside the directory will be removed; the directory will remain. /tmp files must be at least 7 days old and thumbnails 30 days old. This cannot be undone. Continue?").arg(selectedCount);
+                            "Se eliminarán los %1 elementos seleccionados que superen de nuevo las comprobaciones de ruta, tipo y uso activo. En recuperación solo se borrarán archivos regulares dentro del directorio; el directorio se conservará. La antigüedad ya está controlada por el filtro de fechas. Esta acción no se puede deshacer. ¿Continuar?",
+                            "%1 selected items will be deleted only if they pass path, type and active-use checks again. For recovery data, only regular files inside the directory will be removed; the directory will remain. File age is already controlled by the date filter. This cannot be undone. Continue?").arg(selectedCount);
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
@@ -6016,8 +6016,6 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         int removed=0,skippedCount=0;
                         const QDateTime now=QDateTime::currentDateTime();
-                        const QDateTime thumbnailCutoff=now.addDays(-30);
-                        const QDateTime temporaryCutoff=now.addDays(-7);
                         const QString tmpRoot=QFileInfo(QStringLiteral("/tmp")).canonicalFilePath();
                         const QString recoveryRoot=QFileInfo(QStringLiteral("/var/tmp")).canonicalFilePath();
                         for(int row=0;row<candidates.size();++row) {
@@ -6080,8 +6078,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
                                     tmpRoot:tmpRoot+QDir::separator();
                                 if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isFile() || info.lastModified()>temporaryCutoff ||
-                                    !QFile::remove(candidate.path)) {
+                                    !info.isFile() || !QFile::remove(candidate.path)) {
                                     ++skippedCount; continue;
                                 }
                                 ++removed;
@@ -6091,7 +6088,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 canonicalRoot:canonicalRoot+QDir::separator();
                             if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
                                 !info.isFile() || info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
-                                info.lastModified()>thumbnailCutoff || !QFile::remove(candidate.path)) {
+                                !QFile::remove(candidate.path)) {
                                 ++skippedCount; continue;
                             }
                             ++removed;
