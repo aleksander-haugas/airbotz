@@ -5797,8 +5797,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
                                 if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
                                 scannedCacheRoots.insert(canonical);
-                                addTree(canonical,tr("Caché HTTP del navegador (solo análisis)",
-                                    "Browser HTTP cache (analysis only)"),false);
+                                addTree(canonical,tr("Caché HTTP del navegador","Browser HTTP cache"),false);
                             }
                         }
                     }
@@ -5889,7 +5888,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Recovery file") ||
                         candidate.kind==QStringLiteral("Archivo de recuperación") ||
                         candidate.kind==QStringLiteral("Empty directory") ||
-                        candidate.kind==QStringLiteral("Directorio vacío");
+                        candidate.kind==QStringLiteral("Directorio vacío") ||
+                        candidate.kind==QStringLiteral("Browser HTTP cache") ||
+                        candidate.kind==QStringLiteral("Caché HTTP del navegador");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -5974,6 +5975,7 @@ class AirBotzDashboard final : public QMainWindow {
                     });
                 const auto inspectSelected=[table,candidates,canonicalRoot,cleanupHome]() {
                     QStringList pathsToCheck;
+                    bool requiresRoot=false;
                     int selectedCount=0;
                     const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
                         canonicalRoot:canonicalRoot+QDir::separator();
@@ -5997,8 +5999,22 @@ class AirBotzDashboard final : public QMainWindow {
                                 return QPair<bool,QStringList>(false,{});
                             continue;
                         }
-                        if(candidate.kind==QStringLiteral("Recovery file") ||
+                        if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
+                            candidate.kind==QStringLiteral("Caché HTTP del navegador")) {
+                            const QString browserRoot=QFileInfo(cleanupHome+
+                                QStringLiteral("/.cache/google-chrome")).canonicalFilePath();
+                            const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
+                                browserRoot:browserRoot+QDir::separator();
+                            if(browserRoot.isEmpty() || !canonical.startsWith(browserPrefix) ||
+                                !info.isFile() ||
+                                info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()))
+                                return QPair<bool,QStringList>(false,{});
+                            // Chrome cache belongs to the invoking user. fstat
+                            // can inspect that user's processes without root.
+                            pathsToCheck<<canonical;
+                        } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
+                            requiresRoot=true;
                             const QString recoveryRoot=QFileInfo(QStringLiteral("/var/tmp")).canonicalFilePath();
                             const QString relative=QDir(QStringLiteral("/var/tmp")).relativeFilePath(canonical);
                             const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
@@ -6008,14 +6024,15 @@ class AirBotzDashboard final : public QMainWindow {
                                 !info.isFile()) return QPair<bool,QStringList>(false,{});
                             pathsToCheck<<canonical;
                         } else {
+                            requiresRoot=true;
                             pathsToCheck<<canonical;
                         }
                     }
                     if(selectedCount==0) return QPair<bool,QStringList>(false,{});
                     if(pathsToCheck.isEmpty()) return QPair<bool,QStringList>(true,{});
-                    // System temporary and recovery paths require root so fstat
-                    // can inspect processes belonging to every user.
-                    if(geteuid()!=0) return QPair<bool,QStringList>(false,{});
+                    // Shared system temporary and recovery paths require root.
+                    if(requiresRoot && geteuid()!=0)
+                        return QPair<bool,QStringList>(false,{});
                     const QString fstat=QStandardPaths::findExecutable(
                         QStringLiteral("fstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
                     if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{});
@@ -6046,7 +6063,9 @@ class AirBotzDashboard final : public QMainWindow {
                             ++selected;
                             const QString kind=candidates.at(row).kind;
                             if(kind!=QStringLiteral("Regenerable thumbnails") &&
-                                kind!=QStringLiteral("Miniaturas regenerables"))
+                                kind!=QStringLiteral("Miniaturas regenerables") &&
+                                kind!=QStringLiteral("Browser HTTP cache") &&
+                                kind!=QStringLiteral("Caché HTTP del navegador"))
                                 needsRoot=true;
                         }
                         removeThumbs->setEnabled(false);
@@ -6124,6 +6143,21 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++skippedCount; continue;
                             }
                             const QString kind=candidate.kind;
+                            if(kind==QStringLiteral("Browser HTTP cache") ||
+                                kind==QStringLiteral("Caché HTTP del navegador")) {
+                                const QString browserRoot=QFileInfo(cleanupHome+
+                                    QStringLiteral("/.cache/google-chrome")).canonicalFilePath();
+                                const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
+                                    browserRoot:browserRoot+QDir::separator();
+                                if(browserRoot.isEmpty() || !canonical.startsWith(browserPrefix) ||
+                                    !info.isFile() || info.isSymLink() ||
+                                    info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
+                                    !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
+                                continue;
+                            }
                             if(kind==QStringLiteral("Recovery file") ||
                                 kind==QStringLiteral("Archivo de recuperación")) {
                                 const QString rootPrefix=recoveryRoot.endsWith(QDir::separator())?
