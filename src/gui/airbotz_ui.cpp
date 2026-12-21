@@ -5762,8 +5762,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Solo se permite limpiar archivos de miniaturas dentro de la caché conocida, propiedad del usuario y con más de 30 días. Los temporales de /tmp siguen bloqueados hasta completar sus comprobaciones.",
-                    "Only thumbnail files inside the known cache, owned by this user and older than 30 days can be cleaned. /tmp items remain blocked pending further checks."),
+                    "Puedes marcar individualmente las miniaturas que quieras limpiar. La eliminación permanece deshabilitada hasta comprobar también que ningún proceso las tiene abiertas. Los temporales de /tmp siguen bloqueados.",
+                    "You can individually mark the thumbnails you want to clean. Deletion remains disabled until we can also verify that no process has them open. /tmp items remain blocked."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -5772,15 +5772,9 @@ class AirBotzDashboard final : public QMainWindow {
                     tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
                     QDialogButtonBox::DestructiveRole);
                 removeThumbs->setEnabled(false);
-                QObject::connect(table,&QTableWidget::itemChanged,removeThumbs,[table,removeThumbs,canonicalRoot](QTableWidgetItem *) {
-                    int selected=0;
-                    for(int row=0;row<table->rowCount();++row) {
-                        const QTableWidgetItem *item=table->item(row,0);
-                        if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
-                            item->checkState()==Qt::Checked) ++selected;
-                    }
-                    removeThumbs->setEnabled(selected>0 && !canonicalRoot.isEmpty());
-                });
+                removeThumbs->setToolTip(tr(
+                    "La eliminación se habilitará cuando esté disponible la comprobación de archivos en uso.",
+                    "Deletion will be enabled once active-file checks are available."));
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
