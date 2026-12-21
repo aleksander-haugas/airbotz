@@ -5844,8 +5844,14 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("No se pudo verificar procstat. Por seguridad, la eliminación permanece bloqueada.",
                                 "Could not verify procstat. Deletion remains blocked for safety."));
                         } else if(!result.second.isEmpty()) {
-                            usageStatus->setText(tr("Archivos en uso detectados: %1. Desmarca esos archivos para continuar.",
-                                "Files currently in use: %1. Uncheck those files to continue.").arg(result.second.size()));
+                            for(int row=0;row<candidates.size();++row) {
+                                QTableWidgetItem *item=table->item(row,0);
+                                if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable)) continue;
+                                const QString canonical=QFileInfo(candidates.at(row).path).canonicalFilePath();
+                                if(result.second.contains(canonical)) item->setCheckState(Qt::Unchecked);
+                            }
+                            usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
+                                "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
                             usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los archivos seleccionados.",
                                 "Check passed: no active use was detected for the selected files."));
