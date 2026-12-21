@@ -5545,9 +5545,13 @@ class AirBotzDashboard final : public QMainWindow {
             categoryScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             categoryScroll->setMinimumHeight(190);
             auto *categoryContent=new QWidget;
-            auto *categoryLayout=new QVBoxLayout(categoryContent);
+            auto *categoryLayout=new QGridLayout(categoryContent);
             categoryLayout->setContentsMargins(0,0,2,0);
-            categoryLayout->setSpacing(8);
+            categoryLayout->setHorizontalSpacing(10);
+            categoryLayout->setVerticalSpacing(10);
+            categoryLayout->setColumnStretch(0,1);
+            categoryLayout->setColumnStretch(1,1);
+            int categoryIndex=0;
             for(const auto &category:categories) {
                 auto *card=panel();
                 auto *cardLayout=new QVBoxLayout(card);
@@ -5581,9 +5585,12 @@ class AirBotzDashboard final : public QMainWindow {
                 QObject::connect(header,&QPushButton::toggled,body,&QWidget::setVisible);
                 QObject::connect(header,&QPushButton::toggled,detail,&QWidget::setHidden);
                 cardLayout->addWidget(body);
-                categoryLayout->addWidget(card);
+                const int categoryRow=categoryIndex/2;
+                const int categoryColumn=categoryIndex%2;
+                categoryLayout->addWidget(card,categoryRow,categoryColumn,Qt::AlignTop);
+                ++categoryIndex;
             }
-            categoryLayout->addStretch(1);
+            categoryLayout->setRowStretch((categoryIndex+1)/2,1);
             categoryScroll->setWidget(categoryContent);
             layout->addWidget(categoryScroll,1);
 
