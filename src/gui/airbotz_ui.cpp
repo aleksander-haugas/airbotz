@@ -5747,7 +5747,9 @@ class AirBotzDashboard final : public QMainWindow {
                     const Candidate &candidate=candidates.at(row);
                     auto *selection=new QTableWidgetItem;
                     const bool selectable=candidate.kind==QStringLiteral("Regenerable thumbnails") ||
-                        candidate.kind==QStringLiteral("Miniaturas regenerables");
+                        candidate.kind==QStringLiteral("Miniaturas regenerables") ||
+                        candidate.kind==QStringLiteral("Temporary") ||
+                        candidate.kind==QStringLiteral("Temporal");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -5853,9 +5855,27 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
-                            usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los archivos seleccionados.",
-                                "Check passed: no active use was detected for the selected files."));
-                            removeThumbs->setEnabled(true);
+                            bool onlyThumbnails=true;
+                            for(int row=0;row<candidates.size();++row) {
+                                const QTableWidgetItem *item=table->item(row,0);
+                                if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                    item->checkState()!=Qt::Checked) continue;
+                                const QString &kind=candidates.at(row).kind;
+                                if(kind!=QStringLiteral("Regenerable thumbnails") &&
+                                    kind!=QStringLiteral("Miniaturas regenerables")) {
+                                    onlyThumbnails=false;
+                                    break;
+                                }
+                            }
+                            if(onlyThumbnails) {
+                                usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en las miniaturas seleccionadas.",
+                                    "Check passed: no active use was detected in the selected thumbnails."));
+                                removeThumbs->setEnabled(true);
+                            } else {
+                                usageStatus->setText(tr("Comprobación fstat correcta para los archivos seleccionados de /tmp. La eliminación de /tmp sigue deshabilitada.",
+                                    "fstat check passed for the selected /tmp files. Deletion of /tmp items remains disabled."));
+                                removeThumbs->setEnabled(false);
+                            }
                         }
                     });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
