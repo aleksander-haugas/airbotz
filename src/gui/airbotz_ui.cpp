@@ -5738,12 +5738,16 @@ class AirBotzDashboard final : public QMainWindow {
                     addTree(cleanupHome+QStringLiteral("/.cache/thumbnails"),
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
                 if(selected.contains("browser_http")) {
-                    struct BrowserProfileRoot { const char *root; bool firefox; };
+                    struct BrowserProfileRoot {
+                        const char *root;
+                        const char *cacheBase;
+                        bool firefox;
+                    };
                     static const BrowserProfileRoot browserRoots[]={
-                        {".mozilla/firefox",true},
-                        {".librewolf",true},
-                        {".config/chromium",false},
-                        {".config/google-chrome",false}
+                        {".mozilla/firefox",".cache/mozilla/firefox",true},
+                        {".librewolf",".cache/librewolf",true},
+                        {".config/chromium",".cache/chromium",false},
+                        {".config/google-chrome",".cache/google-chrome",false}
                     };
                     QSet<QString> scannedCacheRoots;
                     for(const auto &browser:browserRoots) {
@@ -5779,13 +5783,23 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                         }
                         for(const QString &profile:profiles) {
-                            const QString cacheRoot=profile+(browser.firefox?
+                            const QString profileName=QFileInfo(profile).fileName();
+                            const QString cacheBase=cleanupHome+QStringLiteral("/")+
+                                QString::fromLatin1(browser.cacheBase);
+                            QStringList cacheRoots;
+                            cacheRoots<<QDir(cacheBase).filePath(profileName+
+                                (browser.firefox?QStringLiteral("/cache2/entries"):
+                                    QStringLiteral("/Cache")));
+                            // Some installations keep the cache inside the profile itself.
+                            cacheRoots<<profile+(browser.firefox?
                                 QStringLiteral("/cache2/entries"):QStringLiteral("/Cache"));
-                            const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
-                            if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
-                            scannedCacheRoots.insert(canonical);
-                            addTree(canonical,tr("Caché HTTP del navegador (solo análisis)",
-                                "Browser HTTP cache (analysis only)"),false);
+                            for(const QString &cacheRoot:cacheRoots) {
+                                const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
+                                if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
+                                scannedCacheRoots.insert(canonical);
+                                addTree(canonical,tr("Caché HTTP del navegador (solo análisis)",
+                                    "Browser HTTP cache (analysis only)"),false);
+                            }
                         }
                     }
                 }
