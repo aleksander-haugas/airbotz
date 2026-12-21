@@ -5923,7 +5923,7 @@ class AirBotzDashboard final : public QMainWindow {
                     // other selected thumbnail.
                     for(const QString &path:selectedPaths) {
                         QProcess process;
-                        process.start(fstat,{QStringLiteral("-m"),QStringLiteral("-v"),path});
+                        process.start(fstat,{QStringLiteral("-m"),path});
                         if(!process.waitForStarted(2000) || !process.waitForFinished(10000) ||
                             process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0)
                             return QPair<bool,QStringList>(false,{});
@@ -5945,7 +5945,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 item->checkState()==Qt::Checked) ++selected;
                         }
                         removeThumbs->setEnabled(false);
-                        if(selected==0 || canonicalRoot.isEmpty()) {
+                        if(selected==0) {
                             usageStatus->setText(tr("No hay archivos seleccionados válidos.",
                                 "No valid files are selected."));
                             return;
