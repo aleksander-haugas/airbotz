@@ -5848,8 +5848,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Puedes marcar individualmente las miniaturas que quieras limpiar. La eliminación permanece deshabilitada hasta comprobar también que ningún proceso las tiene abiertas. Los temporales de /tmp siguen bloqueados.",
-                    "You can individually mark the thumbnails you want to clean. Deletion remains disabled until we can also verify that no process has them open. /tmp items remain blocked."),
+                    "Marca individualmente miniaturas, temporales o datos de recuperación. La eliminación requiere una comprobación fstat correcta con privilegios de root; los directorios de recuperación se conservan.",
+                    "Select thumbnails, temporary files or recovery data individually. Deletion requires a successful fstat check with root privileges; recovery directories are preserved."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -5857,7 +5857,7 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *checkOpen=buttons->addButton(
                     tr("Comprobar uso (fstat)","Check active use (fstat)"),QDialogButtonBox::ActionRole);
                 auto *removeThumbs=buttons->addButton(
-                    tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
+                    tr("Eliminar elementos seleccionados","Delete selected items"),
                     QDialogButtonBox::DestructiveRole);
                 removeThumbs->setEnabled(false);
                 auto *usageStatus=label(tr(
@@ -5964,39 +5964,9 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
-                            bool onlyThumbnails=true;
-                            for(int row=0;row<candidates.size();++row) {
-                                const QTableWidgetItem *item=table->item(row,0);
-                                if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
-                                    item->checkState()!=Qt::Checked) continue;
-                                const QString &kind=candidates.at(row).kind;
-                                if(kind!=QStringLiteral("Regenerable thumbnails") &&
-                                    kind!=QStringLiteral("Miniaturas regenerables")) {
-                                    onlyThumbnails=false;
-                                    break;
-                                }
-                            }
-                            if(onlyThumbnails) {
-                                usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en las miniaturas seleccionadas.",
-                                    "Check passed: no active use was detected in the selected thumbnails."));
-                                removeThumbs->setEnabled(true);
-                            } else {
-                                bool recoverySelected=false;
-                                for(int row=0;row<candidates.size();++row) {
-                                    const QTableWidgetItem *item=table->item(row,0);
-                                    if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
-                                        item->checkState()!=Qt::Checked) continue;
-                                    const QString &kind=candidates.at(row).kind;
-                                    if(kind==QStringLiteral("Recovery data") ||
-                                        kind==QStringLiteral("Datos de recuperación")) recoverySelected=true;
-                                }
-                                usageStatus->setText(recoverySelected ?
-                                    tr("Comprobación fstat correcta: no se detectó uso activo en el contenido de recuperación. La eliminación aún no está habilitada.",
-                                        "fstat check passed: no active use was detected in recovery contents. Deletion is not enabled yet.") :
-                                    tr("Comprobación fstat correcta para los archivos seleccionados de /tmp. La eliminación de /tmp sigue deshabilitada.",
-                                        "fstat check passed for the selected /tmp files. Deletion of /tmp items remains disabled."));
-                                removeThumbs->setEnabled(false);
-                            }
+                            usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
+                                "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
+                            removeThumbs->setEnabled(true);
                         }
                     });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
@@ -6016,8 +5986,8 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         if(selectedCount==0) return;
                         const QString prompt=tr(
-                            "Se eliminarán únicamente los %1 archivos de miniaturas marcados que superen de nuevo las comprobaciones de ruta, propietario, antigüedad y uso activo. Esta acción no se puede deshacer. ¿Continuar?",
-                            "Only the %1 selected thumbnail files that pass the path, owner, age and active-use checks again will be deleted. This cannot be undone. Continue?").arg(selectedCount);
+                            "Se eliminarán los %1 elementos seleccionados que superen de nuevo las comprobaciones de ruta, tipo y uso activo. En recuperación solo se borrarán archivos regulares dentro del directorio; el directorio se conservará. Los temporales de /tmp deben tener al menos 7 días y las miniaturas 30 días. Esta acción no se puede deshacer. ¿Continuar?",
+                            "%1 selected items will be deleted only if they pass path, type and active-use checks again. For recovery data, only regular files inside the directory will be removed; the directory will remain. /tmp files must be at least 7 days old and thumbnails 30 days old. This cannot be undone. Continue?").arg(selectedCount);
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
@@ -6029,7 +5999,11 @@ class AirBotzDashboard final : public QMainWindow {
                             return;
                         }
                         int removed=0,skippedCount=0;
-                        const QDateTime cutoff=QDateTime::currentDateTime().addDays(-30);
+                        const QDateTime now=QDateTime::currentDateTime();
+                        const QDateTime thumbnailCutoff=now.addDays(-30);
+                        const QDateTime temporaryCutoff=now.addDays(-7);
+                        const QString tmpRoot=QFileInfo(QStringLiteral("/tmp")).canonicalFilePath();
+                        const QString recoveryRoot=QFileInfo(QStringLiteral("/var/tmp")).canonicalFilePath();
                         for(int row=0;row<candidates.size();++row) {
                             const QTableWidgetItem *selection=table->item(row,0);
                             if(!selection || !selection->flags().testFlag(Qt::ItemIsUserCheckable) ||
@@ -6037,12 +6011,54 @@ class AirBotzDashboard final : public QMainWindow {
                             const Candidate &candidate=candidates.at(row);
                             const QFileInfo info(candidate.path);
                             const QString canonical=info.canonicalFilePath();
-                            const QString prefix=canonicalRoot.endsWith(QDir::separator())?
+                            if(canonical.isEmpty() || info.isSymLink()) {
+                                ++skippedCount; continue;
+                            }
+                            const QString kind=candidate.kind;
+                            if(kind==QStringLiteral("Recovery data") ||
+                                kind==QStringLiteral("Datos de recuperación")) {
+                                const QString rootPrefix=recoveryRoot.endsWith(QDir::separator())?
+                                    recoveryRoot:recoveryRoot+QDir::separator();
+                                if(recoveryRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
+                                    !info.isDir()) { ++skippedCount; continue; }
+                                int localRemoved=0;
+                                bool localSkipped=false;
+                                QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
+                                    QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                                while(nested.hasNext()) {
+                                    const QString filePath=nested.next();
+                                    const QFileInfo fileInfo=nested.fileInfo();
+                                    const QString fileCanonical=fileInfo.canonicalFilePath();
+                                    if(fileInfo.isSymLink() || !fileInfo.isFile() ||
+                                        fileCanonical.isEmpty() ||
+                                        !fileCanonical.startsWith(canonical+QDir::separator()) ||
+                                        !QFile::remove(filePath)) {
+                                        localSkipped=true;
+                                        continue;
+                                    }
+                                    ++localRemoved;
+                                }
+                                removed+=localRemoved;
+                                if(localSkipped || localRemoved==0) ++skippedCount;
+                                continue;
+                            }
+                            if(kind==QStringLiteral("Temporary") ||
+                                kind==QStringLiteral("Temporal")) {
+                                const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
+                                    tmpRoot:tmpRoot+QDir::separator();
+                                if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
+                                    !info.isFile() || info.lastModified()>temporaryCutoff ||
+                                    !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
+                                continue;
+                            }
+                            const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
                                 canonicalRoot:canonicalRoot+QDir::separator();
-                            if(canonicalRoot.isEmpty() || canonical.isEmpty() ||
-                                !canonical.startsWith(prefix) || info.isSymLink() ||
+                            if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
                                 !info.isFile() || info.ownerId()!=static_cast<uint>(getuid()) ||
-                                info.lastModified()>cutoff || !QFile::remove(candidate.path)) {
+                                info.lastModified()>thumbnailCutoff || !QFile::remove(candidate.path)) {
                                 ++skippedCount; continue;
                             }
                             ++removed;
