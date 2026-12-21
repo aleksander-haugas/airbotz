@@ -5863,8 +5863,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Marca individualmente miniaturas, temporales o datos de recuperación. La eliminación requiere una comprobación fstat correcta con privilegios de root; los directorios de recuperación se conservan.",
-                    "Select thumbnails, temporary files or recovery data individually. Deletion requires a successful fstat check with root privileges; recovery directories are preserved."),
+                    "Marca individualmente miniaturas, temporales o datos de recuperación. Las miniaturas del usuario se validan sin root; los temporales del sistema requieren fstat como root. Los directorios de recuperación se conservan.",
+                    "Select thumbnails, temporary files or recovery data individually. User thumbnails are validated without root; system temporary files require fstat as root. Recovery directories are preserved."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -5975,12 +5975,6 @@ class AirBotzDashboard final : public QMainWindow {
                         if(selected==0) {
                             usageStatus->setText(tr("No hay archivos seleccionados válidos.",
                                 "No valid files are selected."));
-                            return;
-                        }
-                        if(geteuid()!=0) {
-                            usageStatus->setText(tr(
-                                "Se requieren privilegios de root para comprobar todos los procesos con fstat. Cierra AirBotz y vuelve a abrirlo con sudo; no se eliminará nada.",
-                                "Root privileges are required for fstat to inspect all processes. Close AirBotz and reopen it with sudo; nothing will be deleted."));
                             return;
                         }
                         if(needsRoot && geteuid()!=0) {
