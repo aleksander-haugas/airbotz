@@ -5753,7 +5753,7 @@ class AirBotzDashboard final : public QMainWindow {
                         QList<QString> profiles;
                         if(browser.firefox) {
                             const QString iniPath=profileRoot+QStringLiteral("/profiles.ini");
-                            if(!QFileInfo::isFile(iniPath)) continue;
+                            if(!QFileInfo(iniPath).isFile()) continue;
                             QSettings ini(iniPath,QSettings::IniFormat);
                             for(const QString &group:ini.childGroups()) {
                                 if(!group.startsWith("Profile",Qt::CaseInsensitive)) continue;
