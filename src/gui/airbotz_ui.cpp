@@ -5748,9 +5748,19 @@ class AirBotzDashboard final : public QMainWindow {
                         if(entry.isSymLink() || !entry.isDir() ||
                             (!name.contains(QStringLiteral("recover")) &&
                              !name.contains(QStringLiteral("recovery")))) continue;
-                        if(candidates.size()<5000)
-                            candidates.append({entry.absoluteFilePath(),
-                                tr("Datos de recuperación","Recovery data"),entry.lastModified()});
+                        const QString canonicalDir=entry.canonicalFilePath();
+                        if(canonicalDir.isEmpty()) continue;
+                        QDirIterator files(canonicalDir,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(files.hasNext() && candidates.size()<5000) {
+                            const QFileInfo fileInfo=files.nextFileInfo();
+                            if(fileInfo.isSymLink() || !fileInfo.isFile()) continue;
+                            const QString canonicalFile=fileInfo.canonicalFilePath();
+                            if(canonicalFile.isEmpty() ||
+                                !canonicalFile.startsWith(canonicalDir+QDir::separator())) continue;
+                            candidates.append({fileInfo.absoluteFilePath(),
+                                tr("Archivo de recuperación","Recovery file"),fileInfo.lastModified()});
+                        }
                     }
                 }
 
@@ -5804,8 +5814,8 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Miniaturas regenerables") ||
                         candidate.kind==QStringLiteral("Temporary") ||
                         candidate.kind==QStringLiteral("Temporal") ||
-                        candidate.kind==QStringLiteral("Recovery data") ||
-                        candidate.kind==QStringLiteral("Datos de recuperación") ||
+                        candidate.kind==QStringLiteral("Recovery file") ||
+                        candidate.kind==QStringLiteral("Archivo de recuperación") ||
                         candidate.kind==QStringLiteral("Empty directory") ||
                         candidate.kind==QStringLiteral("Directorio vacío");
                     selection->setFlags(selectable ?
@@ -5863,8 +5873,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Marca individualmente miniaturas, temporales o datos de recuperación. Las miniaturas del usuario se validan sin root; los temporales del sistema requieren fstat como root. Los directorios de recuperación se conservan.",
-                    "Select thumbnails, temporary files or recovery data individually. User thumbnails are validated without root; system temporary files require fstat as root. Recovery directories are preserved."),
+                    "Marca individualmente miniaturas, temporales o archivos de recuperación. Las miniaturas del usuario se validan sin root; los temporales del sistema y los archivos de recuperación requieren fstat como root. Los directorios se conservan.",
+                    "Select thumbnails, temporary files or recovery files individually. User thumbnails are validated without root; system temporary and recovery files require fstat as root. Directories are preserved."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -5915,20 +5925,16 @@ class AirBotzDashboard final : public QMainWindow {
                                 return QPair<bool,QStringList>(false,{});
                             continue;
                         }
-                        if(candidate.kind==QStringLiteral("Recovery data") ||
-                            candidate.kind==QStringLiteral("Datos de recuperación")) {
+                        if(candidate.kind==QStringLiteral("Recovery file") ||
+                            candidate.kind==QStringLiteral("Archivo de recuperación")) {
+                            const QString recoveryRoot=QFileInfo(QStringLiteral("/var/tmp")).canonicalFilePath();
+                            const QString relative=QDir(QStringLiteral("/var/tmp")).relativeFilePath(canonical);
+                            const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
+                            if(recoveryRoot.isEmpty() || !canonical.startsWith(recoveryRoot+QDir::separator()) ||
+                                parts.size()<2 || (!parts.first().contains(QStringLiteral("recover"),Qt::CaseInsensitive) &&
+                                !parts.first().contains(QStringLiteral("recovery"),Qt::CaseInsensitive)) ||
+                                !info.isFile()) return QPair<bool,QStringList>(false,{});
                             pathsToCheck<<canonical;
-                            QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
-                                QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
-                            while(nested.hasNext()) {
-                                const QFileInfo nestedInfo=nested.nextFileInfo();
-                                if(nestedInfo.isSymLink() || !nestedInfo.isFile())
-                                    return QPair<bool,QStringList>(false,{});
-                                const QString nestedCanonical=nestedInfo.canonicalFilePath();
-                                if(nestedCanonical.isEmpty())
-                                    return QPair<bool,QStringList>(false,{});
-                                pathsToCheck<<nestedCanonical;
-                            }
                         } else {
                             pathsToCheck<<canonical;
                         }
@@ -6019,8 +6025,8 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         if(selectedCount==0) return;
                         const QString prompt=tr(
-                            "Se eliminarán los %1 elementos seleccionados que superen de nuevo las comprobaciones de ruta, tipo y uso activo. En recuperación solo se borrarán archivos regulares dentro del directorio; el directorio se conservará. La antigüedad ya está controlada por el filtro de fechas. Esta acción no se puede deshacer. ¿Continuar?",
-                            "%1 selected items will be deleted only if they pass path, type and active-use checks again. For recovery data, only regular files inside the directory will be removed; the directory will remain. File age is already controlled by the date filter. This cannot be undone. Continue?").arg(selectedCount);
+                            "Se eliminarán los %1 archivos seleccionados que superen de nuevo las comprobaciones de ruta, tipo y uso activo. Los directorios de recuperación se conservarán. La antigüedad ya está controlada por el filtro de fechas. Esta acción no se puede deshacer. ¿Continuar?",
+                            "%1 selected files will be deleted only if they pass path, type and active-use checks again. Recovery directories will be preserved. File age is controlled by the date filter. This cannot be undone. Continue?").arg(selectedCount);
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
@@ -6046,31 +6052,20 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++skippedCount; continue;
                             }
                             const QString kind=candidate.kind;
-                            if(kind==QStringLiteral("Recovery data") ||
-                                kind==QStringLiteral("Datos de recuperación")) {
+                            if(kind==QStringLiteral("Recovery file") ||
+                                kind==QStringLiteral("Archivo de recuperación")) {
                                 const QString rootPrefix=recoveryRoot.endsWith(QDir::separator())?
                                     recoveryRoot:recoveryRoot+QDir::separator();
+                                const QString relative=QDir(QStringLiteral("/var/tmp")).relativeFilePath(canonical);
+                                const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
                                 if(recoveryRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isDir()) { ++skippedCount; continue; }
-                                int localRemoved=0;
-                                bool localSkipped=false;
-                                QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
-                                    QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
-                                while(nested.hasNext()) {
-                                    const QString filePath=nested.next();
-                                    const QFileInfo fileInfo=nested.fileInfo();
-                                    const QString fileCanonical=fileInfo.canonicalFilePath();
-                                    if(fileInfo.isSymLink() || !fileInfo.isFile() ||
-                                        fileCanonical.isEmpty() ||
-                                        !fileCanonical.startsWith(canonical+QDir::separator()) ||
-                                        !QFile::remove(filePath)) {
-                                        localSkipped=true;
-                                        continue;
-                                    }
-                                    ++localRemoved;
+                                    parts.size()<2 ||
+                                    (!parts.first().contains(QStringLiteral("recover"),Qt::CaseInsensitive) &&
+                                     !parts.first().contains(QStringLiteral("recovery"),Qt::CaseInsensitive)) ||
+                                    !info.isFile() || info.isSymLink() || !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
                                 }
-                                removed+=localRemoved;
-                                if(localSkipped || localRemoved==0) ++skippedCount;
+                                ++removed;
                                 continue;
                             }
                             if(kind==QStringLiteral("Empty directory") ||
