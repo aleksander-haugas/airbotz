@@ -5966,10 +5966,16 @@ class AirBotzDashboard final : public QMainWindow {
                                 "No valid files are selected."));
                             return;
                         }
+                        if(geteuid()!=0) {
+                            usageStatus->setText(tr(
+                                "Se requieren privilegios de root para comprobar todos los procesos con fstat. Cierra AirBotz y vuelve a abrirlo con sudo; no se eliminará nada.",
+                                "Root privileges are required for fstat to inspect all processes. Close AirBotz and reopen it with sudo; nothing will be deleted."));
+                            return;
+                        }
                         const auto result=inspectSelected();
                         if(!result.first) {
-                            usageStatus->setText(tr("No se pudo verificar fstat. Por seguridad, la eliminación permanece bloqueada.",
-                                "Could not verify fstat. Deletion remains blocked for safety."));
+                            usageStatus->setText(tr("No se pudo completar fstat. Comprueba que fstat esté disponible y que los archivos sigan accesibles. Por seguridad, la eliminación permanece bloqueada.",
+                                "Could not complete fstat. Check that fstat is available and the files remain accessible. Deletion remains blocked for safety."));
                         } else if(!result.second.isEmpty()) {
                             for(int row=0;row<candidates.size();++row) {
                                 QTableWidgetItem *item=table->item(row,0);
