@@ -5890,8 +5890,12 @@ class AirBotzDashboard final : public QMainWindow {
                                 "Selection changed. Check active use again before deleting."));
                         }
                     });
-                const auto inspectSelected=[table,candidates]() {
-                    QStringList selectedPaths;
+                const auto inspectSelected=[table,candidates,canonicalRoot,cleanupHome]() {
+                    QStringList pathsToCheck;
+                    int selectedCount=0;
+                    const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
+                        canonicalRoot:canonicalRoot+QDir::separator();
+                    const uint thumbnailOwner=static_cast<uint>(QFileInfo(cleanupHome).ownerId());
                     for(int row=0;row<candidates.size();++row) {
                         const QTableWidgetItem *item=table->item(row,0);
                         if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
@@ -5899,45 +5903,46 @@ class AirBotzDashboard final : public QMainWindow {
                         const Candidate &candidate=candidates.at(row);
                         const QFileInfo info(candidate.path);
                         const QString canonical=info.canonicalFilePath();
-                        if(canonical.isEmpty()) continue;
+                        if(canonical.isEmpty() || info.isSymLink()) return QPair<bool,QStringList>(false,{});
+                        ++selectedCount;
+                        if(candidate.kind==QStringLiteral("Regenerable thumbnails") ||
+                            candidate.kind==QStringLiteral("Miniaturas regenerables")) {
+                            // User-owned regenerable cache files do not need a
+                            // system-wide open-file scan; path and ownership are
+                            // checked again immediately before deletion.
+                            if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
+                                !info.isFile() || info.ownerId()!=thumbnailOwner)
+                                return QPair<bool,QStringList>(false,{});
+                            continue;
+                        }
                         if(candidate.kind==QStringLiteral("Recovery data") ||
                             candidate.kind==QStringLiteral("Datos de recuperación")) {
-                            selectedPaths<<canonical;
+                            pathsToCheck<<canonical;
                             QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
                                 QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
-                            bool unsafe=false;
                             while(nested.hasNext()) {
-                                const QString nestedPath=nested.next();
-                                const QFileInfo nestedInfo=nested.fileInfo();
-                                if(nestedInfo.isSymLink() || !nestedInfo.isFile()) {
-                                    unsafe=true;
-                                    break;
-                                }
+                                const QFileInfo nestedInfo=nested.nextFileInfo();
+                                if(nestedInfo.isSymLink() || !nestedInfo.isFile())
+                                    return QPair<bool,QStringList>(false,{});
                                 const QString nestedCanonical=nestedInfo.canonicalFilePath();
-                                if(nestedCanonical.isEmpty()) {
-                                    unsafe=true;
-                                    break;
-                                }
-                                selectedPaths<<nestedCanonical;
+                                if(nestedCanonical.isEmpty())
+                                    return QPair<bool,QStringList>(false,{});
+                                pathsToCheck<<nestedCanonical;
                             }
-                            if(unsafe) return QPair<bool,QStringList>(false,{});
                         } else {
-                            selectedPaths<<canonical;
+                            pathsToCheck<<canonical;
                         }
                     }
-                    if(selectedPaths.isEmpty()) return QPair<bool,QStringList>(false,{});
-                    // FreeBSD restricts procstat file-descriptor inspection to the
-                    // process owner or superuser. A non-root scan cannot prove that
-                    // files are unused by other users, so fail closed.
+                    if(selectedCount==0) return QPair<bool,QStringList>(false,{});
+                    if(pathsToCheck.isEmpty()) return QPair<bool,QStringList>(true,{});
+                    // System temporary and recovery paths require root so fstat
+                    // can inspect processes belonging to every user.
                     if(geteuid()!=0) return QPair<bool,QStringList>(false,{});
                     const QString fstat=QStandardPaths::findExecutable(
                         QStringLiteral("fstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
                     if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{});
                     QStringList busy;
-                    // Check each pathname separately: fstat emits rows for the
-                    // requested vnode, so a busy result must not taint every
-                    // other selected thumbnail.
-                    for(const QString &path:selectedPaths) {
+                    for(const QString &path:pathsToCheck) {
                         QProcess process;
                         process.start(fstat,{QStringLiteral("-m"),path});
                         if(!process.waitForStarted(2000) || !process.waitForFinished(10000) ||
@@ -5946,7 +5951,7 @@ class AirBotzDashboard final : public QMainWindow {
                         const QString errors=QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
                         if(!errors.isEmpty()) return QPair<bool,QStringList>(false,{});
                         const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
-                        const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                        const QStringList lines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
                         if(lines.isEmpty()) return QPair<bool,QStringList>(false,{});
                         if(lines.size()>1) busy<<path;
                     }
@@ -5955,10 +5960,16 @@ class AirBotzDashboard final : public QMainWindow {
                 QObject::connect(checkOpen,&QPushButton::clicked,dialog,
                     [table,candidates,canonicalRoot,removeThumbs,usageStatus,tr,inspectSelected]() {
                         int selected=0;
+                        bool needsRoot=false;
                         for(int row=0;row<table->rowCount();++row) {
                             const QTableWidgetItem *item=table->item(row,0);
-                            if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
-                                item->checkState()==Qt::Checked) ++selected;
+                            if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                item->checkState()!=Qt::Checked) continue;
+                            ++selected;
+                            const QString kind=candidates.at(row).kind;
+                            if(kind!=QStringLiteral("Regenerable thumbnails") &&
+                                kind!=QStringLiteral("Miniaturas regenerables"))
+                                needsRoot=true;
                         }
                         removeThumbs->setEnabled(false);
                         if(selected==0) {
@@ -5970,6 +5981,12 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr(
                                 "Se requieren privilegios de root para comprobar todos los procesos con fstat. Cierra AirBotz y vuelve a abrirlo con sudo; no se eliminará nada.",
                                 "Root privileges are required for fstat to inspect all processes. Close AirBotz and reopen it with sudo; nothing will be deleted."));
+                            return;
+                        }
+                        if(needsRoot && geteuid()!=0) {
+                            usageStatus->setText(tr(
+                                "Los temporales del sistema y los datos de recuperación requieren root para comprobar todos los procesos. Las miniaturas de tu usuario no necesitan esa comprobación.",
+                                "System temporary files and recovery data require root to inspect all processes. Your own thumbnail cache does not need that check."));
                             return;
                         }
                         const auto result=inspectSelected();
