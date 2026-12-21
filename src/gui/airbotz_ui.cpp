@@ -5768,17 +5768,80 @@ class AirBotzDashboard final : public QMainWindow {
                 details->setWordWrap(true);
                 box->addWidget(details);
                 auto *buttons=new QDialogButtonBox(dialog);
+                auto *checkOpen=buttons->addButton(
+                    tr("Comprobar uso","Check active use"),QDialogButtonBox::ActionRole);
                 auto *removeThumbs=buttons->addButton(
                     tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
                     QDialogButtonBox::DestructiveRole);
                 removeThumbs->setEnabled(false);
-                removeThumbs->setToolTip(tr(
-                    "La eliminación se habilitará cuando esté disponible la comprobación de archivos en uso.",
-                    "Deletion will be enabled once active-file checks are available."));
+                auto *usageStatus=label(tr(
+                    "Selecciona archivos y comprueba si algún proceso los tiene abiertos.",
+                    "Select files and check whether any process has them open."),
+                    "font-size:10px;color:#64748b;");
+                box->addWidget(usageStatus);
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
+                const auto inspectSelected=[dialog,table,candidates]() {
+                    QStringList selectedPaths;
+                    for(int row=0;row<candidates.size();++row) {
+                        const QTableWidgetItem *item=table->item(row,0);
+                        if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                            item->checkState()!=Qt::Checked) continue;
+                        const QString canonical=QFileInfo(candidates.at(row).path).canonicalFilePath();
+                        if(!canonical.isEmpty()) selectedPaths<<canonical;
+                    }
+                    if(selectedPaths.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    const QString procstat=QStandardPaths::findExecutable(
+                        QStringLiteral("procstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
+                    if(procstat.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    QProcess process;
+                    process.start(procstat,{QStringLiteral("-f"),QStringLiteral("-a")});
+                    if(!process.waitForStarted(2000) || !process.waitForFinished(10000) ||
+                        process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0)
+                        return QPair<bool,QStringList>(false,{});
+                    const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
+                    QStringList busy;
+                    for(const QString &path:selectedPaths)
+                        for(const QString &line:output.split(QLatin1Char('\\n')))
+                            if(line.contains(path)) { busy<<path; break; }
+                    return QPair<bool,QStringList>(true,busy);
+                };
+                QObject::connect(checkOpen,&QPushButton::clicked,dialog,
+                    [table,candidates,canonicalRoot,removeThumbs,usageStatus,tr,inspectSelected]() {
+                        int selected=0;
+                        for(int row=0;row<table->rowCount();++row) {
+                            const QTableWidgetItem *item=table->item(row,0);
+                            if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
+                                item->checkState()==Qt::Checked) ++selected;
+                        }
+                        removeThumbs->setEnabled(false);
+                        if(selected==0 || canonicalRoot.isEmpty()) {
+                            usageStatus->setText(tr("No hay archivos seleccionados válidos.",
+                                "No valid files are selected."));
+                            return;
+                        }
+                        const auto result=inspectSelected();
+                        if(!result.first) {
+                            usageStatus->setText(tr("No se pudo verificar procstat. Por seguridad, la eliminación permanece bloqueada.",
+                                "Could not verify procstat. Deletion remains blocked for safety."));
+                        } else if(!result.second.isEmpty()) {
+                            usageStatus->setText(tr("Archivos en uso detectados: %1. Desmarca esos archivos para continuar.",
+                                "Files currently in use: %1. Uncheck those files to continue.").arg(result.second.size()));
+                        } else {
+                            usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los archivos seleccionados.",
+                                "Check passed: no active use was detected for the selected files."));
+                            removeThumbs->setEnabled(true);
+                        }
+                    });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
-                    [dialog,candidates,canonicalRoot,tr,table]() {
+                    [dialog,candidates,canonicalRoot,tr,table,inspectSelected,removeThumbs,usageStatus]() {
+                        const auto usage=inspectSelected();
+                        if(!usage.first || !usage.second.isEmpty()) {
+                            removeThumbs->setEnabled(false);
+                            usageStatus->setText(tr("La comprobación de uso no ha pasado. No se eliminará ningún archivo.",
+                                "The active-use check did not pass. No files will be deleted."));
+                            return;
+                        }
                         int selectedCount=0;
                         for(int row=0;row<table->rowCount();++row) {
                             const QTableWidgetItem *item=table->item(row,0);
@@ -5787,11 +5850,18 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         if(selectedCount==0) return;
                         const QString prompt=tr(
-                            "Se eliminarán únicamente los %1 archivos de miniaturas que has marcado y que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Los demás elementos no se tocarán. Esta acción no se puede deshacer. ¿Continuar?",
-                            "Only the %1 thumbnail files you selected that remain regular, owned by your user and older than 30 days will be deleted. Other items will not be touched. This cannot be undone. Continue?").arg(selectedCount);
+                            "Se eliminarán únicamente los %1 archivos de miniaturas marcados que superen de nuevo las comprobaciones de ruta, propietario, antigüedad y uso activo. Esta acción no se puede deshacer. ¿Continuar?",
+                            "Only the %1 selected thumbnail files that pass the path, owner, age and active-use checks again will be deleted. This cannot be undone. Continue?").arg(selectedCount);
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
+                        const auto finalUsage=inspectSelected();
+                        if(!finalUsage.first || !finalUsage.second.isEmpty()) {
+                            removeThumbs->setEnabled(false);
+                            usageStatus->setText(tr("El estado de uso ha cambiado o no se pudo verificar. No se eliminó ningún archivo.",
+                                "Active-use status changed or could not be verified. No files were deleted."));
+                            return;
+                        }
                         int removed=0,skippedCount=0;
                         const QDateTime cutoff=QDateTime::currentDateTime().addDays(-30);
                         for(int row=0;row<candidates.size();++row) {
@@ -5799,10 +5869,6 @@ class AirBotzDashboard final : public QMainWindow {
                             if(!selection || !selection->flags().testFlag(Qt::ItemIsUserCheckable) ||
                                 selection->checkState()!=Qt::Checked) continue;
                             const Candidate &candidate=candidates.at(row);
-                            if(candidate.kind!=QStringLiteral("Regenerable thumbnails") &&
-                                candidate.kind!=QStringLiteral("Miniaturas regenerables")) {
-                                ++skippedCount; continue;
-                            }
                             const QFileInfo info(candidate.path);
                             const QString canonical=info.canonicalFilePath();
                             const QString prefix=canonicalRoot.endsWith(QDir::separator())?
@@ -5810,15 +5876,14 @@ class AirBotzDashboard final : public QMainWindow {
                             if(canonicalRoot.isEmpty() || canonical.isEmpty() ||
                                 !canonical.startsWith(prefix) || info.isSymLink() ||
                                 !info.isFile() || info.ownerId()!=static_cast<uint>(getuid()) ||
-                                info.lastModified()>cutoff ||
-                                !QFile::remove(candidate.path)) {
+                                info.lastModified()>cutoff || !QFile::remove(candidate.path)) {
                                 ++skippedCount; continue;
                             }
                             ++removed;
                         }
                         QMessageBox::information(dialog,tr("Limpieza completada","Cleanup completed"),
-                            tr("Archivos eliminados: %1\nElementos omitidos: %2",
-                                "Files deleted: %1\nItems skipped: %2").arg(removed).arg(skippedCount));
+                            tr("Archivos eliminados: %1\\nElementos omitidos: %2",
+                                "Files deleted: %1\\nItems skipped: %2").arg(removed).arg(skippedCount));
                         dialog->accept();
                     });
                 box->addWidget(buttons);
