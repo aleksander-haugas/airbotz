@@ -5781,6 +5781,14 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(usageStatus);
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
+                QObject::connect(table,&QTableWidget::itemChanged,dialog,
+                    [removeThumbs,usageStatus,tr](QTableWidgetItem *item) {
+                        if(item && item->column()==0) {
+                            removeThumbs->setEnabled(false);
+                            usageStatus->setText(tr("La selección ha cambiado. Vuelve a comprobar el uso antes de eliminar.",
+                                "Selection changed. Check active use again before deleting."));
+                        }
+                    });
                 const auto inspectSelected=[dialog,table,candidates]() {
                     QStringList selectedPaths;
                     for(int row=0;row<candidates.size();++row) {
