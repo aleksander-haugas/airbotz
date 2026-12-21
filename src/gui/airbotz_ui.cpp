@@ -5694,7 +5694,7 @@ class AirBotzDashboard final : public QMainWindow {
             layout->addLayout(actions);
             auto *analysisNote=label(tr(
                 "El análisis inicial es de solo lectura. Comprueba temporales antiguos y caché de miniaturas; la eliminación seguirá bloqueada hasta validar uso activo, permisos y dependencias.",
-                "The initial scan is read-only. It checks old temporary files and thumbnail cache; deletion remains disabled until active use, permissions and dependencies are validated."),
+                "The initial scan is read-only. It checks temporary files, persistent temporary files in /var/tmp and thumbnail cache; /var/tmp candidates cannot be selected for deletion."),
                 "font-size:10px;color:#64748b;");
             analysisNote->setWordWrap(true);
             layout->addWidget(analysisNote);
@@ -5724,6 +5724,8 @@ class AirBotzDashboard final : public QMainWindow {
                 if(selected.contains("thumbnails"))
                     addTree(QDir::homePath()+QStringLiteral("/.cache/thumbnails"),
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
+                if(selected.contains("var_tmp"))
+                    addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
 
                 auto *dialog=new QDialog(this);
                 dialog->setWindowTitle(tr("Resultado del análisis de limpieza","Cleanup scan results"));
