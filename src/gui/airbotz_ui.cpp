@@ -322,6 +322,44 @@ static QPushButton *navButton(const QString &text, bool active = false) {
     b->setProperty("nav", true);
     return b;
 }
+class ResponsiveCleanupGrid final : public QWidget {
+    QGridLayout *grid_ = nullptr;
+    QVector<QWidget*> cards_;
+    int columns_ = 0;
+
+    void reflow() {
+        const int nextColumns = width() >= 760 ? 2 : 1;
+        if(nextColumns == columns_ && !cards_.isEmpty()) return;
+        columns_ = nextColumns;
+        while(QLayoutItem *item = grid_->takeAt(0)) {
+            delete item;
+        }
+        for(int i=0;i<cards_.size();++i)
+            grid_->addWidget(cards_.at(i),i/columns_,i%columns_,Qt::AlignTop);
+        grid_->setColumnStretch(0,1);
+        if(columns_==2) grid_->setColumnStretch(1,1);
+        grid_->setRowStretch((cards_.size()+columns_-1)/columns_,1);
+    }
+
+public:
+    explicit ResponsiveCleanupGrid(QWidget *parent=nullptr) : QWidget(parent) {
+        grid_=new QGridLayout(this);
+        grid_->setContentsMargins(0,0,2,0);
+        grid_->setHorizontalSpacing(10);
+        grid_->setVerticalSpacing(10);
+    }
+
+    void addCard(QWidget *card) {
+        cards_.append(card);
+        reflow();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        reflow();
+    }
+};
 class AirBotzDashboard final : public QMainWindow {
     enum PageIndex { PageHome=0, PageNetworkFirewall=1, PageSecurity=2, PageProtection=3, PageServices=4, PageLogs=5, PageSettings=6 };
     QStackedWidget *pages{};
@@ -5544,14 +5582,7 @@ class AirBotzDashboard final : public QMainWindow {
             categoryScroll->setFrameShape(QFrame::NoFrame);
             categoryScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             categoryScroll->setMinimumHeight(190);
-            auto *categoryContent=new QWidget;
-            auto *categoryLayout=new QGridLayout(categoryContent);
-            categoryLayout->setContentsMargins(0,0,2,0);
-            categoryLayout->setHorizontalSpacing(10);
-            categoryLayout->setVerticalSpacing(10);
-            categoryLayout->setColumnStretch(0,1);
-            categoryLayout->setColumnStretch(1,1);
-            int categoryIndex=0;
+            auto *categoryContent=new ResponsiveCleanupGrid;
             for(const auto &category:categories) {
                 auto *card=panel();
                 auto *cardLayout=new QVBoxLayout(card);
@@ -5585,12 +5616,8 @@ class AirBotzDashboard final : public QMainWindow {
                 QObject::connect(header,&QPushButton::toggled,body,&QWidget::setVisible);
                 QObject::connect(header,&QPushButton::toggled,detail,&QWidget::setHidden);
                 cardLayout->addWidget(body);
-                const int categoryRow=categoryIndex/2;
-                const int categoryColumn=categoryIndex%2;
-                categoryLayout->addWidget(card,categoryRow,categoryColumn,Qt::AlignTop);
-                ++categoryIndex;
+                static_cast<ResponsiveCleanupGrid*>(categoryContent)->addCard(card);
             }
-            categoryLayout->setRowStretch((categoryIndex+1)/2,1);
             categoryScroll->setWidget(categoryContent);
             layout->addWidget(categoryScroll,1);
 
