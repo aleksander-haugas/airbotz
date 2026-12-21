@@ -5792,7 +5792,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Temporary") ||
                         candidate.kind==QStringLiteral("Temporal") ||
                         candidate.kind==QStringLiteral("Recovery data") ||
-                        candidate.kind==QStringLiteral("Datos de recuperación");
+                        candidate.kind==QStringLiteral("Datos de recuperación") ||
+                        candidate.kind==QStringLiteral("Empty directory") ||
+                        candidate.kind==QStringLiteral("Directorio vacío");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -5887,6 +5889,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(canonical.isEmpty()) continue;
                         if(candidate.kind==QStringLiteral("Recovery data") ||
                             candidate.kind==QStringLiteral("Datos de recuperación")) {
+                            selectedPaths<<canonical;
                             QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
                                 QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
                             bool unsafe=false;
@@ -5952,8 +5955,8 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         const auto result=inspectSelected();
                         if(!result.first) {
-                            usageStatus->setText(tr("No se pudo verificar procstat. Por seguridad, la eliminación permanece bloqueada.",
-                                "Could not verify procstat. Deletion remains blocked for safety."));
+                            usageStatus->setText(tr("No se pudo verificar fstat. Por seguridad, la eliminación permanece bloqueada.",
+                                "Could not verify fstat. Deletion remains blocked for safety."));
                         } else if(!result.second.isEmpty()) {
                             for(int row=0;row<candidates.size();++row) {
                                 QTableWidgetItem *item=table->item(row,0);
@@ -6040,6 +6043,23 @@ class AirBotzDashboard final : public QMainWindow {
                                 }
                                 removed+=localRemoved;
                                 if(localSkipped || localRemoved==0) ++skippedCount;
+                                continue;
+                            }
+                            if(kind==QStringLiteral("Empty directory") ||
+                                kind==QStringLiteral("Directorio vacío")) {
+                                const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
+                                    tmpRoot:tmpRoot+QDir::separator();
+                                const QDateTime directoryCutoff=now.addDays(-7);
+                                const bool empty=info.isDir() &&
+                                    QDir(candidate.path).entryList(
+                                        QDir::AllEntries|QDir::NoDotAndDotDot|
+                                        QDir::Hidden|QDir::System).isEmpty();
+                                if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
+                                    !info.isDir() || info.lastModified()>directoryCutoff ||
+                                    !empty || !QDir().rmdir(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
                                 continue;
                             }
                             if(kind==QStringLiteral("Temporary") ||
