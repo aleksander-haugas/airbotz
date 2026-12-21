@@ -5769,7 +5769,7 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(details);
                 auto *buttons=new QDialogButtonBox(dialog);
                 auto *checkOpen=buttons->addButton(
-                    tr("Comprobar uso","Check active use"),QDialogButtonBox::ActionRole);
+                    tr("Comprobar uso (fstat)","Check active use (fstat)"),QDialogButtonBox::ActionRole);
                 auto *removeThumbs=buttons->addButton(
                     tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
                     QDialogButtonBox::DestructiveRole);
@@ -5803,19 +5803,26 @@ class AirBotzDashboard final : public QMainWindow {
                     // process owner or superuser. A non-root scan cannot prove that
                     // files are unused by other users, so fail closed.
                     if(geteuid()!=0) return QPair<bool,QStringList>(false,{});
-                    const QString procstat=QStandardPaths::findExecutable(
-                        QStringLiteral("procstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
-                    if(procstat.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    const QString fstat=QStandardPaths::findExecutable(
+                        QStringLiteral("fstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
+                    if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    QStringList arguments{QStringLiteral("-m"),QStringLiteral("-v")};
+                    arguments.append(selectedPaths);
                     QProcess process;
-                    process.start(procstat,{QStringLiteral("-f"),QStringLiteral("-a")});
+                    process.start(fstat,arguments);
                     if(!process.waitForStarted(2000) || !process.waitForFinished(10000) ||
                         process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0)
                         return QPair<bool,QStringList>(false,{});
+                    const QString errors=QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+                    if(!errors.isEmpty()) return QPair<bool,QStringList>(false,{});
                     const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
+                    const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                    if(lines.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    // fstat accepts exact file arguments and -m includes mmap files.
+                    // Any result row after the header means at least one selected
+                    // file is active; an empty/header-only result means none found.
                     QStringList busy;
-                    for(const QString &path:selectedPaths)
-                        for(const QString &line:output.split(QLatin1Char('\n')))
-                            if(line.contains(path)) { busy<<path; break; }
+                    if(lines.size()>1) busy=selectedPaths;
                     return QPair<bool,QStringList>(true,busy);
                 };
                 QObject::connect(checkOpen,&QPushButton::clicked,dialog,
