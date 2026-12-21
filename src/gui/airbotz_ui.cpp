@@ -5986,7 +5986,7 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
-                    [dialog,candidates,canonicalRoot,tr,table,inspectSelected,removeThumbs,usageStatus]() {
+                    [dialog,candidates,canonicalRoot,cleanupHome,tr,table,inspectSelected,removeThumbs,usageStatus]() {
                         const auto usage=inspectSelected();
                         if(!usage.first || !usage.second.isEmpty()) {
                             removeThumbs->setEnabled(false);
