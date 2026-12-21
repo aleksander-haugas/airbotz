@@ -5802,7 +5802,7 @@ class AirBotzDashboard final : public QMainWindow {
                     const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
                     QStringList busy;
                     for(const QString &path:selectedPaths)
-                        for(const QString &line:output.split(QLatin1Char('\\n')))
+                        for(const QString &line:output.split(QLatin1Char('\n')))
                             if(line.contains(path)) { busy<<path; break; }
                     return QPair<bool,QStringList>(true,busy);
                 };
@@ -5882,7 +5882,7 @@ class AirBotzDashboard final : public QMainWindow {
                             ++removed;
                         }
                         QMessageBox::information(dialog,tr("Limpieza completada","Cleanup completed"),
-                            tr("Archivos eliminados: %1\\nElementos omitidos: %2",
+                            tr("Archivos eliminados: %1\nElementos omitidos: %2",
                                 "Files deleted: %1\\nItems skipped: %2").arg(removed).arg(skippedCount));
                         dialog->accept();
                     });
