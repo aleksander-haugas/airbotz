@@ -5698,11 +5698,10 @@ class AirBotzDashboard final : public QMainWindow {
             analysisNote->setWordWrap(true);
             layout->addWidget(analysisNote);
             QObject::connect(analyze,&QPushButton::clicked,this,[this,state,tr](){
-                struct Candidate { QString path; QString kind; qint64 ageDays; };
+                struct Candidate { QString path; QString kind; QDateTime modified; };
                 QList<Candidate> candidates;
                 QStringList skipped;
-                const QDateTime now=QDateTime::currentDateTime();
-                const auto addTree=[&](const QString &root,const QString &kind,int minDays,bool directories){
+                const auto addTree=[&](const QString &root,const QString &kind,bool directories){
                     QDir base(root);
                     if(!base.exists()) { skipped<<root+tr(" (no disponible)"," (unavailable)"); return; }
                     QDirIterator it(root,directories?QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden:
@@ -5711,21 +5710,19 @@ class AirBotzDashboard final : public QMainWindow {
                         const QString path=it.next();
                         const QFileInfo info=it.fileInfo();
                         if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
-                        const qint64 age=info.lastModified().daysTo(now);
-                        if(age<minDays) continue;
                         if(directories && !QDir(path).entryList(
                             QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System).isEmpty()) continue;
-                        candidates.append({path,kind,age});
+                        candidates.append({path,kind,info.lastModified()});
                     }
                 };
                 const QSet<QString> selected=state->modeSelections.value(state->currentMode);
                 if(selected.contains("tmp_files"))
-                    addTree(QStringLiteral("/tmp"),tr("Temporal","Temporary"),7,false);
+                    addTree(QStringLiteral("/tmp"),tr("Temporal","Temporary"),false);
                 if(selected.contains("tmp_empty_dirs"))
-                    addTree(QStringLiteral("/tmp"),tr("Directorio vacío","Empty directory"),7,true);
+                    addTree(QStringLiteral("/tmp"),tr("Directorio vacío","Empty directory"),true);
                 if(selected.contains("thumbnails"))
                     addTree(QDir::homePath()+QStringLiteral("/.cache/thumbnails"),
-                        tr("Miniaturas regenerables","Regenerable thumbnails"),30,false);
+                        tr("Miniaturas regenerables","Regenerable thumbnails"),false);
 
                 auto *dialog=new QDialog(this);
                 dialog->setWindowTitle(tr("Resultado del análisis de limpieza","Cleanup scan results"));
@@ -5735,9 +5732,23 @@ class AirBotzDashboard final : public QMainWindow {
                     "Items found: %1. The scan has not deleted or modified any files.").arg(candidates.size()),
                     "font-weight:800;");
                 box->addWidget(summary);
+                auto *filterRow=new QHBoxLayout;
+                filterRow->addWidget(label(tr("Mostrar por fecha de modificación:","Filter by modification date:"),
+                    "font-size:10px;font-weight:700;color:#475569;"));
+                auto *dateFilter=new QComboBox(dialog);
+                dateFilter->addItem(tr("Todo","All"),"all");
+                dateFilter->addItem(tr("Última hora","Last hour"),"hour");
+                dateFilter->addItem(tr("Últimas 24 horas","Last 24 hours"),"24h");
+                dateFilter->addItem(tr("Hoy","Today"),"today");
+                dateFilter->addItem(tr("Últimos 7 días","Last 7 days"),"7d");
+                dateFilter->addItem(tr("Últimos 30 días","Last 30 days"),"30d");
+                dateFilter->addItem(tr("Últimos 90 días","Last 90 days"),"90d");
+                dateFilter->addItem(tr("Último año","Last year"),"year");
+                filterRow->addWidget(dateFilter,1);
+                box->addLayout(filterRow);
                 auto *table=new QTableWidget(dialog);
                 table->setColumnCount(4);
-                table->setHorizontalHeaderLabels({tr("Seleccionar","Select"),tr("Ruta","Path"),tr("Tipo","Type"),tr("Antigüedad (días)","Age (days)")});
+                table->setHorizontalHeaderLabels({tr("Seleccionar","Select"),tr("Ruta","Path"),tr("Tipo","Type"),tr("Última modificación","Last modified")});
                 table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
                 table->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
                 table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
@@ -5756,8 +5767,29 @@ class AirBotzDashboard final : public QMainWindow {
                     table->setItem(row,0,selection);
                     table->setItem(row,1,new QTableWidgetItem(candidate.path));
                     table->setItem(row,2,new QTableWidgetItem(candidate.kind));
-                    table->setItem(row,3,new QTableWidgetItem(QString::number(candidate.ageDays)));
+                    auto *modified=new QTableWidgetItem(candidate.modified.toString("yyyy-MM-dd HH:mm:ss"));
+                    modified->setData(Qt::UserRole,candidate.modified.toSecsSinceEpoch());
+                    table->setItem(row,3,modified);
                 }
+                QObject::connect(dateFilter,qOverload<int>(&QComboBox::currentIndexChanged),table,
+                    [dateFilter,table]() {
+                        const QString mode=dateFilter->currentData().toString();
+                        const QDateTime now=QDateTime::currentDateTime();
+                        QDateTime cutoff;
+                        if(mode=="hour") cutoff=now.addSecs(-3600);
+                        else if(mode=="24h") cutoff=now.addDays(-1);
+                        else if(mode=="today") cutoff=QDateTime(now.date(),QTime(0,0),now.timeZone());
+                        else if(mode=="7d") cutoff=now.addDays(-7);
+                        else if(mode=="30d") cutoff=now.addDays(-30);
+                        else if(mode=="90d") cutoff=now.addDays(-90);
+                        else if(mode=="year") cutoff=now.addYears(-1);
+                        for(int row=0;row<table->rowCount();++row) {
+                            const auto *item=table->item(row,3);
+                            const qint64 stamp=item?item->data(Qt::UserRole).toLongLong():0;
+                            const bool visible=mode=="all" || (stamp>0 && stamp>=cutoff.toSecsSinceEpoch());
+                            table->setRowHidden(row,!visible);
+                        }
+                    });
                 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
                 table->setSelectionBehavior(QAbstractItemView::SelectRows);
                 box->addWidget(table,1);
