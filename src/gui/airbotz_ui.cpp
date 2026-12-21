@@ -5736,16 +5736,25 @@ class AirBotzDashboard final : public QMainWindow {
                     "font-weight:800;");
                 box->addWidget(summary);
                 auto *table=new QTableWidget(dialog);
-                table->setColumnCount(3);
-                table->setHorizontalHeaderLabels({tr("Ruta","Path"),tr("Tipo","Type"),tr("Antigüedad (días)","Age (days)")});
-                table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
-                table->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+                table->setColumnCount(4);
+                table->setHorizontalHeaderLabels({tr("Seleccionar","Select"),tr("Ruta","Path"),tr("Tipo","Type"),tr("Antigüedad (días)","Age (days)")});
+                table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::ResizeToContents);
+                table->horizontalHeader()->setSectionResizeMode(1,QHeaderView::Stretch);
                 table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
+                table->horizontalHeader()->setSectionResizeMode(3,QHeaderView::ResizeToContents);
                 table->setRowCount(candidates.size());
                 for(int row=0;row<candidates.size();++row) {
-                    table->setItem(row,0,new QTableWidgetItem(candidates.at(row).path));
-                    table->setItem(row,1,new QTableWidgetItem(candidates.at(row).kind));
-                    table->setItem(row,2,new QTableWidgetItem(QString::number(candidates.at(row).ageDays)));
+                    const Candidate &candidate=candidates.at(row);
+                    auto *selection=new QTableWidgetItem;
+                    const bool selectable=candidate.kind==QStringLiteral("Regenerable thumbnails") ||
+                        candidate.kind==QStringLiteral("Miniaturas regenerables");
+                    selection->setFlags(selectable ?
+                        (Qt::ItemIsEnabled|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
+                    selection->setCheckState(Qt::Unchecked);
+                    table->setItem(row,0,selection);
+                    table->setItem(row,1,new QTableWidgetItem(candidate.path));
+                    table->setItem(row,2,new QTableWidgetItem(candidate.kind));
+                    table->setItem(row,3,new QTableWidgetItem(QString::number(candidate.ageDays)));
                 }
                 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
                 table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -5766,20 +5775,39 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *removeThumbs=buttons->addButton(
                     tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
                     QDialogButtonBox::DestructiveRole);
-                removeThumbs->setEnabled(hasThumbnails && !canonicalRoot.isEmpty());
+                removeThumbs->setEnabled(false);
+                QObject::connect(table,&QTableWidget::itemChanged,removeThumbs,[table,removeThumbs,canonicalRoot](QTableWidgetItem *) {
+                    int selected=0;
+                    for(int row=0;row<table->rowCount();++row) {
+                        const QTableWidgetItem *item=table->item(row,0);
+                        if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
+                            item->checkState()==Qt::Checked) ++selected;
+                    }
+                    removeThumbs->setEnabled(selected>0 && !canonicalRoot.isEmpty());
+                });
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
-                    [dialog,candidates,canonicalRoot,tr]() {
+                    [dialog,candidates,canonicalRoot,tr,table]() {
+                        int selectedCount=0;
+                        for(int row=0;row<table->rowCount();++row) {
+                            const QTableWidgetItem *item=table->item(row,0);
+                            if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
+                                item->checkState()==Qt::Checked) ++selectedCount;
+                        }
+                        if(selectedCount==0) return;
                         const QString prompt=tr(
-                            "Se eliminarán únicamente los archivos de miniaturas encontrados que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Los demás candidatos no se tocarán. Esta acción no se puede deshacer. ¿Continuar?",
-                            "Only discovered thumbnail files that remain regular, owned by your user and older than 30 days will be deleted. Other candidates will not be touched. This cannot be undone. Continue?");
+                            "Se eliminarán únicamente los %1 archivos de miniaturas que has marcado y que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Los demás elementos no se tocarán. Esta acción no se puede deshacer. ¿Continuar?",
+                            "Only the %1 thumbnail files you selected that remain regular, owned by your user and older than 30 days will be deleted. Other items will not be touched. This cannot be undone. Continue?").arg(selectedCount);
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
                         int removed=0,skippedCount=0;
                         const QDateTime cutoff=QDateTime::currentDateTime().addDays(-30);
                         for(int row=0;row<candidates.size();++row) {
+                            const QTableWidgetItem *selection=table->item(row,0);
+                            if(!selection || !selection->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                selection->checkState()!=Qt::Checked) continue;
                             const Candidate &candidate=candidates.at(row);
                             if(candidate.kind!=QStringLiteral("Regenerable thumbnails") &&
                                 candidate.kind!=QStringLiteral("Miniaturas regenerables")) {
