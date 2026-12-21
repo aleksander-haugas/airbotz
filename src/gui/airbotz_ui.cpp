@@ -5785,7 +5785,7 @@ class AirBotzDashboard final : public QMainWindow {
                     modified->setData(Qt::UserRole,candidate.modified.toSecsSinceEpoch());
                     table->setItem(row,3,modified);
                 }
-                const auto applyDateFilter=[dateFilter,customStart,customEnd,table,tr]() {
+                const auto applyDateFilter=[dateFilter,customStart,customEnd,table]() {
                     const QString mode=dateFilter->currentData().toString();
                     const QDateTime now=QDateTime::currentDateTime();
                     QDateTime cutoff;
