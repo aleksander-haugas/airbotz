@@ -5750,14 +5750,60 @@ class AirBotzDashboard final : public QMainWindow {
                 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
                 table->setSelectionBehavior(QAbstractItemView::SelectRows);
                 box->addWidget(table,1);
+                const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
+                const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
+                const bool thumbnailOnly=!candidates.isEmpty() &&
+                    std::all_of(candidates.cbegin(),candidates.cend(),[](const Candidate &c) {
+                        return c.kind==QStringLiteral("Regenerable thumbnails") ||
+                            c.kind==QStringLiteral("Miniaturas regenerables");
+                    });
                 auto *details=label(tr(
-                    "Pendiente: verificar archivos abiertos o en uso y confirmar el alcance de cada ruta. Por seguridad, todavía no se ofrece borrado.",
-                    "Pending: verify open or active files and confirm each path's scope. Deletion is not offered yet for safety."),
+                    "Solo se permite limpiar archivos de miniaturas dentro de la caché conocida, propiedad del usuario y con más de 30 días. Los temporales de /tmp siguen bloqueados hasta completar sus comprobaciones.",
+                    "Only thumbnail files inside the known cache, owned by this user and older than 30 days can be cleaned. /tmp items remain blocked pending further checks."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
-                auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close,dialog);
-                QObject::connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
+                auto *buttons=new QDialogButtonBox(dialog);
+                auto *removeThumbs=buttons->addButton(
+                    tr("Eliminar miniaturas seleccionadas","Delete selected thumbnails"),
+                    QDialogButtonBox::DestructiveRole);
+                removeThumbs->setEnabled(thumbnailOnly && !canonicalRoot.isEmpty());
+                auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
+                QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
+                QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
+                    [this,dialog,table,candidates,thumbnailRoot,canonicalRoot,tr]() {
+                        const QString prompt=tr(
+                            "Se eliminarán únicamente los archivos de miniaturas seleccionados que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Esta acción no se puede deshacer. ¿Continuar?",
+                            "Only selected thumbnail files that remain regular, owned by your user and older than 30 days will be deleted. This cannot be undone. Continue?");
+                        if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
+                            prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
+                            return;
+                        int removed=0,skippedCount=0;
+                        const QDateTime cutoff=QDateTime::currentDateTime().addDays(-30);
+                        for(int row=0;row<candidates.size();++row) {
+                            const Candidate &candidate=candidates.at(row);
+                            if(candidate.kind!=QStringLiteral("Regenerable thumbnails") &&
+                                candidate.kind!=QStringLiteral("Miniaturas regenerables")) {
+                                ++skippedCount; continue;
+                            }
+                            const QFileInfo info(candidate.path);
+                            const QString canonical=info.canonicalFilePath();
+                            const QString prefix=canonicalRoot.endsWith(QDir::separator())?
+                                canonicalRoot:canonicalRoot+QDir::separator();
+                            if(canonicalRoot.isEmpty() || canonical.isEmpty() ||
+                                !canonical.startsWith(prefix) || info.isSymLink() ||
+                                !info.isFile() || info.ownerId()!=static_cast<uint>(getuid()) ||
+                                info.lastModified()>cutoff ||
+                                !QFile::remove(candidate.path)) {
+                                ++skippedCount; continue;
+                            }
+                            ++removed;
+                        }
+                        QMessageBox::information(dialog,tr("Limpieza completada","Cleanup completed"),
+                            tr("Archivos eliminados: %1\nElementos omitidos: %2",
+                                "Files deleted: %1\nItems skipped: %2").arg(removed).arg(skippedCount));
+                        dialog->accept();
+                    });
                 box->addWidget(buttons);
                 dialog->exec();
                 dialog->deleteLater();
