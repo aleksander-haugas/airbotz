@@ -5951,7 +5951,7 @@ class AirBotzDashboard final : public QMainWindow {
                         const QString errors=QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
                         if(!errors.isEmpty()) return QPair<bool,QStringList>(false,{});
                         const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
-                        const QStringList lines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                        const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
                         if(lines.isEmpty()) return QPair<bool,QStringList>(false,{});
                         if(lines.size()>1) busy<<path;
                     }
