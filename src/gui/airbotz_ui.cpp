@@ -5770,7 +5770,7 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
-                    [this,dialog,table,candidates,thumbnailRoot,canonicalRoot,tr]() {
+                    [dialog,candidates,canonicalRoot,tr]() {
                         const QString prompt=tr(
                             "Se eliminarán únicamente los archivos de miniaturas encontrados que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Los demás candidatos no se tocarán. Esta acción no se puede deshacer. ¿Continuar?",
                             "Only discovered thumbnail files that remain regular, owned by your user and older than 30 days will be deleted. Other candidates will not be touched. This cannot be undone. Continue?");
