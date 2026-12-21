@@ -29,6 +29,8 @@
 #include <QFontDatabase>
 #include <functional>
 #include <unistd.h>
+#include <pwd.h>
+#include <cstdlib>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
@@ -5699,6 +5701,17 @@ class AirBotzDashboard final : public QMainWindow {
             analysisNote->setWordWrap(true);
             layout->addWidget(analysisNote);
             QObject::connect(analyze,&QPushButton::clicked,this,[this,state,tr](){
+                const QString cleanupHome=[](){
+                    if(geteuid()==0) {
+                        const char *sudoUser=std::getenv("SUDO_USER");
+                        if(sudoUser && *sudoUser) {
+                            struct passwd *entry=getpwnam(sudoUser);
+                            if(entry && entry->pw_dir && *entry->pw_dir)
+                                return QString::fromLocal8Bit(entry->pw_dir);
+                        }
+                    }
+                    return QDir::homePath();
+                }();
                 struct Candidate { QString path; QString kind; QDateTime modified; };
                 QList<Candidate> candidates;
                 QStringList skipped;
@@ -5722,7 +5735,7 @@ class AirBotzDashboard final : public QMainWindow {
                 if(selected.contains("tmp_empty_dirs"))
                     addTree(QStringLiteral("/tmp"),tr("Directorio vacío","Empty directory"),true);
                 if(selected.contains("thumbnails"))
-                    addTree(QDir::homePath()+QStringLiteral("/.cache/thumbnails"),
+                    addTree(cleanupHome+QStringLiteral("/.cache/thumbnails"),
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
@@ -5796,7 +5809,7 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Empty directory") ||
                         candidate.kind==QStringLiteral("Directorio vacío");
                     selection->setFlags(selectable ?
-                        (Qt::ItemIsEnabled|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
+                        (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
                     table->setItem(row,0,selection);
                     table->setItem(row,1,new QTableWidgetItem(candidate.path));
@@ -5847,7 +5860,7 @@ class AirBotzDashboard final : public QMainWindow {
                 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
                 table->setSelectionBehavior(QAbstractItemView::SelectRows);
                 box->addWidget(table,1);
-                const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
+                const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
                     "Marca individualmente miniaturas, temporales o datos de recuperación. La eliminación requiere una comprobación fstat correcta con privilegios de root; los directorios de recuperación se conservan.",
@@ -6077,7 +6090,7 @@ class AirBotzDashboard final : public QMainWindow {
                             const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
                                 canonicalRoot:canonicalRoot+QDir::separator();
                             if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
-                                !info.isFile() || info.ownerId()!=static_cast<uint>(getuid()) ||
+                                !info.isFile() || info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
                                 info.lastModified()>thumbnailCutoff || !QFile::remove(candidate.path)) {
                                 ++skippedCount; continue;
                             }
