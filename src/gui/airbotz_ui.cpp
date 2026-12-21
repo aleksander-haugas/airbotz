@@ -5789,7 +5789,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 "Selection changed. Check active use again before deleting."));
                         }
                     });
-                const auto inspectSelected=[dialog,table,candidates]() {
+                const auto inspectSelected=[table,candidates]() {
                     QStringList selectedPaths;
                     for(int row=0;row<candidates.size();++row) {
                         const QTableWidgetItem *item=table->item(row,0);
