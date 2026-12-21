@@ -5726,6 +5726,20 @@ class AirBotzDashboard final : public QMainWindow {
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
+                if(selected.contains("recovery_files")) {
+                    QDir recoveryRoot(QStringLiteral("/var/tmp"));
+                    const QFileInfoList entries=recoveryRoot.entryInfoList(
+                        QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System,QDir::Name);
+                    for(const QFileInfo &entry:entries) {
+                        const QString name=entry.fileName().toLower();
+                        if(entry.isSymLink() || !entry.isDir() ||
+                            (!name.contains(QStringLiteral("recover")) &&
+                             !name.contains(QStringLiteral("recovery")))) continue;
+                        if(candidates.size()<5000)
+                            candidates.append({entry.absoluteFilePath(),
+                                tr("Datos de recuperación","Recovery data"),entry.lastModified()});
+                    }
+                }
 
                 auto *dialog=new QDialog(this);
                 dialog->setWindowTitle(tr("Resultado del análisis de limpieza","Cleanup scan results"));
@@ -5776,7 +5790,9 @@ class AirBotzDashboard final : public QMainWindow {
                     const bool selectable=candidate.kind==QStringLiteral("Regenerable thumbnails") ||
                         candidate.kind==QStringLiteral("Miniaturas regenerables") ||
                         candidate.kind==QStringLiteral("Temporary") ||
-                        candidate.kind==QStringLiteral("Temporal");
+                        candidate.kind==QStringLiteral("Temporal") ||
+                        candidate.kind==QStringLiteral("Recovery data") ||
+                        candidate.kind==QStringLiteral("Datos de recuperación");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -5865,8 +5881,33 @@ class AirBotzDashboard final : public QMainWindow {
                         const QTableWidgetItem *item=table->item(row,0);
                         if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
                             item->checkState()!=Qt::Checked) continue;
-                        const QString canonical=QFileInfo(candidates.at(row).path).canonicalFilePath();
-                        if(!canonical.isEmpty()) selectedPaths<<canonical;
+                        const Candidate &candidate=candidates.at(row);
+                        const QFileInfo info(candidate.path);
+                        const QString canonical=info.canonicalFilePath();
+                        if(canonical.isEmpty()) continue;
+                        if(candidate.kind==QStringLiteral("Recovery data") ||
+                            candidate.kind==QStringLiteral("Datos de recuperación")) {
+                            QDirIterator nested(canonical,QDir::Files|QDir::NoDotAndDotDot|
+                                QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                            bool unsafe=false;
+                            while(nested.hasNext()) {
+                                const QString nestedPath=nested.next();
+                                const QFileInfo nestedInfo=nested.fileInfo();
+                                if(nestedInfo.isSymLink() || !nestedInfo.isFile()) {
+                                    unsafe=true;
+                                    break;
+                                }
+                                const QString nestedCanonical=nestedInfo.canonicalFilePath();
+                                if(nestedCanonical.isEmpty()) {
+                                    unsafe=true;
+                                    break;
+                                }
+                                selectedPaths<<nestedCanonical;
+                            }
+                            if(unsafe) return QPair<bool,QStringList>(false,{});
+                        } else {
+                            selectedPaths<<canonical;
+                        }
                     }
                     if(selectedPaths.isEmpty()) return QPair<bool,QStringList>(false,{});
                     // FreeBSD restricts procstat file-descriptor inspection to the
@@ -5940,8 +5981,20 @@ class AirBotzDashboard final : public QMainWindow {
                                     "Check passed: no active use was detected in the selected thumbnails."));
                                 removeThumbs->setEnabled(true);
                             } else {
-                                usageStatus->setText(tr("Comprobación fstat correcta para los archivos seleccionados de /tmp. La eliminación de /tmp sigue deshabilitada.",
-                                    "fstat check passed for the selected /tmp files. Deletion of /tmp items remains disabled."));
+                                bool recoverySelected=false;
+                                for(int row=0;row<candidates.size();++row) {
+                                    const QTableWidgetItem *item=table->item(row,0);
+                                    if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                        item->checkState()!=Qt::Checked) continue;
+                                    const QString &kind=candidates.at(row).kind;
+                                    if(kind==QStringLiteral("Recovery data") ||
+                                        kind==QStringLiteral("Datos de recuperación")) recoverySelected=true;
+                                }
+                                usageStatus->setText(recoverySelected ?
+                                    tr("Comprobación fstat correcta: no se detectó uso activo en el contenido de recuperación. La eliminación aún no está habilitada.",
+                                        "fstat check passed: no active use was detected in recovery contents. Deletion is not enabled yet.") :
+                                    tr("Comprobación fstat correcta para los archivos seleccionados de /tmp. La eliminación de /tmp sigue deshabilitada.",
+                                        "fstat check passed for the selected /tmp files. Deletion of /tmp items remains disabled."));
                                 removeThumbs->setEnabled(false);
                             }
                         }
