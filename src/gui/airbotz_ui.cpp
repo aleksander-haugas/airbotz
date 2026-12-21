@@ -5686,13 +5686,82 @@ class AirBotzDashboard final : public QMainWindow {
             auto *actions=new QHBoxLayout;
             auto *analyze=new QPushButton(tr("Analizar selección","Analyze selection"));
             auto *clean=new QPushButton(tr("Limpiar seleccionados","Clean selected"));
-            analyze->setEnabled(false);
+            analyze->setEnabled(true);
             clean->setEnabled(false);
             actions->addWidget(analyze);
             actions->addWidget(clean);
             layout->addLayout(actions);
-            addNote(layout,tr("Configuración visual en esta fase: el análisis y la eliminación todavía no están conectados. No se ejecutan comandos ni se modifican archivos.",
-                "Configuration layout in this phase: analysis and deletion are not connected yet. No commands are run and no files are modified."));
+            auto *analysisNote=label(tr(
+                "El análisis inicial es de solo lectura. Comprueba temporales antiguos y caché de miniaturas; la eliminación seguirá bloqueada hasta validar uso activo, permisos y dependencias.",
+                "The initial scan is read-only. It checks old temporary files and thumbnail cache; deletion remains disabled until active use, permissions and dependencies are validated."),
+                "font-size:10px;color:#64748b;");
+            analysisNote->setWordWrap(true);
+            layout->addWidget(analysisNote);
+            QObject::connect(analyze,&QPushButton::clicked,this,[this,state,tr](){
+                struct Candidate { QString path; QString kind; qint64 ageDays; };
+                QList<Candidate> candidates;
+                QStringList skipped;
+                const QDateTime now=QDateTime::currentDateTime();
+                const auto addTree=[&](const QString &root,const QString &kind,int minDays,bool directories){
+                    QDir base(root);
+                    if(!base.exists()) { skipped<<root+tr(" (no disponible)"," (unavailable)"); return; }
+                    QDirIterator it(root,directories?QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden:
+                        QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDirIterator::Subdirectories);
+                    while(it.hasNext() && candidates.size()<5000) {
+                        const QString path=it.next();
+                        const QFileInfo info=it.fileInfo();
+                        if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
+                        const qint64 age=info.lastModified().daysTo(now);
+                        if(age<minDays) continue;
+                        if(directories && !QDir(path).entryList(
+                            QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System).isEmpty()) continue;
+                        candidates.append({path,kind,age});
+                    }
+                };
+                const QSet<QString> selected=state->modeSelections.value(state->currentMode);
+                if(selected.contains("tmp_files"))
+                    addTree(QStringLiteral("/tmp"),tr("Temporal","Temporary"),7,false);
+                if(selected.contains("tmp_empty_dirs"))
+                    addTree(QStringLiteral("/tmp"),tr("Directorio vacío","Empty directory"),7,true);
+                if(selected.contains("thumbnails"))
+                    addTree(QDir::homePath()+QStringLiteral("/.cache/thumbnails"),
+                        tr("Miniaturas regenerables","Regenerable thumbnails"),30,false);
+
+                auto *dialog=new QDialog(this);
+                dialog->setWindowTitle(tr("Resultado del análisis de limpieza","Cleanup scan results"));
+                dialog->resize(900,520);
+                auto *box=new QVBoxLayout(dialog);
+                auto *summary=label(tr("Elementos encontrados: %1. El análisis no ha eliminado ni modificado ningún archivo.",
+                    "Items found: %1. The scan has not deleted or modified any files.").arg(candidates.size()),
+                    "font-weight:800;");
+                box->addWidget(summary);
+                auto *table=new QTableWidget(dialog);
+                table->setColumnCount(3);
+                table->setHorizontalHeaderLabels({tr("Ruta","Path"),tr("Tipo","Type"),tr("Antigüedad (días)","Age (days)")});
+                table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
+                table->horizontalHeader()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+                table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::ResizeToContents);
+                table->setRowCount(candidates.size());
+                for(int row=0;row<candidates.size();++row) {
+                    table->setItem(row,0,new QTableWidgetItem(candidates.at(row).path));
+                    table->setItem(row,1,new QTableWidgetItem(candidates.at(row).kind));
+                    table->setItem(row,2,new QTableWidgetItem(QString::number(candidates.at(row).ageDays)));
+                }
+                table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+                table->setSelectionBehavior(QAbstractItemView::SelectRows);
+                box->addWidget(table,1);
+                auto *details=label(tr(
+                    "Pendiente: verificar archivos abiertos o en uso y confirmar el alcance de cada ruta. Por seguridad, todavía no se ofrece borrado.",
+                    "Pending: verify open or active files and confirm each path's scope. Deletion is not offered yet for safety."),
+                    "font-size:10px;color:#64748b;");
+                details->setWordWrap(true);
+                box->addWidget(details);
+                auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close,dialog);
+                QObject::connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
+                box->addWidget(buttons);
+                dialog->exec();
+                dialog->deleteLater();
+            });
             tabs->addTab(tab.first,tabIcon(QStyle::SP_DriveNetIcon,QColor("#0f766e")),uiText("protection.module.cleanup"));
         }
         // PRIVACIDAD
