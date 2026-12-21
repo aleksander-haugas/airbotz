@@ -5752,11 +5752,10 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(table,1);
                 const QString thumbnailRoot=QDir::homePath()+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
-                const bool thumbnailOnly=!candidates.isEmpty() &&
-                    std::all_of(candidates.cbegin(),candidates.cend(),[](const Candidate &c) {
-                        return c.kind==QStringLiteral("Regenerable thumbnails") ||
-                            c.kind==QStringLiteral("Miniaturas regenerables");
-                    });
+                const bool hasThumbnails=std::any_of(candidates.cbegin(),candidates.cend(),[](const Candidate &c) {
+                    return c.kind==QStringLiteral("Regenerable thumbnails") ||
+                        c.kind==QStringLiteral("Miniaturas regenerables");
+                });
                 auto *details=label(tr(
                     "Solo se permite limpiar archivos de miniaturas dentro de la caché conocida, propiedad del usuario y con más de 30 días. Los temporales de /tmp siguen bloqueados hasta completar sus comprobaciones.",
                     "Only thumbnail files inside the known cache, owned by this user and older than 30 days can be cleaned. /tmp items remain blocked pending further checks."),
@@ -5765,16 +5764,16 @@ class AirBotzDashboard final : public QMainWindow {
                 box->addWidget(details);
                 auto *buttons=new QDialogButtonBox(dialog);
                 auto *removeThumbs=buttons->addButton(
-                    tr("Eliminar miniaturas seleccionadas","Delete selected thumbnails"),
+                    tr("Eliminar miniaturas antiguas","Delete old thumbnails"),
                     QDialogButtonBox::DestructiveRole);
-                removeThumbs->setEnabled(thumbnailOnly && !canonicalRoot.isEmpty());
+                removeThumbs->setEnabled(hasThumbnails && !canonicalRoot.isEmpty());
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
                     [this,dialog,table,candidates,thumbnailRoot,canonicalRoot,tr]() {
                         const QString prompt=tr(
-                            "Se eliminarán únicamente los archivos de miniaturas seleccionados que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Esta acción no se puede deshacer. ¿Continuar?",
-                            "Only selected thumbnail files that remain regular, owned by your user and older than 30 days will be deleted. This cannot be undone. Continue?");
+                            "Se eliminarán únicamente los archivos de miniaturas encontrados que sigan siendo regulares, pertenezcan a tu usuario y tengan más de 30 días. Los demás candidatos no se tocarán. Esta acción no se puede deshacer. ¿Continuar?",
+                            "Only discovered thumbnail files that remain regular, owned by your user and older than 30 days will be deleted. Other candidates will not be touched. This cannot be undone. Continue?");
                         if(QMessageBox::warning(dialog,tr("Confirmar limpieza","Confirm cleanup"),
                             prompt,QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)!=QMessageBox::Yes)
                             return;
