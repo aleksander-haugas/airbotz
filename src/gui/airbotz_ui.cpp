@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDateEdit>
 #include <QSettings>
 #include <QTimeZone>
 #include <QLocalSocket>
@@ -5744,7 +5745,20 @@ class AirBotzDashboard final : public QMainWindow {
                 dateFilter->addItem(tr("Últimos 30 días","Last 30 days"),"30d");
                 dateFilter->addItem(tr("Últimos 90 días","Last 90 days"),"90d");
                 dateFilter->addItem(tr("Último año","Last year"),"year");
+                dateFilter->addItem(tr("Intervalo personalizado","Custom range"),"custom");
                 filterRow->addWidget(dateFilter,1);
+                auto *customStart=new QDateEdit(QDate::currentDate().addDays(-7),dialog);
+                auto *customEnd=new QDateEdit(QDate::currentDate(),dialog);
+                customStart->setCalendarPopup(true);
+                customEnd->setCalendarPopup(true);
+                customStart->setDisplayFormat("yyyy-MM-dd");
+                customEnd->setDisplayFormat("yyyy-MM-dd");
+                customStart->setToolTip(tr("Fecha inicial","Start date"));
+                customEnd->setToolTip(tr("Fecha final","End date"));
+                customStart->setVisible(false);
+                customEnd->setVisible(false);
+                filterRow->addWidget(customStart);
+                filterRow->addWidget(customEnd);
                 box->addLayout(filterRow);
                 auto *table=new QTableWidget(dialog);
                 table->setColumnCount(4);
@@ -5771,30 +5785,45 @@ class AirBotzDashboard final : public QMainWindow {
                     modified->setData(Qt::UserRole,candidate.modified.toSecsSinceEpoch());
                     table->setItem(row,3,modified);
                 }
-                QObject::connect(dateFilter,qOverload<int>(&QComboBox::currentIndexChanged),table,
-                    [dateFilter,table]() {
-                        const QString mode=dateFilter->currentData().toString();
-                        const QDateTime now=QDateTime::currentDateTime();
-                        QDateTime cutoff;
-                        if(mode=="hour") cutoff=now.addSecs(-3600);
-                        else if(mode=="24h") cutoff=now.addDays(-1);
-                        else if(mode=="today") cutoff=QDateTime(now.date(),QTime(0,0),now.timeZone());
-                        else if(mode=="7d") cutoff=now.addDays(-7);
-                        else if(mode=="30d") cutoff=now.addDays(-30);
-                        else if(mode=="90d") cutoff=now.addDays(-90);
-                        else if(mode=="year") cutoff=now.addYears(-1);
-                        for(int row=0;row<table->rowCount();++row) {
-                            const auto *item=table->item(row,3);
-                            const qint64 stamp=item?item->data(Qt::UserRole).toLongLong():0;
-                            const bool visible=mode=="all" || (stamp>0 && stamp>=cutoff.toSecsSinceEpoch());
-                            if(!visible) {
-                                QTableWidgetItem *selection=table->item(row,0);
-                                if(selection && selection->checkState()==Qt::Checked)
-                                    selection->setCheckState(Qt::Unchecked);
-                            }
-                            table->setRowHidden(row,!visible);
+                const auto applyDateFilter=[dateFilter,customStart,customEnd,table,tr]() {
+                    const QString mode=dateFilter->currentData().toString();
+                    const QDateTime now=QDateTime::currentDateTime();
+                    QDateTime cutoff;
+                    if(mode=="hour") cutoff=now.addSecs(-3600);
+                    else if(mode=="24h") cutoff=now.addDays(-1);
+                    else if(mode=="today") cutoff=QDateTime(now.date(),QTime(0,0),now.timeZone());
+                    else if(mode=="7d") cutoff=now.addDays(-7);
+                    else if(mode=="30d") cutoff=now.addDays(-30);
+                    else if(mode=="90d") cutoff=now.addDays(-90);
+                    else if(mode=="year") cutoff=now.addYears(-1);
+                    const bool custom=mode=="custom";
+                    customStart->setVisible(custom);
+                    customEnd->setVisible(custom);
+                    const QDateTime rangeStart(customStart->date(),QTime(0,0),now.timeZone());
+                    const QDateTime rangeEnd(customEnd->date().addDays(1),QTime(0,0),now.timeZone());
+                    for(int row=0;row<table->rowCount();++row) {
+                        const auto *item=table->item(row,3);
+                        const qint64 stamp=item?item->data(Qt::UserRole).toLongLong():0;
+                        bool visible=mode=="all";
+                        if(mode=="custom")
+                            visible=stamp>0 && customStart->date()<=customEnd->date() &&
+                                stamp>=rangeStart.toSecsSinceEpoch() && stamp<rangeEnd.toSecsSinceEpoch();
+                        else if(mode!="all")
+                            visible=stamp>0 && stamp>=cutoff.toSecsSinceEpoch();
+                        if(!visible) {
+                            QTableWidgetItem *selection=table->item(row,0);
+                            if(selection && selection->checkState()==Qt::Checked)
+                                selection->setCheckState(Qt::Unchecked);
                         }
-                    });
+                        table->setRowHidden(row,!visible);
+                    }
+                };
+                QObject::connect(dateFilter,qOverload<int>(&QComboBox::currentIndexChanged),table,
+                    [applyDateFilter](){applyDateFilter();});
+                QObject::connect(customStart,&QDateEdit::dateChanged,table,
+                    [applyDateFilter](){applyDateFilter();});
+                QObject::connect(customEnd,&QDateEdit::dateChanged,table,
+                    [applyDateFilter](){applyDateFilter();});
                 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
                 table->setSelectionBehavior(QAbstractItemView::SelectRows);
                 box->addWidget(table,1);
