@@ -5799,6 +5799,10 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!canonical.isEmpty()) selectedPaths<<canonical;
                     }
                     if(selectedPaths.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    // FreeBSD restricts procstat file-descriptor inspection to the
+                    // process owner or superuser. A non-root scan cannot prove that
+                    // files are unused by other users, so fail closed.
+                    if(geteuid()!=0) return QPair<bool,QStringList>(false,{});
                     const QString procstat=QStandardPaths::findExecutable(
                         QStringLiteral("procstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
                     if(procstat.isEmpty()) return QPair<bool,QStringList>(false,{});
