@@ -5539,8 +5539,14 @@ class AirBotzDashboard final : public QMainWindow {
                 for(const auto &task:category.tasks) advanced.insert(task.id);
             state->modeSelections.insert("advanced",advanced);
 
-            auto *categoryLayout=new QVBoxLayout;
-            categoryLayout->setContentsMargins(0,0,0,0);
+            auto *categoryScroll=new QScrollArea;
+            categoryScroll->setWidgetResizable(true);
+            categoryScroll->setFrameShape(QFrame::NoFrame);
+            categoryScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            categoryScroll->setMinimumHeight(190);
+            auto *categoryContent=new QWidget;
+            auto *categoryLayout=new QVBoxLayout(categoryContent);
+            categoryLayout->setContentsMargins(0,0,2,0);
             categoryLayout->setSpacing(8);
             for(const auto &category:categories) {
                 auto *card=panel();
@@ -5577,7 +5583,9 @@ class AirBotzDashboard final : public QMainWindow {
                 cardLayout->addWidget(body);
                 categoryLayout->addWidget(card);
             }
-            layout->addLayout(categoryLayout,1);
+            categoryLayout->addStretch(1);
+            categoryScroll->setWidget(categoryContent);
+            layout->addWidget(categoryScroll,1);
 
             auto *summary=panel();
             auto *summaryLayout=new QVBoxLayout(summary);
