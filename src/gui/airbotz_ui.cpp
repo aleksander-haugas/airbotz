@@ -5737,6 +5737,58 @@ class AirBotzDashboard final : public QMainWindow {
                 if(selected.contains("thumbnails"))
                     addTree(cleanupHome+QStringLiteral("/.cache/thumbnails"),
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
+                if(selected.contains("browser_http")) {
+                    struct BrowserProfileRoot { const char *root; bool firefox; };
+                    static const BrowserProfileRoot browserRoots[]={
+                        {".mozilla/firefox",true},
+                        {".librewolf",true},
+                        {".config/chromium",false},
+                        {".config/google-chrome",false}
+                    };
+                    QSet<QString> scannedCacheRoots;
+                    for(const auto &browser:browserRoots) {
+                        const QString profileRoot=cleanupHome+QStringLiteral("/")+
+                            QString::fromLatin1(browser.root);
+                        if(!QFileInfo(profileRoot).isDir()) continue;
+                        QList<QString> profiles;
+                        if(browser.firefox) {
+                            const QString iniPath=profileRoot+QStringLiteral("/profiles.ini");
+                            if(!QFileInfo::isFile(iniPath)) continue;
+                            QSettings ini(iniPath,QSettings::IniFormat);
+                            for(const QString &group:ini.childGroups()) {
+                                if(!group.startsWith("Profile",Qt::CaseInsensitive)) continue;
+                                ini.beginGroup(group);
+                                const QString path=ini.value("Path").toString().trimmed();
+                                const bool relative=ini.value("IsRelative",1).toInt()!=0;
+                                ini.endGroup();
+                                if(path.isEmpty()) continue;
+                                const QString profile=relative?QDir(profileRoot).filePath(path):path;
+                                if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
+                            }
+                        } else {
+                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject infoCache=doc.object().value("profile").toObject()
+                                .value("info_cache").toObject();
+                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                const QString profile=QDir(profileRoot).filePath(it.key());
+                                if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
+                            }
+                        }
+                        for(const QString &profile:profiles) {
+                            const QString cacheRoot=profile+(browser.firefox?
+                                QStringLiteral("/cache2/entries"):QStringLiteral("/Cache"));
+                            const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
+                            if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
+                            scannedCacheRoots.insert(canonical);
+                            addTree(canonical,tr("Caché HTTP del navegador (solo análisis)",
+                                "Browser HTTP cache (analysis only)"),false);
+                        }
+                    }
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
