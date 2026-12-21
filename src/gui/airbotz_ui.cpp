@@ -5787,6 +5787,11 @@ class AirBotzDashboard final : public QMainWindow {
                             const auto *item=table->item(row,3);
                             const qint64 stamp=item?item->data(Qt::UserRole).toLongLong():0;
                             const bool visible=mode=="all" || (stamp>0 && stamp>=cutoff.toSecsSinceEpoch());
+                            if(!visible) {
+                                QTableWidgetItem *selection=table->item(row,0);
+                                if(selection && selection->checkState()==Qt::Checked)
+                                    selection->setCheckState(Qt::Unchecked);
+                            }
                             table->setRowHidden(row,!visible);
                         }
                     });
