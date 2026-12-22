@@ -12415,10 +12415,10 @@ static int
 readonly_cleanup_distfile_fstat(const char *path, char *response,
                                 size_t response_size)
 {
-    struct stat path_st, opened_st;
+    struct stat path_st, final_st;
     char canonical[PATH_MAX], root[PATH_MAX];
     const char *roots[] = { "/usr/ports/distfiles", "/var/ports/distfiles" };
-    int fd = -1, pipefd[2] = { -1, -1 }, status = 0;
+    int pipefd[2] = { -1, -1 }, status = 0;
     pid_t child = -1;
     char output[8192];
     size_t used = 0;
@@ -12454,13 +12454,6 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
             (void)snprintf(response, response_size, "ERROR distfile path outside approved directories\n");
             return -1;
         }
-    }
-    fd = open(canonical, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0 || fstat(fd, &opened_st) != 0 ||
-        !S_ISREG(opened_st.st_mode) ||
-        opened_st.st_dev != path_st.st_dev || opened_st.st_ino != path_st.st_ino) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during validation\n");
-        goto out;
     }
     if (pipe(pipefd) != 0)
         goto out;
@@ -12538,9 +12531,9 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
         (void)snprintf(response, response_size, "ERROR fstat returned no data\n");
         goto out;
     }
-    if (lstat(path, &path_st) != 0 || fstat(fd, &opened_st) != 0 ||
-        path_st.st_dev != opened_st.st_dev || path_st.st_ino != opened_st.st_ino ||
-        !S_ISREG(path_st.st_mode) || S_ISLNK(path_st.st_mode)) {
+    if (lstat(path, &final_st) != 0 ||
+        !S_ISREG(final_st.st_mode) || S_ISLNK(final_st.st_mode) ||
+        path_st.st_dev != final_st.st_dev || path_st.st_ino != final_st.st_ino) {
         (void)snprintf(response, response_size, "ERROR distfile changed during fstat\n");
         goto out;
     }
@@ -12558,7 +12551,6 @@ out:
     }
     if (pipefd[0] >= 0) close(pipefd[0]);
     if (pipefd[1] >= 0) close(pipefd[1]);
-    if (fd >= 0) close(fd);
     return rc;
 }
 
