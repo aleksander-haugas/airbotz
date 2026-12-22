@@ -5829,7 +5829,7 @@ class AirBotzDashboard final : public QMainWindow {
                             pkgInfo.exitStatus()==QProcess::NormalExit && pkgInfo.exitCode()==0) {
                             const QString output=QString::fromLocal8Bit(pkgInfo.readAllStandardOutput());
                             const QRegularExpression cacheExpression(
-                                QStringLiteral("^\\s*CACHEDIR\\s*=\\s*\"([^\"]+)\""),
+                                QStringLiteral("^\\s*PKG_CACHEDIR\\s*=\\s*\"([^\"]+)\""),
                                 QRegularExpression::MultilineOption);
                             const auto match=cacheExpression.match(output);
                             if(match.hasMatch()) {
@@ -5868,8 +5868,8 @@ class AirBotzDashboard final : public QMainWindow {
                                         skipped<<tr("Inventario limitado a 5.000 archivos",
                                                     "Inventory limited to 5,000 files");
                                 } else {
-                                    skipped<<tr("La ruta CACHEDIR de pkg no es segura",
-                                                "pkg CACHEDIR path is not safe");
+                                    skipped<<tr("La ruta PKG_CACHEDIR de pkg no es segura",
+                                                "pkg PKG_CACHEDIR path is not safe");
                                 }
                             } else {
                                 skipped<<tr("pkg -vv no declaró CACHEDIR",
