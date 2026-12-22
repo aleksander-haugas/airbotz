@@ -5785,6 +5785,36 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("build_cache")) {
+                    // Only inspect ccache's regenerable per-user cache locations.
+                    // Never touch build trees, source trees, Ports workdirs or distfiles.
+                    QList<QString> buildCacheHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        if(!buildCacheHomes.contains(home)) buildCacheHomes.append(home);
+                    }
+                    endpwent();
+                    QSet<QString> scannedBuildRoots;
+                    for(const QString &home:buildCacheHomes) {
+                        const QString canonicalHome=QFileInfo(home).canonicalFilePath();
+                        if(canonicalHome.isEmpty()) continue;
+                        for(const QString &relative:{QStringLiteral(".ccache"),QStringLiteral(".cache/ccache")}) {
+                            const QString rootPath=QDir(home).filePath(relative);
+                            const QFileInfo rootInfo(rootPath);
+                            const QString canonical=rootInfo.canonicalFilePath();
+                            if(rootInfo.isSymLink() || canonical.isEmpty() ||
+                                canonical!=QDir(canonicalHome).filePath(relative) ||
+                                scannedBuildRoots.contains(canonical)) continue;
+                            scannedBuildRoots.insert(canonical);
+                            addTree(canonical,tr("Caché de compilación","Build cache"),false,home);
+                        }
+                    }
+                }
                 if(selected.contains("browser_http")) {
                     struct BrowserProfileRoot {
                         const char *root;
@@ -5957,7 +5987,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Browser HTTP cache") ||
                         candidate.kind==QStringLiteral("Caché HTTP del navegador") ||
                         candidate.kind==QStringLiteral("Application cache") ||
-                        candidate.kind==QStringLiteral("Caché de aplicación");
+                        candidate.kind==QStringLiteral("Caché de aplicación") ||
+                        candidate.kind==QStringLiteral("Build cache") ||
+                        candidate.kind==QStringLiteral("Caché de compilación");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6066,7 +6098,29 @@ class AirBotzDashboard final : public QMainWindow {
                                 return QPair<bool,QStringList>(false,{QStringLiteral("La miniatura no supera la validación de ruta, tipo o propietario: ")+candidate.path});
                             continue;
                         }
-                        if(candidate.kind==QStringLiteral("Application cache") ||
+                        if(candidate.kind==QStringLiteral("Build cache") ||
+                            candidate.kind==QStringLiteral("Caché de compilación")) {
+                            const QString buildHome=candidate.ownerHome;
+                            if(buildHome.isEmpty())
+                                return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo identificar el propietario de la caché de compilación: ")+candidate.path});
+                            const QString canonicalHome=QFileInfo(buildHome).canonicalFilePath();
+                            bool insideBuildCache=false;
+                            for(const QString &relative:{QStringLiteral(".ccache"),QStringLiteral(".cache/ccache")}) {
+                                const QString rootPath=QDir(buildHome).filePath(relative);
+                                const QFileInfo rootInfo(rootPath);
+                                const QString root=rootInfo.canonicalFilePath();
+                                if(rootInfo.isSymLink() || root.isEmpty() || canonicalHome.isEmpty() ||
+                                    root!=QDir(canonicalHome).filePath(relative)) continue;
+                                const QString prefix=root.endsWith(QDir::separator())?root:root+QDir::separator();
+                                if(canonical.startsWith(prefix)) { insideBuildCache=true; break; }
+                            }
+                            if(!insideBuildCache || !info.isFile() ||
+                                info.ownerId()!=static_cast<uint>(QFileInfo(buildHome).ownerId()))
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de compilación no supera la validación de ruta, tipo o propietario: ")+candidate.path});
+                            if(QFileInfo(buildHome).ownerId()!=QFileInfo(cleanupHome).ownerId())
+                                requiresRoot=true;
+                            pathsToCheck<<canonical;
+                        } else if(candidate.kind==QStringLiteral("Application cache") ||
                             candidate.kind==QStringLiteral("Caché de aplicación")) {
                             const QString appHome=candidate.ownerHome;
                             if(appHome.isEmpty())
@@ -6257,6 +6311,29 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++skippedCount; continue;
                             }
                             const QString kind=candidate.kind;
+                            if(kind==QStringLiteral("Build cache") ||
+                                kind==QStringLiteral("Caché de compilación")) {
+                                const QString buildHome=candidate.ownerHome;
+                                const QString canonicalHome=QFileInfo(buildHome).canonicalFilePath();
+                                bool insideBuildCache=false;
+                                for(const QString &relative:{QStringLiteral(".ccache"),QStringLiteral(".cache/ccache")}) {
+                                    const QString rootPath=QDir(buildHome).filePath(relative);
+                                    const QFileInfo rootInfo(rootPath);
+                                    const QString root=rootInfo.canonicalFilePath();
+                                    if(rootInfo.isSymLink() || root.isEmpty() || canonicalHome.isEmpty() ||
+                                        root!=QDir(canonicalHome).filePath(relative)) continue;
+                                    const QString prefix=root.endsWith(QDir::separator())?root:root+QDir::separator();
+                                    if(canonical.startsWith(prefix)) { insideBuildCache=true; break; }
+                                }
+                                if(buildHome.isEmpty() || !insideBuildCache || !info.isFile() ||
+                                    info.isSymLink() ||
+                                    info.ownerId()!=static_cast<uint>(QFileInfo(buildHome).ownerId()) ||
+                                    !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
+                                continue;
+                            }
                             if(kind==QStringLiteral("Application cache") ||
                                 kind==QStringLiteral("Caché de aplicación")) {
                                 const QString appHome=candidate.ownerHome;
