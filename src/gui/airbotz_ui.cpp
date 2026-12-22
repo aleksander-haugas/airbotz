@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QProcess>
 #include <QHash>
+#include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QFontDatabase>
 #include <functional>
@@ -5849,6 +5850,74 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     } else {
                         skipped<<tr("No se encontró pkg","pkg executable not found");
+                    }
+                }
+                if(selected.contains("pkg_duplicate_archives")) {
+                    // Read-only duplicate detection: hash only regular .pkg files,
+                    // group by size first, and cap total bytes read to keep the scan bounded.
+                    const QString cachePath=QStringLiteral("/var/cache/pkg");
+                    const QFileInfo cacheInfo(cachePath);
+                    const QString canonicalCache=cacheInfo.canonicalFilePath();
+                    if(cacheInfo.isDir() && !cacheInfo.isSymLink() &&
+                        canonicalCache==cachePath) {
+                        QMap<qint64,QStringList> sameSize;
+                        QDirIterator it(canonicalCache,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden,QDirIterator::Subdirectories);
+                        int scannedFiles=0;
+                        while(it.hasNext() && scannedFiles<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !info.fileName().endsWith(QStringLiteral(".pkg"),Qt::CaseInsensitive) ||
+                                info.size()<=0) continue;
+                            sameSize[info.size()].append(path);
+                            ++scannedFiles;
+                        }
+                        qint64 hashedBytes=0;
+                        for(auto group=sameSize.cbegin();group!=sameSize.cend();++group) {
+                            if(group.value().size()<2) continue;
+                            QHash<QByteArray,QStringList> byHash;
+                            for(const QString &path:group.value()) {
+                                const QFileInfo before(path);
+                                if(before.isSymLink() || !before.isFile() ||
+                                    before.size()!=group.key() ||
+                                    hashedBytes+before.size()>qint64(2)*1024*1024*1024)
+                                    continue;
+                                QFile file(path);
+                                if(!file.open(QIODevice::ReadOnly)) continue;
+                                QCryptographicHash hash(QCryptographicHash::Sha256);
+                                bool readOk=true;
+                                while(!file.atEnd()) {
+                                    const QByteArray chunk=file.read(1024*1024);
+                                    if(chunk.isEmpty() && file.error()!=QFile::NoError) {
+                                        readOk=false;
+                                        break;
+                                    }
+                                    hash.addData(chunk);
+                                }
+                                const QFileInfo after(path);
+                                if(!readOk || after.isSymLink() || !after.isFile() ||
+                                    after.size()!=before.size()) continue;
+                                hashedBytes+=before.size();
+                                byHash[hash.result()].append(path);
+                            }
+                            for(auto duplicate=byHash.cbegin();duplicate!=byHash.cend();++duplicate) {
+                                if(duplicate.value().size()<2) continue;
+                                // Keep the first path as the reference copy; show
+                                // every additional byte-identical archive as informational.
+                                for(int i=1;i<duplicate.value().size() && candidates.size()<5000;++i) {
+                                    const QFileInfo info(duplicate.value().at(i));
+                                    candidates.append({duplicate.value().at(i),
+                                        tr("Paquete duplicado (SHA-256 idéntico, solo información)",
+                                           "Duplicate package archive (identical SHA-256, information only)"),
+                                        info.lastModified(),QString()});
+                                }
+                            }
+                            if(hashedBytes>=qint64(2)*1024*1024*1024) break;
+                        }
+                    } else {
+                        skipped<<tr("No se encontró una caché pkg segura en /var/cache/pkg",
+                                    "No safe pkg cache found at /var/cache/pkg");
                     }
                 }
                 if(selected.contains("pkg_repo_metadata")) {
