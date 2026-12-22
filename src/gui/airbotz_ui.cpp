@@ -6226,7 +6226,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Ports distfile") ||
                         candidate.kind==QStringLiteral("Distfile de Ports") ||
                         candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
-                        candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)");
+                        candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)") ||
+                        candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
+                        candidate.kind.startsWith(QStringLiteral("pkg cache"));
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6340,6 +6342,9 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
                             item->checkState()!=Qt::Checked) continue;
                         const Candidate &candidate=candidates.at(row);
+                        if(candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
+                            candidate.kind.startsWith(QStringLiteral("pkg cache")))
+                            return QPair<bool,QStringList>(false,{QStringLiteral("La caché de paquetes está gestionada por pkg. La selección individual está disponible, pero la eliminación requiere una operación específica de pkg.")});
                         const QFileInfo info(candidate.path);
                         const QString canonical=info.canonicalFilePath();
                         if(canonical.isEmpty() || info.isSymLink()) return QPair<bool,QStringList>(false,{QStringLiteral("La ruta seleccionada ya no existe o es un enlace simbólico: ")+candidate.path});
