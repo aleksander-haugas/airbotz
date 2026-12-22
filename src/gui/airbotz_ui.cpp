@@ -5837,7 +5837,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(candidates.size()<5000)
                             candidates.append({canonicalDir,
                                 tr("Directorio de recuperación (solo información)",
-                                   "Recovery directory (information only)"),entry.lastModified()});
+                                   "Recovery directory (information only)"),entry.lastModified(),QString()});
                         QDirIterator files(canonicalDir,QDir::Files|QDir::NoDotAndDotDot|
                             QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
                         while(files.hasNext() && candidates.size()<5000) {
@@ -5847,7 +5847,7 @@ class AirBotzDashboard final : public QMainWindow {
                             if(canonicalFile.isEmpty() ||
                                 !canonicalFile.startsWith(canonicalDir+QDir::separator())) continue;
                             candidates.append({fileInfo.absoluteFilePath(),
-                                tr("Archivo de recuperación","Recovery file"),fileInfo.lastModified()});
+                                tr("Archivo de recuperación","Recovery file"),fileInfo.lastModified(),QString()});
                         }
                     }
                 }
