@@ -6040,14 +6040,20 @@ class AirBotzDashboard final : public QMainWindow {
                     for(const QString &path:pathsToCheck) {
                         QProcess process;
                         process.start(fstat,{QStringLiteral("-m"),path});
-                        if(!process.waitForStarted(2000) || !process.waitForFinished(10000) ||
-                            process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0)
-                            return QPair<bool,QStringList>(false,{});
+                        if(!process.waitForStarted(2000))
+                            return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo iniciar fstat: ")+process.errorString()});
+                        if(!process.waitForFinished(10000))
+                            return QPair<bool,QStringList>(false,{QStringLiteral("fstat agotó el tiempo de espera para: ")+path});
                         const QString errors=QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
-                        if(!errors.isEmpty()) return QPair<bool,QStringList>(false,{});
+                        if(process.exitStatus()!=QProcess::NormalExit || process.exitCode()!=0)
+                            return QPair<bool,QStringList>(false,{QStringLiteral("fstat terminó con código ")+QString::number(process.exitCode())+
+                                (errors.isEmpty()?QString():QStringLiteral(": ")+errors)});
+                        if(!errors.isEmpty())
+                            return QPair<bool,QStringList>(false,{QStringLiteral("fstat informó: ")+errors});
                         const QString output=QString::fromLocal8Bit(process.readAllStandardOutput());
                         const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
-                        if(lines.isEmpty()) return QPair<bool,QStringList>(false,{});
+                        if(lines.isEmpty())
+                            return QPair<bool,QStringList>(false,{QStringLiteral("fstat no devolvió resultados para: ")+path});
                         if(lines.size()>1) busy<<path;
                     }
                     return QPair<bool,QStringList>(true,busy);
