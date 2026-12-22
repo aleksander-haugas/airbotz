@@ -5987,7 +5987,7 @@ class AirBotzDashboard final : public QMainWindow {
                         const Candidate &candidate=candidates.at(row);
                         const QFileInfo info(candidate.path);
                         const QString canonical=info.canonicalFilePath();
-                        if(canonical.isEmpty() || info.isSymLink()) return QPair<bool,QStringList>(false,{});
+                        if(canonical.isEmpty() || info.isSymLink()) return QPair<bool,QStringList>(false,{QStringLiteral("La ruta seleccionada ya no existe o es un enlace simbólico: ")+candidate.path});
                         ++selectedCount;
                         if(candidate.kind==QStringLiteral("Regenerable thumbnails") ||
                             candidate.kind==QStringLiteral("Miniaturas regenerables")) {
@@ -5996,7 +5996,7 @@ class AirBotzDashboard final : public QMainWindow {
                             // checked again immediately before deletion.
                             if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
                                 !info.isFile() || info.ownerId()!=thumbnailOwner)
-                                return QPair<bool,QStringList>(false,{});
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La miniatura no supera la validación de ruta, tipo o propietario: ")+candidate.path});
                             continue;
                         }
                         if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
@@ -6008,7 +6008,7 @@ class AirBotzDashboard final : public QMainWindow {
                             if(browserRoot.isEmpty() || !canonical.startsWith(browserPrefix) ||
                                 !info.isFile() ||
                                 info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()))
-                                return QPair<bool,QStringList>(false,{});
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de Chrome no está dentro de la ruta autorizada o no pertenece al usuario: ")+candidate.path});
                             // Chrome cache belongs to the invoking user. fstat
                             // can inspect that user's processes without root.
                             pathsToCheck<<canonical;
@@ -6021,21 +6021,21 @@ class AirBotzDashboard final : public QMainWindow {
                             if(recoveryRoot.isEmpty() || !canonical.startsWith(recoveryRoot+QDir::separator()) ||
                                 parts.size()<2 || (!parts.first().contains(QStringLiteral("recover"),Qt::CaseInsensitive) &&
                                 !parts.first().contains(QStringLiteral("recovery"),Qt::CaseInsensitive)) ||
-                                !info.isFile()) return QPair<bool,QStringList>(false,{});
+                                !info.isFile()) return QPair<bool,QStringList>(false,{QStringLiteral("El archivo de recuperación no supera la validación: ")+candidate.path});
                             pathsToCheck<<canonical;
                         } else {
                             requiresRoot=true;
                             pathsToCheck<<canonical;
                         }
                     }
-                    if(selectedCount==0) return QPair<bool,QStringList>(false,{});
+                    if(selectedCount==0) return QPair<bool,QStringList>(false,{QStringLiteral("No hay archivos seleccionados.")});
                     if(pathsToCheck.isEmpty()) return QPair<bool,QStringList>(true,{});
                     // Shared system temporary and recovery paths require root.
                     if(requiresRoot && geteuid()!=0)
-                        return QPair<bool,QStringList>(false,{});
+                        return QPair<bool,QStringList>(false,{QStringLiteral("Se necesitan privilegios de root para inspeccionar estos archivos.")});
                     const QString fstat=QStandardPaths::findExecutable(
                         QStringLiteral("fstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
-                    if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{});
+                    if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{QStringLiteral("No se encontró el ejecutable fstat en /usr/bin ni /bin.")});
                     QStringList busy;
                     for(const QString &path:pathsToCheck) {
                         QProcess process;
