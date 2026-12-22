@@ -6079,8 +6079,7 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Caché de compilación") ||
                         candidate.kind==QStringLiteral("Ports distfile") ||
                         candidate.kind==QStringLiteral("Distfile de Ports") ||
-                        candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
-                        candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)");
+                        false;
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6276,28 +6275,6 @@ class AirBotzDashboard final : public QMainWindow {
                             if(QFileInfo(browserHome).ownerId()!=QFileInfo(cleanupHome).ownerId())
                                 requiresRoot=true;
                             pathsToCheck<<canonical;
-                        } else if(candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
-                            candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
-                            const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
-                            const QString relative=portsRoot.isEmpty()?QString():QDir(portsRoot).relativeFilePath(canonical);
-                            const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
-                            if(portsRoot!=QStringLiteral("/usr/ports") || parts.size()!=3 ||
-                                parts.at(2)!=QStringLiteral("work") || !info.isDir())
-                                return QPair<bool,QStringList>(false,{QStringLiteral("El directorio work no supera la validación de ruta: ")+candidate.path});
-                            QLocalSocket socket;
-                            const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
-                                .arg(static_cast<qulonglong>(getuid()));
-                            socket.connectToServer(socketPath,QIODevice::ReadWrite);
-                            if(!socket.waitForConnected(1500))
-                                return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo conectar con el daemon para comprobar el directorio work: ")+socket.errorString()});
-                            const QByteArray request=QByteArray("CLEANUP_PORTS_WORK_FSTAT ")+canonical.toUtf8()+QByteArray("\n");
-                            if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
-                                !socket.waitForReadyRead(65000))
-                                return QPair<bool,QStringList>(false,{QStringLiteral("El daemon no respondió a la comprobación recursiva del directorio work.")});
-                            const QByteArray reply=socket.readLine().trimmed();
-                            if(reply=="OK BUSY") daemonBusy<<canonical;
-                            else if(reply!="OK FREE")
-                                return QPair<bool,QStringList>(false,{QStringLiteral("Comprobación recursiva del directorio work fallida: ")+QString::fromUtf8(reply)});
                         } else if(candidate.kind==QStringLiteral("Ports distfile") ||
                             candidate.kind==QStringLiteral("Distfile de Ports")) {
                             bool insideDistfiles=false;
