@@ -6534,7 +6534,7 @@ class AirBotzDashboard final : public QMainWindow {
                                     ++skippedCount;
                                     continue;
                                 }
-                                const QByteArray request=QByteArray("CLEANUP_DISTFILE_DELETE ")+canonical.toUtf8()+QByteArray("\\n");
+                                const QByteArray request=QByteArray("CLEANUP_DISTFILE_DELETE ")+canonical.toUtf8()+QByteArray("\n");
                                 if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
                                     !socket.waitForReadyRead(6000)) {
                                     ++skippedCount;
