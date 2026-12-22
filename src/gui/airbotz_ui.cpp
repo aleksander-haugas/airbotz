@@ -5851,6 +5851,51 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontró pkg","pkg executable not found");
                     }
                 }
+                if(selected.contains("pkg_repo_metadata")) {
+                    // Repository metadata is inventory-only: pkg owns these files,
+                    // so never expose them as selectable cleanup candidates.
+                    const QString reposPath=QStringLiteral("/var/db/pkg/repos");
+                    const QFileInfo reposInfo(reposPath);
+                    const QString canonicalRepos=reposInfo.canonicalFilePath();
+                    if(reposInfo.isDir() && !reposInfo.isSymLink() &&
+                        canonicalRepos==reposPath) {
+                        const QFileInfoList repositories=QDir(canonicalRepos).entryInfoList(
+                            QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                        const QSet<QString> metadataNames={
+                            QStringLiteral("files"),QStringLiteral("db"),
+                            QStringLiteral("db-journal"),QStringLiteral("meta"),
+                            QStringLiteral("lock")
+                        };
+                        for(const QFileInfo &repository:repositories) {
+                            if(candidates.size()>=5000) break;
+                            if(repository.isSymLink() || !repository.isDir()) continue;
+                            const QString canonicalRepository=repository.canonicalFilePath();
+                            if(canonicalRepository.isEmpty() ||
+                                !canonicalRepository.startsWith(canonicalRepos+QDir::separator()))
+                                continue;
+                            const QFileInfoList entries=QDir(canonicalRepository).entryInfoList(
+                                QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System,
+                                QDir::Name);
+                            for(const QFileInfo &entry:entries) {
+                                if(candidates.size()>=5000) break;
+                                if(!metadataNames.contains(entry.fileName()) ||
+                                    entry.isSymLink() || (!entry.isFile() && !entry.isDir()))
+                                    continue;
+                                const QString canonicalEntry=entry.canonicalFilePath();
+                                if(canonicalEntry.isEmpty() ||
+                                    !canonicalEntry.startsWith(canonicalRepository+QDir::separator()))
+                                    continue;
+                                candidates.append({canonicalEntry,
+                                    tr("Metadatos de repositorio (solo información)",
+                                       "Repository metadata (information only)"),
+                                    entry.lastModified(),QString()});
+                            }
+                        }
+                    } else {
+                        skipped<<tr("No se encontró una ruta segura de metadatos en /var/db/pkg/repos",
+                                    "No safe repository metadata path found at /var/db/pkg/repos");
+                    }
+                }
                 if(selected.contains("ports_work")) {
                     const QString portsPath=QStringLiteral("/usr/ports");
                     const QFileInfo portsInfo(portsPath);
