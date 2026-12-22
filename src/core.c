@@ -12522,11 +12522,10 @@ readonly_cleanup_ports_work_fstat(const char *path, char *response,
             }
             pollfd.fd = pfd[0]; pollfd.events = POLLIN | POLLHUP;
             while (!done) {
-                int remaining = 5000 - (int)((time(NULL) - started) * 1000);
                 int pr;
-                if (remaining <= 0) remaining = 1;
-                if (remaining > 5000) remaining = 5000;
-                pr = poll(&pollfd, 1, remaining);
+                /* Each fstat gets a bounded five-second timeout. The
+                 * enclosing traversal enforces the overall 60-second limit. */
+                pr = poll(&pollfd, 1, 5000);
                 if (pr < 0 && errno == EINTR) continue;
                 if (pr <= 0) {
                     kill(child, SIGKILL); waitpid(child, &status, 0); close(pfd[0]);
