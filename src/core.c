@@ -12412,9 +12412,149 @@ out:
 }
 
 static int
+readonly_cleanup_distfile_fstat(const char *path, char *response,
+                                size_t response_size)
+{
+    struct stat path_st, opened_st;
+    char canonical[PATH_MAX], root[PATH_MAX];
+    const char *roots[] = { "/usr/ports/distfiles", "/var/ports/distfiles" };
+    int fd = -1, pipefd[2] = { -1, -1 }, status = 0;
+    pid_t child = -1;
+    char output[8192];
+    size_t used = 0;
+    int i, lines = 0, rc = -1;
+
+    if (!path || !*path || strlen(path) >= PATH_MAX ||
+        strchr(path, '\n') || strchr(path, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
+        return -1;
+    }
+    if (lstat(path, &path_st) != 0 || !S_ISREG(path_st.st_mode) ||
+        S_ISLNK(path_st.st_mode) || !realpath(path, canonical)) {
+        (void)snprintf(response, response_size, "ERROR distfile is not a regular non-symlink file\n");
+        return -1;
+    }
+    {
+        int allowed = 0;
+        for (i = 0; i < 2; i++) {
+            size_t root_len;
+            if (!realpath(roots[i], root))
+                continue;
+            root_len = strlen(root);
+            if (strncmp(canonical, root, root_len) == 0 &&
+                canonical[root_len] == '/') {
+                allowed = 1;
+                break;
+            }
+        }
+        if (!allowed) {
+            (void)snprintf(response, response_size, "ERROR distfile path outside approved directories\n");
+            return -1;
+        }
+    }
+    fd = open(canonical, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0 || fstat(fd, &opened_st) != 0 ||
+        !S_ISREG(opened_st.st_mode) ||
+        opened_st.st_dev != path_st.st_dev || opened_st.st_ino != path_st.st_ino) {
+        (void)snprintf(response, response_size, "ERROR distfile changed during validation\n");
+        goto out;
+    }
+    if (pipe(pipefd) != 0)
+        goto out;
+    child = fork();
+    if (child < 0)
+        goto out;
+    if (child == 0) {
+        (void)close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0)
+            _exit(126);
+        (void)close(pipefd[1]);
+        execl("/usr/bin/fstat", "fstat", "-m", canonical, (char *)NULL);
+        _exit(127);
+    }
+    (void)close(pipefd[1]);
+    pipefd[1] = -1;
+    {
+        int flags = fcntl(pipefd[0], F_GETFL, 0);
+        if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+            (void)kill(child, SIGKILL);
+            (void)waitpid(child, NULL, 0);
+            child = -1;
+            goto out;
+        }
+    }
+    {
+        struct pollfd pfd;
+        int finished = 0;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        while (!finished) {
+            int pr = poll(&pfd, 1, 5000);
+            if (pr < 0 && errno == EINTR)
+                continue;
+            if (pr <= 0) {
+                (void)kill(child, SIGKILL);
+                (void)waitpid(child, &status, 0);
+                child = -1;
+                (void)snprintf(response, response_size, "ERROR fstat timeout\n");
+                goto out;
+            }
+            for (;;) {
+                ssize_t nr = read(pipefd[0], output + used,
+                                  sizeof(output) - used - 1U);
+                if (nr > 0) {
+                    used += (size_t)nr;
+                    if (used >= sizeof(output) - 1U) {
+                        (void)kill(child, SIGKILL);
+                        (void)waitpid(child, &status, 0);
+                        child = -1;
+                        (void)snprintf(response, response_size, "ERROR fstat output exceeded limit\n");
+                        goto out;
+                    }
+                    continue;
+                }
+                if (nr == 0)
+                    finished = 1;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                         errno != EINTR)
+                    finished = 1;
+                break;
+            }
+        }
+    }
+    output[used] = '\0';
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        child = -1;
+        (void)snprintf(response, response_size, "ERROR fstat execution failed\n");
+        goto out;
+    }
+    child = -1;
+    for (i = 0; (size_t)i < used; i++)
+        if (output[i] == '\n')
+            lines++;
+    if (used > 0 && output[used - 1] != '\n')
+        lines++;
+    (void)snprintf(response, response_size, lines > 1 ? "OK BUSY\n" : "OK FREE\n");
+    rc = 0;
+out:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+    }
+    if (pipefd[0] >= 0) close(pipefd[0]);
+    if (pipefd[1] >= 0) close(pipefd[1]);
+    if (fd >= 0) close(fd);
+    return rc;
+}
+
+static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_DISTFILE_FSTAT ", 23) == 0)
+        return readonly_cleanup_distfile_fstat(request + 23, response, response_size);
     if (request && strcmp(request, "INTERFACES_PAGE") == 0)
         return readonly_interfaces_page(response, response_size);
     if (request && strcmp(request, "CONNECTIONS_PAGE") == 0)
