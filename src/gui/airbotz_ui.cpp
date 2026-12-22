@@ -5816,8 +5816,8 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
                 if(selected.contains("pkg_stale_cache") || selected.contains("pkg_full_cache")) {
-                    // Read-only inventory of pkg's configured cache. The full-cache
-                    // task includes every regular file and reports its individual size.
+                    // Ask pkg itself which cached archives are stale. This is a dry-run
+                    // inventory only; never infer staleness from age or file names.
                     const QString pkgExecutable=QStandardPaths::findExecutable(
                         QStringLiteral("pkg"),
                         {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
@@ -5839,41 +5839,97 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(configured.startsWith(QLatin1Char('/')) &&
                                     cacheInfo.isDir() && !cacheInfo.isSymLink() &&
                                     canonicalCache==configured) {
-                                    QDirIterator cacheIt(canonicalCache,
-                                        QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
-                                        QDirIterator::Subdirectories);
-                                    int cacheFiles=0;
-                                    while(cacheIt.hasNext() && candidates.size()<5000) {
-                                        const QString path=cacheIt.next();
-                                        const QFileInfo info=cacheIt.fileInfo();
-                                        if(info.isSymLink() || !info.isFile()) continue;
-                                        const double bytes=static_cast<double>(info.size());
-                                        QString sizeText;
-                                        if(bytes>=1024.0*1024.0*1024.0)
-                                            sizeText=QString::number(bytes/(1024.0*1024.0*1024.0),'f',2)+QStringLiteral(" GiB");
-                                        else if(bytes>=1024.0*1024.0)
-                                            sizeText=QString::number(bytes/(1024.0*1024.0),'f',2)+QStringLiteral(" MiB");
-                                        else if(bytes>=1024.0)
-                                            sizeText=QString::number(bytes/1024.0,'f',1)+QStringLiteral(" KiB");
-                                        else
-                                            sizeText=QString::number(info.size())+QStringLiteral(" B");
-                                        candidates.append({path,
-                                            tr("Caché pkg · %1","pkg cache · %1").arg(sizeText),
-                                            info.lastModified(),QString()});
-                                        ++cacheFiles;
+                                    const QString cachePrefix=canonicalCache.endsWith(QDir::separator())?
+                                        canonicalCache:canonicalCache+QDir::separator();
+                                    QSet<QString> stalePaths;
+                                    if(selected.contains("pkg_stale_cache")) {
+                                        QProcess pkgClean;
+                                        pkgClean.setProcessChannelMode(QProcess::MergedChannels);
+                                        pkgClean.start(pkgExecutable,{QStringLiteral("clean"),QStringLiteral("-n")});
+                                        if(pkgClean.waitForStarted(2000) && pkgClean.waitForFinished(10000) &&
+                                            pkgClean.exitStatus()==QProcess::NormalExit && pkgClean.exitCode()==0) {
+                                            const QString cleanOutput=QString::fromLocal8Bit(pkgClean.readAll());
+                                            const QStringList cleanLines=cleanOutput.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                                            for(const QString &line:cleanLines) {
+                                                const QString path=line.trimmed();
+                                                if(!path.startsWith(cachePrefix)) continue;
+                                                const QFileInfo info(path);
+                                                const QString canonical=info.canonicalFilePath();
+                                                if(info.isSymLink() || !info.isFile() ||
+                                                    canonical.isEmpty() || !canonical.startsWith(cachePrefix)) continue;
+                                                stalePaths.insert(canonical);
+                                            }
+                                            for(const QString &path:stalePaths) {
+                                                if(candidates.size()>=5000) break;
+                                                const QFileInfo info(path);
+                                                const double bytes=static_cast<double>(info.size());
+                                                QString sizeText;
+                                                if(bytes>=1024.0*1024.0*1024.0)
+                                                    sizeText=QString::number(bytes/(1024.0*1024.0*1024.0),'f',2)+QStringLiteral(" GiB");
+                                                else if(bytes>=1024.0*1024.0)
+                                                    sizeText=QString::number(bytes/(1024.0*1024.0),'f',2)+QStringLiteral(" MiB");
+                                                else if(bytes>=1024.0)
+                                                    sizeText=QString::number(bytes/1024.0,'f',1)+QStringLiteral(" KiB");
+                                                else
+                                                    sizeText=QString::number(info.size())+QStringLiteral(" B");
+                                                candidates.append({path,
+                                                    tr("Caché pkg obsoleta · %1","Stale pkg cache · %1").arg(sizeText),
+                                                    info.lastModified(),QString()});
+                                            }
+                                            if(stalePaths.isEmpty())
+                                                skipped<<tr("pkg clean -n no encontró archivos obsoletos",
+                                                            "pkg clean -n found no stale package files");
+                                            else if(stalePaths.size()>=5000)
+                                                skipped<<tr("Inventario limitado a 5.000 archivos",
+                                                            "Inventory limited to 5,000 files");
+                                        } else {
+                                            pkgClean.kill();
+                                            pkgClean.waitForFinished(300);
+                                            skipped<<tr("No se pudo completar pkg clean -n",
+                                                        "Could not complete pkg clean -n");
+                                        }
                                     }
-                                    if(cacheFiles==0)
-                                        skipped<<tr("La caché pkg está vacía","The pkg cache is empty");
-                                    else if(cacheFiles>=5000)
-                                        skipped<<tr("Inventario limitado a 5.000 archivos",
-                                                    "Inventory limited to 5,000 files");
+                                    if(selected.contains("pkg_full_cache")) {
+                                        QDirIterator cacheIt(canonicalCache,
+                                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                                            QDirIterator::Subdirectories);
+                                        int cacheFiles=0;
+                                        while(cacheIt.hasNext() && candidates.size()<5000) {
+                                            const QString path=cacheIt.next();
+                                            const QFileInfo info=cacheIt.fileInfo();
+                                            if(info.isSymLink() || !info.isFile()) continue;
+                                            const QString canonical=info.canonicalFilePath();
+                                            if(canonical.isEmpty() || !canonical.startsWith(cachePrefix) ||
+                                                stalePaths.contains(canonical)) continue;
+                                            const double bytes=static_cast<double>(info.size());
+                                            QString sizeText;
+                                            if(bytes>=1024.0*1024.0*1024.0)
+                                                sizeText=QString::number(bytes/(1024.0*1024.0*1024.0),'f',2)+QStringLiteral(" GiB");
+                                            else if(bytes>=1024.0*1024.0)
+                                                sizeText=QString::number(bytes/(1024.0*1024.0),'f',2)+QStringLiteral(" MiB");
+                                            else if(bytes>=1024.0)
+                                                sizeText=QString::number(bytes/1024.0,'f',1)+QStringLiteral(" KiB");
+                                            else
+                                                sizeText=QString::number(info.size())+QStringLiteral(" B");
+                                            candidates.append({canonical,
+                                                tr("Caché pkg · %1","pkg cache · %1").arg(sizeText),
+                                                info.lastModified(),QString()});
+                                            ++cacheFiles;
+                                        }
+                                        if(cacheFiles==0 && stalePaths.isEmpty())
+                                            skipped<<tr("La caché pkg no contiene otros archivos",
+                                                        "The pkg cache contains no other files");
+                                        else if(candidates.size()>=5000)
+                                            skipped<<tr("Inventario limitado a 5.000 archivos",
+                                                        "Inventory limited to 5,000 files");
+                                    }
                                 } else {
                                     skipped<<tr("La ruta PKG_CACHEDIR de pkg no es segura",
                                                 "pkg PKG_CACHEDIR path is not safe");
                                 }
                             } else {
-                                skipped<<tr("pkg -vv no declaró CACHEDIR",
-                                            "pkg -vv did not declare CACHEDIR");
+                                skipped<<tr("pkg -vv no declaró PKG_CACHEDIR",
+                                            "pkg -vv did not declare PKG_CACHEDIR");
                             }
                         } else {
                             pkgInfo.kill();
@@ -6342,9 +6398,12 @@ class AirBotzDashboard final : public QMainWindow {
                         if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
                             item->checkState()!=Qt::Checked) continue;
                         const Candidate &candidate=candidates.at(row);
+                        if(candidate.kind.startsWith(QStringLiteral("Caché pkg obsoleta")) ||
+                            candidate.kind.startsWith(QStringLiteral("Stale pkg cache")))
+                            return QPair<bool,QStringList>(false,{QStringLiteral("pkg clean -n identifica estos archivos, pero pkg clean no permite borrar un subconjunto seleccionado. No se eliminará nada desde esta selección.")});
                         if(candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
                             candidate.kind.startsWith(QStringLiteral("pkg cache")))
-                            return QPair<bool,QStringList>(false,{QStringLiteral("La caché de paquetes está gestionada por pkg. La selección individual está disponible, pero la eliminación requiere una operación específica de pkg.")});
+                            return QPair<bool,QStringList>(false,{QStringLiteral("La caché completa está gestionada por pkg. La selección individual es informativa; no se eliminarán archivos directamente.")});
                         const QFileInfo info(candidate.path);
                         const QString canonical=info.canonicalFilePath();
                         if(canonical.isEmpty() || info.isSymLink()) return QPair<bool,QStringList>(false,{QStringLiteral("La ruta seleccionada ya no existe o es un enlace simbólico: ")+candidate.path});
