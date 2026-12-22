@@ -6136,8 +6136,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "La caché de paquetes y los directorios work de Ports son solo informativos. Los distfiles pueden seleccionarse individualmente; requieren fstat como root y una segunda validación antes de eliminarse. Los archivos temporales y cachés compatibles mantienen sus comprobaciones específicas. Los directorios se conservan.",
-                    "Package cache and Ports work directories are informational only. Distfiles can be selected individually; they require fstat as root and a second validation before deletion. Supported temporary files and caches retain their specific checks. Directories are preserved."),
+                    "La caché de paquetes es solo informativa. Los distfiles requieren fstat y validación del daemon. Los directorios work seleccionados se eliminan sin fstat ni búsqueda de procesos, tras validar su ruta y contenido de forma estructural. Los archivos temporales y cachés compatibles mantienen sus comprobaciones específicas.",
+                    "Package cache is informational only. Distfiles require fstat and daemon validation. Selected Ports work directories are removed without fstat or process scans, after structural path and content validation. Supported temporary files and caches retain their specific checks."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -6306,7 +6306,17 @@ class AirBotzDashboard final : public QMainWindow {
                             else return QPair<bool,QStringList>(false,{QStringLiteral("Comprobación privilegiada del distfile fallida: ")+QString::fromUtf8(reply)});
                         } else if(candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
                             candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
-                            return QPair<bool,QStringList>(false,{QStringLiteral("Los directorios work se pueden seleccionar, pero su inspección recursiva está temporalmente desactivada para evitar bloqueos. No se realizará ninguna acción sobre ellos: ")+candidate.path});
+                            const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
+                            const QString relative=QDir(QStringLiteral("/usr/ports")).relativeFilePath(canonical);
+                            const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
+                            if(portsRoot!=QStringLiteral("/usr/ports") ||
+                                !canonical.startsWith(portsRoot+QDir::separator()) ||
+                                parts.size()!=3 || parts.last()!=QStringLiteral("work") ||
+                                !info.isDir() || info.isSymLink())
+                                return QPair<bool,QStringList>(false,{QStringLiteral("El directorio work no supera la validación estructural: ")+candidate.path});
+                            // No fstat or process scan for Ports work directories.
+                            // The privileged daemon performs a bounded, physical
+                            // tree validation immediately before deletion.
                         } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
                             requiresRoot=true;
@@ -6527,6 +6537,37 @@ class AirBotzDashboard final : public QMainWindow {
                                     ++skippedCount; continue;
                                 }
                                 ++removed;
+                                continue;
+                            }
+                            if(kind==QStringLiteral("Ports work directory (inventory only)") ||
+                                kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
+                                const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
+                                const QString relative=QDir(QStringLiteral("/usr/ports")).relativeFilePath(canonical);
+                                const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
+                                if(portsRoot!=QStringLiteral("/usr/ports") ||
+                                    !canonical.startsWith(portsRoot+QDir::separator()) ||
+                                    parts.size()!=3 || parts.last()!=QStringLiteral("work") ||
+                                    !info.isDir() || info.isSymLink()) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                QLocalSocket socket;
+                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                    .arg(static_cast<qulonglong>(getuid()));
+                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                                if(!socket.waitForConnected(2000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray request=QByteArray("CLEANUP_PORTS_WORK_DELETE ")+canonical.toUtf8()+QByteArray("\n");
+                                if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(2000) ||
+                                    !socket.waitForReadyRead(125000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray reply=socket.readLine().trimmed();
+                                if(reply.startsWith("OK DELETED")) ++removed;
+                                else ++skippedCount;
                                 continue;
                             }
                             if(kind==QStringLiteral("Ports distfile") ||
