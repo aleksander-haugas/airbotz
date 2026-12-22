@@ -5737,6 +5737,44 @@ class AirBotzDashboard final : public QMainWindow {
                 if(selected.contains("thumbnails"))
                     addTree(cleanupHome+QStringLiteral("/.cache/thumbnails"),
                         tr("Miniaturas regenerables","Regenerable thumbnails"),false);
+                if(selected.contains("app_cache")) {
+                    // Only scan well-known, regenerable application cache directories.
+                    // Never recurse through the complete ~/.cache tree.
+                    const QStringList appCacheNames={
+                        QStringLiteral("fontconfig"),
+                        QStringLiteral("mesa_shader_cache"),
+                        QStringLiteral("mesa_shader_cache_db"),
+                        QStringLiteral("gstreamer-1.0"),
+                        QStringLiteral("qtshadercache")
+                    };
+                    struct AppCacheHome { QString path; };
+                    QList<AppCacheHome> appCacheHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const AppCacheHome &known:appCacheHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) appCacheHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedAppCacheRoots;
+                    for(const AppCacheHome &user:appCacheHomes) {
+                        for(const QString &name:appCacheNames) {
+                            const QString root=user.path+QStringLiteral("/.cache/")+name;
+                            const QString canonical=QFileInfo(root).canonicalFilePath();
+                            if(canonical.isEmpty() || scannedAppCacheRoots.contains(canonical))
+                                continue;
+                            scannedAppCacheRoots.insert(canonical);
+                            addTree(canonical,tr("Caché de aplicación","Application cache"),
+                                false,user.path);
+                        }
+                    }
+                }
                 if(selected.contains("browser_http")) {
                     struct BrowserProfileRoot {
                         const char *root;
@@ -5907,7 +5945,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Empty directory") ||
                         candidate.kind==QStringLiteral("Directorio vacío") ||
                         candidate.kind==QStringLiteral("Browser HTTP cache") ||
-                        candidate.kind==QStringLiteral("Caché HTTP del navegador");
+                        candidate.kind==QStringLiteral("Caché HTTP del navegador") ||
+                        candidate.kind==QStringLiteral("Application cache") ||
+                        candidate.kind==QStringLiteral("Caché de aplicación");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6016,7 +6056,31 @@ class AirBotzDashboard final : public QMainWindow {
                                 return QPair<bool,QStringList>(false,{QStringLiteral("La miniatura no supera la validación de ruta, tipo o propietario: ")+candidate.path});
                             continue;
                         }
-                        if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
+                        if(candidate.kind==QStringLiteral("Application cache") ||
+                            candidate.kind==QStringLiteral("Caché de aplicación")) {
+                            const QString appHome=candidate.ownerHome;
+                            if(appHome.isEmpty())
+                                return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo identificar el usuario propietario de la caché: ")+candidate.path});
+                            const QStringList allowedNames={
+                                QStringLiteral("fontconfig"),QStringLiteral("mesa_shader_cache"),
+                                QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
+                                QStringLiteral("qtshadercache")
+                            };
+                            bool insideAllowedCache=false;
+                            for(const QString &name:allowedNames) {
+                                const QString root=QFileInfo(appHome+QStringLiteral("/.cache/")+name).canonicalFilePath();
+                                if(root.isEmpty()) continue;
+                                const QString prefix=root.endsWith(QDir::separator())?
+                                    root:root+QDir::separator();
+                                if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                            }
+                            if(!insideAllowedCache || !info.isFile() ||
+                                info.ownerId()!=static_cast<uint>(QFileInfo(appHome).ownerId()))
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de aplicación no supera la validación de ruta, tipo o propietario: ")+candidate.path});
+                            if(QFileInfo(appHome).ownerId()!=QFileInfo(cleanupHome).ownerId())
+                                requiresRoot=true;
+                            pathsToCheck<<canonical;
+                        } else if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
                             candidate.kind==QStringLiteral("Caché HTTP del navegador")) {
                             bool insideBrowserCache=false;
                             const QString browserHome=candidate.ownerHome;
@@ -6184,6 +6248,31 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++skippedCount; continue;
                             }
                             const QString kind=candidate.kind;
+                            if(kind==QStringLiteral("Application cache") ||
+                                kind==QStringLiteral("Caché de aplicación")) {
+                                const QString appHome=candidate.ownerHome;
+                                const QStringList allowedNames={
+                                    QStringLiteral("fontconfig"),QStringLiteral("mesa_shader_cache"),
+                                    QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
+                                    QStringLiteral("qtshadercache")
+                                };
+                                bool insideAllowedCache=false;
+                                for(const QString &name:allowedNames) {
+                                    const QString root=QFileInfo(appHome+QStringLiteral("/.cache/")+name).canonicalFilePath();
+                                    if(root.isEmpty()) continue;
+                                    const QString prefix=root.endsWith(QDir::separator())?
+                                        root:root+QDir::separator();
+                                    if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                                }
+                                if(appHome.isEmpty() || !insideAllowedCache || !info.isFile() ||
+                                    info.isSymLink() ||
+                                    info.ownerId()!=static_cast<uint>(QFileInfo(appHome).ownerId()) ||
+                                    !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
+                                continue;
+                            }
                             if(kind==QStringLiteral("Browser HTTP cache") ||
                                 kind==QStringLiteral("Caché HTTP del navegador")) {
                                 bool insideBrowserCache=false;
