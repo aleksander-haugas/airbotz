@@ -6177,18 +6177,10 @@ class AirBotzDashboard final : public QMainWindow {
                 QObject::connect(checkOpen,&QPushButton::clicked,dialog,
                     [table,candidates,canonicalRoot,removeThumbs,usageStatus,tr,inspectSelected]() {
                         int selected=0;
-                        bool needsRoot=false;
                         for(int row=0;row<table->rowCount();++row) {
                             const QTableWidgetItem *item=table->item(row,0);
-                            if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
-                                item->checkState()!=Qt::Checked) continue;
-                            ++selected;
-                            const QString kind=candidates.at(row).kind;
-                            if(kind!=QStringLiteral("Regenerable thumbnails") &&
-                                kind!=QStringLiteral("Miniaturas regenerables") &&
-                                kind!=QStringLiteral("Browser HTTP cache") &&
-                                kind!=QStringLiteral("Caché HTTP del navegador"))
-                                needsRoot=true;
+                            if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
+                                item->checkState()==Qt::Checked) ++selected;
                         }
                         removeThumbs->setEnabled(false);
                         if(selected==0) {
@@ -6196,12 +6188,9 @@ class AirBotzDashboard final : public QMainWindow {
                                 "No valid files are selected."));
                             return;
                         }
-                        if(needsRoot && geteuid()!=0) {
-                            usageStatus->setText(tr(
-                                "Los temporales del sistema y los datos de recuperación requieren root para comprobar todos los procesos. Las miniaturas de tu usuario no necesitan esa comprobación.",
-                                "System temporary files and recovery data require root to inspect all processes. Your own thumbnail cache does not need that check."));
-                            return;
-                        }
+                        // inspectSelected applies the precise privilege policy:
+                        // own application/browser caches can be checked as the
+                        // owning user; shared system paths and other users need root.
                         const auto result=inspectSelected();
                         if(!result.first) {
                             const QString diagnostic=result.second.isEmpty()?
