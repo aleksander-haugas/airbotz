@@ -6001,14 +6001,24 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
                             candidate.kind==QStringLiteral("Caché HTTP del navegador")) {
-                            const QString browserRoot=QFileInfo(cleanupHome+
-                                QStringLiteral("/.cache/google-chrome")).canonicalFilePath();
-                            const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
-                                browserRoot:browserRoot+QDir::separator();
-                            if(browserRoot.isEmpty() || !canonical.startsWith(browserPrefix) ||
-                                !info.isFile() ||
+                            bool insideBrowserCache=false;
+                            const QStringList browserCacheBases={
+                                QStringLiteral("/.cache/google-chrome"),
+                                QStringLiteral("/.cache/chromium")
+                            };
+                            for(const QString &base:browserCacheBases) {
+                                const QString browserRoot=QFileInfo(cleanupHome+base).canonicalFilePath();
+                                if(browserRoot.isEmpty()) continue;
+                                const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
+                                    browserRoot:browserRoot+QDir::separator();
+                                if(canonical.startsWith(browserPrefix)) {
+                                    insideBrowserCache=true;
+                                    break;
+                                }
+                            }
+                            if(!insideBrowserCache || !info.isFile() ||
                                 info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()))
-                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de Chrome no está dentro de la ruta autorizada o no pertenece al usuario: ")+candidate.path});
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de Chrome/Chromium no está dentro de las rutas autorizadas o no pertenece al usuario: ")+candidate.path});
                             // Chrome cache belongs to the invoking user. fstat
                             // can inspect that user's processes without root.
                             pathsToCheck<<canonical;
@@ -6154,12 +6164,22 @@ class AirBotzDashboard final : public QMainWindow {
                             const QString kind=candidate.kind;
                             if(kind==QStringLiteral("Browser HTTP cache") ||
                                 kind==QStringLiteral("Caché HTTP del navegador")) {
-                                const QString browserRoot=QFileInfo(cleanupHome+
-                                    QStringLiteral("/.cache/google-chrome")).canonicalFilePath();
-                                const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
-                                    browserRoot:browserRoot+QDir::separator();
-                                if(browserRoot.isEmpty() || !canonical.startsWith(browserPrefix) ||
-                                    !info.isFile() || info.isSymLink() ||
+                                bool insideBrowserCache=false;
+                                const QStringList browserCacheBases={
+                                    QStringLiteral("/.cache/google-chrome"),
+                                    QStringLiteral("/.cache/chromium")
+                                };
+                                for(const QString &base:browserCacheBases) {
+                                    const QString browserRoot=QFileInfo(cleanupHome+base).canonicalFilePath();
+                                    if(browserRoot.isEmpty()) continue;
+                                    const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
+                                        browserRoot:browserRoot+QDir::separator();
+                                    if(canonical.startsWith(browserPrefix)) {
+                                        insideBrowserCache=true;
+                                        break;
+                                    }
+                                }
+                                if(!insideBrowserCache || !info.isFile() || info.isSymLink() ||
                                     info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
                                     !QFile::remove(candidate.path)) {
                                     ++skippedCount; continue;
