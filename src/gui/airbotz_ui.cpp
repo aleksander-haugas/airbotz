@@ -6019,12 +6019,17 @@ class AirBotzDashboard final : public QMainWindow {
                         if(candidate.kind==QStringLiteral("Browser HTTP cache") ||
                             candidate.kind==QStringLiteral("Caché HTTP del navegador")) {
                             bool insideBrowserCache=false;
+                            const QString browserHome=candidate.ownerHome;
+                            if(browserHome.isEmpty())
+                                return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo identificar el usuario propietario de la caché: ")+candidate.path});
                             const QStringList browserCacheBases={
                                 QStringLiteral("/.cache/google-chrome"),
-                                QStringLiteral("/.cache/chromium")
+                                QStringLiteral("/.cache/chromium"),
+                                QStringLiteral("/.cache/mozilla/firefox"),
+                                QStringLiteral("/.cache/librewolf")
                             };
                             for(const QString &base:browserCacheBases) {
-                                const QString browserRoot=QFileInfo(cleanupHome+base).canonicalFilePath();
+                                const QString browserRoot=QFileInfo(browserHome+base).canonicalFilePath();
                                 if(browserRoot.isEmpty()) continue;
                                 const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
                                     browserRoot:browserRoot+QDir::separator();
@@ -6034,10 +6039,10 @@ class AirBotzDashboard final : public QMainWindow {
                                 }
                             }
                             if(!insideBrowserCache || !info.isFile() ||
-                                info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()))
-                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché de Chrome/Chromium no está dentro de las rutas autorizadas o no pertenece al usuario: ")+candidate.path});
-                            // Chrome cache belongs to the invoking user. fstat
-                            // can inspect that user's processes without root.
+                                info.ownerId()!=static_cast<uint>(QFileInfo(browserHome).ownerId()))
+                                return QPair<bool,QStringList>(false,{QStringLiteral("La caché del navegador no está dentro de las rutas autorizadas o no pertenece al usuario propietario: ")+candidate.path});
+                            if(QFileInfo(browserHome).ownerId()!=QFileInfo(cleanupHome).ownerId())
+                                requiresRoot=true;
                             pathsToCheck<<canonical;
                         } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
@@ -6182,12 +6187,15 @@ class AirBotzDashboard final : public QMainWindow {
                             if(kind==QStringLiteral("Browser HTTP cache") ||
                                 kind==QStringLiteral("Caché HTTP del navegador")) {
                                 bool insideBrowserCache=false;
+                                const QString browserHome=candidate.ownerHome;
                                 const QStringList browserCacheBases={
                                     QStringLiteral("/.cache/google-chrome"),
-                                    QStringLiteral("/.cache/chromium")
+                                    QStringLiteral("/.cache/chromium"),
+                                    QStringLiteral("/.cache/mozilla/firefox"),
+                                    QStringLiteral("/.cache/librewolf")
                                 };
                                 for(const QString &base:browserCacheBases) {
-                                    const QString browserRoot=QFileInfo(cleanupHome+base).canonicalFilePath();
+                                    const QString browserRoot=QFileInfo(browserHome+base).canonicalFilePath();
                                     if(browserRoot.isEmpty()) continue;
                                     const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
                                         browserRoot:browserRoot+QDir::separator();
@@ -6196,8 +6204,9 @@ class AirBotzDashboard final : public QMainWindow {
                                         break;
                                     }
                                 }
-                                if(!insideBrowserCache || !info.isFile() || info.isSymLink() ||
-                                    info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
+                                if(browserHome.isEmpty() || !insideBrowserCache ||
+                                    !info.isFile() || info.isSymLink() ||
+                                    info.ownerId()!=static_cast<uint>(QFileInfo(browserHome).ownerId()) ||
                                     !QFile::remove(candidate.path)) {
                                     ++skippedCount; continue;
                                 }
