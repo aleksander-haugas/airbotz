@@ -5764,10 +5764,20 @@ class AirBotzDashboard final : public QMainWindow {
                     endpwent();
                     QSet<QString> scannedAppCacheRoots;
                     for(const AppCacheHome &user:appCacheHomes) {
+                        const QString canonicalHome=QFileInfo(user.path).canonicalFilePath();
+                        const QString cacheParentPath=user.path+QStringLiteral("/.cache");
+                        const QFileInfo cacheParentInfo(cacheParentPath);
+                        const QString canonicalCacheParent=cacheParentInfo.canonicalFilePath();
+                        if(canonicalHome.isEmpty() || cacheParentInfo.isSymLink() ||
+                            canonicalCacheParent!=QDir(canonicalHome).filePath(QStringLiteral(".cache")))
+                            continue;
                         for(const QString &name:appCacheNames) {
-                            const QString root=user.path+QStringLiteral("/.cache/")+name;
-                            const QString canonical=QFileInfo(root).canonicalFilePath();
-                            if(canonical.isEmpty() || scannedAppCacheRoots.contains(canonical))
+                            const QString root=QDir(cacheParentPath).filePath(name);
+                            const QFileInfo rootInfo(root);
+                            const QString canonical=rootInfo.canonicalFilePath();
+                            if(rootInfo.isSymLink() || canonical.isEmpty() ||
+                                canonical!=QDir(canonicalCacheParent).filePath(name) ||
+                                scannedAppCacheRoots.contains(canonical))
                                 continue;
                             scannedAppCacheRoots.insert(canonical);
                             addTree(canonical,tr("Caché de aplicación","Application cache"),
@@ -6066,13 +6076,23 @@ class AirBotzDashboard final : public QMainWindow {
                                 QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
                                 QStringLiteral("qtshadercache")
                             };
+                            const QString canonicalHome=QFileInfo(appHome).canonicalFilePath();
+                            const QString cacheParentPath=appHome+QStringLiteral("/.cache");
+                            const QFileInfo cacheParentInfo(cacheParentPath);
+                            const QString canonicalCacheParent=cacheParentInfo.canonicalFilePath();
                             bool insideAllowedCache=false;
-                            for(const QString &name:allowedNames) {
-                                const QString root=QFileInfo(appHome+QStringLiteral("/.cache/")+name).canonicalFilePath();
-                                if(root.isEmpty()) continue;
-                                const QString prefix=root.endsWith(QDir::separator())?
-                                    root:root+QDir::separator();
-                                if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                            if(!canonicalHome.isEmpty() && !cacheParentInfo.isSymLink() &&
+                                canonicalCacheParent==QDir(canonicalHome).filePath(QStringLiteral(".cache"))) {
+                                for(const QString &name:allowedNames) {
+                                    const QString rootPath=QDir(cacheParentPath).filePath(name);
+                                    const QFileInfo rootInfo(rootPath);
+                                    const QString root=rootInfo.canonicalFilePath();
+                                    if(rootInfo.isSymLink() || root.isEmpty() ||
+                                        root!=QDir(canonicalCacheParent).filePath(name)) continue;
+                                    const QString prefix=root.endsWith(QDir::separator())?
+                                        root:root+QDir::separator();
+                                    if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                                }
                             }
                             if(!insideAllowedCache || !info.isFile() ||
                                 info.ownerId()!=static_cast<uint>(QFileInfo(appHome).ownerId()))
@@ -6256,13 +6276,23 @@ class AirBotzDashboard final : public QMainWindow {
                                     QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
                                     QStringLiteral("qtshadercache")
                                 };
+                                const QString canonicalHome=QFileInfo(appHome).canonicalFilePath();
+                                const QString cacheParentPath=appHome+QStringLiteral("/.cache");
+                                const QFileInfo cacheParentInfo(cacheParentPath);
+                                const QString canonicalCacheParent=cacheParentInfo.canonicalFilePath();
                                 bool insideAllowedCache=false;
-                                for(const QString &name:allowedNames) {
-                                    const QString root=QFileInfo(appHome+QStringLiteral("/.cache/")+name).canonicalFilePath();
-                                    if(root.isEmpty()) continue;
-                                    const QString prefix=root.endsWith(QDir::separator())?
-                                        root:root+QDir::separator();
-                                    if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                                if(!canonicalHome.isEmpty() && !cacheParentInfo.isSymLink() &&
+                                    canonicalCacheParent==QDir(canonicalHome).filePath(QStringLiteral(".cache"))) {
+                                    for(const QString &name:allowedNames) {
+                                        const QString rootPath=QDir(cacheParentPath).filePath(name);
+                                        const QFileInfo rootInfo(rootPath);
+                                        const QString root=rootInfo.canonicalFilePath();
+                                        if(rootInfo.isSymLink() || root.isEmpty() ||
+                                            root!=QDir(canonicalCacheParent).filePath(name)) continue;
+                                        const QString prefix=root.endsWith(QDir::separator())?
+                                            root:root+QDir::separator();
+                                        if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
+                                    }
                                 }
                                 if(appHome.isEmpty() || !insideAllowedCache || !info.isFile() ||
                                     info.isSymLink() ||
