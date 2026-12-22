@@ -6156,11 +6156,27 @@ class AirBotzDashboard final : public QMainWindow {
                 auto *closeButton=buttons->addButton(QDialogButtonBox::Close);
                 QObject::connect(closeButton,&QPushButton::clicked,dialog,&QDialog::reject);
                 QObject::connect(table,&QTableWidget::itemChanged,dialog,
-                    [removeThumbs,usageStatus,tr](QTableWidgetItem *item) {
+                    [table,candidates,removeThumbs,usageStatus,tr](QTableWidgetItem *item) {
                         if(item && item->column()==0) {
-                            removeThumbs->setEnabled(false);
-                            usageStatus->setText(tr("La selección ha cambiado. Vuelve a comprobar el uso antes de eliminar.",
-                                "Selection changed. Check active use again before deleting."));
+                            int selected=0;
+                            bool onlyPortsWork=true;
+                            for(int row=0;row<candidates.size();++row) {
+                                const QTableWidgetItem *selection=table->item(row,0);
+                                if(!selection || !selection->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                    selection->checkState()!=Qt::Checked) continue;
+                                selected++;
+                                const QString &kind=candidates.at(row).kind;
+                                if(kind!=QStringLiteral("Ports work directory (inventory only)") &&
+                                   kind!=QStringLiteral("Directorio work de Ports (solo inventario)"))
+                                    onlyPortsWork=false;
+                            }
+                            removeThumbs->setEnabled(selected>0 && onlyPortsWork);
+                            if(selected>0 && onlyPortsWork)
+                                usageStatus->setText(tr("Directorios work seleccionados. No se ejecutará fstat; el daemon validará la estructura y el contenido antes de eliminarlos.",
+                                    "Ports work directories selected. No fstat will run; the daemon will validate their structure and contents before deletion."));
+                            else
+                                usageStatus->setText(tr("La selección ha cambiado. Vuelve a comprobar el uso antes de eliminar.",
+                                    "Selection changed. Check active use again before deleting."));
                         }
                     });
                 auto distfilesChecked=std::make_shared<bool>(false);
@@ -6397,15 +6413,27 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
-                            if(*distfilesChecked) {
+                            bool onlyPortsWork=selected>0;
+                            for(int row=0;row<candidates.size();++row) {
+                                const QTableWidgetItem *item=table->item(row,0);
+                                if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                    item->checkState()!=Qt::Checked) continue;
+                                const QString &kind=candidates.at(row).kind;
+                                if(kind!=QStringLiteral("Ports work directory (inventory only)") &&
+                                   kind!=QStringLiteral("Directorio work de Ports (solo inventario)"))
+                                    onlyPortsWork=false;
+                            }
+                            if(onlyPortsWork) {
+                                usageStatus->setText(tr("No se ejecutó fstat. La ruta es válida; el daemon validará el árbol antes de eliminarlo.",
+                                    "No fstat was run. The path is valid; the daemon will validate the tree before deletion."));
+                            } else if(*distfilesChecked) {
                                 usageStatus->setText(tr("Comprobación fstat correcta. Los distfiles seleccionados podrán eliminarse tras una última validación del daemon.",
                                     "fstat check passed. Selected distfiles can be deleted after a final daemon-side validation."));
-                                removeThumbs->setEnabled(true);
                             } else {
                                 usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
                                     "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
-                                removeThumbs->setEnabled(true);
                             }
+                            removeThumbs->setEnabled(true);
                         }
                     });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
