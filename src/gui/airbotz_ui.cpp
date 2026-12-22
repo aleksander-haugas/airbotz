@@ -6079,7 +6079,8 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Caché de compilación") ||
                         candidate.kind==QStringLiteral("Ports distfile") ||
                         candidate.kind==QStringLiteral("Distfile de Ports") ||
-                        false;
+                        candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
+                        candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6303,6 +6304,9 @@ class AirBotzDashboard final : public QMainWindow {
                             if(reply=="OK BUSY") daemonBusy<<canonical;
                             else if(reply=="OK FREE") *distfilesChecked=true;
                             else return QPair<bool,QStringList>(false,{QStringLiteral("Comprobación privilegiada del distfile fallida: ")+QString::fromUtf8(reply)});
+                        } else if(candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
+                            candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
+                            return QPair<bool,QStringList>(false,{QStringLiteral("Los directorios work se pueden seleccionar, pero su inspección recursiva está temporalmente desactivada para evitar bloqueos. No se realizará ninguna acción sobre ellos: ")+candidate.path});
                         } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
                             requiresRoot=true;
