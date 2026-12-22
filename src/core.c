@@ -51,6 +51,7 @@
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <poll.h>
+#include <fts.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
@@ -12412,6 +12413,180 @@ out:
 }
 
 static int
+readonly_cleanup_ports_work_fstat(const char *path, char *response,
+                                  size_t response_size)
+{
+    char canonical[PATH_MAX], resolved_root[PATH_MAX];
+    struct stat st, root_st;
+    FTS *tree = NULL;
+    FTSENT *entry;
+    char *paths[2];
+    unsigned int files = 0;
+    int busy = 0, rc = -1;
+    time_t started = time(NULL);
+
+    if (!path || strncmp(path, "/usr/ports/", 11) != 0 ||
+        strlen(path) >= PATH_MAX || strchr(path, '\n') || strchr(path, '\r') ||
+        strstr(path, "/../") || strstr(path, "/./") ||
+        strstr(path, "//") || strstr(path, "/work/")) {
+        (void)snprintf(response, response_size, "ERROR invalid Ports work path\n");
+        return -1;
+    }
+    {
+        char copy[PATH_MAX], *save = NULL, *part;
+        int components = 0;
+        (void)snprintf(copy, sizeof(copy), "%s", path);
+        for (part = strtok_r(copy, "/", &save); part;
+             part = strtok_r(NULL, "/", &save)) {
+            components++;
+            if ((components == 3 || components == 4 || components == 5) &&
+                (!*part || strcmp(part, ".") == 0 || strcmp(part, "..") == 0)) {
+                (void)snprintf(response, response_size, "ERROR invalid Ports path component\n");
+                return -1;
+            }
+        }
+        if (components != 5 || strcmp(strrchr(path, '/') + 1, "work") != 0) {
+            (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+            return -1;
+        }
+    }
+    if (lstat("/usr/ports", &root_st) != 0 || !S_ISDIR(root_st.st_mode) ||
+        S_ISLNK(root_st.st_mode) || !realpath("/usr/ports", resolved_root) ||
+        strcmp(resolved_root, "/usr/ports") != 0 ||
+        lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        S_ISLNK(st.st_mode) || !realpath(path, canonical) ||
+        strcmp(canonical, path) != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work directory failed validation\n");
+        return -1;
+    }
+
+    paths[0] = (char *)canonical;
+    paths[1] = NULL;
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot open Ports work tree\n");
+        return -1;
+    }
+    while ((entry = fts_read(tree)) != NULL) {
+        if (time(NULL) - started > 60 || files > 5000) {
+            (void)snprintf(response, response_size, "ERROR Ports work inspection limit exceeded\n");
+            goto out;
+        }
+        switch (entry->fts_info) {
+        case FTS_D:
+            break;
+        case FTS_DP:
+            break;
+        case FTS_F: {
+            int pfd[2] = { -1, -1 }, status = 0;
+            pid_t child;
+            char output[4096];
+            size_t used = 0;
+            struct pollfd pollfd;
+            int done = 0;
+            files++;
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISREG(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR file changed during Ports inspection\n");
+                goto out;
+            }
+            if (pipe(pfd) != 0) {
+                (void)snprintf(response, response_size, "ERROR cannot create fstat pipe\n");
+                goto out;
+            }
+            child = fork();
+            if (child < 0) {
+                close(pfd[0]); close(pfd[1]);
+                (void)snprintf(response, response_size, "ERROR cannot start fstat\n");
+                goto out;
+            }
+            if (child == 0) {
+                close(pfd[0]);
+                if (dup2(pfd[1], STDOUT_FILENO) < 0 ||
+                    dup2(pfd[1], STDERR_FILENO) < 0) _exit(126);
+                close(pfd[1]);
+                execl("/usr/bin/fstat", "fstat", "-m", entry->fts_path, (char *)NULL);
+                _exit(127);
+            }
+            close(pfd[1]);
+            {
+                int flags = fcntl(pfd[0], F_GETFL, 0);
+                if (flags < 0 || fcntl(pfd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+                    kill(child, SIGKILL); waitpid(child, NULL, 0); close(pfd[0]);
+                    (void)snprintf(response, response_size, "ERROR fstat pipe setup failed\n");
+                    goto out;
+                }
+            }
+            pollfd.fd = pfd[0]; pollfd.events = POLLIN | POLLHUP;
+            while (!done) {
+                int remaining = 5000 - (int)((time(NULL) - started) * 1000);
+                int pr;
+                if (remaining <= 0) remaining = 1;
+                if (remaining > 5000) remaining = 5000;
+                pr = poll(&pollfd, 1, remaining);
+                if (pr < 0 && errno == EINTR) continue;
+                if (pr <= 0) {
+                    kill(child, SIGKILL); waitpid(child, &status, 0); close(pfd[0]);
+                    (void)snprintf(response, response_size, "ERROR fstat timeout\n");
+                    goto out;
+                }
+                for (;;) {
+                    ssize_t nr = read(pfd[0], output + used, sizeof(output) - used - 1);
+                    if (nr > 0) {
+                        used += (size_t)nr;
+                        if (used >= sizeof(output) - 1) {
+                            kill(child, SIGKILL); waitpid(child, &status, 0); close(pfd[0]);
+                            (void)snprintf(response, response_size, "ERROR fstat output limit exceeded\n");
+                            goto out;
+                        }
+                    } else {
+                        if (nr == 0) done = 1;
+                        else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+                            done = 1;
+                        break;
+                    }
+                }
+            }
+            close(pfd[0]); output[used] = '\0';
+            if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+                WEXITSTATUS(status) != 0 || used == 0) {
+                (void)snprintf(response, response_size, "ERROR fstat failed during Ports inspection\n");
+                goto out;
+            }
+            {
+                int lines = 0;
+                size_t k;
+                for (k = 0; k < used; k++) if (output[k] == '\n') lines++;
+                if (used && output[used - 1] != '\n') lines++;
+                if (lines > 1) busy = 1;
+            }
+            break;
+        }
+        case FTS_SL:
+        case FTS_SLNONE:
+            (void)snprintf(response, response_size, "ERROR symbolic link found in Ports work tree\n");
+            goto out;
+        default:
+            (void)snprintf(response, response_size, "ERROR incomplete or unsupported entry in Ports work tree\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work traversal failed\n");
+        goto out;
+    }
+    if (files == 0) {
+        (void)snprintf(response, response_size, "OK FREE\n");
+    } else {
+        (void)snprintf(response, response_size, busy ? "OK BUSY\n" : "OK FREE\n");
+    }
+    rc = 0;
+out:
+    if (tree) fts_close(tree);
+    return rc;
+}
+
+static int
 readonly_cleanup_distfile_fstat(const char *path, char *response,
                                 size_t response_size)
 {
@@ -12622,6 +12797,8 @@ static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_PORTS_WORK_FSTAT ", 25) == 0)
+        return readonly_cleanup_ports_work_fstat(request + 25, response, response_size);
     if (request && strncmp(request, "CLEANUP_DISTFILE_FSTAT ", 23) == 0)
         return readonly_cleanup_distfile_fstat(request + 23, response, response_size);
     if (request && strncmp(request, "CLEANUP_DISTFILE_DELETE ", 24) == 0)
