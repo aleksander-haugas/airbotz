@@ -5899,8 +5899,7 @@ class AirBotzDashboard final : public QMainWindow {
                             continue;
                         scannedDistfileRoots.insert(canonicalDistfiles);
                         addTree(canonicalDistfiles,
-                            tr("Distfile de Ports (solo inventario)",
-                               "Ports distfile (inventory only)"),false);
+                            tr("Distfile de Ports","Ports distfile"),false);
                     }
                 }
                 if(selected.contains("browser_http")) {
@@ -6077,7 +6076,9 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Application cache") ||
                         candidate.kind==QStringLiteral("Caché de aplicación") ||
                         candidate.kind==QStringLiteral("Build cache") ||
-                        candidate.kind==QStringLiteral("Caché de compilación");
+                        candidate.kind==QStringLiteral("Caché de compilación") ||
+                        candidate.kind==QStringLiteral("Ports distfile") ||
+                        candidate.kind==QStringLiteral("Distfile de Ports");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
@@ -6133,8 +6134,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Los elementos de Paquetes y Ports se muestran solo como inventario informativo en esta fase y no se pueden seleccionar ni eliminar. Los archivos temporales y cachés compatibles pueden seleccionarse individualmente; los temporales del sistema y los archivos de recuperación requieren fstat como root. Los directorios se conservan.",
-                    "Packages and Ports entries are informational inventory only in this phase and cannot be selected or deleted. Supported temporary files and caches can be selected individually; system temporary and recovery files require fstat as root. Directories are preserved."),
+                    "La caché de paquetes y los directorios work de Ports son solo informativos. Los distfiles pueden seleccionarse individualmente; requieren fstat como root y una segunda validación antes de eliminarse. Los archivos temporales y cachés compatibles mantienen sus comprobaciones específicas. Los directorios se conservan.",
+                    "Package cache and Ports work directories are informational only. Distfiles can be selected individually; they require fstat as root and a second validation before deletion. Supported temporary files and caches retain their specific checks. Directories are preserved."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -6269,6 +6270,22 @@ class AirBotzDashboard final : public QMainWindow {
                                 return QPair<bool,QStringList>(false,{QStringLiteral("La caché del navegador no está dentro de las rutas autorizadas o no pertenece al usuario propietario: ")+candidate.path});
                             if(QFileInfo(browserHome).ownerId()!=QFileInfo(cleanupHome).ownerId())
                                 requiresRoot=true;
+                            pathsToCheck<<canonical;
+                        } else if(candidate.kind==QStringLiteral("Ports distfile") ||
+                            candidate.kind==QStringLiteral("Distfile de Ports")) {
+                            requiresRoot=true;
+                            bool insideDistfiles=false;
+                            for(const QString &rootPath:{QStringLiteral("/usr/ports/distfiles"),
+                                                         QStringLiteral("/var/ports/distfiles")}) {
+                                const QFileInfo rootInfo(rootPath);
+                                const QString root=rootInfo.canonicalFilePath();
+                                if(rootInfo.isSymLink() || !rootInfo.isDir() || root.isEmpty()) continue;
+                                const QString prefix=root.endsWith(QDir::separator())?
+                                    root:root+QDir::separator();
+                                if(canonical.startsWith(prefix)) { insideDistfiles=true; break; }
+                            }
+                            if(!insideDistfiles || !info.isFile())
+                                return QPair<bool,QStringList>(false,{QStringLiteral("El distfile no está dentro de una ruta autorizada o no es un archivo regular: ")+candidate.path});
                             pathsToCheck<<canonical;
                         } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
@@ -6480,6 +6497,25 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(browserHome.isEmpty() || !insideBrowserCache ||
                                     !info.isFile() || info.isSymLink() ||
                                     info.ownerId()!=static_cast<uint>(QFileInfo(browserHome).ownerId()) ||
+                                    !QFile::remove(candidate.path)) {
+                                    ++skippedCount; continue;
+                                }
+                                ++removed;
+                                continue;
+                            }
+                            if(kind==QStringLiteral("Ports distfile") ||
+                                kind==QStringLiteral("Distfile de Ports")) {
+                                bool insideDistfiles=false;
+                                for(const QString &rootPath:{QStringLiteral("/usr/ports/distfiles"),
+                                                             QStringLiteral("/var/ports/distfiles")}) {
+                                    const QFileInfo rootInfo(rootPath);
+                                    const QString root=rootInfo.canonicalFilePath();
+                                    if(rootInfo.isSymLink() || !rootInfo.isDir() || root.isEmpty()) continue;
+                                    const QString prefix=root.endsWith(QDir::separator())?
+                                        root:root+QDir::separator();
+                                    if(canonical.startsWith(prefix)) { insideDistfiles=true; break; }
+                                }
+                                if(!insideDistfiles || !info.isFile() || info.isSymLink() ||
                                     !QFile::remove(candidate.path)) {
                                     ++skippedCount; continue;
                                 }
