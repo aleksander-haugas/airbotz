@@ -5816,7 +5816,8 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
                 if(selected.contains("pkg_stale_cache") || selected.contains("pkg_full_cache")) {
-                    // pkg -vv is a read-only query; use its configured package cache path.
+                    // Read-only inventory of pkg's configured cache. The full-cache
+                    // task includes every regular file and reports its individual size.
                     const QString pkgExecutable=QStandardPaths::findExecutable(
                         QStringLiteral("pkg"),
                         {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
@@ -5837,11 +5838,42 @@ class AirBotzDashboard final : public QMainWindow {
                                 const QString canonicalCache=cacheInfo.canonicalFilePath();
                                 if(configured.startsWith(QLatin1Char('/')) &&
                                     cacheInfo.isDir() && !cacheInfo.isSymLink() &&
-                                    !canonicalCache.isEmpty()) {
-                                    addTree(canonicalCache,
-                                        tr("Caché de paquetes (solo inventario)",
-                                           "Package cache (inventory only)"),false);
+                                    canonicalCache==configured) {
+                                    QDirIterator cacheIt(canonicalCache,
+                                        QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                                        QDirIterator::Subdirectories);
+                                    int cacheFiles=0;
+                                    while(cacheIt.hasNext() && candidates.size()<5000) {
+                                        const QString path=cacheIt.next();
+                                        const QFileInfo info=cacheIt.fileInfo();
+                                        if(info.isSymLink() || !info.isFile()) continue;
+                                        const double bytes=static_cast<double>(info.size());
+                                        QString sizeText;
+                                        if(bytes>=1024.0*1024.0*1024.0)
+                                            sizeText=QString::number(bytes/(1024.0*1024.0*1024.0),'f',2)+QStringLiteral(" GiB");
+                                        else if(bytes>=1024.0*1024.0)
+                                            sizeText=QString::number(bytes/(1024.0*1024.0),'f',2)+QStringLiteral(" MiB");
+                                        else if(bytes>=1024.0)
+                                            sizeText=QString::number(bytes/1024.0,'f',1)+QStringLiteral(" KiB");
+                                        else
+                                            sizeText=QString::number(info.size())+QStringLiteral(" B");
+                                        candidates.append({path,
+                                            tr("Caché pkg · %1","pkg cache · %1").arg(sizeText),
+                                            info.lastModified(),QString()});
+                                        ++cacheFiles;
+                                    }
+                                    if(cacheFiles==0)
+                                        skipped<<tr("La caché pkg está vacía","The pkg cache is empty");
+                                    else if(cacheFiles>=5000)
+                                        skipped<<tr("Inventario limitado a 5.000 archivos",
+                                                    "Inventory limited to 5,000 files");
+                                } else {
+                                    skipped<<tr("La ruta CACHEDIR de pkg no es segura",
+                                                "pkg CACHEDIR path is not safe");
                                 }
+                            } else {
+                                skipped<<tr("pkg -vv no declaró CACHEDIR",
+                                            "pkg -vv did not declare CACHEDIR");
                             }
                         } else {
                             pkgInfo.kill();
