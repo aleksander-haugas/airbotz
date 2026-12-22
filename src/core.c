@@ -12589,6 +12589,159 @@ out:
 }
 
 static int
+readonly_cleanup_ports_work_delete(const char *path, char *response,
+                                   size_t response_size)
+{
+    char canonical[PATH_MAX], resolved_root[PATH_MAX], copy[PATH_MAX];
+    struct stat root_st, st;
+    FTS *tree = NULL;
+    FTSENT *entry;
+    char *paths[2], *save = NULL, *part;
+    unsigned int files = 0, directories = 0;
+    int components = 0, rc = -1;
+    time_t started = time(NULL);
+
+    if (!path || strlen(path) >= PATH_MAX ||
+        strncmp(path, "/usr/ports/", 11) != 0 ||
+        strchr(path, '\n') || strchr(path, '\r') ||
+        strstr(path, "/../") || strstr(path, "/./") || strstr(path, "//")) {
+        (void)snprintf(response, response_size, "ERROR invalid Ports work path\n");
+        return -1;
+    }
+    (void)snprintf(copy, sizeof(copy), "%s", path);
+    for (part = strtok_r(copy, "/", &save); part;
+         part = strtok_r(NULL, "/", &save)) {
+        components++;
+        if (components == 5 && strcmp(part, "work") != 0) {
+            (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+            return -1;
+        }
+    }
+    if (components != 5 || strcmp(strrchr(path, '/') + 1, "work") != 0) {
+        (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+        return -1;
+    }
+    if (lstat("/usr/ports", &root_st) != 0 || !S_ISDIR(root_st.st_mode) ||
+        S_ISLNK(root_st.st_mode) || !realpath("/usr/ports", resolved_root) ||
+        strcmp(resolved_root, "/usr/ports") != 0 ||
+        lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        S_ISLNK(st.st_mode) || !realpath(path, canonical) ||
+        strcmp(canonical, path) != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work directory failed validation\n");
+        return -1;
+    }
+    {
+        char parent[PATH_MAX];
+        struct stat parent_st;
+        char *slash;
+        (void)snprintf(parent, sizeof(parent), "%s", canonical);
+        slash = strrchr(parent, '/');
+        if (!slash || slash == parent) return -1;
+        *slash = '\0';
+        if (lstat(parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+            S_ISLNK(parent_st.st_mode) || parent_st.st_uid != 0 ||
+            (parent_st.st_mode & 0022) != 0) {
+            (void)snprintf(response, response_size,
+                "ERROR Ports work parent must be root-owned and not group/world writable\n");
+            return -1;
+        }
+    }
+
+    /* First pass: reject links, special files, mount crossings and oversized trees. */
+    paths[0] = canonical;
+    paths[1] = NULL;
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot inspect Ports work tree\n");
+        return -1;
+    }
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
+        if (time(NULL) - started > 120 || files + directories > 100000U) {
+            (void)snprintf(response, response_size, "ERROR Ports work tree exceeds cleanup limits\n");
+            goto out;
+        }
+        switch (entry->fts_info) {
+        case FTS_D:
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR Ports directory changed during validation\n");
+                goto out;
+            }
+            directories++;
+            break;
+        case FTS_DP:
+            break;
+        case FTS_F:
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISREG(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR Ports file changed during validation\n");
+                goto out;
+            }
+            files++;
+            break;
+        default:
+            (void)snprintf(response, response_size,
+                "ERROR symlink, mount point or unsupported entry in Ports work tree\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work validation traversal failed\n");
+        goto out;
+    }
+    if (fts_close(tree) != 0) {
+        tree = NULL;
+        (void)snprintf(response, response_size, "ERROR cannot close Ports validation traversal\n");
+        return -1;
+    }
+    tree = NULL;
+
+    /* Second pass: remove regular files and then directories, without following links. */
+    started = time(NULL);
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot reopen Ports work tree\n");
+        return -1;
+    }
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
+        if (time(NULL) - started > 120) {
+            (void)snprintf(response, response_size, "ERROR Ports work deletion timed out\n");
+            goto out;
+        }
+        if (entry->fts_info == FTS_F) {
+            if (unlink(entry->fts_path) != 0) {
+                (void)snprintf(response, response_size, "ERROR could not remove a Ports work file\n");
+                goto out;
+            }
+        } else if (entry->fts_info == FTS_DP) {
+            if (rmdir(entry->fts_path) != 0) {
+                (void)snprintf(response, response_size, "ERROR could not remove a Ports work directory\n");
+                goto out;
+            }
+        } else if (entry->fts_info != FTS_D) {
+            (void)snprintf(response, response_size, "ERROR Ports work tree changed during deletion\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work deletion traversal failed\n");
+        goto out;
+    }
+    (void)snprintf(response, response_size,
+        "OK DELETED files=%u directories=%u\n", files, directories);
+    rc = 0;
+out:
+    if (tree) fts_close(tree);
+    return rc;
+}
+
+static int
 readonly_cleanup_distfile_fstat(const char *path, char *response,
                                 size_t response_size)
 {
@@ -12801,6 +12954,8 @@ handle_readonly_status(const char *request, char *response,
 {
     if (request && strncmp(request, "CLEANUP_PORTS_WORK_FSTAT ", 25) == 0)
         return readonly_cleanup_ports_work_fstat(request + 25, response, response_size);
+    if (request && strncmp(request, "CLEANUP_PORTS_WORK_DELETE ", 26) == 0)
+        return readonly_cleanup_ports_work_delete(request + 26, response, response_size);
     if (request && strncmp(request, "CLEANUP_DISTFILE_FSTAT ", 23) == 0)
         return readonly_cleanup_distfile_fstat(request + 23, response, response_size);
     if (request && strncmp(request, "CLEANUP_DISTFILE_DELETE ", 24) == 0)
