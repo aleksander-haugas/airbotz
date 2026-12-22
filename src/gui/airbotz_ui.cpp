@@ -6088,8 +6088,11 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                         const auto result=inspectSelected();
                         if(!result.first) {
-                            usageStatus->setText(tr("No se pudo completar fstat. Comprueba que fstat esté disponible y que los archivos sigan accesibles. Por seguridad, la eliminación permanece bloqueada.",
-                                "Could not complete fstat. Check that fstat is available and the files remain accessible. Deletion remains blocked for safety."));
+                            const QString diagnostic=result.second.isEmpty()?
+                                tr("No se pudo completar la comprobación.","The check could not be completed."):
+                                result.second.first();
+                            usageStatus->setText(tr("Comprobación fstat fallida: %1. No se eliminará ningún archivo.",
+                                "fstat check failed: %1. No files will be deleted.").arg(diagnostic));
                         } else if(!result.second.isEmpty()) {
                             for(int row=0;row<candidates.size();++row) {
                                 QTableWidgetItem *item=table->item(row,0);
