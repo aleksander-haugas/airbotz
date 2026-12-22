@@ -6383,9 +6383,9 @@ class AirBotzDashboard final : public QMainWindow {
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
                             if(*distfilesChecked) {
-                                usageStatus->setText(tr("Comprobación fstat correcta para los distfiles. Su eliminación permanece deshabilitada hasta completar las validaciones específicas.",
-                                    "Distfile fstat check passed. Deletion remains disabled until its specific safeguards are implemented."));
-                                removeThumbs->setEnabled(false);
+                                usageStatus->setText(tr("Comprobación fstat correcta. Los distfiles seleccionados podrán eliminarse tras una última validación del daemon.",
+                                    "fstat check passed. Selected distfiles can be deleted after a final daemon-side validation."));
+                                removeThumbs->setEnabled(true);
                             } else {
                                 usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
                                     "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
@@ -6526,8 +6526,23 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             if(kind==QStringLiteral("Ports distfile") ||
                                 kind==QStringLiteral("Distfile de Ports")) {
-                                // Distfile deletion remains intentionally disabled.
-                                ++skippedCount;
+                                QLocalSocket socket;
+                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                    .arg(static_cast<qulonglong>(getuid()));
+                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                                if(!socket.waitForConnected(1500)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray request=QByteArray("CLEANUP_DISTFILE_DELETE ")+canonical.toUtf8()+QByteArray("\\n");
+                                if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
+                                    !socket.waitForReadyRead(6000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray reply=socket.readLine().trimmed();
+                                if(reply=="OK DELETED") ++removed;
+                                else ++skippedCount;
                                 continue;
                             }
                             if(kind==QStringLiteral("Recovery file") ||
