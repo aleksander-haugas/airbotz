@@ -5712,10 +5712,10 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                     return QDir::homePath();
                 }();
-                struct Candidate { QString path; QString kind; QDateTime modified; };
+                struct Candidate { QString path; QString kind; QDateTime modified; QString ownerHome; };
                 QList<Candidate> candidates;
                 QStringList skipped;
-                const auto addTree=[&](const QString &root,const QString &kind,bool directories){
+                const auto addTree=[&](const QString &root,const QString &kind,bool directories,const QString &ownerHome=QString()){
                     QDir base(root);
                     if(!base.exists()) { skipped<<root+tr(" (no disponible)"," (unavailable)"); return; }
                     QDirIterator it(root,directories?QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden:
@@ -5726,7 +5726,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
                         if(directories && !QDir(path).entryList(
                             QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System).isEmpty()) continue;
-                        candidates.append({path,kind,info.lastModified()});
+                        candidates.append({path,kind,info.lastModified(),ownerHome});
                     }
                 };
                 const QSet<QString> selected=state->modeSelections.value(state->currentMode);
@@ -5749,55 +5749,72 @@ class AirBotzDashboard final : public QMainWindow {
                         {".config/chromium",".cache/chromium",false},
                         {".config/google-chrome",".cache/google-chrome",false}
                     };
+                    struct UserHome { QString path; uid_t uid; };
+                    QList<UserHome> userHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) ||
+                            home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !QFileInfo(home).isDir()) continue;
+                        bool duplicate=false;
+                        for(const UserHome &known:userHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) userHomes.append({home,entry->pw_uid});
+                    }
+                    endpwent();
                     QSet<QString> scannedCacheRoots;
-                    for(const auto &browser:browserRoots) {
-                        const QString profileRoot=cleanupHome+QStringLiteral("/")+
-                            QString::fromLatin1(browser.root);
-                        if(!QFileInfo(profileRoot).isDir()) continue;
-                        QList<QString> profiles;
-                        if(browser.firefox) {
-                            const QString iniPath=profileRoot+QStringLiteral("/profiles.ini");
-                            if(!QFileInfo(iniPath).isFile()) continue;
-                            QSettings ini(iniPath,QSettings::IniFormat);
-                            for(const QString &group:ini.childGroups()) {
-                                if(!group.startsWith("Profile",Qt::CaseInsensitive)) continue;
-                                ini.beginGroup(group);
-                                const QString path=ini.value("Path").toString().trimmed();
-                                const bool relative=ini.value("IsRelative",1).toInt()!=0;
-                                ini.endGroup();
-                                if(path.isEmpty()) continue;
-                                const QString profile=relative?QDir(profileRoot).filePath(path):path;
-                                if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
+                    for(const UserHome &user:userHomes) {
+                        for(const auto &browser:browserRoots) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.root);
+                            if(!QFileInfo(profileRoot).isDir()) continue;
+                            QList<QString> profiles;
+                            if(browser.firefox) {
+                                const QString iniPath=profileRoot+QStringLiteral("/profiles.ini");
+                                if(!QFileInfo(iniPath).isFile()) continue;
+                                QSettings ini(iniPath,QSettings::IniFormat);
+                                for(const QString &group:ini.childGroups()) {
+                                    if(!group.startsWith("Profile",Qt::CaseInsensitive)) continue;
+                                    ini.beginGroup(group);
+                                    const QString path=ini.value("Path").toString().trimmed();
+                                    const bool relative=ini.value("IsRelative",1).toInt()!=0;
+                                    ini.endGroup();
+                                    if(path.isEmpty()) continue;
+                                    const QString profile=relative?QDir(profileRoot).filePath(path):path;
+                                    if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
+                                }
+                            } else {
+                                QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                                if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                                QJsonParseError parseError;
+                                const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                                if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                                const QJsonObject infoCache=doc.object().value("profile").toObject()
+                                    .value("info_cache").toObject();
+                                for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                    const QString profile=QDir(profileRoot).filePath(it.key());
+                                    if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
+                                }
                             }
-                        } else {
-                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
-                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
-                            QJsonParseError parseError;
-                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
-                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
-                            const QJsonObject infoCache=doc.object().value("profile").toObject()
-                                .value("info_cache").toObject();
-                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
-                                const QString profile=QDir(profileRoot).filePath(it.key());
-                                if(QFileInfo(profile).isDir()) profiles.append(QDir::cleanPath(profile));
-                            }
-                        }
-                        for(const QString &profile:profiles) {
-                            const QString profileName=QFileInfo(profile).fileName();
-                            const QString cacheBase=cleanupHome+QStringLiteral("/")+
-                                QString::fromLatin1(browser.cacheBase);
-                            QStringList cacheRoots;
-                            cacheRoots<<QDir(cacheBase).filePath(profileName+
-                                (browser.firefox?QStringLiteral("/cache2/entries"):
-                                    QStringLiteral("/Cache")));
-                            // Some installations keep the cache inside the profile itself.
-                            cacheRoots<<profile+(browser.firefox?
-                                QStringLiteral("/cache2/entries"):QStringLiteral("/Cache"));
-                            for(const QString &cacheRoot:cacheRoots) {
-                                const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
-                                if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
-                                scannedCacheRoots.insert(canonical);
-                                addTree(canonical,tr("Caché HTTP del navegador","Browser HTTP cache"),false);
+                            for(const QString &profile:profiles) {
+                                const QString profileName=QFileInfo(profile).fileName();
+                                const QString cacheBase=user.path+QStringLiteral("/")+
+                                    QString::fromLatin1(browser.cacheBase);
+                                QStringList cacheRoots;
+                                cacheRoots<<QDir(cacheBase).filePath(profileName+
+                                    (browser.firefox?QStringLiteral("/cache2/entries"):
+                                        QStringLiteral("/Cache")));
+                                cacheRoots<<profile+(browser.firefox?
+                                    QStringLiteral("/cache2/entries"):QStringLiteral("/Cache"));
+                                for(const QString &cacheRoot:cacheRoots) {
+                                    const QString canonical=QFileInfo(cacheRoot).canonicalFilePath();
+                                    if(canonical.isEmpty() || scannedCacheRoots.contains(canonical)) continue;
+                                    scannedCacheRoots.insert(canonical);
+                                    addTree(canonical,tr("Caché HTTP del navegador","Browser HTTP cache"),false,user.path);
+                                }
                             }
                         }
                     }
