@@ -6603,6 +6603,40 @@ class AirBotzDashboard final : public QMainWindow {
                                 "No valid files are selected."));
                             return;
                         }
+                        // pkg cache candidates are classified by pkg clean -n,
+                        // not by fstat. Uncheck them before checking other selected
+                        // files so they cannot make an unrelated fstat run fail.
+                        int pkgManaged=0;
+                        for(int row=0;row<candidates.size();++row) {
+                            QTableWidgetItem *item=table->item(row,0);
+                            if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
+                                item->checkState()!=Qt::Checked) continue;
+                            const QString kind=candidates.at(row).kind;
+                            if(kind.startsWith(QStringLiteral("Caché pkg obsoleta")) ||
+                                kind.startsWith(QStringLiteral("Stale pkg cache")) ||
+                                kind.startsWith(QStringLiteral("Caché pkg")) ||
+                                kind.startsWith(QStringLiteral("pkg cache"))) {
+                                item->setCheckState(Qt::Unchecked);
+                                ++pkgManaged;
+                            }
+                        }
+                        if(pkgManaged>0) {
+                            selected=0;
+                            for(int row=0;row<table->rowCount();++row) {
+                                const QTableWidgetItem *item=table->item(row,0);
+                                if(item && item->flags().testFlag(Qt::ItemIsUserCheckable) &&
+                                    item->checkState()==Qt::Checked) ++selected;
+                            }
+                            if(selected==0) {
+                                usageStatus->setText(tr(
+                                    "%1 archivos de caché pkg identificados por pkg clean -n. fstat no se aplica a estos elementos; no se ha realizado ninguna eliminación.",
+                                    "%1 pkg cache files identified by pkg clean -n. fstat does not apply to these items; nothing was deleted.").arg(pkgManaged));
+                                return;
+                            }
+                            usageStatus->setText(tr(
+                                "%1 elementos de caché pkg se han excluido de fstat. Se comprobarán los demás elementos seleccionados.",
+                                "%1 pkg cache items were excluded from fstat. The other selected items will be checked.").arg(pkgManaged));
+                        }
                         // inspectSelected applies the precise privilege policy:
                         // own application/browser caches can be checked as the
                         // owning user; shared system paths and other users need root.
