@@ -12467,7 +12467,10 @@ readonly_cleanup_ports_work_fstat(const char *path, char *response,
         (void)snprintf(response, response_size, "ERROR cannot open Ports work tree\n");
         return -1;
     }
-    while ((entry = fts_read(tree)) != NULL) {
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
         if (time(NULL) - started > 60 || files > 5000) {
             (void)snprintf(response, response_size, "ERROR Ports work inspection limit exceeded\n");
             goto out;
