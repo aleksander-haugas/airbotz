@@ -6161,8 +6161,11 @@ class AirBotzDashboard final : public QMainWindow {
                                 "Selection changed. Check active use again before deleting."));
                         }
                     });
-                const auto inspectSelected=[table,candidates,canonicalRoot,cleanupHome]() {
+                auto distfilesChecked=std::make_shared<bool>(false);
+                const auto inspectSelected=[table,candidates,canonicalRoot,cleanupHome,distfilesChecked]() {
+                    *distfilesChecked=false;
                     QStringList pathsToCheck;
+                    QStringList daemonBusy;
                     bool requiresRoot=false;
                     int selectedCount=0;
                     const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
@@ -6273,7 +6276,6 @@ class AirBotzDashboard final : public QMainWindow {
                             pathsToCheck<<canonical;
                         } else if(candidate.kind==QStringLiteral("Ports distfile") ||
                             candidate.kind==QStringLiteral("Distfile de Ports")) {
-                            requiresRoot=true;
                             bool insideDistfiles=false;
                             for(const QString &rootPath:{QStringLiteral("/usr/ports/distfiles"),
                                                          QStringLiteral("/var/ports/distfiles")}) {
@@ -6286,7 +6288,20 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             if(!insideDistfiles || !info.isFile())
                                 return QPair<bool,QStringList>(false,{QStringLiteral("El distfile no está dentro de una ruta autorizada o no es un archivo regular: ")+candidate.path});
-                            pathsToCheck<<canonical;
+                            QLocalSocket socket;
+                            const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                .arg(static_cast<qulonglong>(getuid()));
+                            socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                            if(!socket.waitForConnected(1500))
+                                return QPair<bool,QStringList>(false,{QStringLiteral("No se pudo conectar con el daemon para comprobar el distfile: ")+socket.errorString()});
+                            const QByteArray request=QByteArray("CLEANUP_DISTFILE_FSTAT ")+canonical.toUtf8()+QByteArray("\n");
+                            if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
+                                !socket.waitForReadyRead(6000))
+                                return QPair<bool,QStringList>(false,{QStringLiteral("El daemon no respondió a la comprobación fstat del distfile.")});
+                            const QByteArray reply=socket.readLine().trimmed();
+                            if(reply=="OK BUSY") daemonBusy<<canonical;
+                            else if(reply=="OK FREE") *distfilesChecked=true;
+                            else return QPair<bool,QStringList>(false,{QStringLiteral("Comprobación privilegiada del distfile fallida: ")+QString::fromUtf8(reply)});
                         } else if(candidate.kind==QStringLiteral("Recovery file") ||
                             candidate.kind==QStringLiteral("Archivo de recuperación")) {
                             requiresRoot=true;
@@ -6304,14 +6319,14 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                     if(selectedCount==0) return QPair<bool,QStringList>(false,{QStringLiteral("No hay archivos seleccionados.")});
-                    if(pathsToCheck.isEmpty()) return QPair<bool,QStringList>(true,{});
+                    if(pathsToCheck.isEmpty()) return QPair<bool,QStringList>(true,daemonBusy);
                     // Shared system temporary and recovery paths require root.
                     if(requiresRoot && geteuid()!=0)
                         return QPair<bool,QStringList>(false,{QStringLiteral("Se necesitan privilegios de root para inspeccionar estos archivos.")});
                     const QString fstat=QStandardPaths::findExecutable(
                         QStringLiteral("fstat"),{QStringLiteral("/usr/bin"),QStringLiteral("/bin")});
                     if(fstat.isEmpty()) return QPair<bool,QStringList>(false,{QStringLiteral("No se encontró el ejecutable fstat en /usr/bin ni /bin.")});
-                    QStringList busy;
+                    QStringList busy=daemonBusy;
                     for(const QString &path:pathsToCheck) {
                         QProcess process;
                         process.start(fstat,{QStringLiteral("-m"),path});
@@ -6334,7 +6349,7 @@ class AirBotzDashboard final : public QMainWindow {
                     return QPair<bool,QStringList>(true,busy);
                 };
                 QObject::connect(checkOpen,&QPushButton::clicked,dialog,
-                    [table,candidates,canonicalRoot,removeThumbs,usageStatus,tr,inspectSelected]() {
+                    [table,candidates,canonicalRoot,removeThumbs,usageStatus,tr,inspectSelected,distfilesChecked]() {
                         int selected=0;
                         for(int row=0;row<table->rowCount();++row) {
                             const QTableWidgetItem *item=table->item(row,0);
@@ -6367,9 +6382,15 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
-                            usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
-                                "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
-                            removeThumbs->setEnabled(true);
+                            if(*distfilesChecked) {
+                                usageStatus->setText(tr("Comprobación fstat correcta para los distfiles. Su eliminación permanece deshabilitada hasta completar las validaciones específicas.",
+                                    "Distfile fstat check passed. Deletion remains disabled until its specific safeguards are implemented."));
+                                removeThumbs->setEnabled(false);
+                            } else {
+                                usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
+                                    "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
+                                removeThumbs->setEnabled(true);
+                            }
                         }
                     });
                 QObject::connect(removeThumbs,&QPushButton::clicked,dialog,
@@ -6505,21 +6526,8 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             if(kind==QStringLiteral("Ports distfile") ||
                                 kind==QStringLiteral("Distfile de Ports")) {
-                                bool insideDistfiles=false;
-                                for(const QString &rootPath:{QStringLiteral("/usr/ports/distfiles"),
-                                                             QStringLiteral("/var/ports/distfiles")}) {
-                                    const QFileInfo rootInfo(rootPath);
-                                    const QString root=rootInfo.canonicalFilePath();
-                                    if(rootInfo.isSymLink() || !rootInfo.isDir() || root.isEmpty()) continue;
-                                    const QString prefix=root.endsWith(QDir::separator())?
-                                        root:root+QDir::separator();
-                                    if(canonical.startsWith(prefix)) { insideDistfiles=true; break; }
-                                }
-                                if(!insideDistfiles || !info.isFile() || info.isSymLink() ||
-                                    !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
+                                // Distfile deletion remains intentionally disabled.
+                                ++skippedCount;
                                 continue;
                             }
                             if(kind==QStringLiteral("Recovery file") ||
