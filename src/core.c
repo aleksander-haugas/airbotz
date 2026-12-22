@@ -12437,8 +12437,11 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
     {
         int allowed = 0;
         for (i = 0; i < 2; i++) {
+            struct stat root_st;
             size_t root_len;
-            if (!realpath(roots[i], root))
+            if (lstat(roots[i], &root_st) != 0 ||
+                !S_ISDIR(root_st.st_mode) || S_ISLNK(root_st.st_mode) ||
+                !realpath(roots[i], root))
                 continue;
             root_len = strlen(root);
             if (strncmp(canonical, root, root_len) == 0 &&
@@ -12531,6 +12534,16 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
         goto out;
     }
     child = -1;
+    if (used == 0) {
+        (void)snprintf(response, response_size, "ERROR fstat returned no data\n");
+        goto out;
+    }
+    if (lstat(path, &path_st) != 0 || fstat(fd, &opened_st) != 0 ||
+        path_st.st_dev != opened_st.st_dev || path_st.st_ino != opened_st.st_ino ||
+        !S_ISREG(path_st.st_mode) || S_ISLNK(path_st.st_mode)) {
+        (void)snprintf(response, response_size, "ERROR distfile changed during fstat\n");
+        goto out;
+    }
     for (i = 0; (size_t)i < used; i++)
         if (output[i] == '\n')
             lines++;
