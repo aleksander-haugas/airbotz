@@ -12573,35 +12573,35 @@ readonly_cleanup_distfile_delete(const char *path, char *response,
     int dirfd = -1, fd = -1, rc = -1;
 
     if (!path || !*path || strlen(path) >= PATH_MAX ||
-        strchr(path, '\\n') || strchr(path, '\\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile path\\n");
+        strchr(path, '\n') || strchr(path, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
         return -1;
     }
     if (readonly_cleanup_distfile_fstat(path, check, sizeof(check)) != 0 ||
         strncmp(check, "OK FREE", 7) != 0) {
-        (void)snprintf(response, response_size, "ERROR distfile is busy or failed validation\\n");
+        (void)snprintf(response, response_size, "ERROR distfile is busy or failed validation\n");
         return -1;
     }
     if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
         S_ISLNK(st.st_mode) || !realpath(path, canonical)) {
-        (void)snprintf(response, response_size, "ERROR distfile changed before deletion\\n");
+        (void)snprintf(response, response_size, "ERROR distfile changed before deletion\n");
         return -1;
     }
     if (strlen(canonical) >= sizeof(parent)) return -1;
     (void)snprintf(parent, sizeof(parent), "%s", canonical);
     slash = strrchr(parent, '/');
     if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile parent\\n");
+        (void)snprintf(response, response_size, "ERROR invalid distfile parent\n");
         return -1;
     }
-    *slash = '\\0';
+    *slash = '\0';
     base = slash + 1;
     dirfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (dirfd < 0 || fstat(dirfd, &parent_st) != 0 ||
         !S_ISDIR(parent_st.st_mode) || parent_st.st_uid != 0 ||
         (parent_st.st_mode & 0022) != 0) {
         (void)snprintf(response, response_size,
-            "ERROR distfile directory must be root-owned and not group/world writable\\n");
+            "ERROR distfile directory must be root-owned and not group/world writable\n");
         goto out;
     }
     fd = openat(dirfd, base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
@@ -12611,14 +12611,14 @@ readonly_cleanup_distfile_delete(const char *path, char *response,
         fstatat(dirfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
         !S_ISREG(st.st_mode) || st.st_dev != opened_st.st_dev ||
         st.st_ino != opened_st.st_ino) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\\n");
+        (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\n");
         goto out;
     }
     if (unlinkat(dirfd, base, 0) != 0) {
-        (void)snprintf(response, response_size, "ERROR could not remove distfile\\n");
+        (void)snprintf(response, response_size, "ERROR could not remove distfile\n");
         goto out;
     }
-    (void)snprintf(response, response_size, "OK DELETED\\n");
+    (void)snprintf(response, response_size, "OK DELETED\n");
     rc = 0;
 out:
     if (fd >= 0) close(fd);
