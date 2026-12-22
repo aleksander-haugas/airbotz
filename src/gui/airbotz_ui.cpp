@@ -1797,7 +1797,6 @@ class AirBotzDashboard final : public QMainWindow {
             reputationPeerData[value][1]=uiText("reputation.peer.querying");
             reputationPeerData[value][2]=uiText("reputation.peer.querying");
             rebuildReputationPeerTable();
-
             if(!ipLookupNetworkAccess) ipLookupNetworkAccess=new QNetworkAccessManager(this);
             auto requestJson=[this,generation,value](const QUrl &url,const QString &kind) {
                 QNetworkRequest request(url);
@@ -5815,6 +5814,95 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("pkg_stale_cache") || selected.contains("pkg_full_cache")) {
+                    // pkg -vv is a read-only query; use its configured package cache path.
+                    const QString pkgExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("pkg"),
+                        {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
+                         QStringLiteral("/usr/bin"),QStringLiteral("/usr/local/bin")});
+                    if(!pkgExecutable.isEmpty()) {
+                        QProcess pkgInfo;
+                        pkgInfo.start(pkgExecutable,{QStringLiteral("-vv")});
+                        if(pkgInfo.waitForStarted(2000) && pkgInfo.waitForFinished(5000) &&
+                            pkgInfo.exitStatus()==QProcess::NormalExit && pkgInfo.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(pkgInfo.readAllStandardOutput());
+                            const QRegularExpression cacheExpression(
+                                QStringLiteral("^\\s*CACHEDIR\\s*=\\s*\"([^\"]+)\""),
+                                QRegularExpression::MultilineOption);
+                            const auto match=cacheExpression.match(output);
+                            if(match.hasMatch()) {
+                                const QString configured=match.captured(1).trimmed();
+                                const QFileInfo cacheInfo(configured);
+                                const QString canonicalCache=cacheInfo.canonicalFilePath();
+                                if(configured.startsWith(QLatin1Char('/')) &&
+                                    cacheInfo.isDir() && !cacheInfo.isSymLink() &&
+                                    !canonicalCache.isEmpty()) {
+                                    addTree(canonicalCache,
+                                        tr("Caché de paquetes (solo inventario)",
+                                           "Package cache (inventory only)"),false);
+                                }
+                            }
+                        } else {
+                            pkgInfo.kill();
+                            pkgInfo.waitForFinished(300);
+                            skipped<<tr("No se pudo consultar pkg -vv","Could not query pkg -vv");
+                        }
+                    } else {
+                        skipped<<tr("No se encontró pkg","pkg executable not found");
+                    }
+                }
+                if(selected.contains("ports_work")) {
+                    const QString portsPath=QStringLiteral("/usr/ports");
+                    const QFileInfo portsInfo(portsPath);
+                    const QString canonicalPorts=portsInfo.canonicalFilePath();
+                    if(portsInfo.isDir() && !portsInfo.isSymLink() && !canonicalPorts.isEmpty()) {
+                        const QString portsPrefix=canonicalPorts.endsWith(QDir::separator())?
+                            canonicalPorts:canonicalPorts+QDir::separator();
+                        const QFileInfoList categories=QDir(canonicalPorts).entryInfoList(
+                            QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                        for(const QFileInfo &category:categories) {
+                            if(category.isSymLink() || !category.isDir()) continue;
+                            const QFileInfoList ports=QDir(category.absoluteFilePath()).entryInfoList(
+                                QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                            for(const QFileInfo &port:ports) {
+                                if(candidates.size()>=5000) break;
+                                if(port.isSymLink() || !port.isDir()) continue;
+                                const QString workPath=QDir(port.absoluteFilePath()).filePath(
+                                    QStringLiteral("work"));
+                                const QFileInfo workInfo(workPath);
+                                const QString canonicalWork=workInfo.canonicalFilePath();
+                                if(!workInfo.isDir() || workInfo.isSymLink() || canonicalWork.isEmpty() ||
+                                    !canonicalWork.startsWith(portsPrefix)) continue;
+                                candidates.append({canonicalWork,
+                                    tr("Directorio work de Ports (solo inventario)",
+                                       "Ports work directory (inventory only)"),
+                                    workInfo.lastModified(),QString()});
+                            }
+                            if(candidates.size()>=5000) break;
+                        }
+                    } else {
+                        skipped<<tr("No se encontró un árbol Ports seguro en /usr/ports",
+                                    "No safe Ports tree found at /usr/ports");
+                    }
+                }
+                if(selected.contains("ports_distfiles")) {
+                    const QStringList distfileRoots={
+                        QStringLiteral("/usr/ports/distfiles"),
+                        QStringLiteral("/var/ports/distfiles")
+                    };
+                    QSet<QString> scannedDistfileRoots;
+                    for(const QString &distfilesPath:distfileRoots) {
+                        const QFileInfo distfilesInfo(distfilesPath);
+                        const QString canonicalDistfiles=distfilesInfo.canonicalFilePath();
+                        if(!distfilesInfo.isDir() || distfilesInfo.isSymLink() ||
+                            canonicalDistfiles.isEmpty() || scannedDistfileRoots.contains(canonicalDistfiles))
+                            continue;
+                        scannedDistfileRoots.insert(canonicalDistfiles);
+                        addTree(canonicalDistfiles,
+                            tr("Distfile de Ports (solo inventario)",
+                               "Ports distfile (inventory only)"),false);
+                    }
+                }
                 if(selected.contains("browser_http")) {
                     struct BrowserProfileRoot {
                         const char *root;
@@ -6045,8 +6133,8 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "Marca individualmente miniaturas, temporales o archivos de recuperación. Las miniaturas del usuario se validan sin root; los temporales del sistema y los archivos de recuperación requieren fstat como root. Los directorios se conservan.",
-                    "Select thumbnails, temporary files or recovery files individually. User thumbnails are validated without root; system temporary and recovery files require fstat as root. Directories are preserved."),
+                    "Los elementos de Paquetes y Ports se muestran solo como inventario informativo en esta fase y no se pueden seleccionar ni eliminar. Los archivos temporales y cachés compatibles pueden seleccionarse individualmente; los temporales del sistema y los archivos de recuperación requieren fstat como root. Los directorios se conservan.",
+                    "Packages and Ports entries are informational inventory only in this phase and cannot be selected or deleted. Supported temporary files and caches can be selected individually; system temporary and recovery files require fstat as root. Directories are preserved."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
