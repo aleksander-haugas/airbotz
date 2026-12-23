@@ -9741,6 +9741,7 @@ class AirBotzDashboard final : public QMainWindow {
                             return;
                         }
                         int removed=0,skippedCount=0;
+                        QStringList daemonErrors;
                         const QDateTime now=QDateTime::currentDateTime();
                         const QString tmpRoot=QFileInfo(QStringLiteral("/tmp")).canonicalFilePath();
                         const QString recoveryRoot=QFileInfo(QStringLiteral("/var/tmp")).canonicalFilePath();
@@ -9939,7 +9940,11 @@ class AirBotzDashboard final : public QMainWindow {
                                 }
                                 const QByteArray reply=socket.readLine().trimmed();
                                 if(reply=="OK DELETED") ++removed;
-                                else ++skippedCount;
+                                else {
+                                    ++skippedCount;
+                                    if(reply.startsWith("ERROR"))
+                                        daemonErrors<<QString::fromUtf8(reply);
+                                }
                                 continue;
                             }
                             if(kind==QStringLiteral("Recovery file") ||
@@ -9972,7 +9977,11 @@ class AirBotzDashboard final : public QMainWindow {
                                 }
                                 const QByteArray reply=socket.readLine().trimmed();
                                 if(reply=="OK DELETED") ++removed;
-                                else ++skippedCount;
+                                else {
+                                    ++skippedCount;
+                                    if(reply.startsWith("ERROR"))
+                                        daemonErrors<<QString::fromUtf8(reply);
+                                }
                                 continue;
                             }
                             // Shared temporary files, recovery files and empty
@@ -10005,9 +10014,14 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             ++removed;
                         }
-                        QMessageBox::information(dialog,tr("Limpieza completada","Cleanup completed"),
-                            tr("Archivos eliminados: %1\nElementos omitidos: %2",
-                                "Files deleted: %1\\nItems skipped: %2").arg(removed).arg(skippedCount));
+                        QString summary=tr("Archivos eliminados: %1\\nElementos omitidos: %2",
+                            "Files deleted: %1\\nItems skipped: %2").arg(removed).arg(skippedCount);
+                        if(!daemonErrors.isEmpty()) {
+                            summary+=QStringLiteral("\\n\\n")+tr("Detalles del daemon:","Daemon details:");
+                            for(int i=0;i<daemonErrors.size() && i<10;++i)
+                                summary+=QStringLiteral("\\n")+daemonErrors.at(i);
+                        }
+                        QMessageBox::information(dialog,tr("Limpieza completada","Cleanup completed"),summary);
                         dialog->accept();
                     });
                 box->addWidget(buttons);
