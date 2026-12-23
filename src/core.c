@@ -13520,19 +13520,16 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
     (void)snprintf(response, response_size, "OK DELETED\n");
     rc = 0;
 out:
-    if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            if (rc != 0)
-                (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original directory was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
+    if (moved && quarantinefd >= 0) {
+        /*
+         * FreeBSD 15.1 has no atomic rename-no-replace operation. A
+         * check-then-rename restore could overwrite a directory created
+         * concurrently at the original path. Preserve the object in the
+         * root-only quarantine instead of risking that replacement.
+         */
+        (void)snprintf(response, response_size,
+                       "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                       quarantine_name);
     }
     if (quarantinefd >= 0) close(quarantinefd);
     if (walkfd >= 0) close(walkfd);
