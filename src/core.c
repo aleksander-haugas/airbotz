@@ -12755,7 +12755,7 @@ readonly_cleanup_distfile_delete(const char *path, char *response,
 {
     (void)path;
     (void)snprintf(response, response_size,
-        "ERROR distfile deletion is disabled pending identity-bound quarantine\\n");
+        "ERROR distfile deletion is disabled pending identity-bound quarantine\n");
     return -1;
 }
 
