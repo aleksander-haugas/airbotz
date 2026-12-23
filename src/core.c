@@ -12601,6 +12601,22 @@ readonly_cleanup_ports_work_delete(const char *path, char *response,
 }
 
 static int
+readonly_cleanup_fstat_header_valid(const char *output)
+{
+    static const char *const columns[] = {
+        "USER", "CMD", "PID", "FD", "MOUNT", "INUM", "MODE"
+    };
+    size_t i;
+
+    if (!output || strncmp(output, "USER", 4) != 0)
+        return 0;
+    for (i = 0; i < sizeof(columns) / sizeof(columns[0]); i++)
+        if (!strstr(output, columns[i]))
+            return 0;
+    return 1;
+}
+
+static int
 readonly_cleanup_distfile_fstat(const char *path, char *response,
                                 size_t response_size)
 {
@@ -12744,8 +12760,16 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
             lines++;
     if (used > 0 && output[used - 1] != '\n')
         lines++;
-    (void)snprintf(response, response_size, lines > 1 ? "OK BUSY\n" : "OK FREE\n");
-    rc = 0;
+    if (lines > 1) {
+        (void)snprintf(response, response_size, "OK BUSY\\n");
+        rc = 0;
+    } else if (lines == 1 && readonly_cleanup_fstat_header_valid(output)) {
+        (void)snprintf(response, response_size, "OK FREE\\n");
+        rc = 0;
+    } else {
+        (void)snprintf(response, response_size, "ERROR fstat output format is ambiguous\\n");
+        goto out;
+    }
 out:
     if (child > 0) {
         (void)kill(child, SIGKILL);
@@ -13093,11 +13117,11 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
             lines++;
     }
     if (lines > 1) {
-        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\n");
+        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\\n");
         goto out;
     }
-    if (lines != 1) {
-        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\n");
+    if (lines != 1 || !readonly_cleanup_fstat_header_valid(output)) {
+        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\\n");
         goto out;
     }
     rc = 0;
