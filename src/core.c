@@ -12750,13 +12750,204 @@ out:
 
 
 static int
-readonly_cleanup_distfile_delete(const char *path, char *response,
+readonly_cleanup_distfile_delete(const char *request, char *response,
                                  size_t response_size)
 {
-    (void)path;
-    (void)snprintf(response, response_size,
-        "ERROR distfile deletion is disabled pending identity-bound quarantine\n");
-    return -1;
+    unsigned long long dev, ino, size, uid;
+    long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
+    int consumed = 0, rootfd = -1, parentfd = -1, quarantinefd = -1;
+    int walkfd = -1, moved = 0, rc = -1;
+    char path[PATH_MAX], canonical[PATH_MAX], root[PATH_MAX];
+    char relative[PATH_MAX], parent_relative[PATH_MAX], quarantine_name[96];
+    char *slash, *base, *saveptr = NULL, *component;
+    const char *roots[] = { "/usr/ports/distfiles", "/var/ports/distfiles" };
+    struct stat expected, current, root_st, parent_st, quarantine_st;
+    size_t root_len = 0;
+    int root_index = -1, i;
+
+    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
+            &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
+            &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
+        !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
+        strchr(request + consumed, '\\n') || strchr(request + consumed, '\\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile cleanup request\\n");
+        return -1;
+    }
+    (void)snprintf(path, sizeof(path), "%s", request + consumed);
+    if (uid != 0 || !realpath(path, canonical) || strcmp(path, canonical) != 0 ||
+        lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
+        S_ISLNK(current.st_mode)) {
+        (void)snprintf(response, response_size, "ERROR distfile path is not a canonical regular file\\n");
+        return -1;
+    }
+    expected.st_dev = (dev_t)dev;
+    expected.st_ino = (ino_t)ino;
+    expected.st_size = (off_t)size;
+    expected.st_uid = (uid_t)uid;
+    expected.st_mtim.tv_sec = (time_t)mtime_sec;
+    expected.st_mtim.tv_nsec = (long)mtime_nsec;
+    expected.st_ctim.tv_sec = (time_t)ctime_sec;
+    expected.st_ctim.tv_nsec = (long)ctime_nsec;
+    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
+        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
+        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR distfile changed since analysis\\n");
+        return -1;
+    }
+    for (i = 0; i < 2; i++) {
+        struct stat st;
+        size_t n;
+        if (lstat(roots[i], &st) != 0 || !S_ISDIR(st.st_mode) ||
+            S_ISLNK(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0022) != 0 ||
+            !realpath(roots[i], root))
+            continue;
+        n = strlen(root);
+        if (strncmp(canonical, root, n) == 0 && canonical[n] == '/') {
+            root_index = i;
+            root_len = n;
+            break;
+        }
+    }
+    if (root_index < 0) {
+        (void)snprintf(response, response_size, "ERROR distfile is outside protected approved roots\\n");
+        return -1;
+    }
+    (void)snprintf(relative, sizeof(relative), "%s", canonical + root_len + 1);
+    slash = strrchr(relative, '/');
+    if (!slash || slash == relative || !slash[1]) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile parent path\\n");
+        return -1;
+    }
+    *slash = '\\0';
+    base = canonical + root_len + 1 + (slash - relative) + 1;
+    (void)snprintf(parent_relative, sizeof(parent_relative), "%s", relative);
+    rootfd = open(roots[root_index], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (rootfd < 0 || fstat(rootfd, &root_st) != 0 ||
+        !S_ISDIR(root_st.st_mode) || root_st.st_uid != 0 ||
+        (root_st.st_mode & 0022) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor protected distfiles root\\n");
+        goto out;
+    }
+    walkfd = dup(rootfd);
+    if (walkfd < 0) goto out;
+    component = strtok_r(parent_relative, "/", &saveptr);
+    while (component) {
+        int nextfd;
+        if (!*component || strcmp(component, ".") == 0 || strcmp(component, "..") == 0)
+            goto out;
+        nextfd = openat(walkfd, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (nextfd < 0) goto out;
+        if (fstat(nextfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+            parent_st.st_uid != 0 || (parent_st.st_mode & 0022) != 0 ||
+            parent_st.st_dev != root_st.st_dev) {
+            close(nextfd);
+            goto out;
+        }
+        close(walkfd);
+        walkfd = nextfd;
+        component = strtok_r(NULL, "/", &saveptr);
+    }
+    parentfd = walkfd;
+    walkfd = -1;
+    if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
+        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
+        current.st_uid != expected.st_uid ||
+        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR distfile changed during path validation\\n");
+        goto out;
+    }
+    if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
+        goto out;
+    if (mkdirat(rootfd, ".airbotz-distfile-quarantine", 0700) != 0 && errno != EEXIST) {
+        (void)snprintf(response, response_size, "ERROR cannot create distfile quarantine\\n");
+        goto out;
+    }
+    quarantinefd = openat(rootfd, ".airbotz-distfile-quarantine",
+                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
+        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
+        (quarantine_st.st_mode & 0777) != 0700 ||
+        quarantine_st.st_dev != root_st.st_dev) {
+        (void)snprintf(response, response_size, "ERROR distfile quarantine is not protected\\n");
+        goto out;
+    }
+    (void)snprintf(quarantine_name, sizeof(quarantine_name),
+                   "dist-%ld-%llu-%llu", (long)getpid(), dev, ino);
+    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
+        errno != ENOENT) {
+        (void)snprintf(response, response_size, "ERROR distfile quarantine name collision\\n");
+        goto out;
+    }
+    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot move distfile into quarantine\\n");
+        goto out;
+    }
+    moved = 1;
+    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
+        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
+        current.st_uid != expected.st_uid ||
+        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT &&
+            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size,
+                "ERROR distfile changed during quarantine; original was restored\\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\\n",
+                roots[root_index], quarantine_name);
+        }
+        goto out;
+    }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined distfile\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+            "%s/.airbotz-distfile-quarantine/%s", roots[root_index], quarantine_name);
+        if (readonly_cleanup_path_is_free(quarantined_path, &current,
+                                          response, response_size) != 0)
+            goto out;
+    }
+    if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
+        (void)snprintf(response, response_size, "ERROR verified distfile remains in protected quarantine\\n");
+        goto out;
+    }
+    moved = 0;
+    (void)unlinkat(rootfd, ".airbotz-distfile-quarantine", AT_REMOVEDIR);
+    (void)snprintf(response, response_size, "OK DELETED\\n");
+    rc = 0;
+out:
+    if (moved && quarantinefd >= 0 && parentfd >= 0) {
+        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT &&
+            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+            moved = 0;
+            if (rc != 0)
+                (void)snprintf(response, response_size,
+                    "ERROR distfile cleanup failed; original was restored\\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR distfile retained in protected quarantine\\n");
+        }
+    }
+    if (quarantinefd >= 0) close(quarantinefd);
+    if (walkfd >= 0) close(walkfd);
+    if (parentfd >= 0) close(parentfd);
+    if (rootfd >= 0) close(rootfd);
+    return rc;
 }
 
 static int
