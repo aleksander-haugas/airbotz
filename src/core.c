@@ -12750,6 +12750,10 @@ out:
 
 
 static int
+readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
+                              char *response, size_t response_size);
+
+static int
 readonly_cleanup_distfile_delete(const char *request, char *response,
                                  size_t response_size)
 {
