@@ -9365,7 +9365,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString thumbnailRoot=cleanupHome+QStringLiteral("/.cache/thumbnails");
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
-                    "La caché de paquetes es solo informativa. Los distfiles requieren fstat y validación del daemon. Los directorios work seleccionados se comprueban con fstat en el daemon antes de eliminarlos; si algún archivo está en uso o falla la validación, se conservan. Los archivos temporales y cachés compatibles mantienen sus comprobaciones específicas.",
+                    "La caché de paquetes, los distfiles y los directorios work de Ports son solo informativos y no se pueden eliminar desde esta pantalla. Los archivos temporales y las cachés compatibles mantienen sus comprobaciones específicas antes de eliminarlos.",
                     "Package cache is informational only. Distfiles require fstat and daemon validation. Selected Ports work directories are checked by the daemon with fstat before deletion; if any file is in use or validation fails, the directory is preserved. Supported temporary files and caches retain their specific checks."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
