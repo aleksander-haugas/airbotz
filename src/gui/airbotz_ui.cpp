@@ -6602,6 +6602,89 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de extracciones limitado a 5.000 directorios",
                                     "Package extraction inventory limited to 5,000 directories");
                 }
+                if(selected.contains("old_reports")) {
+                    // Read-only inventory of old report/export files in conventional
+                    // personal folders. Names and extensions are heuristics, not proof
+                    // that a file is obsolete. Never expose these candidates for deletion.
+                    struct ReportRoot { QString path; };
+                    QList<ReportRoot> reportRoots;
+                    const QStringList personalDirs={
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Reports"),QStringLiteral("Informes"),
+                        QStringLiteral("Exports"),QStringLiteral("Exportaciones")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            reportRoots.append({QDir(home).filePath(name)});
+                    }
+                    endpwent();
+
+                    const QRegularExpression reportName(
+                        QStringLiteral("(^|[-_. ])(report|reports|export|exports|audit|auditoria|informe|informes|exportacion|exportaciones|scan|scans|diagnostic|diagnostics|summary|resumen)([-_. ]|$)"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    const QStringList reportSuffixes={
+                        QStringLiteral(".csv"),QStringLiteral(".json"),
+                        QStringLiteral(".html"),QStringLiteral(".htm"),
+                        QStringLiteral(".xml"),QStringLiteral(".pdf"),
+                        QStringLiteral(".txt"),QStringLiteral(".log"),
+                        QStringLiteral(".xlsx"),QStringLiteral(".ods"),
+                        QStringLiteral(".zip"),QStringLiteral(".tar.gz"),
+                        QStringLiteral(".tar.xz"),QStringLiteral(".tar.zst")
+                    };
+                    const QDateTime reportCutoff=QDateTime::currentDateTime().addDays(-90);
+                    QSet<QString> scannedReportRoots;
+                    QSet<QString> reportedFiles;
+                    int scannedReportFiles=0;
+                    for(const ReportRoot &root:reportRoots) {
+                        if(scannedReportFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedReportRoots.contains(canonicalRoot))
+                            continue;
+                        scannedReportRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedReportFiles<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                info.lastModified()>reportCutoff) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedFiles.contains(canonical)) continue;
+                            const QString fileName=info.fileName();
+                            const QString lower=fileName.toLower();
+                            bool reportSuffix=false;
+                            for(const QString &suffix:reportSuffixes)
+                                if(lower.endsWith(suffix)) { reportSuffix=true; break; }
+                            if(!reportSuffix || !reportName.match(fileName).hasMatch()) continue;
+                            ++scannedReportFiles;
+                            reportedFiles.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Posible informe o exportación antigua (>90 días) · solo inventario",
+                                   "Possible old report or export (>90 days) · inventory only"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedFiles.isEmpty())
+                        skipped<<tr("No se encontraron informes o exportaciones de más de 90 días en las carpetas personales conocidas",
+                                    "No reports or exports older than 90 days were found in known personal folders");
+                    if(scannedReportFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de informes limitado a 5.000 archivos",
+                                    "Report inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
