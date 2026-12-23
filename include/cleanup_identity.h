@@ -2,6 +2,7 @@
 #define AIRBOTZ_CLEANUP_IDENTITY_H
 
 #include <sys/stat.h>
+#include <string.h>
 
 /*
  * Match the complete file identity captured during cleanup analysis.
