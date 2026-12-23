@@ -1,7 +1,100 @@
 #include "cleanup_identity.h"
+#include "cleanup_quarantine.h"
 
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+static int
+test_quarantine_move(void)
+{
+    char directory[] = "/tmp/airbotz-cleanup-quarantine.XXXXXX";
+    char source_path[512], quarantine_path[512];
+    int sourcefd = -1, quarantinefd = -1, filefd = -1, rc = -1;
+    struct stat expected, changed, moved;
+    const char payload[] = "temporary cleanup test data";
+
+    if (!mkdtemp(directory))
+        return -1;
+    (void)snprintf(source_path, sizeof(source_path), "%s/source", directory);
+    (void)snprintf(quarantine_path, sizeof(quarantine_path),
+                   "%s/quarantine", directory);
+    if (mkdir(source_path, 0700) != 0 ||
+        mkdir(quarantine_path, 0700) != 0)
+        goto out;
+    sourcefd = open(source_path, O_RDONLY | O_DIRECTORY);
+    quarantinefd = open(quarantine_path, O_RDONLY | O_DIRECTORY);
+    if (sourcefd < 0 || quarantinefd < 0)
+        goto out;
+    filefd = openat(sourcefd, "candidate", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (filefd < 0 || write(filefd, payload, sizeof(payload)) !=
+            (ssize_t)sizeof(payload) || fstat(filefd, &expected) != 0)
+        goto out;
+    close(filefd);
+    filefd = -1;
+
+    changed = expected;
+    changed.st_size++;
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "stale", &changed, NULL) == 0) {
+        fprintf(stderr, "FAIL: stale cleanup identity entered quarantine\n");
+        goto out;
+    }
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "bad/name", &expected, NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine accepted a path instead of a name\n");
+        goto out;
+    }
+    filefd = openat(quarantinefd, "collision",
+                    O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (filefd < 0)
+        goto out;
+    close(filefd);
+    filefd = -1;
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "collision", &expected, NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine overwrote an existing entry\n");
+        goto out;
+    }
+    if (unlinkat(quarantinefd, "collision", 0) != 0)
+        goto out;
+
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "verified", &expected, &moved) != 0 ||
+        !airbotz_cleanup_identity_matches(&moved, &expected)) {
+        fprintf(stderr, "FAIL: verified file was not moved into quarantine\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "candidate", &changed, AT_SYMLINK_NOFOLLOW) == 0 ||
+        errno != ENOENT) {
+        fprintf(stderr, "FAIL: source remained after quarantine move\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "verified", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 ||
+        !airbotz_cleanup_identity_matches(&changed, &expected)) {
+        fprintf(stderr, "FAIL: quarantined file identity changed\n");
+        goto out;
+    }
+    rc = 0;
+out:
+    if (filefd >= 0) close(filefd);
+    if (sourcefd >= 0) {
+        (void)unlinkat(sourcefd, "candidate", 0);
+        close(sourcefd);
+    }
+    if (quarantinefd >= 0) {
+        (void)unlinkat(quarantinefd, "verified", 0);
+        (void)unlinkat(quarantinefd, "collision", 0);
+        close(quarantinefd);
+    }
+    (void)rmdir(source_path);
+    (void)rmdir(quarantine_path);
+    (void)rmdir(directory);
+    return rc;
+}
 
 static int
 expect_mismatch(const char *field, struct stat *changed,
@@ -87,6 +180,11 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity, approved-root boundaries and fstat output classification reject unsafe or ambiguous snapshots");
+    if (test_quarantine_move() != 0) {
+        fprintf(stderr, "FAIL: isolated quarantine move tests failed\\n");
+        return 1;
+    }
+
+    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move checks");
     return 0;
 }
