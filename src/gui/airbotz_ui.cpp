@@ -5548,7 +5548,7 @@ class AirBotzDashboard final : public QMainWindow {
                     {"old_installers","Instaladores antiguos","Old installers"},
                     {"package_extracts","Archivos extraídos de paquetes","Extracted package archives"},
                     {"old_reports","Informes y exportaciones antiguos","Old reports and exports"},
-                    {"vm_images","Imágenes de máquinas virtuales sin uso reciente","VM images without recent use"},
+                    {"vm_images","Imágenes de máquinas virtuales antiguas","Old virtual-machine images"},
                     {"unreferenced_files","Archivos sin referencias conocidas","Files without known references"}}},
                 {"diagnostics","Diagnósticos y volcados","Diagnostics and dumps","Informes de fallos y datos de recuperación","Crash reports and recovery data",{
                     {"core_dumps","Core dumps de aplicaciones","Application core dumps"},
@@ -6684,6 +6684,83 @@ class AirBotzDashboard final : public QMainWindow {
                     if(scannedReportFiles>=5000 || candidates.size()>=5000)
                         skipped<<tr("Inventario de informes limitado a 5.000 archivos",
                                     "Report inventory limited to 5,000 files");
+                }
+                if(selected.contains("vm_images")) {
+                    // Read-only inventory of old virtual-machine disk image files in
+                    // conventional VM storage roots. File age does not prove inactivity.
+                    struct VmImageRoot { QString path; };
+                    QList<VmImageRoot> vmImageRoots={
+                        {QStringLiteral("/var/vm")},
+                        {QStringLiteral("/usr/local/vms")},
+                        {QStringLiteral("/usr/local/var/vms")}
+                    };
+                    const QStringList personalDirs={
+                        QStringLiteral("VirtualBox VMs"),QStringLiteral("VMs"),
+                        QStringLiteral("vms"),QStringLiteral(".bhyve")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            vmImageRoots.append({QDir(home).filePath(name)});
+                    }
+                    endpwent();
+
+                    const QStringList vmImageSuffixes={
+                        QStringLiteral(".qcow2"),QStringLiteral(".qcow"),
+                        QStringLiteral(".raw"),QStringLiteral(".vdi"),
+                        QStringLiteral(".vmdk"),QStringLiteral(".vhd"),
+                        QStringLiteral(".vhdx"),QStringLiteral(".img"),
+                        QStringLiteral(".hdd")
+                    };
+                    const QDateTime vmImageCutoff=QDateTime::currentDateTime().addDays(-180);
+                    QSet<QString> scannedVmImageRoots;
+                    QSet<QString> reportedVmImages;
+                    int scannedVmImageFiles=0;
+                    for(const VmImageRoot &root:vmImageRoots) {
+                        if(scannedVmImageFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedVmImageRoots.contains(canonicalRoot))
+                            continue;
+                        scannedVmImageRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedVmImageFiles<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                info.lastModified()>vmImageCutoff) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedVmImages.contains(canonical)) continue;
+                            const QString lower=info.fileName().toLower();
+                            bool imageSuffix=false;
+                            for(const QString &suffix:vmImageSuffixes)
+                                if(lower.endsWith(suffix)) { imageSuffix=true; break; }
+                            if(!imageSuffix) continue;
+                            ++scannedVmImageFiles;
+                            reportedVmImages.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Posible imagen de máquina virtual antigua (>180 días) · solo inventario; la fecha no demuestra que esté inactiva",
+                                   "Possible old virtual-machine image (>180 days) · inventory only; age does not prove inactivity"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedVmImages.isEmpty())
+                        skipped<<tr("No se encontraron imágenes de máquinas virtuales de más de 180 días en las ubicaciones conocidas",
+                                    "No virtual-machine images older than 180 days were found in known locations");
+                    if(scannedVmImageFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de imágenes de máquinas virtuales limitado a 5.000 archivos",
+                                    "Virtual-machine image inventory limited to 5,000 files");
                 }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
