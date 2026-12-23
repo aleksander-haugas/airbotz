@@ -7290,6 +7290,114 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron archivos de sesión en los perfiles conocidos",
                                     "No session files were found in known browser profiles");
                 }
+                if(selected.contains("browser_profile_data")) {
+                    // Profile databases/settings may contain browsing and identity data.
+                    // Inventory metadata only; cookies and session files are handled separately.
+                    struct ProfileDataHome { QString path; };
+                    QList<ProfileDataHome> profileHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const ProfileDataHome &known:profileHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) profileHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedProfileData;
+                    auto addProfileData=[&](const QString &path,const QString &profileRoot,
+                                            const QString &home,const QString &kind) {
+                        const QFileInfo info(path);
+                        if(!info.isFile() || info.isSymLink()) return;
+                        const QString canonical=info.canonicalFilePath();
+                        const QString canonicalProfile=QFileInfo(profileRoot).canonicalFilePath();
+                        if(canonical.isEmpty() || canonicalProfile.isEmpty() ||
+                            !canonical.startsWith(canonicalProfile+QDir::separator()) ||
+                            scannedProfileData.contains(canonical)) return;
+                        scannedProfileData.insert(canonical);
+                        candidates.append({canonical,kind,info.lastModified(),home});
+                    };
+                    const QString chromiumKind=tr(
+                        "Datos del perfil Chromium (pueden contener información personal, solo inventario)",
+                        "Chromium profile data (may contain personal information, inventory only)");
+                    const QString firefoxKind=tr(
+                        "Datos del perfil Firefox (pueden contener información personal, solo inventario)",
+                        "Firefox profile data (may contain personal information, inventory only)");
+                    const QStringList chromiumFiles={
+                        QStringLiteral("Preferences"),QStringLiteral("Secure Preferences"),
+                        QStringLiteral("Bookmarks"),QStringLiteral("History"),
+                        QStringLiteral("Web Data"),QStringLiteral("Favicons"),
+                        QStringLiteral("Login Data"),QStringLiteral("Network Persistent State"),
+                        QStringLiteral("TransportSecurity"),QStringLiteral("Visited Links"),
+                        QStringLiteral("Top Sites"),QStringLiteral("Shortcuts"),
+                        QStringLiteral("Extension State")
+                    };
+                    const QStringList firefoxFiles={
+                        QStringLiteral("places.sqlite"),QStringLiteral("prefs.js"),
+                        QStringLiteral("user.js"),QStringLiteral("permissions.sqlite"),
+                        QStringLiteral("formhistory.sqlite"),QStringLiteral("extensions.json"),
+                        QStringLiteral("content-prefs.sqlite"),QStringLiteral("search.json.mozlz4"),
+                        QStringLiteral("key4.db"),QStringLiteral("logins.json")
+                    };
+                    for(const ProfileDataHome &user:profileHomes) {
+                        const QStringList chromiumRoots={
+                            user.path+QStringLiteral("/.config/chromium"),
+                            user.path+QStringLiteral("/.config/google-chrome")
+                        };
+                        for(const QString &browserRoot:chromiumRoots) {
+                            const QFileInfo browserInfo(browserRoot);
+                            if(!browserInfo.isDir() || browserInfo.isSymLink()) continue;
+                            QFile stateFile(browserRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject profiles=doc.object().value(QStringLiteral("profile")).toObject()
+                                .value(QStringLiteral("info_cache")).toObject();
+                            for(auto it=profiles.begin();it!=profiles.end();++it) {
+                                const QString profile=QDir(browserRoot).filePath(it.key());
+                                const QFileInfo profileInfo(profile);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                for(const QString &name:chromiumFiles)
+                                    addProfileData(QDir(profile).filePath(name),profile,user.path,chromiumKind);
+                            }
+                        }
+                        const QStringList firefoxRoots={
+                            user.path+QStringLiteral("/.mozilla/firefox"),
+                            user.path+QStringLiteral("/.librewolf")
+                        };
+                        for(const QString &browserRoot:firefoxRoots) {
+                            const QFileInfo rootInfo(browserRoot);
+                            if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                            const QString canonicalRoot=rootInfo.canonicalFilePath();
+                            QSettings profiles(browserRoot+QStringLiteral("/profiles.ini"),QSettings::IniFormat);
+                            for(const QString &group:profiles.childGroups()) {
+                                if(!group.startsWith(QStringLiteral("Profile"))) continue;
+                                profiles.beginGroup(group);
+                                QString path=profiles.value(QStringLiteral("Path")).toString();
+                                const bool relative=profiles.value(QStringLiteral("IsRelative"),1).toInt()!=0;
+                                profiles.endGroup();
+                                if(path.isEmpty()) continue;
+                                path=relative?QDir(browserRoot).filePath(path):QDir::cleanPath(path);
+                                const QFileInfo profileInfo(path);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                if(canonicalRoot.isEmpty() || canonicalProfile.isEmpty() ||
+                                    !canonicalProfile.startsWith(canonicalRoot+QDir::separator())) continue;
+                                for(const QString &name:firefoxFiles)
+                                    addProfileData(QDir(canonicalProfile).filePath(name),
+                                                   canonicalProfile,user.path,firefoxKind);
+                            }
+                        }
+                    }
+                    if(scannedProfileData.isEmpty())
+                        skipped<<tr("No se encontraron archivos de datos adicionales en los perfiles conocidos",
+                                    "No additional profile data files were found in known profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
