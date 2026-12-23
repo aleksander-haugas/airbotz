@@ -12596,7 +12596,7 @@ readonly_cleanup_ports_work_delete(const char *path, char *response,
 {
     (void)path;
     (void)snprintf(response, response_size,
-        "ERROR Ports work deletion is disabled pending descriptor-based quarantine\\n");
+        "ERROR Ports work deletion is disabled pending descriptor-based quarantine\n");
     return -1;
 }
 
