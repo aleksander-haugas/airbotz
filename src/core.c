@@ -14494,25 +14494,22 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR user-cache quarantine name collision\n");
         goto out;
     }
-    if (renameat(parentfd, base, qfd, qname) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move thumbnail-cache file into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode) || st.st_dev != expected.st_dev ||
-        st.st_ino != expected.st_ino || st.st_size != expected.st_size ||
-        st.st_uid != expected.st_uid || st.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        st.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
-        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size, "ERROR thumbnail-cache file changed; original restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+    {
+        int quarantine_rc = airbotz_cleanup_quarantine_move_at(parentfd, base,
+            qfd, qname, &expected, &st);
+        if (quarantine_rc != 0) {
+            if (quarantine_rc > 0) {
+                moved = 0;
+                (void)snprintf(response, response_size,
+                    "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n",
+                    qname);
+            } else {
+                (void)snprintf(response, response_size,
+                    "ERROR thumbnail-cache file could not be moved safely into quarantine\n");
+            }
+            goto out;
         }
-        goto out;
+        moved = 1;
     }
     {
         char quarantined_path[PATH_MAX];
@@ -14526,8 +14523,9 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
                                           response, response_size) != 0)
             goto out;
     }
-    if (unlinkat(qfd, qname, 0) != 0) {
-        (void)snprintf(response, response_size, "ERROR verified thumbnail-cache file remains in quarantine\n");
+    if (airbotz_cleanup_quarantine_unlink_at(qfd, qname, &st) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR verified thumbnail-cache file remains in protected quarantine\n");
         goto out;
     }
     moved = 0;
@@ -14536,13 +14534,15 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
     rc = 0;
 out:
     if (moved && qfd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
+        if (airbotz_cleanup_quarantine_restore_at(qfd, qname,
+                parentfd, base, &st, NULL) == 0) {
             moved = 0;
-            (void)snprintf(response, response_size, "ERROR cleanup failed; original thumbnail-cache file restored\n");
+            (void)snprintf(response, response_size,
+                "ERROR thumbnail-cache cleanup failed; original was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+                "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n",
+                qname);
         }
     }
     if (qfd >= 0) close(qfd);
