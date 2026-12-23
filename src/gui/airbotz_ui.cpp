@@ -6219,6 +6219,56 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
 
+                if(selected.contains("pkg_old_installed")) {
+                    // Inventory installed packages that pkg cannot associate with a
+                    // configured repository. This is diagnostic only: local/custom
+                    // packages are not assumed to be obsolete or removable.
+                    const QString pkgExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("pkg"),
+                        {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
+                         QStringLiteral("/usr/bin"),QStringLiteral("/usr/local/bin")});
+                    if(!pkgExecutable.isEmpty()) {
+                        QProcess pkgQuery;
+                        pkgQuery.start(pkgExecutable,{QStringLiteral("query"),
+                            QStringLiteral("%n\\t%v\\t%o\\t%R\\t%q")});
+                        if(pkgQuery.waitForStarted(2000) && pkgQuery.waitForFinished(7000) &&
+                            pkgQuery.exitStatus()==QProcess::NormalExit && pkgQuery.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(pkgQuery.readAllStandardOutput());
+                            int foundLocalPackages=0;
+                            const QStringList packageLines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                            for(const QString &line:packageLines) {
+                                const QStringList fields=line.split(QLatin1Char('\\t'));
+                                if(fields.size()<5 || fields.at(3).trimmed()!=QStringLiteral("unknown-repository"))
+                                    continue;
+                                if(candidates.size()>=5000) break;
+                                const QString packageName=fields.at(0).trimmed();
+                                const QString version=fields.at(1).trimmed();
+                                const QString origin=fields.at(2).trimmed();
+                                const QString architecture=fields.at(4).trimmed();
+                                if(packageName.isEmpty()) continue;
+                                const QString description=QStringLiteral("%1 | %2 | %3 | %4")
+                                    .arg(packageName,version,origin,architecture);
+                                candidates.append({description,
+                                    tr("Paquete instalado sin repositorio (solo información)",
+                                       "Installed package without repository (information only)"),
+                                    QDateTime(),QString()});
+                                ++foundLocalPackages;
+                            }
+                            if(foundLocalPackages==0)
+                                skipped<<tr("No se encontraron paquetes instalados sin repositorio",
+                                            "No installed packages without a repository were found");
+                        } else {
+                            pkgQuery.kill();
+                            pkgQuery.waitForFinished(300);
+                            skipped<<tr("No se pudo consultar el inventario de paquetes instalados",
+                                        "Could not query the installed package inventory");
+                        }
+                    } else {
+                        skipped<<tr("No se encontró el ejecutable pkg",
+                                    "The pkg executable was not found");
+                    }
+                }
+
                 auto *dialog=new QDialog(this);
                 dialog->setWindowTitle(tr("Resultado del análisis de limpieza","Cleanup scan results"));
                 dialog->resize(900,520);
