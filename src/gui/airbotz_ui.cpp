@@ -6375,6 +6375,78 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de propietarios limitado a 5.000 archivos",
                                     "Owner inventory limited to 5,000 files");
                 }
+                if(selected.contains("abandoned_dirs")) {
+                    // Conservative, read-only inventory: only old empty directories
+                    // in known personal/archive locations. Empty does not imply disposable.
+                    QStringList abandonedRoots={
+                        QStringLiteral("/var/backups"),QStringLiteral("/backup"),
+                        QStringLiteral("/backups")
+                    };
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Pictures"),QStringLiteral("Imágenes"),
+                        QStringLiteral("Videos"),QStringLiteral("Vídeos"),
+                        QStringLiteral("Music"),QStringLiteral("Música"),
+                        QStringLiteral("Backups"),QStringLiteral("backups"),
+                        QStringLiteral(".local/share/backups")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            abandonedRoots.append(QDir(home).filePath(name));
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedAbandonedRoots;
+                    QSet<QString> reportedAbandonedDirs;
+                    const QDateTime cutoff=QDateTime::currentDateTime().addDays(-180);
+                    int scannedAbandonedDirs=0;
+                    for(const QString &root:abandonedRoots) {
+                        if(scannedAbandonedDirs>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedAbandonedRoots.contains(canonicalRoot))
+                            continue;
+                        scannedAbandonedRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Dirs|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedAbandonedDirs<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isDir() ||
+                                info.lastModified()>cutoff) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedAbandonedDirs.contains(canonical)) continue;
+                            ++scannedAbandonedDirs;
+                            const QStringList entries=QDir(canonical).entryList(
+                                QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System);
+                            if(!entries.isEmpty()) continue;
+                            reportedAbandonedDirs.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Directorio vacío antiguo · >180 días · solo inventario",
+                                   "Old empty directory · >180 days · inventory only"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedAbandonedDirs.isEmpty())
+                        skipped<<tr("No se encontraron directorios vacíos con más de 180 días en las ubicaciones conocidas",
+                                    "No empty directories older than 180 days were found in known locations");
+                    if(scannedAbandonedDirs>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de directorios limitado a 5.000 entradas",
+                                    "Directory inventory limited to 5,000 entries");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
