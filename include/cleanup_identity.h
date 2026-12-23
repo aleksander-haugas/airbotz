@@ -34,7 +34,6 @@ airbotz_cleanup_directory_identity_matches_after_move(
     const struct stat *current, const struct stat *expected)
 {
     return current && expected && S_ISDIR(current->st_mode) &&
-        S_ISDIR(expected->st_mode) &&
         current->st_dev == expected->st_dev &&
         current->st_ino == expected->st_ino &&
         current->st_size == expected->st_size &&
