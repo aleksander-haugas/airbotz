@@ -78,6 +78,27 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: quarantined file identity changed\n");
         goto out;
     }
+    changed = moved;
+    changed.st_size++;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
+            sourcefd, "candidate", &changed, NULL) == 0) {
+        fprintf(stderr, "FAIL: altered quarantine identity was restored\\n");
+        goto out;
+    }
+    filefd = openat(sourcefd, "candidate",
+                    O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (filefd < 0)
+        goto out;
+    close(filefd);
+    filefd = -1;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
+            sourcefd, "candidate", &moved, NULL) == 0) {
+        fprintf(stderr, "FAIL: restore overwrote an existing original name\\n");
+        goto out;
+    }
+    if (unlinkat(sourcefd, "candidate", 0) != 0)
+        goto out;
+
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "candidate", &moved, &changed) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&changed, &expected)) {
@@ -196,6 +217,6 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move checks");
+    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move and restore checks");
     return 0;
 }
