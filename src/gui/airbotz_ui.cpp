@@ -6162,6 +6162,43 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("logs_compressed")) {
+                    // Read-only inventory of compressed log files.
+                    const QString logRoot=QStringLiteral("/var/log");
+                    const QFileInfo logRootInfo(logRoot);
+                    const QString canonicalLogRoot=logRootInfo.canonicalFilePath();
+                    if(!logRootInfo.isDir() || logRootInfo.isSymLink() ||
+                        canonicalLogRoot!=logRoot) {
+                        skipped<<tr("No se encontró un directorio /var/log seguro",
+                                    "No safe /var/log directory was found");
+                    } else {
+                        QDirIterator logs(canonicalLogRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::Subdirectories);
+                        while(logs.hasNext() && candidates.size()<5000) {
+                            const QString path=logs.next();
+                            const QFileInfo info=logs.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString name=info.fileName().toLower();
+                            const bool compressed=name.endsWith(QStringLiteral(".gz")) ||
+                                name.endsWith(QStringLiteral(".bz2")) ||
+                                name.endsWith(QStringLiteral(".xz")) ||
+                                name.endsWith(QStringLiteral(".zst")) ||
+                                name.endsWith(QStringLiteral(".lz4")) ||
+                                name.endsWith(QStringLiteral(".lz")) ||
+                                name.endsWith(QStringLiteral(".z"));
+                            if(!compressed) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalLogRoot+QDir::separator()))
+                                continue;
+                            candidates.append({canonical,
+                                tr("Log comprimido (solo inventario, %1 bytes)",
+                                   "Compressed log (inventory only, %1 bytes)").arg(info.size()),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                }
                 if(selected.contains("ports_distfiles")) {
                     const QStringList distfileRoots={
                         QStringLiteral("/usr/ports/distfiles"),
