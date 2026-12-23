@@ -6162,6 +6162,46 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("logs_periodic")) {
+                    // Read-only inventory of FreeBSD periodic report files.
+                    const QString logRoot=QStringLiteral("/var/log");
+                    const QFileInfo logRootInfo(logRoot);
+                    const QString canonicalLogRoot=logRootInfo.canonicalFilePath();
+                    if(!logRootInfo.isDir() || logRootInfo.isSymLink() ||
+                        canonicalLogRoot!=logRoot) {
+                        skipped<<tr("No se encontró un directorio /var/log seguro",
+                                    "No safe /var/log directory was found");
+                    } else {
+                        const QRegularExpression periodicName(
+                            QStringLiteral("^(daily|weekly|monthly)(?:\\.log)?(?:[._-].*)?$"),
+                            QRegularExpression::CaseInsensitiveOption);
+                        QDirIterator logs(canonicalLogRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::Subdirectories);
+                        QSet<QString> scannedPeriodicFiles;
+                        while(logs.hasNext() && candidates.size()<5000) {
+                            const QString path=logs.next();
+                            const QFileInfo info=logs.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalLogRoot+QDir::separator()))
+                                continue;
+                            const QString relative=QDir(canonicalLogRoot).relativeFilePath(canonical);
+                            const QString lowerRelative=relative.toLower();
+                            const bool inPeriodicDir=lowerRelative.startsWith(
+                                QStringLiteral("periodic/"));
+                            const bool namedPeriodic=periodicName.match(info.fileName()).hasMatch();
+                            if((!inPeriodicDir && !namedPeriodic) ||
+                                scannedPeriodicFiles.contains(canonical)) continue;
+                            scannedPeriodicFiles.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Informe de periodic (solo inventario, %1 bytes)",
+                                   "Periodic report (inventory only, %1 bytes)").arg(info.size()),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                }
                 if(selected.contains("logs_app_history")) {
                     // Read-only inventory of conventional per-application log folders.
                     struct LogUserHome { QString path; };
