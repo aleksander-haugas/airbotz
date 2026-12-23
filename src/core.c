@@ -13278,7 +13278,7 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined temporary file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined temporary file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -13757,7 +13757,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -13995,7 +13995,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -14173,7 +14173,7 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -14364,7 +14364,7 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -14542,7 +14542,7 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
