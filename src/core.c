@@ -13544,10 +13544,16 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
          * bind the quarantined object to the analyzed file.
          */
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT)
-            (void)renameat(quarantinefd, quarantine_name, parentfd, base);
-        (void)snprintf(response, response_size,
-                       "ERROR recovery file changed during quarantine; not deleted\n");
+            errno == ENOENT &&
+            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size,
+                           "ERROR recovery file changed during quarantine; original file was restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                           "ERROR recovery file changed; retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
+                           quarantine_name);
+        }
         goto out;
     }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
