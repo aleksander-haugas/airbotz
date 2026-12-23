@@ -73,4 +73,49 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
     return 0;
 }
 
+
+/*
+ * Restore a quarantined file only when its identity still matches the
+ * post-rename snapshot and the original name is absent.
+ */
+static inline int
+airbotz_cleanup_quarantine_restore_at(int quarantinefd,
+    const char *quarantine_name, int sourcefd, const char *source_name,
+    const struct stat *expected, struct stat *restored_stat)
+{
+    struct stat current, destination;
+
+    if (quarantinefd < 0 || sourcefd < 0 || !quarantine_name ||
+        !*quarantine_name || !source_name || !*source_name || !expected ||
+        quarantine_name[0] == '/' || source_name[0] == '/' ||
+        strchr(quarantine_name, '/') || strchr(source_name, '/') ||
+        strcmp(quarantine_name, ".") == 0 ||
+        strcmp(quarantine_name, "..") == 0 ||
+        strcmp(source_name, ".") == 0 || strcmp(source_name, "..") == 0)
+        return -1;
+
+    if (fstatat(quarantinefd, quarantine_name, &current,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(current.st_mode) ||
+        !airbotz_cleanup_identity_matches_after_rename(&current, expected))
+        return -1;
+    if (fstatat(sourcefd, source_name, &destination,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)
+        return -1;
+    if (renameat(quarantinefd, quarantine_name, sourcefd, source_name) != 0)
+        return -1;
+
+    if (fstatat(sourcefd, source_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(current.st_mode) ||
+        !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
+        if (fstatat(quarantinefd, quarantine_name, &destination,
+                    AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT)
+            (void)renameat(sourcefd, source_name,
+                           quarantinefd, quarantine_name);
+        return -1;
+    }
+    if (restored_stat)
+        *restored_stat = current;
+    return 0;
+}
+
 #endif
