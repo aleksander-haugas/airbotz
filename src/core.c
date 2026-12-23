@@ -13761,7 +13761,7 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX], allowed_root[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { "fontconfig", "mesa_shader_cache", "mesa_shader_cache_db", "gstreamer-1.0", "qtshadercache" };
     size_t cache_index;
     char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
