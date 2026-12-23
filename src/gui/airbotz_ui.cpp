@@ -9765,98 +9765,23 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             const QString kind=candidate.kind;
                             if(kind==QStringLiteral("Build cache") ||
-                                kind==QStringLiteral("Caché de compilación")) {
-                                const QString buildHome=candidate.ownerHome;
-                                const QString canonicalHome=QFileInfo(buildHome).canonicalFilePath();
-                                bool insideBuildCache=false;
-                                for(const QString &relative:{QStringLiteral(".ccache"),QStringLiteral(".cache/ccache")}) {
-                                    const QString rootPath=QDir(buildHome).filePath(relative);
-                                    const QFileInfo rootInfo(rootPath);
-                                    const QString root=rootInfo.canonicalFilePath();
-                                    if(rootInfo.isSymLink() || root.isEmpty() || canonicalHome.isEmpty() ||
-                                        root!=QDir(canonicalHome).filePath(relative)) continue;
-                                    const QString prefix=root.endsWith(QDir::separator())?root:root+QDir::separator();
-                                    if(canonical.startsWith(prefix)) { insideBuildCache=true; break; }
-                                }
-                                if(buildHome.isEmpty() || !insideBuildCache || !info.isFile() ||
-                                    info.isSymLink() ||
-                                    info.ownerId()!=static_cast<uint>(QFileInfo(buildHome).ownerId()) ||
-                                    !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
-                                continue;
-                            }
+    kind==QStringLiteral("Caché de compilación")) {
+    // Direct GUI unlink is disabled pending daemon-side quarantine.
+    ++skippedCount;
+    continue;
+}
                             if(kind==QStringLiteral("Application cache") ||
-                                kind==QStringLiteral("Caché de aplicación")) {
-                                const QString appHome=candidate.ownerHome;
-                                const QStringList allowedNames={
-                                    QStringLiteral("fontconfig"),QStringLiteral("mesa_shader_cache"),
-                                    QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
-                                    QStringLiteral("qtshadercache")
-                                };
-                                const QString canonicalHome=QFileInfo(appHome).canonicalFilePath();
-                                const QString cacheParentPath=appHome+QStringLiteral("/.cache");
-                                const QFileInfo cacheParentInfo(cacheParentPath);
-                                const QString canonicalCacheParent=cacheParentInfo.canonicalFilePath();
-                                bool insideAllowedCache=false;
-                                if(!canonicalHome.isEmpty() && !cacheParentInfo.isSymLink() &&
-                                    canonicalCacheParent==QDir(canonicalHome).filePath(QStringLiteral(".cache"))) {
-                                    for(const QString &name:allowedNames) {
-                                        const QString rootPath=QDir(cacheParentPath).filePath(name);
-                                        const QFileInfo rootInfo(rootPath);
-                                        const QString root=rootInfo.canonicalFilePath();
-                                        if(rootInfo.isSymLink() || root.isEmpty() ||
-                                            root!=QDir(canonicalCacheParent).filePath(name)) continue;
-                                        const QString prefix=root.endsWith(QDir::separator())?
-                                            root:root+QDir::separator();
-                                        if(canonical.startsWith(prefix)) { insideAllowedCache=true; break; }
-                                    }
-                                }
-                                if(appHome.isEmpty() || !insideAllowedCache || !info.isFile() ||
-                                    info.isSymLink() ||
-                                    info.ownerId()!=static_cast<uint>(QFileInfo(appHome).ownerId()) ||
-                                    !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
-                                continue;
-                            }
+    kind==QStringLiteral("Caché de aplicación")) {
+    // Direct GUI unlink is disabled pending daemon-side quarantine.
+    ++skippedCount;
+    continue;
+}
                             if(kind==QStringLiteral("Browser HTTP cache") ||
-                                kind==QStringLiteral("Caché HTTP del navegador")) {
-                                bool insideBrowserCache=false;
-                                const QString browserHome=candidate.ownerHome;
-                                const QStringList browserCacheBases={
-                                    QStringLiteral("/.cache/google-chrome"),
-                                    QStringLiteral("/.cache/chromium"),
-                                    QStringLiteral("/.cache/mozilla/firefox"),
-                                    QStringLiteral("/.cache/librewolf")
-                                };
-                                const QString canonicalBrowserHome=QFileInfo(browserHome).canonicalFilePath();
-                                for(const QString &base:browserCacheBases) {
-                                    const QString rootPath=browserHome+base;
-                                    const QFileInfo rootInfo(rootPath);
-                                    const QString browserRoot=rootInfo.canonicalFilePath();
-                                    const QString expectedRoot=canonicalBrowserHome.isEmpty()?QString():
-                                        QDir(canonicalBrowserHome).filePath(base.mid(1));
-                                    if(rootInfo.isSymLink() || browserRoot.isEmpty() ||
-                                        expectedRoot.isEmpty() || browserRoot!=expectedRoot) continue;
-                                    const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
-                                        browserRoot:browserRoot+QDir::separator();
-                                    if(canonical.startsWith(browserPrefix)) {
-                                        insideBrowserCache=true;
-                                        break;
-                                    }
-                                }
-                                if(browserHome.isEmpty() || !insideBrowserCache ||
-                                    !info.isFile() || info.isSymLink() ||
-                                    info.ownerId()!=static_cast<uint>(QFileInfo(browserHome).ownerId()) ||
-                                    !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
-                                continue;
-                            }
+    kind==QStringLiteral("Caché HTTP del navegador")) {
+    // Direct GUI unlink is disabled pending daemon-side quarantine.
+    ++skippedCount;
+    continue;
+}
                             if(kind==QStringLiteral("Ports work directory") ||
                                 kind==QStringLiteral("Directorio work de Ports")) {
                                 const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
