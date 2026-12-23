@@ -13097,12 +13097,12 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
 {
     unsigned long long dev, ino, size, uid;
     long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
-    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1, walkfd = -1;
+    int consumed = 0, tmpfd = -1, parentfd = -1;
+    int rc = -1, walkfd = -1;
     char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
+    char relative_parent[PATH_MAX], *slash, *base;
     char *saveptr = NULL, *component;
-    struct stat expected, current, parent_st, tmp_st, quarantine_st;
+    struct stat expected, current, parent_st, tmp_st;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
             &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
@@ -13401,135 +13401,23 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
         goto out;
     }
-    if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
-        (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
-        goto out;
-    }
-    quarantinefd = openat(tmpfd, ".airbotz-cleanup-quarantine",
-                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
-        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
-        (quarantine_st.st_mode & 0777) != 0700 ||
-        quarantine_st.st_dev != tmp_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cleanup quarantine is not protected\n");
-        goto out;
-    }
-
-    (void)snprintf(quarantine_name, sizeof(quarantine_name),
-                   "dir-%ld-%llu-%llu", (long)getpid(), dev, ino);
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
-        errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
-        goto out;
-    }
-    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move temporary directory into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !airbotz_cleanup_directory_identity_matches_after_move(&current,
-            &expected)) {
-        /*
-         * Rename may update ctime on the moved inode. The pre-rename
-         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
-         * bind the quarantined object to the analyzed file.
-         */
-        /*
-         * The quarantined object did not match the analyzed identity.
-         * Do not attempt a check-then-rename restore: another process could
-         * create the original name between the check and rename, and
-         * renameat may replace an empty destination directory.
-         */
+    if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !airbotz_cleanup_identity_matches(&current, &expected)) {
         (void)snprintf(response, response_size,
-                       "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                       quarantine_name);
+                       "ERROR temporary directory changed before removal\n");
         goto out;
     }
-    {
-        int dirfd = openat(quarantinefd, quarantine_name,
-                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        DIR *entries = NULL;
-        struct dirent *entry;
-        struct stat opened_dir;
-        int empty = 1, read_error = 0;
-        if (dirfd < 0 || fstat(dirfd, &opened_dir) != 0 ||
-            !S_ISDIR(opened_dir.st_mode) ||
-            opened_dir.st_dev != expected.st_dev ||
-            opened_dir.st_ino != expected.st_ino ||
-            (entries = fdopendir(dirfd)) == NULL) {
-            if (dirfd >= 0) close(dirfd);
-            (void)snprintf(response, response_size,
-                           "ERROR quarantined directory identity could not be verified\n");
-            goto out;
-        }
-        errno = 0;
-        while ((entry = readdir(entries)) != NULL) {
-            if (strcmp(entry->d_name, ".") != 0 &&
-                strcmp(entry->d_name, "..") != 0) {
-                empty = 0;
-                break;
-            }
-        }
-        if (entry == NULL && errno != 0)
-            read_error = errno;
-        closedir(entries);
-        if (read_error != 0) {
-            errno = read_error;
-            (void)snprintf(response, response_size,
-                           "ERROR could not verify directory contents; it was not deleted\n");
-            goto out;
-        }
-        if (!empty) {
-            (void)snprintf(response, response_size,
-                           "ERROR directory is no longer empty; it was not deleted\n");
-            goto out;
-        }
-        {
-            char quarantined_path[PATH_MAX];
-            struct stat quarantined_stat;
-            if (fstatat(quarantinefd, quarantine_name, &quarantined_stat,
-                        AT_SYMLINK_NOFOLLOW) != 0 ||
-                !airbotz_cleanup_directory_identity_matches_after_move(
-                    &quarantined_stat, &expected)) {
-                (void)snprintf(response, response_size,
-                               "ERROR cannot verify quarantined directory\n");
-                goto out;
-            }
-            (void)snprintf(quarantined_path, sizeof(quarantined_path),
-                           "/tmp/.airbotz-cleanup-quarantine/%s", quarantine_name);
-            if (readonly_cleanup_path_is_free(quarantined_path, &quarantined_stat,
-                                              response, response_size) != 0)
-                goto out;
-        }
-        if (unlinkat(quarantinefd, quarantine_name, AT_REMOVEDIR) != 0) {
-            (void)snprintf(response, response_size,
-                           "ERROR directory could not be removed; it was not deleted\n");
-            goto out;
-        }
+    if (readonly_cleanup_path_is_free(path, &current,
+                                      response, response_size) != 0)
+        goto out;
+    rc = airbotz_cleanup_unlink_empty_directory_at(parentfd, base, &expected);
+    if (rc != 0) {
+        (void)snprintf(response, response_size,
+                       "ERROR directory changed, is not empty, or could not be safely removed\n");
+        goto out;
     }
-    moved = 0;
-    /*
-     * The quarantine is private and this IPC handler serializes requests.
-     * Remove the empty directory after a successful operation; if anything
-     * unexpected remains, leave it protected rather than forcing cleanup.
-     */
-    (void)unlinkat(tmpfd, ".airbotz-cleanup-quarantine", AT_REMOVEDIR);
     (void)snprintf(response, response_size, "OK DELETED\n");
-    rc = 0;
 out:
-    if (moved && quarantinefd >= 0) {
-        /*
-         * FreeBSD 15.1 has no atomic rename-no-replace operation. A
-         * check-then-rename restore could overwrite a directory created
-         * concurrently at the original path. Preserve the object in the
-         * root-only quarantine instead of risking that replacement.
-         */
-        (void)snprintf(response, response_size,
-                       "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                       quarantine_name);
-    }
-    if (quarantinefd >= 0) close(quarantinefd);
     if (walkfd >= 0) close(walkfd);
     if (parentfd >= 0) close(parentfd);
     if (tmpfd >= 0) close(tmpfd);
