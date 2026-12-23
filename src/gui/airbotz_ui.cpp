@@ -7398,6 +7398,54 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron archivos de datos adicionales en los perfiles conocidos",
                                     "No additional profile data files were found in known profiles");
                 }
+                if(selected.contains("zfs_old_snapshots")) {
+                    // ZFS snapshots are immutable inventory records here.
+                    // Never destroy snapshots or infer that age alone makes them disposable.
+                    const QString zfsExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("zfs"),
+                        {QStringLiteral("/sbin"),QStringLiteral("/usr/sbin"),
+                         QStringLiteral("/bin"),QStringLiteral("/usr/bin")});
+                    if(zfsExecutable.isEmpty()) {
+                        skipped<<tr("No se encontró zfs; no se pudo consultar el inventario de snapshots",
+                                    "zfs was not found; snapshot inventory could not be queried");
+                    } else {
+                        QProcess zfsList;
+                        zfsList.start(zfsExecutable,{QStringLiteral("list"),QStringLiteral("-H"),
+                            QStringLiteral("-p"),QStringLiteral("-t"),QStringLiteral("snapshot"),
+                            QStringLiteral("-o"),QStringLiteral("name,creation,used,refer")});
+                        if(zfsList.waitForStarted(2000) && zfsList.waitForFinished(10000) &&
+                            zfsList.exitStatus()==QProcess::NormalExit && zfsList.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(zfsList.readAllStandardOutput());
+                            const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                            int snapshotCount=0;
+                            for(const QString &line:lines) {
+                                const QStringList fields=line.split(QLatin1Char('\t'));
+                                if(fields.size()<4 || candidates.size()>=5000) continue;
+                                const QString snapshot=fields.at(0).trimmed();
+                                bool creationOk=false;
+                                const qint64 creation=fields.at(1).trimmed().toLongLong(&creationOk);
+                                if(snapshot.isEmpty() || !snapshot.contains(QLatin1Char('@'))) continue;
+                                const QString details=QStringLiteral("%1 | usado: %2 | referenciado: %3")
+                                    .arg(snapshot,fields.at(2).trimmed(),fields.at(3).trimmed());
+                                candidates.append({details,
+                                    tr("Snapshot ZFS (solo inventario; no eliminable desde aquí)",
+                                       "ZFS snapshot (inventory only; cannot be deleted here)"),
+                                    creationOk?QDateTime::fromSecsSinceEpoch(creation):QDateTime(),QString()});
+                                ++snapshotCount;
+                            }
+                            if(snapshotCount==0)
+                                skipped<<tr("No se encontraron snapshots ZFS",
+                                            "No ZFS snapshots were found");
+                        } else {
+                            zfsList.kill();
+                            zfsList.waitForFinished(300);
+                            const QString error=QString::fromLocal8Bit(zfsList.readAllStandardError()).trimmed();
+                            skipped<<tr("No se pudo consultar zfs list -t snapshot: %1",
+                                        "Could not query zfs list -t snapshot: %1")
+                                .arg(error.isEmpty()?tr("error de ejecución","execution error"):error);
+                        }
+                    }
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
