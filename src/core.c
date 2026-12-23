@@ -12872,7 +12872,12 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
     }
     if (lstat(path, &final_st) != 0 ||
         !S_ISREG(final_st.st_mode) || S_ISLNK(final_st.st_mode) ||
-        path_st.st_dev != final_st.st_dev || path_st.st_ino != final_st.st_ino) {
+        path_st.st_dev != final_st.st_dev || path_st.st_ino != final_st.st_ino ||
+        path_st.st_size != final_st.st_size ||
+        path_st.st_mtim.tv_sec != final_st.st_mtim.tv_sec ||
+        path_st.st_mtim.tv_nsec != final_st.st_mtim.tv_nsec ||
+        path_st.st_ctim.tv_sec != final_st.st_ctim.tv_sec ||
+        path_st.st_ctim.tv_nsec != final_st.st_ctim.tv_nsec) {
         (void)snprintf(response, response_size, "ERROR distfile changed during fstat\n");
         goto out;
     }
