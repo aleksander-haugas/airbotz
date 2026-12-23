@@ -12943,7 +12943,9 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
         current.st_uid != expected.st_uid ||
         current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
             errno == ENOENT &&
             renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
