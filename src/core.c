@@ -13672,7 +13672,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
     char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX];
-    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    char canonical[PATH_MAX], qname[96], base[PATH_MAX];
     struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
@@ -13832,7 +13832,7 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
     char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { "fontconfig", "mesa_shader_cache", "mesa_shader_cache_db", "gstreamer-1.0", "qtshadercache" };
     size_t cache_index;
-    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    char canonical[PATH_MAX], qname[96], base[PATH_MAX];
     struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
@@ -13996,7 +13996,7 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
     char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { ".cache/google-chrome", ".cache/chromium", ".cache/mozilla/firefox", ".cache/librewolf" };
     size_t cache_index;
-    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    char canonical[PATH_MAX], qname[96], base[PATH_MAX];
     struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
