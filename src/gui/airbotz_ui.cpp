@@ -6100,7 +6100,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(candidates.size()>=5000) break;
                                 const QFileInfo info(path);
                                 candidates.append({path,
-                                    tr("Archivo idéntico · grupo %1 · SHA-256 · solo inventario")
+                                    tr("Archivo idéntico · grupo %1 · SHA-256 · solo inventario",
+                                       "Identical file · group %1 · SHA-256 · inventory only")
                                        .arg(duplicateGroups),
                                     info.lastModified(),QString()});
                             }
