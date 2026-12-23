@@ -91,17 +91,17 @@ test_quarantine_move(void)
         goto out;
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "source-link",
             quarantinefd, "source-link-copy", &expected, NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine move followed a source symlink\\n");
+        fprintf(stderr, "FAIL: quarantine move followed a source symlink\n");
         goto out;
     }
     if (fstatat(sourcefd, "source-link", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected source symlink was altered\\n");
+        fprintf(stderr, "FAIL: rejected source symlink was altered\n");
         goto out;
     }
     if (fstatat(quarantinefd, "source-link-copy", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: source symlink created a quarantine entry\\n");
+        fprintf(stderr, "FAIL: source symlink created a quarantine entry\n");
         goto out;
     }
     if (unlinkat(sourcefd, "source-link", 0) != 0)
@@ -111,17 +111,17 @@ test_quarantine_move(void)
         goto out;
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "source-directory",
             quarantinefd, "directory-copy", &expected, NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine move accepted a source directory\\n");
+        fprintf(stderr, "FAIL: quarantine move accepted a source directory\n");
         goto out;
     }
     if (fstatat(sourcefd, "source-directory", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected source directory was altered\\n");
+        fprintf(stderr, "FAIL: rejected source directory was altered\n");
         goto out;
     }
     if (fstatat(quarantinefd, "directory-copy", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: source directory created a quarantine entry\\n");
+        fprintf(stderr, "FAIL: source directory created a quarantine entry\n");
         goto out;
     }
     if (unlinkat(sourcefd, "source-directory", AT_REMOVEDIR) != 0)
@@ -131,17 +131,17 @@ test_quarantine_move(void)
         goto out;
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "source-fifo",
             quarantinefd, "fifo-copy", &expected, NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine move accepted a FIFO\\n");
+        fprintf(stderr, "FAIL: quarantine move accepted a FIFO\n");
         goto out;
     }
     if (fstatat(sourcefd, "source-fifo", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected source FIFO was altered\\n");
+        fprintf(stderr, "FAIL: rejected source FIFO was altered\n");
         goto out;
     }
     if (fstatat(quarantinefd, "fifo-copy", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: source FIFO created a quarantine entry\\n");
+        fprintf(stderr, "FAIL: source FIFO created a quarantine entry\n");
         goto out;
     }
     if (unlinkat(sourcefd, "source-fifo", 0) != 0)
@@ -168,7 +168,7 @@ test_quarantine_move(void)
     changed.st_size++;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "candidate", &changed, NULL) == 0) {
-        fprintf(stderr, "FAIL: altered quarantine identity was restored\\n");
+        fprintf(stderr, "FAIL: altered quarantine identity was restored\n");
         goto out;
     }
     filefd = openat(sourcefd, "candidate",
@@ -179,7 +179,7 @@ test_quarantine_move(void)
     filefd = -1;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "candidate", &moved, NULL) == 0) {
-        fprintf(stderr, "FAIL: restore overwrote an existing original name\\n");
+        fprintf(stderr, "FAIL: restore overwrote an existing original name\n");
         goto out;
     }
     if (unlinkat(sourcefd, "candidate", 0) != 0)
@@ -263,14 +263,14 @@ test_quarantine_move(void)
     }
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
             quarantinefd, "delete-me", &changed, &moved_again) != 0) {
-        fprintf(stderr, "FAIL: could not prepare verified quarantine unlink\\n");
+        fprintf(stderr, "FAIL: could not prepare verified quarantine unlink\n");
         goto out;
     }
     expected = moved_again;
     expected.st_size++;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "delete-me",
             &expected) == 0) {
-        fprintf(stderr, "FAIL: quarantine unlink accepted a stale identity\\n");
+        fprintf(stderr, "FAIL: quarantine unlink accepted a stale identity\n");
         goto out;
     }
     /*
@@ -305,48 +305,48 @@ test_quarantine_move(void)
 
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "delete-me",
             &moved_again) != 0) {
-        fprintf(stderr, "FAIL: verified quarantine file was not safely unlinked\\n");
+        fprintf(stderr, "FAIL: verified quarantine file was not safely unlinked\n");
         goto out;
     }
     if (fstatat(quarantinefd, "delete-me", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: verified quarantine unlink left the entry\\n");
+        fprintf(stderr, "FAIL: verified quarantine unlink left the entry\n");
         goto out;
     }
     if (symlinkat("../source/candidate", quarantinefd, "symlink-entry") != 0)
         goto out;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "symlink-entry",
             &moved_again) == 0) {
-        fprintf(stderr, "FAIL: quarantine unlink followed a symbolic link\\n");
+        fprintf(stderr, "FAIL: quarantine unlink followed a symbolic link\n");
         goto out;
     }
     if (fstatat(quarantinefd, "symlink-entry", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected quarantine symlink was altered\\n");
+        fprintf(stderr, "FAIL: rejected quarantine symlink was altered\n");
         goto out;
     }
     if (mkfifoat(quarantinefd, "unlink-fifo", 0600) != 0)
         goto out;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "unlink-fifo",
             &moved_again) == 0) {
-        fprintf(stderr, "FAIL: quarantine unlink accepted a FIFO\\n");
+        fprintf(stderr, "FAIL: quarantine unlink accepted a FIFO\n");
         goto out;
     }
     if (fstatat(quarantinefd, "unlink-fifo", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected unlink FIFO was altered\\n");
+        fprintf(stderr, "FAIL: rejected unlink FIFO was altered\n");
         goto out;
     }
     if (mkdirat(quarantinefd, "directory-entry", 0700) != 0)
         goto out;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "directory-entry",
             &moved_again) == 0) {
-        fprintf(stderr, "FAIL: quarantine unlink accepted a directory\\n");
+        fprintf(stderr, "FAIL: quarantine unlink accepted a directory\n");
         goto out;
     }
     if (fstatat(quarantinefd, "directory-entry", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected quarantine directory was altered\\n");
+        fprintf(stderr, "FAIL: rejected quarantine directory was altered\n");
         goto out;
     }
 
@@ -356,17 +356,17 @@ test_quarantine_move(void)
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
             "restore-symlink", sourcefd, "restored-link", &moved_again,
             NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine restore followed a symlink\\n");
+        fprintf(stderr, "FAIL: quarantine restore followed a symlink\n");
         goto out;
     }
     if (fstatat(quarantinefd, "restore-symlink", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected restore symlink was altered\\n");
+        fprintf(stderr, "FAIL: rejected restore symlink was altered\n");
         goto out;
     }
     if (fstatat(sourcefd, "restored-link", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: restore symlink created a source entry\\n");
+        fprintf(stderr, "FAIL: restore symlink created a source entry\n");
         goto out;
     }
 
@@ -375,17 +375,17 @@ test_quarantine_move(void)
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
             "restore-fifo", sourcefd, "restored-fifo", &moved_again,
             NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine restore accepted a FIFO\\n");
+        fprintf(stderr, "FAIL: quarantine restore accepted a FIFO\n");
         goto out;
     }
     if (fstatat(quarantinefd, "restore-fifo", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected restore FIFO was altered\\n");
+        fprintf(stderr, "FAIL: rejected restore FIFO was altered\n");
         goto out;
     }
     if (fstatat(sourcefd, "restored-fifo", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: restore FIFO created a source entry\\n");
+        fprintf(stderr, "FAIL: restore FIFO created a source entry\n");
         goto out;
     }
 
@@ -394,17 +394,17 @@ test_quarantine_move(void)
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
             "restore-directory", sourcefd, "restored-directory",
             &moved_again, NULL) == 0) {
-        fprintf(stderr, "FAIL: quarantine restore accepted a directory\\n");
+        fprintf(stderr, "FAIL: quarantine restore accepted a directory\n");
         goto out;
     }
     if (fstatat(quarantinefd, "restore-directory", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected restore directory was altered\\n");
+        fprintf(stderr, "FAIL: rejected restore directory was altered\n");
         goto out;
     }
     if (fstatat(sourcefd, "restored-directory", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: restore directory created a source entry\\n");
+        fprintf(stderr, "FAIL: restore directory created a source entry\n");
         goto out;
     }
     rc = 0;
@@ -421,6 +421,7 @@ out:
     }
     if (quarantinefd >= 0) {
         (void)unlinkat(quarantinefd, "verified", 0);
+        (void)unlinkat(quarantinefd, "fifo-copy", 0);
         (void)unlinkat(quarantinefd, "saved-original", 0);
         (void)unlinkat(quarantinefd, "delete-me", 0);
         (void)unlinkat(quarantinefd, "saved-delete-original", 0);
@@ -528,6 +529,6 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move, restore and unlink checks reject unsafe file types");
+    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move, restore and unlink checks reject unsafe file types without blocking");
     return 0;
 }
