@@ -6251,6 +6251,84 @@ class AirBotzDashboard final : public QMainWindow {
                                         "Inventory limited to 5,000 events");
                     }
                 }
+                if(selected.contains("logs_desktop")) {
+                    // Read-only inventory of well-known X11/desktop-session log locations.
+                    // Avoid guessing from arbitrary filenames or recursively scanning user data.
+                    QSet<QString> scannedDesktopLogs;
+                    auto addDesktopLog=[&](const QString &path,const QString &allowedRoot) {
+                        if(candidates.size()>=5000) return;
+                        const QFileInfo info(path);
+                        if(info.isSymLink() || !info.isFile()) return;
+                        const QString canonical=info.canonicalFilePath();
+                        const QString canonicalRoot=QFileInfo(allowedRoot).canonicalFilePath();
+                        if(canonical.isEmpty() || canonicalRoot.isEmpty() ||
+                            !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                            scannedDesktopLogs.contains(canonical)) return;
+                        scannedDesktopLogs.insert(canonical);
+                        candidates.append({canonical,
+                            tr("Registro de escritorio/sesión (solo inventario, %1 bytes)",
+                               "Desktop/session log (inventory only, %1 bytes)").arg(info.size()),
+                            info.lastModified(),QString()});
+                    };
+                    const QString systemLogRoot=QStringLiteral("/var/log");
+                    const QFileInfo systemRootInfo(systemLogRoot);
+                    if(systemRootInfo.isDir() && !systemRootInfo.isSymLink() &&
+                        systemRootInfo.canonicalFilePath()==systemLogRoot) {
+                        const QStringList systemPatterns={
+                            QStringLiteral("Xorg.*.log*"),
+                            QStringLiteral("sddm*.log*")
+                        };
+                        for(const QString &pattern:systemPatterns) {
+                            const QFileInfoList entries=QDir(systemLogRoot).entryInfoList(
+                                {pattern},QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                            for(const QFileInfo &entry:entries)
+                                addDesktopLog(entry.absoluteFilePath(),systemLogRoot);
+                        }
+                        const QStringList displayManagerDirs={
+                            QStringLiteral("lightdm"),QStringLiteral("gdm")
+                        };
+                        for(const QString &name:displayManagerDirs) {
+                            const QString dirPath=QDir(systemLogRoot).filePath(name);
+                            const QFileInfo dirInfo(dirPath);
+                            if(!dirInfo.isDir() || dirInfo.isSymLink()) continue;
+                            const QFileInfoList entries=QDir(dirPath).entryInfoList(
+                                {QStringLiteral("*.log*")},
+                                QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                            for(const QFileInfo &entry:entries)
+                                addDesktopLog(entry.absoluteFilePath(),dirPath);
+                        }
+                    }
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(candidates.size()>=5000) break;
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        const QStringList directLogs={
+                            QStringLiteral(".xsession-errors"),
+                            QStringLiteral(".xsession-errors.old")
+                        };
+                        for(const QString &name:directLogs)
+                            addDesktopLog(QDir(home).filePath(name),home);
+                        const QString xorgDir=QDir(home).filePath(
+                            QStringLiteral(".local/share/xorg"));
+                        const QFileInfo xorgInfo(xorgDir);
+                        if(xorgInfo.isDir() && !xorgInfo.isSymLink()) {
+                            const QFileInfoList entries=QDir(xorgDir).entryInfoList(
+                                {QStringLiteral("Xorg.*.log*")},
+                                QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                            for(const QFileInfo &entry:entries)
+                                addDesktopLog(entry.absoluteFilePath(),xorgDir);
+                        }
+                    }
+                    endpwent();
+                    if(scannedDesktopLogs.isEmpty())
+                        skipped<<tr("No se encontraron registros gráficos o de sesión en las ubicaciones conocidas",
+                                    "No desktop or session logs were found in known locations");
+                }
                 if(selected.contains("logs_periodic")) {
                     // Read-only inventory of FreeBSD periodic report files.
                     const QString logRoot=QStringLiteral("/var/log");
