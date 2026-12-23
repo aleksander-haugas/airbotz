@@ -12645,844 +12645,12 @@ readonly_cleanup_ports_work_delete(const char *path, char *response,
         char parent[PATH_MAX];
         struct stat parent_st;
         char *slash;
-        (void)snprintf(parent, sizeof(parent), "%s", canonical);
-        slash = strrchr(parent, '/');
-        if (!slash || slash == parent) return -1;
-        *slash = '\0';
-        if (lstat(parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
-            S_ISLNK(parent_st.st_mode) || parent_st.st_uid != 0 ||
-            (parent_st.st_mode & 0022) != 0) {
-            (void)snprintf(response, response_size,
-                "ERROR Ports work parent must be root-owned and not group/world writable\n");
-            return -1;
-        }
-    }
-
-    /* First pass: reject links, special files, mount crossings and oversized trees. */
-    paths[0] = canonical;
-    paths[1] = NULL;
-    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
-    if (!tree) {
-        (void)snprintf(response, response_size, "ERROR cannot inspect Ports work tree\n");
-        return -1;
-    }
-    for (;;) {
-        errno = 0;
-        entry = fts_read(tree);
-        if (!entry) break;
-        if (time(NULL) - started > 120 || files + directories > 100000U) {
-            (void)snprintf(response, response_size, "ERROR Ports work tree exceeds cleanup limits\n");
-            goto out;
-        }
-        switch (entry->fts_info) {
-        case FTS_D:
-            if (lstat(entry->fts_path, &st) != 0 || !S_ISDIR(st.st_mode) ||
-                S_ISLNK(st.st_mode)) {
-                (void)snprintf(response, response_size, "ERROR Ports directory changed during validation\n");
-                goto out;
-            }
-            directories++;
-            break;
-        case FTS_DP:
-            break;
-        case FTS_F:
-            if (lstat(entry->fts_path, &st) != 0 || !S_ISREG(st.st_mode) ||
-                S_ISLNK(st.st_mode)) {
-                (void)snprintf(response, response_size, "ERROR Ports file changed during validation\n");
-                goto out;
-            }
-            files++;
-            break;
-        default:
-            (void)snprintf(response, response_size,
-                "ERROR symlink, mount point or unsupported entry in Ports work tree\n");
-            goto out;
-        }
-    }
-    if (errno != 0) {
-        (void)snprintf(response, response_size, "ERROR Ports work validation traversal failed\n");
+        parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
+    if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
+        !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\\n");
         goto out;
-    }
-    if (fts_close(tree) != 0) {
-        tree = NULL;
-        (void)snprintf(response, response_size, "ERROR cannot close Ports validation traversal\n");
-        return -1;
-    }
-    tree = NULL;
-
-    /* Second pass: remove regular files and then directories, without following links. */
-    started = time(NULL);
-    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
-    if (!tree) {
-        (void)snprintf(response, response_size, "ERROR cannot reopen Ports work tree\n");
-        return -1;
-    }
-    for (;;) {
-        errno = 0;
-        entry = fts_read(tree);
-        if (!entry) break;
-        if (time(NULL) - started > 120) {
-            (void)snprintf(response, response_size, "ERROR Ports work deletion timed out\n");
-            goto out;
-        }
-        if (entry->fts_info == FTS_F) {
-            if (unlink(entry->fts_path) != 0) {
-                (void)snprintf(response, response_size, "ERROR could not remove a Ports work file\n");
-                goto out;
-            }
-        } else if (entry->fts_info == FTS_DP) {
-            if (rmdir(entry->fts_path) != 0) {
-                (void)snprintf(response, response_size, "ERROR could not remove a Ports work directory\n");
-                goto out;
-            }
-        } else if (entry->fts_info != FTS_D) {
-            (void)snprintf(response, response_size, "ERROR Ports work tree changed during deletion\n");
-            goto out;
-        }
-    }
-    if (errno != 0) {
-        (void)snprintf(response, response_size, "ERROR Ports work deletion traversal failed\n");
-        goto out;
-    }
-    (void)snprintf(response, response_size,
-        "OK DELETED files=%u directories=%u\n", files, directories);
-    rc = 0;
-out:
-    if (tree) fts_close(tree);
-    return rc;
-}
-
-static int
-readonly_cleanup_distfile_fstat(const char *path, char *response,
-                                size_t response_size)
-{
-    struct stat path_st, final_st;
-    char canonical[PATH_MAX], root[PATH_MAX];
-    const char *roots[] = { "/usr/ports/distfiles", "/var/ports/distfiles" };
-    int pipefd[2] = { -1, -1 }, status = 0;
-    pid_t child = -1;
-    char output[8192];
-    size_t used = 0;
-    int i, lines = 0, rc = -1;
-
-    if (!path || !*path || strlen(path) >= PATH_MAX ||
-        strchr(path, '\n') || strchr(path, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
-        return -1;
-    }
-    if (lstat(path, &path_st) != 0 || !S_ISREG(path_st.st_mode) ||
-        S_ISLNK(path_st.st_mode) || !realpath(path, canonical)) {
-        (void)snprintf(response, response_size, "ERROR distfile is not a regular non-symlink file\n");
-        return -1;
-    }
-    {
-        int allowed = 0;
-        for (i = 0; i < 2; i++) {
-            struct stat root_st;
-            size_t root_len;
-            if (lstat(roots[i], &root_st) != 0 ||
-                !S_ISDIR(root_st.st_mode) || S_ISLNK(root_st.st_mode) ||
-                !realpath(roots[i], root))
-                continue;
-            root_len = strlen(root);
-            if (strncmp(canonical, root, root_len) == 0 &&
-                canonical[root_len] == '/') {
-                allowed = 1;
-                break;
-            }
-        }
-        if (!allowed) {
-            (void)snprintf(response, response_size, "ERROR distfile path outside approved directories\n");
-            return -1;
-        }
-    }
-    if (pipe(pipefd) != 0)
-        goto out;
-    child = fork();
-    if (child < 0)
-        goto out;
-    if (child == 0) {
-        (void)close(pipefd[0]);
-        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
-            dup2(pipefd[1], STDERR_FILENO) < 0)
-            _exit(126);
-        (void)close(pipefd[1]);
-        execl("/usr/bin/fstat", "fstat", "-m", canonical, (char *)NULL);
-        _exit(127);
-    }
-    (void)close(pipefd[1]);
-    pipefd[1] = -1;
-    {
-        int flags = fcntl(pipefd[0], F_GETFL, 0);
-        if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
-            (void)kill(child, SIGKILL);
-            (void)waitpid(child, NULL, 0);
-            child = -1;
-            goto out;
-        }
-    }
-    {
-        struct pollfd pfd;
-        int finished = 0;
-        pfd.fd = pipefd[0];
-        pfd.events = POLLIN | POLLHUP;
-        while (!finished) {
-            int pr = poll(&pfd, 1, 5000);
-            if (pr < 0 && errno == EINTR)
-                continue;
-            if (pr <= 0) {
-                (void)kill(child, SIGKILL);
-                (void)waitpid(child, &status, 0);
-                child = -1;
-                (void)snprintf(response, response_size, "ERROR fstat timeout\n");
-                goto out;
-            }
-            for (;;) {
-                ssize_t nr = read(pipefd[0], output + used,
-                                  sizeof(output) - used - 1U);
-                if (nr > 0) {
-                    used += (size_t)nr;
-                    if (used >= sizeof(output) - 1U) {
-                        (void)kill(child, SIGKILL);
-                        (void)waitpid(child, &status, 0);
-                        child = -1;
-                        (void)snprintf(response, response_size, "ERROR fstat output exceeded limit\n");
-                        goto out;
-                    }
-                    continue;
-                }
-                if (nr == 0)
-                    finished = 1;
-                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
-                         errno != EINTR)
-                    finished = 1;
-                break;
-            }
-        }
-    }
-    output[used] = '\0';
-    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
-        WEXITSTATUS(status) != 0) {
-        child = -1;
-        (void)snprintf(response, response_size, "ERROR fstat execution failed\n");
-        goto out;
-    }
-    child = -1;
-    if (used == 0) {
-        (void)snprintf(response, response_size, "ERROR fstat returned no data\n");
-        goto out;
-    }
-    if (lstat(path, &final_st) != 0 ||
-        !S_ISREG(final_st.st_mode) || S_ISLNK(final_st.st_mode) ||
-        path_st.st_dev != final_st.st_dev || path_st.st_ino != final_st.st_ino ||
-        path_st.st_size != final_st.st_size ||
-        path_st.st_mtim.tv_sec != final_st.st_mtim.tv_sec ||
-        path_st.st_mtim.tv_nsec != final_st.st_mtim.tv_nsec ||
-        path_st.st_ctim.tv_sec != final_st.st_ctim.tv_sec ||
-        path_st.st_ctim.tv_nsec != final_st.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during fstat\n");
-        goto out;
-    }
-    for (i = 0; (size_t)i < used; i++)
-        if (output[i] == '\n')
-            lines++;
-    if (used > 0 && output[used - 1] != '\n')
-        lines++;
-    (void)snprintf(response, response_size, lines > 1 ? "OK BUSY\n" : "OK FREE\n");
-    rc = 0;
-out:
-    if (child > 0) {
-        (void)kill(child, SIGKILL);
-        (void)waitpid(child, NULL, 0);
-    }
-    if (pipefd[0] >= 0) close(pipefd[0]);
-    if (pipefd[1] >= 0) close(pipefd[1]);
-    return rc;
-}
-
-
-static int
-readonly_cleanup_distfile_delete(const char *path, char *response,
-                                 size_t response_size)
-{
-    struct stat st, opened_st, named_st, parent_st;
-    char canonical[PATH_MAX], parent[PATH_MAX], *slash, *base;
-    char check[128];
-    int dirfd = -1, fd = -1, rc = -1;
-
-    if (!path || !*path || strlen(path) >= PATH_MAX ||
-        strchr(path, '\n') || strchr(path, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
-        return -1;
-    }
-    if (readonly_cleanup_distfile_fstat(path, check, sizeof(check)) != 0 ||
-        strncmp(check, "OK FREE", 7) != 0) {
-        (void)snprintf(response, response_size, "ERROR distfile is busy or failed validation\n");
-        return -1;
-    }
-    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
-        S_ISLNK(st.st_mode) || !realpath(path, canonical)) {
-        (void)snprintf(response, response_size, "ERROR distfile changed before deletion\n");
-        return -1;
-    }
-    if (strlen(canonical) >= sizeof(parent)) return -1;
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    dirfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dirfd < 0 || fstat(dirfd, &parent_st) != 0 ||
-        !S_ISDIR(parent_st.st_mode) || parent_st.st_uid != 0 ||
-        (parent_st.st_mode & 0022) != 0) {
-        (void)snprintf(response, response_size,
-            "ERROR distfile directory must be root-owned and not group/world writable\n");
-        goto out;
-    }
-    fd = openat(dirfd, base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0 || fstat(fd, &opened_st) != 0 ||
-        !S_ISREG(opened_st.st_mode) ||
-        opened_st.st_dev != st.st_dev || opened_st.st_ino != st.st_ino ||
-        opened_st.st_size != st.st_size ||
-        opened_st.st_mtim.tv_sec != st.st_mtim.tv_sec ||
-        opened_st.st_mtim.tv_nsec != st.st_mtim.tv_nsec ||
-        opened_st.st_ctim.tv_sec != st.st_ctim.tv_sec ||
-        opened_st.st_ctim.tv_nsec != st.st_ctim.tv_nsec ||
-        fstatat(dirfd, base, &named_st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(named_st.st_mode) || S_ISLNK(named_st.st_mode) ||
-        named_st.st_dev != opened_st.st_dev ||
-        named_st.st_ino != opened_st.st_ino ||
-        named_st.st_size != opened_st.st_size ||
-        named_st.st_mtim.tv_sec != opened_st.st_mtim.tv_sec ||
-        named_st.st_mtim.tv_nsec != opened_st.st_mtim.tv_nsec ||
-        named_st.st_ctim.tv_sec != opened_st.st_ctim.tv_sec ||
-        named_st.st_ctim.tv_nsec != opened_st.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\n");
-        goto out;
-    }
-    if (unlinkat(dirfd, base, 0) != 0) {
-        (void)snprintf(response, response_size, "ERROR could not remove distfile\n");
-        goto out;
-    }
-    (void)snprintf(response, response_size, "OK DELETED\n");
-    rc = 0;
-out:
-    if (fd >= 0) close(fd);
-    if (dirfd >= 0) close(dirfd);
-    return rc;
-}
-
-
-static int
-readonly_cleanup_tmp_delete(const char *request, char *response,
-                            size_t response_size)
-{
-    unsigned long long dev, ino, size, uid;
-    long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
-    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1, walkfd = -1;
-    char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
-    char *saveptr = NULL, *component;
-    struct stat expected, current, parent_st, tmp_st, quarantine_st;
-
-    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
-            &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
-            &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
-        !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
-        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary cleanup request\n");
-        return -1;
-    }
-    (void)snprintf(path, sizeof(path), "%s", request + consumed);
-    if (uid != (unsigned long long)cfg.readonly_socket_uid) {
-        (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\n");
-        return -1;
-    }
-    if (strncmp(path, "/tmp/", 5) != 0 || strstr(path, "/../") ||
-        strcmp(path + strlen(path) - 3, "/..") == 0 ||
-        lstat("/tmp", &tmp_st) != 0 || !S_ISDIR(tmp_st.st_mode) ||
-        S_ISLNK(tmp_st.st_mode) || tmp_st.st_uid != 0 ||
-        (tmp_st.st_mode & S_ISVTX) == 0 || !realpath("/tmp", parent) ||
-        strcmp(parent, "/tmp") != 0) {
-        (void)snprintf(response, response_size, "ERROR path is not a protected /tmp entry\n");
-        return -1;
-    }
-    if (lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
-        S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR temporary file is not a regular file\n");
-        return -1;
-    }
-    expected.st_dev = (dev_t)dev;
-    expected.st_ino = (ino_t)ino;
-    expected.st_size = (off_t)size;
-    expected.st_uid = (uid_t)uid;
-    expected.st_mtim.tv_sec = (time_t)mtime_sec;
-    expected.st_mtim.tv_nsec = (long)mtime_nsec;
-    expected.st_ctim.tv_sec = (time_t)ctime_sec;
-    expected.st_ctim.tv_nsec = (long)ctime_nsec;
-    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
-        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR temporary file changed since analysis\n");
-        return -1;
-    }
-
-    (void)snprintf(parent, sizeof(parent), "%s", path);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    if (!*base || !realpath(parent, canonical_parent) ||
-        (strcmp(canonical_parent, "/tmp") != 0 &&
-         strncmp(canonical_parent, "/tmp/", 5) != 0)) {
-        (void)snprintf(response, response_size, "ERROR temporary parent escaped /tmp\n");
-        return -1;
-    }
-    tmpfd = open("/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor /tmp\n");
-        goto out;
-    }
-    walkfd = dup(tmpfd);
-    if (walkfd < 0) {
-        (void)snprintf(response, response_size, "ERROR cannot duplicate /tmp descriptor\n");
-        goto out;
-    }
-    if (strcmp(canonical_parent, "/tmp") != 0) {
-        (void)snprintf(relative_parent, sizeof(relative_parent), "%s", canonical_parent + 5);
-        component = strtok_r(relative_parent, "/", &saveptr);
-        while (component) {
-            int nextfd;
-            if (!*component || strcmp(component, ".") == 0 ||
-                strcmp(component, "..") == 0) {
-                (void)snprintf(response, response_size, "ERROR invalid temporary parent component\n");
-                goto out;
-            }
-            nextfd = openat(walkfd, component,
-                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-            if (nextfd < 0) {
-                (void)snprintf(response, response_size, "ERROR temporary parent changed during validation\n");
-                goto out;
-            }
-            close(walkfd);
-            walkfd = nextfd;
-            component = strtok_r(NULL, "/", &saveptr);
-        }
-    }
-    parentfd = walkfd;
-    walkfd = -1;
-    if (fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
-        tmp_st.st_dev != parent_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
-        goto out;
-    }
-    if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
-        (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
-        goto out;
-    }
-    quarantinefd = openat(tmpfd, ".airbotz-cleanup-quarantine",
-                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
-        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
-        (quarantine_st.st_mode & 0777) != 0700 ||
-        quarantine_st.st_dev != tmp_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cleanup quarantine is not protected\n");
-        goto out;
-    }
-
-    (void)snprintf(quarantine_name, sizeof(quarantine_name),
-                   "tmp-%ld-%llu-%llu", (long)getpid(), dev, ino);
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
-        errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
-        goto out;
-    }
-    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move temporary file into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
-        /*
-         * Rename may update ctime on the moved inode. The pre-rename
-         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
-         * bind the quarantined object to the analyzed file.
-         */
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size,
-                           "ERROR file changed during quarantine; original file was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR file changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
-        goto out;
-    }
-    if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
-        (void)snprintf(response, response_size,
-                       "ERROR verified file remains in protected quarantine\n");
-        goto out;
-    }
-    moved = 0;
-    /*
-     * The quarantine is private and this IPC handler serializes requests.
-     * Remove the empty directory after a successful operation; if anything
-     * unexpected remains, leave it protected rather than forcing cleanup.
-     */
-    (void)unlinkat(tmpfd, ".airbotz-cleanup-quarantine", AT_REMOVEDIR);
-    (void)snprintf(response, response_size, "OK DELETED\n");
-    rc = 0;
-out:
-    if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            if (rc != 0)
-                (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original file was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
-    }
-    if (quarantinefd >= 0) close(quarantinefd);
-    if (walkfd >= 0) close(walkfd);
-    if (parentfd >= 0) close(parentfd);
-    if (tmpfd >= 0) close(tmpfd);
-    return rc;
-}
-
-static int
-readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
-                            size_t response_size)
-{
-    unsigned long long dev, ino, size, uid;
-    long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
-    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1, walkfd = -1;
-    char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
-    char *saveptr = NULL, *component;
-    struct stat expected, current, parent_st, tmp_st, quarantine_st;
-
-    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
-            &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
-            &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
-        !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
-        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary directory cleanup request\n");
-        return -1;
-    }
-    (void)snprintf(path, sizeof(path), "%s", request + consumed);
-    if (uid != (unsigned long long)cfg.readonly_socket_uid) {
-        (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\n");
-        return -1;
-    }
-    if (strncmp(path, "/tmp/", 5) != 0 || strstr(path, "/../") ||
-        strcmp(path + strlen(path) - 3, "/..") == 0 ||
-        lstat("/tmp", &tmp_st) != 0 || !S_ISDIR(tmp_st.st_mode) ||
-        S_ISLNK(tmp_st.st_mode) || tmp_st.st_uid != 0 ||
-        (tmp_st.st_mode & S_ISVTX) == 0 || !realpath("/tmp", parent) ||
-        strcmp(parent, "/tmp") != 0) {
-        (void)snprintf(response, response_size, "ERROR path is not a protected /tmp entry\n");
-        return -1;
-    }
-    if (lstat(path, &current) != 0 || !S_ISDIR(current.st_mode) ||
-        S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR temporary directory is not a directory\n");
-        return -1;
-    }
-    expected.st_dev = (dev_t)dev;
-    expected.st_ino = (ino_t)ino;
-    expected.st_size = (off_t)size;
-    expected.st_uid = (uid_t)uid;
-    expected.st_mtim.tv_sec = (time_t)mtime_sec;
-    expected.st_mtim.tv_nsec = (long)mtime_nsec;
-    expected.st_ctim.tv_sec = (time_t)ctime_sec;
-    expected.st_ctim.tv_nsec = (long)ctime_nsec;
-    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
-        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR temporary directory changed since analysis\n");
-        return -1;
-    }
-
-    (void)snprintf(parent, sizeof(parent), "%s", path);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    if (!*base || !realpath(parent, canonical_parent) ||
-        (strcmp(canonical_parent, "/tmp") != 0 &&
-         strncmp(canonical_parent, "/tmp/", 5) != 0)) {
-        (void)snprintf(response, response_size, "ERROR temporary parent escaped /tmp\n");
-        return -1;
-    }
-    tmpfd = open("/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor /tmp\n");
-        goto out;
-    }
-    walkfd = dup(tmpfd);
-    if (walkfd < 0) {
-        (void)snprintf(response, response_size, "ERROR cannot duplicate /tmp descriptor\n");
-        goto out;
-    }
-    if (strcmp(canonical_parent, "/tmp") != 0) {
-        (void)snprintf(relative_parent, sizeof(relative_parent), "%s", canonical_parent + 5);
-        component = strtok_r(relative_parent, "/", &saveptr);
-        while (component) {
-            int nextfd;
-            if (!*component || strcmp(component, ".") == 0 ||
-                strcmp(component, "..") == 0) {
-                (void)snprintf(response, response_size, "ERROR invalid temporary parent component\n");
-                goto out;
-            }
-            nextfd = openat(walkfd, component,
-                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-            if (nextfd < 0) {
-                (void)snprintf(response, response_size, "ERROR temporary parent changed during validation\n");
-                goto out;
-            }
-            close(walkfd);
-            walkfd = nextfd;
-            component = strtok_r(NULL, "/", &saveptr);
-        }
-    }
-    parentfd = walkfd;
-    walkfd = -1;
-    if (fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
-        tmp_st.st_dev != parent_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
-        goto out;
-    }
-    if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
-        (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
-        goto out;
-    }
-    quarantinefd = openat(tmpfd, ".airbotz-cleanup-quarantine",
-                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
-        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
-        (quarantine_st.st_mode & 0777) != 0700 ||
-        quarantine_st.st_dev != tmp_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cleanup quarantine is not protected\n");
-        goto out;
-    }
-
-    (void)snprintf(quarantine_name, sizeof(quarantine_name),
-                   "dir-%ld-%llu-%llu", (long)getpid(), dev, ino);
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
-        errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
-        goto out;
-    }
-    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move temporary directory into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISDIR(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
-        /*
-         * Rename may update ctime on the moved inode. The pre-rename
-         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
-         * bind the quarantined object to the analyzed file.
-         */
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size,
-                           "ERROR directory changed during quarantine; original directory was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
-        goto out;
-    }
-    {
-        int dirfd = openat(quarantinefd, quarantine_name,
-                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-        DIR *entries = NULL;
-        struct dirent *entry;
-        int empty = 1;
-        if (dirfd < 0 || (entries = fdopendir(dirfd)) == NULL) {
-            if (dirfd >= 0) close(dirfd);
-            (void)snprintf(response, response_size,
-                           "ERROR cannot inspect quarantined directory\n");
-            goto out;
-        }
-        while ((entry = readdir(entries)) != NULL) {
-            if (strcmp(entry->d_name, ".") != 0 &&
-                strcmp(entry->d_name, "..") != 0) {
-                empty = 0;
-                break;
-            }
-        }
-        closedir(entries);
-        if (!empty || unlinkat(quarantinefd, quarantine_name, AT_REMOVEDIR) != 0) {
-            (void)snprintf(response, response_size,
-                           "ERROR directory is no longer empty; it was not deleted\n");
-            goto out;
-        }
-    }
-    moved = 0;
-    /*
-     * The quarantine is private and this IPC handler serializes requests.
-     * Remove the empty directory after a successful operation; if anything
-     * unexpected remains, leave it protected rather than forcing cleanup.
-     */
-    (void)unlinkat(tmpfd, ".airbotz-cleanup-quarantine", AT_REMOVEDIR);
-    (void)snprintf(response, response_size, "OK DELETED\n");
-    rc = 0;
-out:
-    if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            if (rc != 0)
-                (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original file was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
-    }
-    if (quarantinefd >= 0) close(quarantinefd);
-    if (walkfd >= 0) close(walkfd);
-    if (parentfd >= 0) close(parentfd);
-    if (tmpfd >= 0) close(tmpfd);
-    return rc;
-}
-
-static int
-readonly_cleanup_recovery_delete(const char *request, char *response,
-                            size_t response_size)
-{
-    unsigned long long dev, ino, size, uid;
-    long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
-    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1, walkfd = -1;
-    char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char recovery_component[256];
-    const char *relative_path, *component_end;
-    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
-    char *saveptr = NULL, *component;
-    struct stat expected, current, parent_st, tmp_st, quarantine_st;
-
-    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
-            &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
-            &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
-        !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
-        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid recovery cleanup request\n");
-        return -1;
-    }
-    (void)snprintf(path, sizeof(path), "%s", request + consumed);
-    if (uid != (unsigned long long)cfg.readonly_socket_uid) {
-        (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\n");
-        return -1;
-    }
-    if (strncmp(path, "/var/tmp/", 9) != 0 || strstr(path, "/../") ||
-        strcmp(path + strlen(path) - 3, "/..") == 0 ||
-        lstat("/var/tmp", &tmp_st) != 0 || !S_ISDIR(tmp_st.st_mode) ||
-        S_ISLNK(tmp_st.st_mode) || tmp_st.st_uid != 0 ||
-        (tmp_st.st_mode & S_ISVTX) == 0 || !realpath("/var/tmp", parent) ||
-        strcmp(parent, "/var/tmp") != 0) {
-        (void)snprintf(response, response_size, "ERROR path is not a protected /var/tmp entry\n");
-        return -1;
-    }
-    /*
-     * Do not let the privileged IPC endpoint turn this operation into a
-     * generic /var/tmp file remover. Only named recovery directories qualify.
-     */
-    relative_path = path + 9;
-    component_end = strchr(relative_path, '/');
-    if (!component_end || component_end == relative_path ||
-        (size_t)(component_end - relative_path) >= sizeof(recovery_component)) {
-        (void)snprintf(response, response_size, "ERROR path is not inside a recovery directory\n");
-        return -1;
-    }
-    memcpy(recovery_component, relative_path,
-           (size_t)(component_end - relative_path));
-    recovery_component[component_end - relative_path] = '\0';
-    if (!strcasestr(recovery_component, "recover")) {
-        (void)snprintf(response, response_size, "ERROR parent is not a named recovery directory\n");
-        return -1;
-    }
-    if (lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
-        S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR recovery file is not a regular file\n");
-        return -1;
-    }
-    expected.st_dev = (dev_t)dev;
-    expected.st_ino = (ino_t)ino;
-    expected.st_size = (off_t)size;
-    expected.st_uid = (uid_t)uid;
-    expected.st_mtim.tv_sec = (time_t)mtime_sec;
-    expected.st_mtim.tv_nsec = (long)mtime_nsec;
-    expected.st_ctim.tv_sec = (time_t)ctime_sec;
-    expected.st_ctim.tv_nsec = (long)ctime_nsec;
-    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
-        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR recovery file changed since analysis\n");
-        return -1;
-    }
-
-    (void)snprintf(parent, sizeof(parent), "%s", path);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    if (!*base || !realpath(parent, canonical_parent) ||
-        (strcmp(canonical_parent, "/var/tmp") != 0 &&
-         strncmp(canonical_parent, "/var/tmp/", 9) != 0)) {
-        (void)snprintf(response, response_size, "ERROR recovery parent escaped /var/tmp\n");
-        return -1;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
@@ -13610,6 +12778,62 @@ out:
 
 
 static int
+readonly_cleanup_open_user_cache_parent(const char *home, const char *canonical,
+                                        uid_t owner, char *base,
+                                        size_t base_size)
+{
+    char relative[PATH_MAX], *slash, *saveptr = NULL, *component;
+    struct stat st;
+    int dirfd = -1;
+
+    if (!home || !canonical || !base || base_size == 0 ||
+        strncmp(canonical, home, strlen(home)) != 0 ||
+        canonical[strlen(home)] != '/' ||
+        strlen(canonical + strlen(home) + 1) >= sizeof(relative))
+        return -1;
+
+    (void)snprintf(relative, sizeof(relative), "%s",
+                   canonical + strlen(home) + 1);
+    slash = strrchr(relative, '/');
+    if (!slash || slash == relative || !slash[1])
+        return -1;
+    if (strlen(slash + 1) >= base_size)
+        return -1;
+    (void)snprintf(base, base_size, "%s", slash + 1);
+    *slash = '\0';
+
+    dirfd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dirfd < 0 || fstat(dirfd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != owner) {
+        if (dirfd >= 0) close(dirfd);
+        return -1;
+    }
+
+    component = strtok_r(relative, "/", &saveptr);
+    while (component) {
+        int nextfd;
+        if (!*component || strcmp(component, ".") == 0 ||
+            strcmp(component, "..") == 0) {
+            close(dirfd);
+            return -1;
+        }
+        nextfd = openat(dirfd, component,
+                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (nextfd < 0 || fstat(nextfd, &st) != 0 ||
+            !S_ISDIR(st.st_mode) || st.st_uid != owner) {
+            if (nextfd >= 0) close(nextfd);
+            close(dirfd);
+            return -1;
+        }
+        close(dirfd);
+        dirfd = nextfd;
+        component = strtok_r(NULL, "/", &saveptr);
+    }
+    return dirfd;
+}
+
+
+static int
 readonly_cleanup_build_cache_delete(const char *request, char *response,
                                     size_t response_size)
 {
@@ -13690,18 +12914,11 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR build-cache path is outside approved roots\n");
         return -1;
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid build-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor build-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -13861,18 +13078,11 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
             return -1;
         }
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid application-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor application-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
