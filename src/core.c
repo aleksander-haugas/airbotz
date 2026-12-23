@@ -13421,12 +13421,12 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     component_end = strchr(relative_path, '/');
     if (!component_end || component_end == relative_path ||
         (size_t)(component_end - relative_path) >= sizeof(recovery_component)) {
-        (void)snprintf(response, response_size, "ERROR path is not inside a recovery directory\\n");
+        (void)snprintf(response, response_size, "ERROR path is not inside a recovery directory\n");
         return -1;
     }
     memcpy(recovery_component, relative_path,
            (size_t)(component_end - relative_path));
-    recovery_component[component_end - relative_path] = '\\0';
+    recovery_component[component_end - relative_path] = '\0';
     if (!strcasestr(recovery_component, "recover")) {
         (void)snprintf(response, response_size, "ERROR parent is not a named recovery directory\\n");
         return -1;
@@ -13547,7 +13547,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
             errno == ENOENT)
             (void)renameat(quarantinefd, quarantine_name, parentfd, base);
         (void)snprintf(response, response_size,
-                       "ERROR quarantined object did not match analyzed file; not deleted\n");
+                       "ERROR recovery file changed during quarantine; not deleted\n");
         goto out;
     }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
@@ -13575,7 +13575,7 @@ out:
                                "ERROR cleanup failed; recovery file was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR recovery file retained in protected quarantine: /var/var/tmp/.airbotz-recovery-quarantine/%s\n",
+                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
                            quarantine_name);
         }
     }
