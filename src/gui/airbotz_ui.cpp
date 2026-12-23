@@ -7595,7 +7595,16 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                     const QStringList incompleteSuffixes={
                         QStringLiteral(".partial"),QStringLiteral(".incomplete"),
-                        QStringLiteral(".part")
+                        QStringLiteral(".part"),QStringLiteral(".unfinished"),
+                        QStringLiteral(".download")
+                    };
+                    const QStringList incompleteNameMarkers={
+                        QStringLiteral("incomplete"),QStringLiteral("partial"),
+                        QStringLiteral("unfinished")
+                    };
+                    const QStringList backupNameMarkers={
+                        QStringLiteral("backup"),QStringLiteral("archive"),
+                        QStringLiteral("snapshot"),QStringLiteral("dump")
                     };
                     QSet<QString> scannedIncomplete;
                     int incompleteCount=0;
@@ -7614,6 +7623,15 @@ class AirBotzDashboard final : public QMainWindow {
                             bool markedIncomplete=false;
                             for(const QString &suffix:incompleteSuffixes)
                                 if(name.endsWith(suffix)) { markedIncomplete=true; break; }
+                            if(!markedIncomplete) {
+                                for(const QString &marker:incompleteNameMarkers)
+                                    if(name.contains(marker)) { markedIncomplete=true; break; }
+                            }
+                            if(!markedIncomplete && (name.endsWith(QStringLiteral(".tmp")) ||
+                                name.endsWith(QStringLiteral(".new")))) {
+                                for(const QString &marker:backupNameMarkers)
+                                    if(name.contains(marker)) { markedIncomplete=true; break; }
+                            }
                             if(!markedIncomplete) continue;
                             const QString canonical=info.canonicalFilePath();
                             if(canonical.isEmpty() ||
