@@ -9942,6 +9942,39 @@ class AirBotzDashboard final : public QMainWindow {
                                 else ++skippedCount;
                                 continue;
                             }
+                            if(kind==QStringLiteral("Recovery file") ||
+                                kind==QStringLiteral("Archivo de recuperación")) {
+                                if(!candidate.identityValid ||
+                                    !canonical.startsWith(QStringLiteral("/var/tmp/")) ||
+                                    !info.isFile() || info.isSymLink()) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                QLocalSocket socket;
+                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                    .arg(static_cast<qulonglong>(getuid()));
+                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                                if(!socket.waitForConnected(2000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray request=QStringLiteral(
+                                    "CLEANUP_RECOVERY_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+                                    .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
+                                    .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
+                                    .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
+                                    .arg(candidate.ownerUid).arg(canonical).toUtf8();
+                                if(socket.write(request)!=request.size() ||
+                                    !socket.waitForBytesWritten(2000) ||
+                                    !socket.waitForReadyRead(10000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray reply=socket.readLine().trimmed();
+                                if(reply=="OK DELETED") ++removed;
+                                else ++skippedCount;
+                                continue;
+                            }
                             // Shared temporary files, recovery files and empty
                             // temporary directories must be removed by the privileged
                             // daemon using directory-descriptor validation. The GUI
