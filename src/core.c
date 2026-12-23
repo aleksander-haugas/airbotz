@@ -13130,6 +13130,12 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         goto out;
     }
     moved = 0;
+    /*
+     * The quarantine is private and this IPC handler serializes requests.
+     * Remove the empty directory after a successful operation; if anything
+     * unexpected remains, leave it protected rather than forcing cleanup.
+     */
+    (void)unlinkat(tmpfd, ".airbotz-cleanup-quarantine", AT_REMOVEDIR);
     (void)snprintf(response, response_size, "OK DELETED\n");
     rc = 0;
 out:
