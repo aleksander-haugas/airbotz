@@ -13275,6 +13275,18 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         }
         goto out;
     }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined temporary file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/tmp/.airbotz-cleanup-quarantine/%s", quarantine_name);
+        if (readonly_cleanup_path_is_free(quarantined_path, &current,
+                                          response, response_size) != 0)
+            goto out;
+    }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
         (void)snprintf(response, response_size,
                        "ERROR verified file remains in protected quarantine\n");
@@ -13742,6 +13754,18 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         }
         goto out;
     }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/var/tmp/.airbotz-recovery-quarantine/%s", quarantine_name);
+        if (readonly_cleanup_path_is_free(quarantined_path, &current,
+                                          response, response_size) != 0)
+            goto out;
+    }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
         (void)snprintf(response, response_size,
                        "ERROR verified file remains in protected quarantine\n");
@@ -13968,6 +13992,18 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
         }
         goto out;
     }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/var/tmp/.airbotz-user-cache-quarantine/%s", qname);
+        if (readonly_cleanup_path_is_free(quarantined_path, &st,
+                                          response, response_size) != 0)
+            goto out;
+    }
     if (unlinkat(qfd, qname, 0) != 0) {
         (void)snprintf(response, response_size, "ERROR verified build-cache file remains in quarantine\n");
         goto out;
@@ -14133,6 +14169,18 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
                 "ERROR application-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
         }
         goto out;
+    }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/var/tmp/.airbotz-user-cache-quarantine/%s", qname);
+        if (readonly_cleanup_path_is_free(quarantined_path, &st,
+                                          response, response_size) != 0)
+            goto out;
     }
     if (unlinkat(qfd, qname, 0) != 0) {
         (void)snprintf(response, response_size, "ERROR verified application-cache file remains in quarantine\n");
@@ -14313,6 +14361,18 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
         }
         goto out;
     }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/var/tmp/.airbotz-user-cache-quarantine/%s", qname);
+        if (readonly_cleanup_path_is_free(quarantined_path, &st,
+                                          response, response_size) != 0)
+            goto out;
+    }
     if (unlinkat(qfd, qname, 0) != 0) {
         (void)snprintf(response, response_size, "ERROR verified browser-cache file remains in quarantine\n");
         goto out;
@@ -14478,6 +14538,18 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
                 "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
         }
         goto out;
+    }
+    {
+        char quarantined_path[PATH_MAX];
+        if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined cache file\\n");
+            goto out;
+        }
+        (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                       "/var/tmp/.airbotz-user-cache-quarantine/%s", qname);
+        if (readonly_cleanup_path_is_free(quarantined_path, &st,
+                                          response, response_size) != 0)
+            goto out;
     }
     if (unlinkat(qfd, qname, 0) != 0) {
         (void)snprintf(response, response_size, "ERROR verified thumbnail-cache file remains in quarantine\n");
