@@ -13,7 +13,7 @@ test_quarantine_move(void)
     char directory[] = "/tmp/airbotz-cleanup-quarantine.XXXXXX";
     char source_path[512], quarantine_path[512];
     int sourcefd = -1, quarantinefd = -1, filefd = -1, rc = -1;
-    struct stat expected, changed, moved, moved_again;
+    struct stat expected, original_expected, changed, moved, moved_again;
     const char payload[] = "temporary cleanup test data";
 
     if (!mkdtemp(directory))
@@ -34,6 +34,7 @@ test_quarantine_move(void)
         goto out;
     close(filefd);
     filefd = -1;
+    original_expected = expected;
 
     changed = expected;
     changed.st_size++;
@@ -42,6 +43,31 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: stale cleanup identity entered quarantine\n");
         goto out;
     }
+    if (unlinkat(sourcefd, "candidate", 0) != 0)
+        goto out;
+    filefd = openat(sourcefd, "candidate", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (filefd < 0 || write(filefd, payload, sizeof(payload)) !=
+            (ssize_t)sizeof(payload) || fstat(filefd, &changed) != 0)
+        goto out;
+    close(filefd);
+    filefd = -1;
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "replaced", &original_expected, NULL) == 0) {
+        fprintf(stderr, "FAIL: replaced source inode entered quarantine\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "candidate", &expected, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(expected.st_mode) ||
+        airbotz_cleanup_identity_matches(&expected, &original_expected)) {
+        fprintf(stderr, "FAIL: replacement source was not preserved\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "replaced", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: stale snapshot created a quarantine entry\n");
+        goto out;
+    }
+
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
             quarantinefd, "bad/name", &expected, NULL) == 0) {
         fprintf(stderr, "FAIL: quarantine accepted a path instead of a name\n");
