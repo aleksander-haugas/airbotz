@@ -10003,7 +10003,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 request+=QByteArray::number(candidate.ownerUid);
                                 request+=' ';
                                 request+=canonical.toUtf8();
-                                request+='\\n';
+                                request+='\n';
                                 QLocalSocket socket;
                                 const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
                                     .arg(static_cast<qulonglong>(getuid()));
