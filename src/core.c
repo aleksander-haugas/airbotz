@@ -13058,7 +13058,7 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
     output[used] = '\0';
     if (read_error != 0) {
         errno = read_error;
-        (void)snprintf(response, response_size, "ERROR could not read active-file check result\\n");
+        (void)snprintf(response, response_size, "ERROR could not read active-file check result\n");
         goto out;
     }
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
