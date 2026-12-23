@@ -13555,83 +13555,23 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor recovery parent\n");
         goto out;
     }
-    if (readonly_cleanup_path_is_free(path, &expected, response, response_size) != 0)
-        goto out;
-    if (mkdirat(tmpfd, ".airbotz-recovery-quarantine", 0700) != 0 && errno != EEXIST) {
-        (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
-        goto out;
-    }
-    quarantinefd = openat(tmpfd, ".airbotz-recovery-quarantine",
-                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
-        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
-        (quarantine_st.st_mode & 0777) != 0700 ||
-        quarantine_st.st_dev != tmp_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cleanup quarantine is not protected\n");
-        goto out;
-    }
-
-    (void)snprintf(quarantine_name, sizeof(quarantine_name),
-                   "tmp-%ld-%llu-%llu", (long)getpid(), dev, ino);
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
-        errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
-        goto out;
-    }
-    {
-        int quarantine_rc = airbotz_cleanup_quarantine_move_at(parentfd, base,
-            quarantinefd, quarantine_name, &expected, &current);
-        if (quarantine_rc != 0) {
-            if (quarantine_rc > 0) {
-                moved = 0;
-                (void)snprintf(response, response_size,
-                    "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\\n",
-                    quarantine_name);
-            } else {
-                (void)snprintf(response, response_size,
-                    "ERROR recovery file could not be moved safely into quarantine\\n");
-            }
-            goto out;
-        }
-        moved = 1;
-    }
-    {
-        char quarantined_path[PATH_MAX];
-        if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\\n");
-            goto out;
-        }
-        (void)snprintf(quarantined_path, sizeof(quarantined_path),
-                       "/var/tmp/.airbotz-recovery-quarantine/%s", quarantine_name);
-        if (readonly_cleanup_path_is_free(quarantined_path, &current,
-                                          response, response_size) != 0)
-            goto out;
-    }
-    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, quarantine_name,
-                                              &current) != 0) {
+    if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !airbotz_cleanup_identity_matches(&current, &expected)) {
         (void)snprintf(response, response_size,
-                       "ERROR verified recovery file remains in protected quarantine\\n");
+                       "ERROR temporary directory changed before removal\\n");
         goto out;
     }
-    moved = 0;
-    (void)unlinkat(tmpfd, ".airbotz-recovery-quarantine", AT_REMOVEDIR);
-    (void)snprintf(response, response_size, "OK DELETED\\n");
-    rc = 0;
-out:
-    if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (airbotz_cleanup_quarantine_restore_at(quarantinefd, quarantine_name,
-                parentfd, base, &current, NULL) == 0) {
-            moved = 0;
-            if (rc != 0)
-                (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; recovery file was restored\\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\\n",
-                           quarantine_name);
-        }
+    if (readonly_cleanup_path_is_free(path, &current,
+                                      response, response_size) != 0)
+        goto out;
+    rc = airbotz_cleanup_unlink_empty_directory_at(parentfd, base, &expected);
+    if (rc != 0) {
+        (void)snprintf(response, response_size,
+                       "ERROR directory changed, is not empty, or could not be safely removed\\n");
+        goto out;
     }
-    if (quarantinefd >= 0) close(quarantinefd);
+    (void)snprintf(response, response_size, "OK DELETED\\n");
+out:
     if (walkfd >= 0) close(walkfd);
     if (parentfd >= 0) close(parentfd);
     if (tmpfd >= 0) close(tmpfd);
