@@ -127,6 +127,26 @@ test_quarantine_move(void)
     if (unlinkat(sourcefd, "source-directory", AT_REMOVEDIR) != 0)
         goto out;
 
+    if (mkfifoat(sourcefd, "source-fifo", 0600) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "source-fifo",
+            quarantinefd, "fifo-copy", &expected, NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine move accepted a FIFO\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "source-fifo", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected source FIFO was altered\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "fifo-copy", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: source FIFO created a quarantine entry\\n");
+        goto out;
+    }
+    if (unlinkat(sourcefd, "source-fifo", 0) != 0)
+        goto out;
+
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
             quarantinefd, "verified", &expected, &moved) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&moved, &expected)) {
@@ -305,6 +325,18 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: rejected quarantine symlink was altered\\n");
         goto out;
     }
+    if (mkfifoat(quarantinefd, "unlink-fifo", 0600) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "unlink-fifo",
+            &moved_again) == 0) {
+        fprintf(stderr, "FAIL: quarantine unlink accepted a FIFO\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "unlink-fifo", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected unlink FIFO was altered\\n");
+        goto out;
+    }
     if (mkdirat(quarantinefd, "directory-entry", 0700) != 0)
         goto out;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "directory-entry",
@@ -338,6 +370,25 @@ test_quarantine_move(void)
         goto out;
     }
 
+    if (mkfifoat(quarantinefd, "restore-fifo", 0600) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
+            "restore-fifo", sourcefd, "restored-fifo", &moved_again,
+            NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine restore accepted a FIFO\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "restore-fifo", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISFIFO(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected restore FIFO was altered\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "restored-fifo", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: restore FIFO created a source entry\\n");
+        goto out;
+    }
+
     if (mkdirat(quarantinefd, "restore-directory", 0700) != 0)
         goto out;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
@@ -362,6 +413,7 @@ out:
     if (sourcefd >= 0) {
         (void)unlinkat(sourcefd, "candidate", 0);
         (void)unlinkat(sourcefd, "source-link", 0);
+        (void)unlinkat(sourcefd, "source-fifo", 0);
         (void)unlinkat(sourcefd, "source-directory", AT_REMOVEDIR);
         (void)unlinkat(sourcefd, "restore-symlink-target", 0);
         (void)unlinkat(sourcefd, "restore-directory-target", AT_REMOVEDIR);
@@ -373,6 +425,8 @@ out:
         (void)unlinkat(quarantinefd, "delete-me", 0);
         (void)unlinkat(quarantinefd, "saved-delete-original", 0);
         (void)unlinkat(quarantinefd, "symlink-entry", 0);
+        (void)unlinkat(quarantinefd, "restore-fifo", 0);
+        (void)unlinkat(quarantinefd, "unlink-fifo", 0);
         (void)unlinkat(quarantinefd, "directory-entry", AT_REMOVEDIR);
         (void)unlinkat(quarantinefd, "restore-symlink", 0);
         (void)unlinkat(quarantinefd, "restore-directory", AT_REMOVEDIR);
