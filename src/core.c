@@ -13329,13 +13329,13 @@ out:
 }
 
 
-    if (request && strncmp(request, "CLEANUP_RECOVERY_DELETE ", 24) == 0)
-        return readonly_cleanup_recovery_delete(request + 24, response, response_size);
-
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_RECOVERY_DELETE ", 24) == 0)
+        return readonly_cleanup_recovery_delete(request + 24, response, response_size);
+
     if (request && strncmp(request, "CLEANUP_TMP_DELETE ", 19) == 0)
         return readonly_cleanup_tmp_delete(request + 19, response, response_size);
     if (request && strncmp(request, "CLEANUP_PORTS_WORK_FSTAT ", 25) == 0)
