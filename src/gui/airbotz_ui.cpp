@@ -6214,6 +6214,87 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Análisis de descargas limitado a 5.000 archivos y 2 GiB leídos",
                                     "Download scan limited to 5,000 files and 2 GiB read");
                 }
+                if(selected.contains("large_old_files")) {
+                    // Read-only inventory of large files with no recent modification.
+                    // Access time is intentionally not used because atime may be disabled
+                    // or updated by scanning itself on some filesystems.
+                    struct LargeFileRoot { QString path; };
+                    QList<LargeFileRoot> largeRoots;
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Pictures"),QStringLiteral("Imágenes"),
+                        QStringLiteral("Videos"),QStringLiteral("Vídeos"),
+                        QStringLiteral("Music"),QStringLiteral("Música"),
+                        QStringLiteral("Backups"),QStringLiteral("backups"),
+                        QStringLiteral(".local/share/backups")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            largeRoots.append({QDir(home).filePath(name)});
+                    }
+                    endpwent();
+                    largeRoots.append({QStringLiteral("/var/backups")});
+                    largeRoots.append({QStringLiteral("/backup")});
+                    largeRoots.append({QStringLiteral("/backups")});
+
+                    const QDateTime cutoff=QDateTime::currentDateTime().addDays(-90);
+                    const qint64 minimumBytes=qint64(100)*1024*1024;
+                    QSet<QString> scannedLargeRoots;
+                    QSet<QString> reportedLargeFiles;
+                    int scannedLargeFiles=0;
+                    for(const LargeFileRoot &root:largeRoots) {
+                        if(scannedLargeFiles>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedLargeRoots.contains(canonicalRoot))
+                            continue;
+                        scannedLargeRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedLargeFiles<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedLargeFiles.contains(canonical)) continue;
+                            ++scannedLargeFiles;
+                            if(info.size()<minimumBytes ||
+                                !info.lastModified().isValid() ||
+                                info.lastModified()>cutoff) continue;
+                            reportedLargeFiles.insert(canonical);
+                            const double bytes=static_cast<double>(info.size());
+                            QString sizeText;
+                            if(bytes>=1024.0*1024.0*1024.0)
+                                sizeText=QString::number(bytes/(1024.0*1024.0*1024.0),'f',2)+QStringLiteral(" GiB");
+                            else
+                                sizeText=QString::number(bytes/(1024.0*1024.0),'f',1)+QStringLiteral(" MiB");
+                            candidates.append({canonical,
+                                tr("Archivo grande sin cambios en 90 días · %1 · solo inventario",
+                                   "Large file unchanged for 90 days · %1 · inventory only")
+                                   .arg(sizeText),
+                                info.lastModified(),QString()});
+                            if(candidates.size()>=5000) break;
+                        }
+                    }
+                    if(reportedLargeFiles.isEmpty())
+                        skipped<<tr("No se encontraron archivos de al menos 100 MiB sin modificaciones en 90 días en las ubicaciones conocidas",
+                                    "No files of at least 100 MiB unchanged for 90 days were found in known locations");
+                    if(scannedLargeFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de archivos grandes limitado a 5.000 archivos",
+                                    "Large-file inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
