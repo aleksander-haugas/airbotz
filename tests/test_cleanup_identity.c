@@ -470,7 +470,8 @@ test_empty_directory_unlink(void)
         goto out;
     if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "empty",
             &expected) != 0) {
-        fprintf(stderr, "FAIL: verified empty directory was not removed\n");
+        fprintf(stderr, "FAIL: verified empty directory was not removed (errno=%d: %s)\n",
+                errno, strerror(errno));
         goto out;
     }
     if (fstatat(parentfd, "empty", &changed, AT_SYMLINK_NOFOLLOW) == 0 ||
