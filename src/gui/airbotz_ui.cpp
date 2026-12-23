@@ -7179,6 +7179,117 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron bases de cookies en los perfiles conocidos",
                                     "No cookie databases were found in known browser profiles");
                 }
+                if(selected.contains("browser_sessions")) {
+                    // Session files may contain open tabs, URLs and restore state.
+                    // Inventory metadata only; never parse or remove their contents.
+                    struct SessionHome { QString path; };
+                    QList<SessionHome> sessionHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const SessionHome &known:sessionHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) sessionHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedSessionFiles;
+                    auto addSessionFile=[&](const QString &path,const QString &profileRoot,
+                                            const QString &home) {
+                        const QFileInfo info(path);
+                        if(!info.isFile() || info.isSymLink()) return;
+                        const QString canonical=info.canonicalFilePath();
+                        const QString canonicalProfile=QFileInfo(profileRoot).canonicalFilePath();
+                        if(canonical.isEmpty() || canonicalProfile.isEmpty() ||
+                            !canonical.startsWith(canonicalProfile+QDir::separator()) ||
+                            scannedSessionFiles.contains(canonical)) return;
+                        scannedSessionFiles.insert(canonical);
+                        candidates.append({canonical,
+                            tr("Archivo de sesión del navegador (datos sensibles, solo inventario)",
+                               "Browser session file (sensitive data, inventory only)"),
+                            info.lastModified(),home});
+                    };
+                    for(const SessionHome &user:sessionHomes) {
+                        const QStringList chromiumRoots={
+                            user.path+QStringLiteral("/.config/chromium"),
+                            user.path+QStringLiteral("/.config/google-chrome")
+                        };
+                        for(const QString &browserRoot:chromiumRoots) {
+                            const QFileInfo browserInfo(browserRoot);
+                            if(!browserInfo.isDir() || browserInfo.isSymLink()) continue;
+                            QFile stateFile(browserRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject profiles=doc.object().value(QStringLiteral("profile")).toObject()
+                                .value(QStringLiteral("info_cache")).toObject();
+                            for(auto it=profiles.begin();it!=profiles.end();++it) {
+                                const QString profile=QDir(browserRoot).filePath(it.key());
+                                const QFileInfo profileInfo(profile);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString sessions=QDir(profile).filePath(QStringLiteral("Sessions"));
+                                const QFileInfo sessionsInfo(sessions);
+                                if(!sessionsInfo.isDir() || sessionsInfo.isSymLink()) continue;
+                                const QString canonicalSessions=sessionsInfo.canonicalFilePath();
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                if(canonicalSessions.isEmpty() || canonicalProfile.isEmpty() ||
+                                    !canonicalSessions.startsWith(canonicalProfile+QDir::separator())) continue;
+                                QDirIterator itFiles(canonicalSessions,QDir::Files|QDir::Hidden|
+                                    QDir::System|QDir::NoDotAndDotDot,QDirIterator::NoIteratorFlags);
+                                while(itFiles.hasNext()) {
+                                    const QString path=itFiles.next();
+                                    const QString name=QFileInfo(path).fileName();
+                                    if(!name.startsWith(QStringLiteral("Session_")) &&
+                                       !name.startsWith(QStringLiteral("Tabs_"))) continue;
+                                    addSessionFile(path,profile,user.path);
+                                    if(candidates.size()>=5000) break;
+                                }
+                            }
+                        }
+                        const QStringList firefoxRoots={
+                            user.path+QStringLiteral("/.mozilla/firefox"),
+                            user.path+QStringLiteral("/.librewolf")
+                        };
+                        for(const QString &browserRoot:firefoxRoots) {
+                            const QFileInfo rootInfo(browserRoot);
+                            if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                            const QString canonicalRoot=rootInfo.canonicalFilePath();
+                            QSettings profiles(browserRoot+QStringLiteral("/profiles.ini"),QSettings::IniFormat);
+                            for(const QString &group:profiles.childGroups()) {
+                                if(!group.startsWith(QStringLiteral("Profile"))) continue;
+                                profiles.beginGroup(group);
+                                QString path=profiles.value(QStringLiteral("Path")).toString();
+                                const bool relative=profiles.value(QStringLiteral("IsRelative"),1).toInt()!=0;
+                                profiles.endGroup();
+                                if(path.isEmpty()) continue;
+                                path=relative?QDir(browserRoot).filePath(path):QDir::cleanPath(path);
+                                const QFileInfo profileInfo(path);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                if(canonicalRoot.isEmpty() || canonicalProfile.isEmpty() ||
+                                    !canonicalProfile.startsWith(canonicalRoot+QDir::separator())) continue;
+                                const QStringList files={
+                                    QStringLiteral("sessionstore.jsonlz4"),
+                                    QStringLiteral("sessionstore-backups/recovery.jsonlz4"),
+                                    QStringLiteral("sessionstore-backups/recovery.baklz4"),
+                                    QStringLiteral("sessionstore-backups/previous.jsonlz4"),
+                                    QStringLiteral("sessionstore-backups/upgrade.jsonlz4")
+                                };
+                                for(const QString &relative:files)
+                                    addSessionFile(QDir(canonicalProfile).filePath(relative),
+                                                   canonicalProfile,user.path);
+                            }
+                        }
+                    }
+                    if(scannedSessionFiles.isEmpty())
+                        skipped<<tr("No se encontraron archivos de sesión en los perfiles conocidos",
+                                    "No session files were found in known browser profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
