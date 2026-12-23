@@ -12903,7 +12903,7 @@ static int
 readonly_cleanup_distfile_delete(const char *path, char *response,
                                  size_t response_size)
 {
-    struct stat st, opened_st, parent_st;
+    struct stat st, opened_st, named_st, parent_st;
     char canonical[PATH_MAX], parent[PATH_MAX], *slash, *base;
     char check[128];
     int dirfd = -1, fd = -1, rc = -1;
@@ -12944,9 +12944,20 @@ readonly_cleanup_distfile_delete(const char *path, char *response,
     if (fd < 0 || fstat(fd, &opened_st) != 0 ||
         !S_ISREG(opened_st.st_mode) ||
         opened_st.st_dev != st.st_dev || opened_st.st_ino != st.st_ino ||
-        fstatat(dirfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode) || st.st_dev != opened_st.st_dev ||
-        st.st_ino != opened_st.st_ino) {
+        opened_st.st_size != st.st_size ||
+        opened_st.st_mtim.tv_sec != st.st_mtim.tv_sec ||
+        opened_st.st_mtim.tv_nsec != st.st_mtim.tv_nsec ||
+        opened_st.st_ctim.tv_sec != st.st_ctim.tv_sec ||
+        opened_st.st_ctim.tv_nsec != st.st_ctim.tv_nsec ||
+        fstatat(dirfd, base, &named_st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(named_st.st_mode) || S_ISLNK(named_st.st_mode) ||
+        named_st.st_dev != opened_st.st_dev ||
+        named_st.st_ino != opened_st.st_ino ||
+        named_st.st_size != opened_st.st_size ||
+        named_st.st_mtim.tv_sec != opened_st.st_mtim.tv_sec ||
+        named_st.st_mtim.tv_nsec != opened_st.st_mtim.tv_nsec ||
+        named_st.st_ctim.tv_sec != opened_st.st_ctim.tv_sec ||
+        named_st.st_ctim.tv_nsec != opened_st.st_ctim.tv_nsec) {
         (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\n");
         goto out;
     }
