@@ -12988,17 +12988,17 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
     struct stat after;
 
     if (!path || !expected || strlen(path) >= PATH_MAX ||
-        strchr(path, '\\n') || strchr(path, '\\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid active-file check path\\n");
+        strchr(path, '\n') || strchr(path, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid active-file check path\n");
         return -1;
     }
     if (pipe(pipefd) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot start active-file check\\n");
+        (void)snprintf(response, response_size, "ERROR cannot start active-file check\n");
         return -1;
     }
     child = fork();
     if (child < 0) {
-        (void)snprintf(response, response_size, "ERROR cannot start active-file check\\n");
+        (void)snprintf(response, response_size, "ERROR cannot start active-file check\n");
         goto out;
     }
     if (child == 0) {
@@ -13015,7 +13015,7 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
     {
         int flags = fcntl(pipefd[0], F_GETFL, 0);
         if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot monitor active-file check\\n");
+            (void)snprintf(response, response_size, "ERROR cannot monitor active-file check\n");
             goto out;
         }
     }
@@ -13029,7 +13029,7 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
             if (pr < 0 && errno == EINTR)
                 continue;
             if (pr <= 0) {
-                (void)snprintf(response, response_size, "ERROR active-file check timed out\\n");
+                (void)snprintf(response, response_size, "ERROR active-file check timed out\n");
                 goto out;
             }
             for (;;) {
@@ -13038,7 +13038,7 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
                 if (nr > 0) {
                     used += (size_t)nr;
                     if (used >= sizeof(output) - 1U) {
-                        (void)snprintf(response, response_size, "ERROR active-file check output exceeded limit\\n");
+                        (void)snprintf(response, response_size, "ERROR active-file check output exceeded limit\n");
                         goto out;
                     }
                     continue;
@@ -13052,16 +13052,16 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
             }
         }
     }
-    output[used] = '\\0';
+    output[used] = '\0';
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
         child = -1;
-        (void)snprintf(response, response_size, "ERROR active-file check failed\\n");
+        (void)snprintf(response, response_size, "ERROR active-file check failed\n");
         goto out;
     }
     child = -1;
     if (used == 0) {
-        (void)snprintf(response, response_size, "ERROR active-file check returned no data\\n");
+        (void)snprintf(response, response_size, "ERROR active-file check returned no data\n");
         goto out;
     }
     if (lstat(path, &after) != 0 || !S_ISREG(after.st_mode) ||
@@ -13072,23 +13072,23 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
         after.st_mtim.tv_nsec != expected->st_mtim.tv_nsec ||
         after.st_ctim.tv_sec != expected->st_ctim.tv_sec ||
         after.st_ctim.tv_nsec != expected->st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR file changed during active-file check\\n");
+        (void)snprintf(response, response_size, "ERROR file changed during active-file check\n");
         goto out;
     }
     {
         size_t i;
         for (i = 0; i < used; i++)
-            if (output[i] == '\\n')
+            if (output[i] == '\n')
                 lines++;
-        if (used > 0 && output[used - 1] != '\\n')
+        if (used > 0 && output[used - 1] != '\n')
             lines++;
     }
     if (lines > 1) {
-        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\\n");
+        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\n");
         goto out;
     }
     if (lines != 1) {
-        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\\n");
+        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\n");
         goto out;
     }
     rc = 0;
