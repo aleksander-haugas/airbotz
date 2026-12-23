@@ -13389,6 +13389,8 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
     int moved = 0, rc = -1, walkfd = -1;
     char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
+    char recovery_component[256];
+    const char *relative_path, *component_end;
     char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
     char *saveptr = NULL, *component;
     struct stat expected, current, parent_st, tmp_st, quarantine_st;
@@ -13398,7 +13400,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
             &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
         !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
         strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid temporary cleanup request\n");
+        (void)snprintf(response, response_size, "ERROR invalid recovery cleanup request\n");
         return -1;
     }
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
@@ -13408,12 +13410,30 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         S_ISLNK(tmp_st.st_mode) || tmp_st.st_uid != 0 ||
         (tmp_st.st_mode & S_ISVTX) == 0 || !realpath("/var/tmp", parent) ||
         strcmp(parent, "/var/tmp") != 0) {
-        (void)snprintf(response, response_size, "ERROR path is not a protected /tmp entry\n");
+        (void)snprintf(response, response_size, "ERROR path is not a protected /var/tmp entry\n");
+        return -1;
+    }
+    /*
+     * Do not let the privileged IPC endpoint turn this operation into a
+     * generic /var/tmp file remover. Only named recovery directories qualify.
+     */
+    relative_path = path + 9;
+    component_end = strchr(relative_path, '/');
+    if (!component_end || component_end == relative_path ||
+        (size_t)(component_end - relative_path) >= sizeof(recovery_component)) {
+        (void)snprintf(response, response_size, "ERROR path is not inside a recovery directory\\n");
+        return -1;
+    }
+    memcpy(recovery_component, relative_path,
+           (size_t)(component_end - relative_path));
+    recovery_component[component_end - relative_path] = '\\0';
+    if (!strcasestr(recovery_component, "recover")) {
+        (void)snprintf(response, response_size, "ERROR parent is not a named recovery directory\\n");
         return -1;
     }
     if (lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
         S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR temporary file is not a regular file\n");
+        (void)snprintf(response, response_size, "ERROR recovery file is not a regular file\n");
         return -1;
     }
     expected.st_dev = (dev_t)dev;
@@ -13430,7 +13450,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
         current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
         current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR temporary file changed since analysis\n");
+        (void)snprintf(response, response_size, "ERROR recovery file changed since analysis\n");
         return -1;
     }
 
@@ -13445,17 +13465,17 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     if (!*base || !realpath(parent, canonical_parent) ||
         (strcmp(canonical_parent, "/var/tmp") != 0 &&
          strncmp(canonical_parent, "/var/tmp/", 9) != 0)) {
-        (void)snprintf(response, response_size, "ERROR temporary parent escaped /tmp\n");
+        (void)snprintf(response, response_size, "ERROR recovery parent escaped /var/tmp\n");
         return -1;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor /tmp\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor /var/tmp\n");
         goto out;
     }
     walkfd = dup(tmpfd);
     if (walkfd < 0) {
-        (void)snprintf(response, response_size, "ERROR cannot duplicate /tmp descriptor\n");
+        (void)snprintf(response, response_size, "ERROR cannot duplicate /var/tmp descriptor\n");
         goto out;
     }
     if (strcmp(canonical_parent, "/var/tmp") != 0) {
@@ -13465,13 +13485,13 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
             int nextfd;
             if (!*component || strcmp(component, ".") == 0 ||
                 strcmp(component, "..") == 0) {
-                (void)snprintf(response, response_size, "ERROR invalid temporary parent component\n");
+                (void)snprintf(response, response_size, "ERROR invalid recovery parent component\n");
                 goto out;
             }
             nextfd = openat(walkfd, component,
                             O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (nextfd < 0) {
-                (void)snprintf(response, response_size, "ERROR temporary parent changed during validation\n");
+                (void)snprintf(response, response_size, "ERROR recovery parent changed during validation\n");
                 goto out;
             }
             close(walkfd);
@@ -13483,7 +13503,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     walkfd = -1;
     if (fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
         tmp_st.st_dev != parent_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor recovery parent\n");
         goto out;
     }
     if (mkdirat(tmpfd, ".airbotz-recovery-quarantine", 0700) != 0 && errno != EEXIST) {
@@ -13555,7 +13575,7 @@ out:
                                "ERROR cleanup failed; recovery file was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
+                           "ERROR recovery file retained in protected quarantine: /var/var/tmp/.airbotz-recovery-quarantine/%s\n",
                            quarantine_name);
         }
     }
