@@ -12902,7 +12902,12 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             quarantinefd, quarantine_name, &expected, &current);
         if (quarantine_rc != 0) {
             if (quarantine_rc > 0) {
-                moved = 1;
+                /*
+                 * The helper could not prove which inode occupies the
+                 * quarantine name. Never restore using that ambiguous
+                 * observation; leave the entry in the protected quarantine.
+                 */
+                moved = 0;
                 (void)snprintf(response, response_size,
                     "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\n",
                     roots[root_index], quarantine_name);
