@@ -5721,15 +5721,10 @@ class AirBotzDashboard final : public QMainWindow {
                     if(!base.exists()) { skipped<<root+tr(" (no disponible)"," (unavailable)"); return; }
                     QDirIterator it(root,directories?QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden:
                         QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDirIterator::Subdirectories);
-                    const QDateTime temporaryCutoff=QDateTime::currentDateTime().addDays(-7);
-                    const bool enforceTemporaryAge=
-                        kind==tr("Temporal","Temporary") ||
-                        kind==tr("Directorio vacío","Empty directory");
                     while(it.hasNext() && candidates.size()<5000) {
                         const QString path=it.next();
                         const QFileInfo info=it.fileInfo();
                         if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
-                        if(enforceTemporaryAge && info.lastModified()>temporaryCutoff) continue;
                         if(directories && !QDir(path).entryList(
                             QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System).isEmpty()) continue;
                         candidates.append({path,kind,info.lastModified(),ownerHome});
@@ -9878,13 +9873,12 @@ class AirBotzDashboard final : public QMainWindow {
                                 kind==QStringLiteral("Directorio vacío")) {
                                 const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
                                     tmpRoot:tmpRoot+QDir::separator();
-                                const QDateTime directoryCutoff=now.addDays(-7);
                                 const bool empty=info.isDir() &&
                                     QDir(candidate.path).entryList(
                                         QDir::AllEntries|QDir::NoDotAndDotDot|
                                         QDir::Hidden|QDir::System).isEmpty();
                                 if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isDir() || info.lastModified()>directoryCutoff ||
+                                    !info.isDir() ||
                                     !empty || !QDir().rmdir(candidate.path)) {
                                     ++skippedCount; continue;
                                 }
@@ -9895,9 +9889,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 kind==QStringLiteral("Temporal")) {
                                 const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
                                     tmpRoot:tmpRoot+QDir::separator();
-                                const QDateTime temporaryCutoff=now.addDays(-7);
                                 if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isFile() || info.lastModified()>temporaryCutoff ||
+                                    !info.isFile() ||
                                     !QFile::remove(candidate.path)) {
                                     ++skippedCount; continue;
                                 }
