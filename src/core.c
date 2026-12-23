@@ -13152,6 +13152,187 @@ out:
 }
 
 static int
+readonly_cleanup_recovery_delete(const char *request, char *response,
+                            size_t response_size)
+{
+    unsigned long long dev, ino, size, uid;
+    long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
+    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
+    int moved = 0, rc = -1, walkfd = -1;
+    char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
+    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
+    char *saveptr = NULL, *component;
+    struct stat expected, current, parent_st, tmp_st, quarantine_st;
+
+    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
+            &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
+            &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
+        !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
+        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid temporary cleanup request\n");
+        return -1;
+    }
+    (void)snprintf(path, sizeof(path), "%s", request + consumed);
+    if (strncmp(path, "/var/tmp/", 9) != 0 || strstr(path, "/../") ||
+        strcmp(path + strlen(path) - 3, "/..") == 0 ||
+        lstat("/var/tmp", &tmp_st) != 0 || !S_ISDIR(tmp_st.st_mode) ||
+        S_ISLNK(tmp_st.st_mode) || tmp_st.st_uid != 0 ||
+        (tmp_st.st_mode & S_ISVTX) == 0 || !realpath("/var/tmp", parent) ||
+        strcmp(parent, "/var/tmp") != 0) {
+        (void)snprintf(response, response_size, "ERROR path is not a protected /tmp entry\n");
+        return -1;
+    }
+    if (lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
+        S_ISLNK(current.st_mode)) {
+        (void)snprintf(response, response_size, "ERROR temporary file is not a regular file\n");
+        return -1;
+    }
+    expected.st_dev = (dev_t)dev;
+    expected.st_ino = (ino_t)ino;
+    expected.st_size = (off_t)size;
+    expected.st_uid = (uid_t)uid;
+    expected.st_mtim.tv_sec = (time_t)mtime_sec;
+    expected.st_mtim.tv_nsec = (long)mtime_nsec;
+    expected.st_ctim.tv_sec = (time_t)ctime_sec;
+    expected.st_ctim.tv_nsec = (long)ctime_nsec;
+    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
+        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
+        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR temporary file changed since analysis\n");
+        return -1;
+    }
+
+    (void)snprintf(parent, sizeof(parent), "%s", path);
+    slash = strrchr(parent, '/');
+    if (!slash || slash == parent) {
+        (void)snprintf(response, response_size, "ERROR invalid temporary parent\n");
+        return -1;
+    }
+    *slash = '\0';
+    base = slash + 1;
+    if (!*base || !realpath(parent, canonical_parent) ||
+        (strcmp(canonical_parent, "/var/tmp") != 0 &&
+         strncmp(canonical_parent, "/var/tmp/", 5) != 0)) {
+        (void)snprintf(response, response_size, "ERROR temporary parent escaped /tmp\n");
+        return -1;
+    }
+    tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor /tmp\n");
+        goto out;
+    }
+    walkfd = dup(tmpfd);
+    if (walkfd < 0) {
+        (void)snprintf(response, response_size, "ERROR cannot duplicate /tmp descriptor\n");
+        goto out;
+    }
+    if (strcmp(canonical_parent, "/var/tmp") != 0) {
+        (void)snprintf(relative_parent, sizeof(relative_parent), "%s", canonical_parent + 9);
+        component = strtok_r(relative_parent, "/", &saveptr);
+        while (component) {
+            int nextfd;
+            if (!*component || strcmp(component, ".") == 0 ||
+                strcmp(component, "..") == 0) {
+                (void)snprintf(response, response_size, "ERROR invalid temporary parent component\n");
+                goto out;
+            }
+            nextfd = openat(walkfd, component,
+                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (nextfd < 0) {
+                (void)snprintf(response, response_size, "ERROR temporary parent changed during validation\n");
+                goto out;
+            }
+            close(walkfd);
+            walkfd = nextfd;
+            component = strtok_r(NULL, "/", &saveptr);
+        }
+    }
+    parentfd = walkfd;
+    walkfd = -1;
+    if (fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+        tmp_st.st_dev != parent_st.st_dev) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
+        goto out;
+    }
+    if (mkdirat(tmpfd, ".airbotz-recovery-quarantine", 0700) != 0 && errno != EEXIST) {
+        (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
+        goto out;
+    }
+    quarantinefd = openat(tmpfd, ".airbotz-recovery-quarantine",
+                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (quarantinefd < 0 || fstat(quarantinefd, &quarantine_st) != 0 ||
+        !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
+        (quarantine_st.st_mode & 0777) != 0700 ||
+        quarantine_st.st_dev != tmp_st.st_dev) {
+        (void)snprintf(response, response_size, "ERROR cleanup quarantine is not protected\n");
+        goto out;
+    }
+
+    (void)snprintf(quarantine_name, sizeof(quarantine_name),
+                   "tmp-%ld-%llu-%llu", (long)getpid(), dev, ino);
+    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
+        errno != ENOENT) {
+        (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
+        goto out;
+    }
+    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot move temporary file into quarantine\n");
+        goto out;
+    }
+    moved = 1;
+    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
+        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
+        current.st_uid != expected.st_uid ||
+        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        /*
+         * Rename may update ctime on the moved inode. The pre-rename
+         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
+         * bind the quarantined object to the analyzed file.
+         */
+        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT)
+            (void)renameat(quarantinefd, quarantine_name, parentfd, base);
+        (void)snprintf(response, response_size,
+                       "ERROR quarantined object did not match analyzed file; not deleted\n");
+        goto out;
+    }
+    if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
+        (void)snprintf(response, response_size,
+                       "ERROR verified file remains in protected quarantine\n");
+        goto out;
+    }
+    moved = 0;
+    /*
+     * The quarantine is private and this IPC handler serializes requests.
+     * Remove the empty directory after a successful operation; if anything
+     * unexpected remains, leave it protected rather than forcing cleanup.
+     */
+    (void)unlinkat(tmpfd, ".airbotz-recovery-quarantine", AT_REMOVEDIR);
+    (void)snprintf(response, response_size, "OK DELETED\n");
+    rc = 0;
+out:
+    if (moved && quarantinefd >= 0 && parentfd >= 0) {
+        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT)
+            (void)renameat(quarantinefd, quarantine_name, parentfd, base);
+    }
+    if (quarantinefd >= 0) close(quarantinefd);
+    if (walkfd >= 0) close(walkfd);
+    if (parentfd >= 0) close(parentfd);
+    if (tmpfd >= 0) close(tmpfd);
+    return rc;
+}
+
+
+    if (request && strncmp(request, "CLEANUP_RECOVERY_DELETE ", 24) == 0)
+        return readonly_cleanup_recovery_delete(request + 24, response, response_size);
+
+static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
