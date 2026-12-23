@@ -6525,6 +6525,83 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de instaladores limitado a 5.000 archivos",
                                     "Installer inventory limited to 5,000 files");
                 }
+                if(selected.contains("package_extracts")) {
+                    // Read-only inventory of directories carrying package-extraction
+                    // manifests. Do not scan active install prefixes or build trees.
+                    QStringList extractionRoots={
+                        QStringLiteral("/tmp"),QStringLiteral("/var/tmp"),
+                        QStringLiteral("/var/backups"),QStringLiteral("/backup"),
+                        QStringLiteral("/backups")
+                    };
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Backups"),QStringLiteral("backups")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            extractionRoots.append(QDir(home).filePath(name));
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedExtractionRoots;
+                    QSet<QString> reportedExtractionDirs;
+                    int scannedExtractionDirs=0;
+                    const QStringList manifestNames={
+                        QStringLiteral("+MANIFEST"),QStringLiteral("+COMPACT_MANIFEST"),
+                        QStringLiteral("+MTREE_DIRS"),QStringLiteral(".PKGINFO")
+                    };
+                    for(const QString &root:extractionRoots) {
+                        if(scannedExtractionDirs>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedExtractionRoots.contains(canonicalRoot))
+                            continue;
+                        scannedExtractionRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Dirs|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedExtractionDirs<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isDir()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedExtractionDirs.contains(canonical)) continue;
+                            ++scannedExtractionDirs;
+                            bool hasManifest=false;
+                            for(const QString &manifest:manifestNames) {
+                                const QFileInfo manifestInfo(QDir(canonical).filePath(manifest));
+                                if(manifestInfo.isFile() && !manifestInfo.isSymLink()) {
+                                    hasManifest=true;
+                                    break;
+                                }
+                            }
+                            if(!hasManifest) continue;
+                            reportedExtractionDirs.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Directorio con manifiesto de paquete · posible extracción · solo inventario",
+                                   "Directory with package manifest · possible extraction · inventory only"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedExtractionDirs.isEmpty())
+                        skipped<<tr("No se encontraron manifiestos de paquetes extraídos en las ubicaciones conocidas",
+                                    "No extracted package manifests were found in known locations");
+                    if(scannedExtractionDirs>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de extracciones limitado a 5.000 directorios",
+                                    "Package extraction inventory limited to 5,000 directories");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
