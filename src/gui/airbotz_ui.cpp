@@ -6828,6 +6828,66 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
                                     "Core-dump inventory limited to 5,000 files");
                 }
+                if(selected.contains("debug_temp")) {
+                    // Read-only inventory of explicitly named debug artifacts in temporary roots.
+                    // Generic temporary files and ordinary logs remain in their own categories.
+                    QStringList debugRoots={QStringLiteral("/tmp"),QStringLiteral("/var/tmp")};
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        debugRoots.append(home);
+                    }
+                    endpwent();
+
+                    const QRegularExpression debugArtifactName(
+                        QStringLiteral("^(debug[-_.](output|dump|trace|session|report)([-_.].*)?|"
+                            "(output|dump|trace|session|report)[-_.]debug([-_.].*)?|"
+                            ".*\\.debug\\.(out|log|txt|trace)|"
+                            "debug\\.(out|log|txt|trace))$"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedDebugRoots;
+                    QSet<QString> reportedDebugArtifacts;
+                    int scannedDebugFiles=0;
+                    for(const QString &root:debugRoots) {
+                        if(scannedDebugFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedDebugRoots.contains(canonicalRoot))
+                            continue;
+                        scannedDebugRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedDebugFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !debugArtifactName.match(info.fileName()).hasMatch()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedDebugArtifacts.contains(canonical)) continue;
+                            ++scannedDebugFiles;
+                            reportedDebugArtifacts.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Artefacto temporal de depuración · solo inventario; revisar antes de cualquier acción",
+                                   "Temporary debug artifact · inventory only; review before any action"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedDebugArtifacts.isEmpty())
+                        skipped<<tr("No se encontraron artefactos con nombres explícitos de depuración en /tmp, /var/tmp ni en los directorios personales conocidos",
+                                    "No explicitly named debug artifacts were found in /tmp, /var/tmp or known home directories");
+                    if(scannedDebugFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de temporales de depuración limitado a 5.000 archivos",
+                                    "Debug-temporary inventory limited to 5,000 files");
+                }
                 if(selected.contains("failed_update_logs")) {
                     // Read-only inventory of update-related log artifacts.
                     // Do not infer failure from filenames; these are candidates for review only.
