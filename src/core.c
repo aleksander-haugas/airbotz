@@ -46,6 +46,7 @@
 #include "abuseipdb_parse.h"
 #include "rc_dependencies_scan.h"
 #include "cleanup_identity.h"
+#include "cleanup_quarantine.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -12896,31 +12897,22 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     }
     (void)snprintf(quarantine_name, sizeof(quarantine_name),
                    "dist-%ld-%llu-%llu", (long)getpid(), dev, ino);
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
-        errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR distfile quarantine name collision\n");
-        goto out;
-    }
-    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move distfile into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) ||
-        !airbotz_cleanup_identity_matches(&current, &expected)) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size,
-                "ERROR distfile changed during quarantine; original was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\n",
-                roots[root_index], quarantine_name);
+    {
+        int quarantine_rc = airbotz_cleanup_quarantine_move_at(parentfd, base,
+            quarantinefd, quarantine_name, &expected, &current);
+        if (quarantine_rc != 0) {
+            if (quarantine_rc > 0) {
+                moved = 1;
+                (void)snprintf(response, response_size,
+                    "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\n",
+                    roots[root_index], quarantine_name);
+            } else {
+                (void)snprintf(response, response_size,
+                    "ERROR distfile could not be moved safely into quarantine\n");
+            }
+            goto out;
         }
-        goto out;
+        moved = 1;
     }
     {
         char quarantined_path[PATH_MAX];
