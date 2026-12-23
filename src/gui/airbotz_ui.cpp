@@ -7861,7 +7861,7 @@ class AirBotzDashboard final : public QMainWindow {
                             continue;
                         scannedDistfileRoots.insert(canonicalDistfiles);
                         addTree(canonicalDistfiles,
-                            tr("Distfile de Ports","Ports distfile"),false);
+                            tr("Distfile de Ports (solo inventario)","Ports distfile (inventory only)"),false);
                     }
                 }
                 if(selected.contains("browser_http")) {
