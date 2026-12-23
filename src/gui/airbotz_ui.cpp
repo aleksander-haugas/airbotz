@@ -9865,48 +9865,17 @@ class AirBotzDashboard final : public QMainWindow {
                                 else ++skippedCount;
                                 continue;
                             }
+                            // Shared temporary files, recovery files and empty
+                            // temporary directories must be removed by the privileged
+                            // daemon using directory-descriptor validation. The GUI
+                            // must not unlink these paths directly.
                             if(kind==QStringLiteral("Recovery file") ||
-                                kind==QStringLiteral("Archivo de recuperación")) {
-                                const QString rootPrefix=recoveryRoot.endsWith(QDir::separator())?
-                                    recoveryRoot:recoveryRoot+QDir::separator();
-                                const QString relative=QDir(QStringLiteral("/var/tmp")).relativeFilePath(canonical);
-                                const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
-                                if(recoveryRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    parts.size()<2 ||
-                                    (!parts.first().contains(QStringLiteral("recover"),Qt::CaseInsensitive) &&
-                                     !parts.first().contains(QStringLiteral("recovery"),Qt::CaseInsensitive)) ||
-                                    !info.isFile() || info.isSymLink() || !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
-                                continue;
-                            }
-                            if(kind==QStringLiteral("Empty directory") ||
-                                kind==QStringLiteral("Directorio vacío")) {
-                                const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
-                                    tmpRoot:tmpRoot+QDir::separator();
-                                const bool empty=info.isDir() &&
-                                    QDir(candidate.path).entryList(
-                                        QDir::AllEntries|QDir::NoDotAndDotDot|
-                                        QDir::Hidden|QDir::System).isEmpty();
-                                if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isDir() ||
-                                    !empty || !QDir().rmdir(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
-                                continue;
-                            }
-                            if(kind==QStringLiteral("Temporary") ||
+                                kind==QStringLiteral("Archivo de recuperación") ||
+                                kind==QStringLiteral("Empty directory") ||
+                                kind==QStringLiteral("Directorio vacío") ||
+                                kind==QStringLiteral("Temporary") ||
                                 kind==QStringLiteral("Temporal")) {
-                                const QString rootPrefix=tmpRoot.endsWith(QDir::separator())?
-                                    tmpRoot:tmpRoot+QDir::separator();
-                                if(tmpRoot.isEmpty() || !canonical.startsWith(rootPrefix) ||
-                                    !info.isFile() ||
-                                    !QFile::remove(candidate.path)) {
-                                    ++skippedCount; continue;
-                                }
-                                ++removed;
+                                ++skippedCount;
                                 continue;
                             }
                             // The generic fallback is reserved exclusively for
