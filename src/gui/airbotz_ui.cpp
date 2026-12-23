@@ -7000,6 +7000,84 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron directorios Service Worker de Chromium o Chrome en los perfiles conocidos",
                                     "No Chromium or Chrome Service Worker directories were found in known profiles");
                 }
+                if(selected.contains("browser_partial_downloads")) {
+                    // Only well-known incomplete-download suffixes in conventional
+                    // per-user download directories are inventoried. Normal downloads
+                    // and custom locations are deliberately not inferred.
+                    struct PartialDownloadHome { QString path; };
+                    QList<PartialDownloadHome> partialHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const PartialDownloadHome &known:partialHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) partialHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedDownloadRoots;
+                    const QStringList downloadNames={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("download"),QStringLiteral("downloads")
+                    };
+                    const QStringList partialSuffixes={
+                        QStringLiteral(".crdownload"),QStringLiteral(".part"),
+                        QStringLiteral(".download")
+                    };
+                    for(const PartialDownloadHome &user:partialHomes) {
+                        QStringList roots;
+                        for(const QString &name:downloadNames)
+                            roots<<QDir(user.path).filePath(name);
+                        const QString xdgConfig=user.path+QStringLiteral("/.config/user-dirs.dirs");
+                        QFile xdgFile(xdgConfig);
+                        if(xdgFile.open(QIODevice::ReadOnly|QIODevice::Text)) {
+                            while(!xdgFile.atEnd()) {
+                                const QString line=QString::fromUtf8(xdgFile.readLine()).trimmed();
+                                if(!line.startsWith(QStringLiteral("XDG_DOWNLOAD_DIR="))) continue;
+                                QString value=line.section(QLatin1Char('='),1).trimmed();
+                                if(value.startsWith(QLatin1Char('"')) && value.endsWith(QLatin1Char('"')))
+                                    value=value.mid(1,value.size()-2);
+                                value.replace(QStringLiteral("$HOME"),user.path);
+                                value.replace(QStringLiteral("${HOME}"),user.path);
+                                if(value.startsWith(QLatin1Char('/'))) roots<<QDir::cleanPath(value);
+                            }
+                        }
+                        for(const QString &root:roots) {
+                            const QFileInfo rootInfo(root);
+                            if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                            const QString canonicalRoot=rootInfo.canonicalFilePath();
+                            if(canonicalRoot.isEmpty() || scannedDownloadRoots.contains(canonicalRoot)) continue;
+                            scannedDownloadRoots.insert(canonicalRoot);
+                            QDirIterator it(canonicalRoot,QDir::Files|QDir::Hidden|QDir::System|
+                                QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+                            while(it.hasNext() && candidates.size()<5000) {
+                                const QString path=it.next();
+                                const QFileInfo info=it.fileInfo();
+                                if(info.isSymLink() || !info.isFile()) continue;
+                                bool partial=false;
+                                for(const QString &suffix:partialSuffixes)
+                                    if(info.fileName().endsWith(suffix,Qt::CaseInsensitive)) {
+                                        partial=true; break;
+                                    }
+                                if(!partial) continue;
+                                const QString canonical=info.canonicalFilePath();
+                                if(canonical.isEmpty() ||
+                                    !canonical.startsWith(canonicalRoot+QDir::separator())) continue;
+                                candidates.append({canonical,
+                                    tr("Descarga parcial del navegador (solo inventario)",
+                                       "Browser partial download (inventory only)"),
+                                    info.lastModified(),user.path});
+                            }
+                        }
+                    }
+                    if(candidates.isEmpty())
+                        skipped<<tr("No se encontraron descargas parciales en los directorios de descarga convencionales",
+                                    "No partial downloads were found in conventional download directories");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
