@@ -7305,8 +7305,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(!workInfo.isDir() || workInfo.isSymLink() || canonicalWork.isEmpty() ||
                                     !canonicalWork.startsWith(portsPrefix)) continue;
                                 candidates.append({canonicalWork,
-                                    tr("Directorio work de Ports (solo inventario)",
-                                       "Ports work directory (inventory only)"),
+                                    tr("Directorio work de Ports",
+                                       "Ports work directory"),
                                     workInfo.lastModified(),QString()});
                             }
                             if(candidates.size()>=5000) break;
@@ -9263,8 +9263,8 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Caché de compilación") ||
                         candidate.kind==QStringLiteral("Ports distfile") ||
                         candidate.kind==QStringLiteral("Distfile de Ports") ||
-                        candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
-                        candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)") ||
+                        candidate.kind==QStringLiteral("Ports work directory") ||
+                        candidate.kind==QStringLiteral("Directorio work de Ports") ||
                         candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
                         candidate.kind.startsWith(QStringLiteral("pkg cache"));
                     selection->setFlags(selectable ?
@@ -9323,7 +9323,7 @@ class AirBotzDashboard final : public QMainWindow {
                 const QString canonicalRoot=QFileInfo(thumbnailRoot).canonicalFilePath();
                 auto *details=label(tr(
                     "La caché de paquetes es solo informativa. Los distfiles requieren fstat y validación del daemon. Los directorios work seleccionados se eliminan sin fstat ni búsqueda de procesos, tras validar su ruta y contenido de forma estructural. Los archivos temporales y cachés compatibles mantienen sus comprobaciones específicas.",
-                    "Package cache is informational only. Distfiles require fstat and daemon validation. Selected Ports work directories are removed without fstat or process scans, after structural path and content validation. Supported temporary files and caches retain their specific checks."),
+                    "Package cache is informational only. Distfiles require fstat and daemon validation. Selected Ports work directories are checked by the daemon with fstat before deletion; if any file is in use or validation fails, the directory is preserved. Supported temporary files and caches retain their specific checks."),
                     "font-size:10px;color:#64748b;");
                 details->setWordWrap(true);
                 box->addWidget(details);
@@ -9352,8 +9352,8 @@ class AirBotzDashboard final : public QMainWindow {
                                     selection->checkState()!=Qt::Checked) continue;
                                 selected++;
                                 const QString &kind=candidates.at(row).kind;
-                                if(kind!=QStringLiteral("Ports work directory (inventory only)") &&
-                                   kind!=QStringLiteral("Directorio work de Ports (solo inventario)"))
+                                if(kind!=QStringLiteral("Ports work directory") &&
+                                   kind!=QStringLiteral("Directorio work de Ports"))
                                     onlyPortsWork=false;
                             }
                             removeThumbs->setEnabled(selected>0 && onlyPortsWork);
@@ -9518,8 +9518,8 @@ class AirBotzDashboard final : public QMainWindow {
                             if(reply=="OK BUSY") daemonBusy<<canonical;
                             else if(reply=="OK FREE") *distfilesChecked=true;
                             else return QPair<bool,QStringList>(false,{QStringLiteral("Comprobación privilegiada del distfile fallida: ")+QString::fromUtf8(reply)});
-                        } else if(candidate.kind==QStringLiteral("Ports work directory (inventory only)") ||
-                            candidate.kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
+                        } else if(candidate.kind==QStringLiteral("Ports work directory") ||
+                            candidate.kind==QStringLiteral("Directorio work de Ports")) {
                             const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
                             const QString relative=QDir(QStringLiteral("/usr/ports")).relativeFilePath(canonical);
                             const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
@@ -9651,8 +9651,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
                                     item->checkState()!=Qt::Checked) continue;
                                 const QString &kind=candidates.at(row).kind;
-                                if(kind!=QStringLiteral("Ports work directory (inventory only)") &&
-                                   kind!=QStringLiteral("Directorio work de Ports (solo inventario)"))
+                                if(kind!=QStringLiteral("Ports work directory") &&
+                                   kind!=QStringLiteral("Directorio work de Ports"))
                                     onlyPortsWork=false;
                             }
                             if(onlyPortsWork) {
@@ -9813,8 +9813,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++removed;
                                 continue;
                             }
-                            if(kind==QStringLiteral("Ports work directory (inventory only)") ||
-                                kind==QStringLiteral("Directorio work de Ports (solo inventario)")) {
+                            if(kind==QStringLiteral("Ports work directory") ||
+                                kind==QStringLiteral("Directorio work de Ports")) {
                                 const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
                                 const QString relative=QDir(QStringLiteral("/usr/ports")).relativeFilePath(canonical);
                                 const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
