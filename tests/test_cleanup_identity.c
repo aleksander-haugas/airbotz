@@ -181,7 +181,7 @@ main(void)
     }
 
     if (test_quarantine_move() != 0) {
-        fprintf(stderr, "FAIL: isolated quarantine move tests failed\\n");
+        fprintf(stderr, "FAIL: isolated quarantine move tests failed\n");
         return 1;
     }
 
