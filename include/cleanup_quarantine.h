@@ -154,4 +154,43 @@ out:
     return rc;
 }
 
+
+/*
+ * Unlink only the regular file represented by the expected snapshot.
+ * Opening it first and using funlinkat prevents deleting a replacement
+ * installed at the same quarantine name after validation.
+ */
+static inline int
+airbotz_cleanup_quarantine_unlink_at(int quarantinefd,
+    const char *quarantine_name, const struct stat *expected)
+{
+    struct stat current, after;
+    int filefd = -1, rc = -1;
+
+    if (quarantinefd < 0 || !quarantine_name || !*quarantine_name ||
+        !expected || quarantine_name[0] == '/' ||
+        strchr(quarantine_name, '/') || strcmp(quarantine_name, ".") == 0 ||
+        strcmp(quarantine_name, "..") == 0)
+        return -1;
+
+    filefd = openat(quarantinefd, quarantine_name, O_RDONLY | O_NOFOLLOW);
+    if (filefd < 0 || fstat(filefd, &current) != 0 ||
+        !S_ISREG(current.st_mode) ||
+        !airbotz_cleanup_identity_matches_after_rename(&current, expected))
+        goto out;
+
+    if (funlinkat(quarantinefd, quarantine_name, filefd, 0) != 0)
+        goto out;
+    if (fstatat(quarantinefd, quarantine_name, &after,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        rc = 1;
+        goto out;
+    }
+    rc = 0;
+out:
+    if (filefd >= 0)
+        close(filefd);
+    return rc;
+}
+
 #endif
