@@ -45,9 +45,9 @@ airbotz_cleanup_fstat_output_state(const char *output)
         if (!strstr(output, columns[i]))
             return -1;
     for (i = 0; output[i]; i++)
-        if (output[i] == '\\n')
+        if (output[i] == '\n')
             lines++;
-    if (output[i - 1] != '\\n')
+    if (output[i - 1] != '\n')
         lines++;
     if (lines == 1)
         return 0;
