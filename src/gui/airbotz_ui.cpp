@@ -9897,6 +9897,14 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++removed;
                                 continue;
                             }
+                            // The generic fallback is reserved exclusively for
+                            // the known regenerable-thumbnail cache. Unknown or
+                            // inventory-only candidate kinds must never reach unlink.
+                            if(kind!=QStringLiteral("Regenerable thumbnails") &&
+                                kind!=QStringLiteral("Miniaturas regenerables")) {
+                                ++skippedCount;
+                                continue;
+                            }
                             const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
                                 canonicalRoot:canonicalRoot+QDir::separator();
                             if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
