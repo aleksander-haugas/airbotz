@@ -6839,6 +6839,107 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron directorios GPUCache de Chromium o Chrome en los perfiles conocidos",
                                     "No Chromium or Chrome GPUCache directories were found in known profiles");
                 }
+                if(selected.contains("browser_code")) {
+                    // Inventory compiled-code caches only; no profile files are modified.
+                    struct CodeBrowserRoot {
+                        const char *root;
+                        const char *cacheBase;
+                        bool firefox;
+                    };
+                    static const CodeBrowserRoot codeBrowsers[]={
+                        {".mozilla/firefox",".cache/mozilla/firefox",true},
+                        {".librewolf",".cache/librewolf",true},
+                        {".config/chromium",".cache/chromium",false},
+                        {".config/google-chrome",".cache/google-chrome",false}
+                    };
+                    struct CodeUserHome { QString path; };
+                    QList<CodeUserHome> codeHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const CodeUserHome &known:codeHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) codeHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedCodeRoots;
+                    for(const CodeUserHome &user:codeHomes) {
+                        for(const auto &browser:codeBrowsers) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.root);
+                            if(!QFileInfo(profileRoot).isDir() || QFileInfo(profileRoot).isSymLink()) continue;
+                            QList<QString> profiles;
+                            if(browser.firefox) {
+                                const QString iniPath=profileRoot+QStringLiteral("/profiles.ini");
+                                if(!QFileInfo(iniPath).isFile()) continue;
+                                QSettings ini(iniPath,QSettings::IniFormat);
+                                for(const QString &group:ini.childGroups()) {
+                                    if(!group.startsWith(QStringLiteral("Profile"),Qt::CaseInsensitive)) continue;
+                                    ini.beginGroup(group);
+                                    const QString path=ini.value(QStringLiteral("Path")).toString().trimmed();
+                                    const bool relative=ini.value(QStringLiteral("IsRelative"),1).toInt()!=0;
+                                    ini.endGroup();
+                                    if(path.isEmpty()) continue;
+                                    const QString profile=relative?QDir(profileRoot).filePath(path):path;
+                                    const QFileInfo profileInfo(profile);
+                                    if(profileInfo.isDir() && !profileInfo.isSymLink())
+                                        profiles.append(QDir::cleanPath(profile));
+                                }
+                            } else {
+                                QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                                if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                                QJsonParseError parseError;
+                                const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                                if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                                const QJsonObject infoCache=doc.object().value(QStringLiteral("profile")).toObject()
+                                    .value(QStringLiteral("info_cache")).toObject();
+                                for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                    const QString profile=QDir(profileRoot).filePath(it.key());
+                                    const QFileInfo profileInfo(profile);
+                                    if(profileInfo.isDir() && !profileInfo.isSymLink())
+                                        profiles.append(QDir::cleanPath(profile));
+                                }
+                            }
+                            const QString cacheBase=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.cacheBase);
+                            const QString canonicalCacheBase=QFileInfo(cacheBase).canonicalFilePath();
+                            for(const QString &profile:profiles) {
+                                const QString profileName=QFileInfo(profile).fileName();
+                                const QString canonicalProfile=QFileInfo(profile).canonicalFilePath();
+                                const QStringList codeRoots=browser.firefox?
+                                    QStringList{QDir(profile).filePath(QStringLiteral("startupCache"))}:
+                                    QStringList{
+                                        QDir(profile).filePath(QStringLiteral("Code Cache")),
+                                        QDir(cacheBase).filePath(profileName+QStringLiteral("/Code Cache"))
+                                    };
+                                for(const QString &codeRoot:codeRoots) {
+                                    const QFileInfo rootInfo(codeRoot);
+                                    if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                                    const QString canonical=rootInfo.canonicalFilePath();
+                                    const bool inProfile=!canonicalProfile.isEmpty() &&
+                                        canonical.startsWith(canonicalProfile+QDir::separator());
+                                    const bool inCache=!canonicalCacheBase.isEmpty() &&
+                                        canonical.startsWith(canonicalCacheBase+QDir::separator());
+                                    if(canonical.isEmpty() || (!inProfile && !inCache) ||
+                                        scannedCodeRoots.contains(canonical)) continue;
+                                    scannedCodeRoots.insert(canonical);
+                                    addTree(canonical,
+                                        tr("Caché de código del navegador (solo inventario)",
+                                           "Browser code cache (inventory only)"),
+                                        false,user.path);
+                                }
+                            }
+                        }
+                    }
+                    if(scannedCodeRoots.isEmpty())
+                        skipped<<tr("No se encontraron cachés de código en los perfiles conocidos",
+                                    "No browser code caches were found in known profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
