@@ -13,7 +13,7 @@ test_quarantine_move(void)
     char directory[] = "/tmp/airbotz-cleanup-quarantine.XXXXXX";
     char source_path[512], quarantine_path[512];
     int sourcefd = -1, quarantinefd = -1, filefd = -1, rc = -1;
-    struct stat expected, changed, moved;
+    struct stat expected, changed, moved, moved_again;
     const char payload[] = "temporary cleanup test data";
 
     if (!mkdtemp(directory))
@@ -110,6 +110,28 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: quarantine entry remained after restore\n");
         goto out;
     }
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
+            quarantinefd, "delete-me", &changed, &moved_again) != 0) {
+        fprintf(stderr, "FAIL: could not prepare verified quarantine unlink\\n");
+        goto out;
+    }
+    expected = moved_again;
+    expected.st_size++;
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "delete-me",
+            &expected) == 0) {
+        fprintf(stderr, "FAIL: quarantine unlink accepted a stale identity\\n");
+        goto out;
+    }
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "delete-me",
+            &moved_again) != 0) {
+        fprintf(stderr, "FAIL: verified quarantine file was not safely unlinked\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "delete-me", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: verified quarantine unlink left the entry\\n");
+        goto out;
+    }
     rc = 0;
 out:
     if (filefd >= 0) close(filefd);
@@ -119,6 +141,7 @@ out:
     }
     if (quarantinefd >= 0) {
         (void)unlinkat(quarantinefd, "verified", 0);
+        (void)unlinkat(quarantinefd, "delete-me", 0);
         (void)unlinkat(quarantinefd, "collision", 0);
         close(quarantinefd);
     }
