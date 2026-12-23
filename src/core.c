@@ -13000,7 +13000,7 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (strncmp(path, "/tmp/", 5) != 0 || strstr(path, "/../") ||
@@ -13197,7 +13197,7 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (strncmp(path, "/tmp/", 5) != 0 || strstr(path, "/../") ||
@@ -13417,7 +13417,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (strncmp(path, "/var/tmp/", 9) != 0 || strstr(path, "/../") ||
@@ -13632,7 +13632,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
@@ -13799,7 +13799,7 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
@@ -13970,7 +13970,7 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
@@ -14154,7 +14154,7 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != (unsigned long long)cfg.readonly_socket_uid) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
