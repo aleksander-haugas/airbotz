@@ -13339,13 +13339,14 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         DIR *entries = NULL;
         struct dirent *entry;
-        int empty = 1;
+        int empty = 1, read_error = 0;
         if (dirfd < 0 || (entries = fdopendir(dirfd)) == NULL) {
             if (dirfd >= 0) close(dirfd);
             (void)snprintf(response, response_size,
                            "ERROR cannot inspect quarantined directory\n");
             goto out;
         }
+        errno = 0;
         while ((entry = readdir(entries)) != NULL) {
             if (strcmp(entry->d_name, ".") != 0 &&
                 strcmp(entry->d_name, "..") != 0) {
@@ -13353,7 +13354,15 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
                 break;
             }
         }
+        if (entry == NULL && errno != 0)
+            read_error = errno;
         closedir(entries);
+        if (read_error != 0) {
+            errno = read_error;
+            (void)snprintf(response, response_size,
+                           "ERROR could not verify directory contents; it was not deleted\n");
+            goto out;
+        }
         if (!empty || unlinkat(quarantinefd, quarantine_name, AT_REMOVEDIR) != 0) {
             (void)snprintf(response, response_size,
                            "ERROR directory is no longer empty; it was not deleted\n");
@@ -13377,10 +13386,10 @@ out:
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original file was restored\n");
+                               "ERROR cleanup failed; original directory was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
                            quarantine_name);
         }
     }
