@@ -432,6 +432,7 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_integrity_scan
 	./tests/test_integrity_compare
 	./tests/test_integrity_profile
+	./tests/test_cleanup_identity
 
 test-notify-publisher: tests/test_notify_publisher
 	./tests/test_notify_publisher
@@ -446,7 +447,6 @@ test-cli-inventory-filters: airbotz
 # Ensure non-read-only audit control is unavailable through invalid-config fallback.
 test-cli-config-fallback: airbotz
 	sh tests/test_cli_config_fallback.sh
-	./tests/test_cleanup_identity
 
 # Validate independent terminal and KDE session launchers.
 test-interface-launchers:
