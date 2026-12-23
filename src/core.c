@@ -13296,12 +13296,12 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
 {
     unsigned long long dev, ino, size, uid;
     long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
-    int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1, walkfd = -1;
+    int consumed = 0, tmpfd = -1, parentfd = -1;
+    int rc = -1, walkfd = -1;
     char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
+    char relative_parent[PATH_MAX], *slash, *base;
     char *saveptr = NULL, *component;
-    struct stat expected, current, parent_st, tmp_st, quarantine_st;
+    struct stat expected, current, parent_st, tmp_st;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
             &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
