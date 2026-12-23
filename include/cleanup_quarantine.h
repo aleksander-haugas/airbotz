@@ -5,8 +5,23 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* A rename may update ctime; verify the stable identity fields afterwards. */
+static inline int
+airbotz_cleanup_identity_matches_after_rename(const struct stat *current,
+    const struct stat *expected)
+{
+    return current && expected &&
+        current->st_dev == expected->st_dev &&
+        current->st_ino == expected->st_ino &&
+        current->st_size == expected->st_size &&
+        current->st_uid == expected->st_uid &&
+        current->st_mtim.tv_sec == expected->st_mtim.tv_sec &&
+        current->st_mtim.tv_nsec == expected->st_mtim.tv_nsec;
+}
 
 /*
  * Move one regular file between already-open directory descriptors.
@@ -44,7 +59,7 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
     if (fstatat(quarantinefd, quarantine_name, &current,
                 AT_SYMLINK_NOFOLLOW) != 0 ||
         !S_ISREG(current.st_mode) ||
-        !airbotz_cleanup_identity_matches(&current, expected)) {
+        !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
         if (fstatat(sourcefd, source_name, &destination,
                     AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT &&
             renameat(quarantinefd, quarantine_name,
