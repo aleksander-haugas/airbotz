@@ -34,7 +34,7 @@ airbotz_cleanup_path_beneath_root(const char *path, const char *root)
     if (!path || !root || path[0] != '/' || root[0] != '/')
         return 0;
     root_len = strlen(root);
-    if (root_len == 0 || path[root_len] != '/')
+    if (root_len == 0 || strlen(path) <= root_len || path[root_len] != '/')
         return 0;
     return strncmp(path, root, root_len) == 0;
 }
