@@ -6162,6 +6162,71 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("logs_app_history")) {
+                    // Read-only inventory of conventional per-application log folders.
+                    struct LogUserHome { QString path; };
+                    QList<LogUserHome> logHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !QFileInfo(home).isDir()) continue;
+                        bool duplicate=false;
+                        for(const LogUserHome &known:logHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) logHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedAppLogRoots;
+                    const QStringList appDataRoots={
+                        QStringLiteral(".local/share"),
+                        QStringLiteral(".local/state"),
+                        QStringLiteral(".config"),
+                        QStringLiteral(".var/app")
+                    };
+                    const QStringList logDirectoryNames={
+                        QStringLiteral("logs"),QStringLiteral("log"),QStringLiteral("Logs")
+                    };
+                    for(const LogUserHome &user:logHomes) {
+                        for(const QString &relativeRoot:appDataRoots) {
+                            const QString basePath=user.path+QStringLiteral("/") + relativeRoot;
+                            const QFileInfo baseInfo(basePath);
+                            if(!baseInfo.isDir() || baseInfo.isSymLink()) continue;
+                            QDirIterator applications(basePath,
+                                QDir::Dirs|QDir::NoDotAndDotDot|QDir::Hidden,
+                                QDirIterator::NoIteratorFlags);
+                            while(applications.hasNext() && candidates.size()<5000) {
+                                const QString appPath=applications.next();
+                                const QFileInfo appInfo=applications.fileInfo();
+                                if(appInfo.isSymLink() || !appInfo.isDir()) continue;
+                                for(const QString &logName:logDirectoryNames) {
+                                    QStringList possibleRoots;
+                                    possibleRoots<<QDir(appPath).filePath(logName);
+                                    if(relativeRoot==QStringLiteral(".var/app"))
+                                        possibleRoots<<QDir(appPath).filePath(
+                                            QStringLiteral("data/") + QFileInfo(appPath).fileName() +
+                                            QStringLiteral("/") + logName);
+                                    for(const QString &logPath:possibleRoots) {
+                                        const QFileInfo logInfo(logPath);
+                                        if(!logInfo.isDir() || logInfo.isSymLink()) continue;
+                                        const QString canonical=logInfo.canonicalFilePath();
+                                        const QString canonicalBase=baseInfo.canonicalFilePath();
+                                        if(canonical.isEmpty() || canonicalBase.isEmpty() ||
+                                            !canonical.startsWith(canonicalBase+QDir::separator()) ||
+                                            scannedAppLogRoots.contains(canonical)) continue;
+                                        scannedAppLogRoots.insert(canonical);
+                                        addTree(canonical,
+                                            tr("Historial de logs de aplicaciones (solo inventario)",
+                                               "Application log history (inventory only)"),
+                                            false,user.path);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if(selected.contains("logs_compressed")) {
                     // Read-only inventory of compressed log files.
                     const QString logRoot=QStringLiteral("/var/log");
