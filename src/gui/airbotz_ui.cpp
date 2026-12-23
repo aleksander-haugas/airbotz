@@ -6762,6 +6762,72 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de imágenes de máquinas virtuales limitado a 5.000 archivos",
                                     "Virtual-machine image inventory limited to 5,000 files");
                 }
+                if(selected.contains("core_dumps")) {
+                    // Read-only inventory of conventional application core-dump names.
+                    // Core files may be configured elsewhere; this is not a full-system search.
+                    struct CoreDumpRoot { QString path; };
+                    QList<CoreDumpRoot> coreDumpRoots={
+                        {QStringLiteral("/var/crash")},
+                        {QStringLiteral("/var/coredumps")},
+                        {QStringLiteral("/var/core")},
+                        {QStringLiteral("/tmp")},
+                        {QStringLiteral("/var/tmp")}
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        coreDumpRoots.append({home});
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedCoreDumpRoots;
+                    QSet<QString> reportedCoreDumps;
+                    int scannedCoreDumpFiles=0;
+                    for(const CoreDumpRoot &root:coreDumpRoots) {
+                        if(scannedCoreDumpFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedCoreDumpRoots.contains(canonicalRoot))
+                            continue;
+                        scannedCoreDumpRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedCoreDumpFiles<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedCoreDumps.contains(canonical)) continue;
+                            const QString lower=info.fileName().toLower();
+                            const bool coreName=lower==QStringLiteral("core") ||
+                                lower.startsWith(QStringLiteral("core.")) ||
+                                lower.endsWith(QStringLiteral(".core")) ||
+                                lower.contains(QStringLiteral(".core."));
+                            if(!coreName) continue;
+                            ++scannedCoreDumpFiles;
+                            reportedCoreDumps.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Posible volcado de memoria de aplicación · solo inventario; verificar antes de cualquier acción",
+                                   "Possible application core dump · inventory only; verify before any action"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedCoreDumps.isEmpty())
+                        skipped<<tr("No se encontraron nombres de volcados de memoria en /var/crash, /var/coredumps, /var/core, /tmp, /var/tmp ni en los directorios personales conocidos",
+                                    "No core-dump filenames were found in /var/crash, /var/coredumps, /var/core, /tmp, /var/tmp or known home directories");
+                    if(scannedCoreDumpFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
+                                    "Core-dump inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
