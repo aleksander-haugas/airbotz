@@ -30,6 +30,7 @@
 #include <QFontDatabase>
 #include <functional>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <pwd.h>
 #include <grp.h>
 #include <cstdlib>
@@ -5713,7 +5714,15 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                     return QDir::homePath();
                 }();
-                struct Candidate { QString path; QString kind; QDateTime modified; QString ownerHome; };
+                struct Candidate {
+                    QString path;
+                    QString kind;
+                    QDateTime modified;
+                    QString ownerHome;
+                    quint64 device=0, inode=0, size=0, ownerUid=0;
+                    qint64 mtimeSec=0, mtimeNsec=0, ctimeSec=0, ctimeNsec=0;
+                    bool identityValid=false;
+                };
                 QList<Candidate> candidates;
                 QStringList skipped;
                 const auto addTree=[&](const QString &root,const QString &kind,bool directories,const QString &ownerHome=QString()){
@@ -5727,7 +5736,24 @@ class AirBotzDashboard final : public QMainWindow {
                         if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
                         if(directories && !QDir(path).entryList(
                             QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System).isEmpty()) continue;
-                        candidates.append({path,kind,info.lastModified(),ownerHome});
+                        struct stat snapshot;
+                        const QByteArray nativePath=QFile::encodeName(path);
+                        if(lstat(nativePath.constData(),&snapshot)!=0) continue;
+                        Candidate candidate;
+                        candidate.path=path;
+                        candidate.kind=kind;
+                        candidate.modified=info.lastModified();
+                        candidate.ownerHome=ownerHome;
+                        candidate.device=static_cast<quint64>(snapshot.st_dev);
+                        candidate.inode=static_cast<quint64>(snapshot.st_ino);
+                        candidate.size=static_cast<quint64>(snapshot.st_size);
+                        candidate.ownerUid=static_cast<quint64>(snapshot.st_uid);
+                        candidate.mtimeSec=static_cast<qint64>(snapshot.st_mtim.tv_sec);
+                        candidate.mtimeNsec=static_cast<qint64>(snapshot.st_mtim.tv_nsec);
+                        candidate.ctimeSec=static_cast<qint64>(snapshot.st_ctim.tv_sec);
+                        candidate.ctimeNsec=static_cast<qint64>(snapshot.st_ctim.tv_nsec);
+                        candidate.identityValid=true;
+                        candidates.append(candidate);
                     }
                 };
                 const QSet<QString> selected=state->modeSelections.value(state->currentMode);
@@ -9857,6 +9883,40 @@ class AirBotzDashboard final : public QMainWindow {
                                 const QByteArray request=QByteArray("CLEANUP_DISTFILE_DELETE ")+canonical.toUtf8()+QByteArray("\n");
                                 if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
                                     !socket.waitForReadyRead(6000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray reply=socket.readLine().trimmed();
+                                if(reply=="OK DELETED") ++removed;
+                                else ++skippedCount;
+                                continue;
+                            }
+                            if(kind==QStringLiteral("Temporary") ||
+                                kind==QStringLiteral("Temporal")) {
+                                const QString canonicalTmpRoot=tmpRoot;
+                                if(!candidate.identityValid || canonicalTmpRoot!=QStringLiteral("/tmp") ||
+                                    !canonical.startsWith(canonicalTmpRoot+QDir::separator()) ||
+                                    !info.isFile() || info.isSymLink()) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                QLocalSocket socket;
+                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                    .arg(static_cast<qulonglong>(getuid()));
+                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                                if(!socket.waitForConnected(2000)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QByteArray request=QStringLiteral(
+                                    "CLEANUP_TMP_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+                                    .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
+                                    .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
+                                    .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
+                                    .arg(candidate.ownerUid).arg(canonical).toUtf8();
+                                if(socket.write(request)!=request.size() ||
+                                    !socket.waitForBytesWritten(2000) ||
+                                    !socket.waitForReadyRead(10000)) {
                                     ++skippedCount;
                                     continue;
                                 }
