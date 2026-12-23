@@ -13603,7 +13603,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX];
     char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
     struct passwd *pw;
-    struct stat expected, st, parentst, tmpst, qst;
+    struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
             &dev, &ino, &size, &msec, &mnsec, &csec, &cnsec, &uid, &consumed) != 8 ||
@@ -13622,9 +13622,21 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
         return -1;
     }
     if (snprintf(cache1, sizeof(cache1), "%s/.ccache", home) >= (int)sizeof(cache1) ||
-        snprintf(cache2, sizeof(cache2), "%s/.cache/ccache", home) >= (int)sizeof(cache2) ||
-        (lstat(cache1, &st) == 0 && S_ISLNK(st.st_mode))) {
+        snprintf(cache2, sizeof(cache2), "%s/.cache/ccache", home) >= (int)sizeof(cache2)) {
         (void)snprintf(response, response_size, "ERROR invalid build-cache root\n");
+        return -1;
+    }
+    if (lstat(cache1, &rootst) == 0 &&
+        (!S_ISDIR(rootst.st_mode) || S_ISLNK(rootst.st_mode) || rootst.st_uid != (uid_t)uid)) {
+        (void)snprintf(response, response_size, "ERROR .ccache root is not a real user-owned directory\n");
+        return -1;
+    }
+    if (lstat(cache2, &rootst) == 0 &&
+        (!S_ISDIR(rootst.st_mode) || S_ISLNK(rootst.st_mode) || rootst.st_uid != (uid_t)uid ||
+         snprintf(parent, sizeof(parent), "%s/.cache", home) >= (int)sizeof(parent) ||
+         lstat(parent, &cacheparentst) != 0 || !S_ISDIR(cacheparentst.st_mode) ||
+         S_ISLNK(cacheparentst.st_mode) || cacheparentst.st_uid != (uid_t)uid)) {
+        (void)snprintf(response, response_size, "ERROR .cache/ccache root is not a real user-owned directory\n");
         return -1;
     }
     if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
