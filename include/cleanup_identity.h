@@ -23,4 +23,36 @@ airbotz_cleanup_identity_matches(const struct stat *current,
         current->st_ctim.tv_nsec == expected->st_ctim.tv_nsec;
 }
 
+
+/*
+ * Classify fstat(8) output conservatively:
+ *  1 = at least one open-file row (busy), 0 = header only (free),
+ * -1 = empty or unrecognized output (fail closed).
+ */
+static inline int
+airbotz_cleanup_fstat_output_state(const char *output)
+{
+    static const char *const columns[] = {
+        "USER", "CMD", "PID", "FD", "MOUNT", "INUM", "MODE"
+    };
+    size_t i;
+    int lines = 0;
+
+    if (!output || !*output || strncmp(output, "USER", 4) != 0)
+        return -1;
+    for (i = 0; i < sizeof(columns) / sizeof(columns[0]); i++)
+        if (!strstr(output, columns[i]))
+            return -1;
+    for (i = 0; output[i]; i++)
+        if (output[i] == '\\n')
+            lines++;
+    if (output[i - 1] != '\\n')
+        lines++;
+    if (lines == 1)
+        return 0;
+    if (lines > 1)
+        return 1;
+    return -1;
+}
+
 #endif
