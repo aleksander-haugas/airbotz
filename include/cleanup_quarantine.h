@@ -10,6 +10,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/*
+ * funlinkat(2) is a FreeBSD extension hidden when the project requests
+ * the POSIX.1-2008 namespace. Keep its public libc prototype explicit.
+ */
+extern int funlinkat(int, const char *, int, int);
+
 /* A rename may update ctime; verify the stable identity fields afterwards. */
 static inline int
 airbotz_cleanup_identity_matches_after_rename(const struct stat *current,
