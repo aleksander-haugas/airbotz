@@ -12611,7 +12611,7 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
     pid_t child = -1;
     char output[8192];
     size_t used = 0;
-    int i, lines = 0, rc = -1;
+    int i, lines = 0, rc = -1, read_error = 0;
 
     if (!path || !*path || strlen(path) >= PATH_MAX ||
         strchr(path, '\n') || strchr(path, '\r')) {
@@ -12701,14 +12701,22 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
                 }
                 if (nr == 0)
                     finished = 1;
-                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
-                         errno != EINTR)
+                else if (errno == EINTR)
+                    continue;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                    read_error = errno;
                     finished = 1;
+                }
                 break;
             }
         }
     }
     output[used] = '\0';
+    if (read_error != 0) {
+        errno = read_error;
+        (void)snprintf(response, response_size, "ERROR could not read fstat result\n");
+        goto out;
+    }
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
         child = -1;
