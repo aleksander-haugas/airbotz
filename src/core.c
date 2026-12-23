@@ -10636,9 +10636,9 @@ readonly_services_page(char *response, size_t response_size)
         "all=$(/usr/sbin/service -l 2>/dev/null) || exit 10\n"
         "enabled_paths=$(/usr/sbin/service -e 2>/dev/null) || exit 11\n"
         "rc_config=$(/usr/sbin/sysrc -a 2>/dev/null) || exit 12\n"
-        "enabled_config_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"YES\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
-        "enabled_names=$(printf '%s\\n%s\\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\\n' ' ')\n"
-        "disabled_names=$(printf '%s\\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_config_names=$(printf '%s\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"YES\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
+        "enabled_names=$(printf '%s\n%s\n' \"$enabled_paths\" \"$enabled_config_names\" | /usr/bin/sed 's#.*/##' | /usr/bin/sort -u | /usr/bin/tr '\n' ' ')\n"
+        "disabled_names=$(printf '%s\n' \"$rc_config\" | /usr/bin/awk -F': ' '$1 ~ /_enable$/ && toupper($2) == \"NO\" { sub(/_enable$/, \"\", $1); print $1 }')\n"
         "total=0; running=0; stopped=0; unknown=0; enabled=0; disabled=0; manual=0\n"
         "ps_snapshot=$(/bin/ps -axo pid,rss 2>/dev/null)\n"
         "top_snapshot=$(/usr/bin/top -b -d 2 all 2>/dev/null)\n"
@@ -10660,19 +10660,19 @@ readonly_services_page(char *response, size_t response_size)
         "    else\n"
         "      status_output=$(/usr/sbin/service \"$s\" status 2>&1); status_rc=$?\n"
         "      if [ \"$status_rc\" -eq 0 ]; then state=running; status_note=Estado comprobado\n"
-        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
-        "      elif printf '%s\\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
+        "      elif printf '%s\n' \"$status_output\" | /usr/bin/grep -Eiq 'not running|is not running|does not appear to be running'; then state=stopped; status_note=Estado comprobado\n"
+        "      elif printf '%s\n' \"$status_output\" | /usr/bin/grep -Eiq 'unknown directive .status.'; then state=unknown; status_note=Accion status no soportada\n"
         "      else state=unknown; status_note=Estado no verificable\n"
         "      fi\n"
         "    fi\n"
         "  else state=unknown; fi\n"
         "  case \"$state\" in running) running=$((running + 1)) ;; stopped) stopped=$((stopped + 1)) ;; *) unknown=$((unknown + 1)) ;; esac\n"
-        "  pid=$(printf '%s\\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
+        "  pid=$(printf '%s\n' \"$status_output\" | /usr/bin/sed -nE 's/.*[Pp][Ii][Dd][[:space:]]+([0-9]+).*/\\1/p' | /usr/bin/head -n 1)\n"
         "  [ -n \"$pid\" ] || pid=-\n"
         "  cpu=0.00; rss_kb=0\n"
         "  if [ \"$state\" = running ] && [ \"$pid\" != - ]; then\n"
-        "    cpu_row=$(printf '%s\\n' \"$top_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { value=$(NF-1); gsub(/%/, \"\", value); last=value } END { if (last != \"\") print last }')\n"
-        "    rss_row=$(printf '%s\\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { print $2; exit }')\n"
+        "    cpu_row=$(printf '%s\n' \"$top_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { value=$(NF-1); gsub(/%/, \"\", value); last=value } END { if (last != \"\") print last }')\n"
+        "    rss_row=$(printf '%s\n' \"$ps_snapshot\" | /usr/bin/awk -v target=\"$pid\" '$1 == target { print $2; exit }')\n"
         "    [ -n \"$cpu_row\" ] && cpu=$cpu_row\n"
         "    [ -n \"$rss_row\" ] && rss_kb=$rss_row\n"
         "  fi\n"
@@ -10725,13 +10725,13 @@ readonly_services_page(char *response, size_t response_size)
         "    esac\n"
         "  fi\n"
         "  description=$(printf '%s' \"$description\" | /usr/bin/tr '|' ' ')\n"
-        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
+        "  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \"$s\" \"$state\" \"$startup\" \"$origin\" \"$pid\" \"$description\" \"$status_note\" \"$cpu\" \"$rss_kb\"\n"
         "done\n"
-        "printf 'META|%s|%s|%s|%s|%s|%s|%s\\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n"
+        "printf 'META|%s|%s|%s|%s|%s|%s|%s\n' \"$total\" \"$running\" \"$stopped\" \"$unknown\" \"$enabled\" \"$disabled\" \"$manual\"\n"
         "jail_snapshot=$(/usr/sbin/jls -n jid name path 2>/dev/null) || exit 13\n"
         "if [ -n \"$jail_snapshot\" ]; then\n"
-        "  jail_records=$(printf '%s\\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\n"
-        "  [ -z \"$jail_records\" ] || printf '%s\\n' \"$jail_records\"\n"
+        "  jail_records=$(printf '%s\n' \"$jail_snapshot\" | /usr/bin/awk '{ jid=\"\"; name=\"\"; path=\"\"; for (i=1; i<=NF; i++) { split($i, field, \"=\"); if (field[1]==\"jid\") jid=field[2]; if (field[1]==\"name\") name=field[2]; if (field[1]==\"path\") path=field[2] } if (jid ~ /^[0-9]+$/ && name ~ /^[A-Za-z0-9_.-]+$/ && substr(path,1,1)==\"/\" && path !~ /[[:space:]|]/) { count++; if (count<=256) printf \"JAIL|%s|%s|%s\n\", jid, name, path; else bad=1 } else bad=1 } END { if (bad) exit 2 }') || exit 14\n"
+        "  [ -z \"$jail_records\" ] || printf '%s\n' \"$jail_records\"\n"
         "fi\n";
     char script[12288];
 
@@ -12769,15 +12769,15 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
             &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
         !request[consumed] || strlen(request + consumed) >= sizeof(path) ||
-        strchr(request + consumed, '\\n') || strchr(request + consumed, '\\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile cleanup request\\n");
+        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile cleanup request\n");
         return -1;
     }
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
     if (uid != 0 || !realpath(path, canonical) || strcmp(path, canonical) != 0 ||
         lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
         S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR distfile path is not a canonical regular file\\n");
+        (void)snprintf(response, response_size, "ERROR distfile path is not a canonical regular file\n");
         return -1;
     }
     expected.st_dev = (dev_t)dev;
@@ -12794,7 +12794,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
         current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
         current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR distfile changed since analysis\\n");
+        (void)snprintf(response, response_size, "ERROR distfile changed since analysis\n");
         return -1;
     }
     for (i = 0; i < 2; i++) {
@@ -12813,32 +12813,32 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         }
     }
     if (root_index < 0) {
-        (void)snprintf(response, response_size, "ERROR distfile is outside protected approved roots\\n");
+        (void)snprintf(response, response_size, "ERROR distfile is outside protected approved roots\n");
         return -1;
     }
     (void)snprintf(relative, sizeof(relative), "%s", canonical + root_len + 1);
     slash = strrchr(relative, '/');
     if (slash) {
         if (slash == relative || !slash[1]) {
-            (void)snprintf(response, response_size, "ERROR invalid distfile parent path\\n");
+            (void)snprintf(response, response_size, "ERROR invalid distfile parent path\n");
             return -1;
         }
-        *slash = '\\0';
+        *slash = '\0';
         base = slash + 1;
         (void)snprintf(parent_relative, sizeof(parent_relative), "%s", relative);
     } else {
         if (!*relative) {
-            (void)snprintf(response, response_size, "ERROR invalid distfile name\\n");
+            (void)snprintf(response, response_size, "ERROR invalid distfile name\n");
             return -1;
         }
         base = relative;
-        parent_relative[0] = '\\0';
+        parent_relative[0] = '\0';
     }
     rootfd = open(roots[root_index], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (rootfd < 0 || fstat(rootfd, &root_st) != 0 ||
         !S_ISDIR(root_st.st_mode) || root_st.st_uid != 0 ||
         (root_st.st_mode & 0022) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor protected distfiles root\\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor protected distfiles root\n");
         goto out;
     }
     walkfd = dup(rootfd);
@@ -12870,13 +12870,13 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
         current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
         current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during path validation\\n");
+        (void)snprintf(response, response_size, "ERROR distfile changed during path validation\n");
         goto out;
     }
     if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(rootfd, ".airbotz-distfile-quarantine", 0700) != 0 && errno != EEXIST) {
-        (void)snprintf(response, response_size, "ERROR cannot create distfile quarantine\\n");
+        (void)snprintf(response, response_size, "ERROR cannot create distfile quarantine\n");
         goto out;
     }
     quarantinefd = openat(rootfd, ".airbotz-distfile-quarantine",
@@ -12885,18 +12885,18 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         !S_ISDIR(quarantine_st.st_mode) || quarantine_st.st_uid != 0 ||
         (quarantine_st.st_mode & 0777) != 0700 ||
         quarantine_st.st_dev != root_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR distfile quarantine is not protected\\n");
+        (void)snprintf(response, response_size, "ERROR distfile quarantine is not protected\n");
         goto out;
     }
     (void)snprintf(quarantine_name, sizeof(quarantine_name),
                    "dist-%ld-%llu-%llu", (long)getpid(), dev, ino);
     if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) == 0 ||
         errno != ENOENT) {
-        (void)snprintf(response, response_size, "ERROR distfile quarantine name collision\\n");
+        (void)snprintf(response, response_size, "ERROR distfile quarantine name collision\n");
         goto out;
     }
     if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move distfile into quarantine\\n");
+        (void)snprintf(response, response_size, "ERROR cannot move distfile into quarantine\n");
         goto out;
     }
     moved = 1;
@@ -12911,10 +12911,10 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
             moved = 0;
             (void)snprintf(response, response_size,
-                "ERROR distfile changed during quarantine; original was restored\\n");
+                "ERROR distfile changed during quarantine; original was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\\n",
+                "ERROR distfile retained in protected quarantine: %s/.airbotz-distfile-quarantine/%s\n",
                 roots[root_index], quarantine_name);
         }
         goto out;
@@ -12922,7 +12922,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined distfile\\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined distfile\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -12932,12 +12932,12 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             goto out;
     }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
-        (void)snprintf(response, response_size, "ERROR verified distfile remains in protected quarantine\\n");
+        (void)snprintf(response, response_size, "ERROR verified distfile remains in protected quarantine\n");
         goto out;
     }
     moved = 0;
     (void)unlinkat(rootfd, ".airbotz-distfile-quarantine", AT_REMOVEDIR);
-    (void)snprintf(response, response_size, "OK DELETED\\n");
+    (void)snprintf(response, response_size, "OK DELETED\n");
     rc = 0;
 out:
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
@@ -12947,10 +12947,10 @@ out:
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                    "ERROR distfile cleanup failed; original was restored\\n");
+                    "ERROR distfile cleanup failed; original was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                "ERROR distfile retained in protected quarantine\\n");
+                "ERROR distfile retained in protected quarantine\n");
         }
     }
     if (quarantinefd >= 0) close(quarantinefd);
