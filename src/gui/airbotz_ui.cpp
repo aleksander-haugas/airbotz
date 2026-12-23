@@ -6888,6 +6888,80 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de temporales de depuración limitado a 5.000 archivos",
                                     "Debug-temporary inventory limited to 5,000 files");
                 }
+                if(selected.contains("vm_diagnostics")) {
+                    // Read-only inventory of explicitly named VM diagnostic logs.
+                    // VM disk images and active VM state are not treated as diagnostics.
+                    QStringList vmDiagnosticRoots={
+                        QStringLiteral("/var/log"),QStringLiteral("/var/tmp")};
+                    const QStringList vmDiagnosticHomeDirs={
+                        QStringLiteral("VirtualBox VMs"),QStringLiteral("VMs"),
+                        QStringLiteral("vms"),QStringLiteral(".bhyve"),
+                        QStringLiteral(".VirtualBox"),QStringLiteral(".config/VirtualBox"),
+                        QStringLiteral(".vmware")};
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:vmDiagnosticHomeDirs) {
+                            const QString candidate=QDir(home).filePath(name);
+                            const QFileInfo candidateInfo(candidate);
+                            if(candidateInfo.isDir() && !candidateInfo.isSymLink())
+                                vmDiagnosticRoots.append(candidate);
+                        }
+                    }
+                    endpwent();
+
+                    const QRegularExpression vmDiagnosticName(
+                        QStringLiteral("^(VBox\\.log(\\.[0-9]+)?|VBoxHardening\\.log|"
+                            "vmware\\.log|vmware-[^/]+\\.log|"
+                            "bhyve[-_.].*\\.(log|out|txt)|"
+                            "qemu[-_.].*\\.(log|out|txt)|"
+                            "virtualbox[-_.].*(log|out|txt)|"
+                            ".*(vm|virtualbox|bhyve|qemu|vmware)[-_. ]?"
+                            "(diagnostic|debug|trace|log)([-_.].*)?)$"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedVmDiagnosticRoots;
+                    QSet<QString> reportedVmDiagnostics;
+                    int scannedVmDiagnosticFiles=0;
+                    for(const QString &root:vmDiagnosticRoots) {
+                        if(scannedVmDiagnosticFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedVmDiagnosticRoots.contains(canonicalRoot))
+                            continue;
+                        scannedVmDiagnosticRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedVmDiagnosticFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !vmDiagnosticName.match(info.fileName()).hasMatch()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedVmDiagnostics.contains(canonical)) continue;
+                            ++scannedVmDiagnosticFiles;
+                            reportedVmDiagnostics.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Registro de diagnóstico de máquina virtual · solo inventario; revisar antes de cualquier acción",
+                                   "Virtual-machine diagnostic log · inventory only; review before any action"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedVmDiagnostics.isEmpty())
+                        skipped<<tr("No se encontraron registros con nombres explícitos de diagnóstico de máquinas virtuales en las ubicaciones conocidas",
+                                    "No explicitly named virtual-machine diagnostic logs were found in known locations");
+                    if(scannedVmDiagnosticFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de diagnósticos de máquinas virtuales limitado a 5.000 archivos",
+                                    "Virtual-machine diagnostic inventory limited to 5,000 files");
+                }
                 if(selected.contains("database_dumps")) {
                     // Read-only inventory of likely database export/dump files.
                     // Search conventional backup/export locations only; never inspect live database directories.
