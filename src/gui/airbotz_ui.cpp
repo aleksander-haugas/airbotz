@@ -9972,23 +9972,9 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             if(kind==QStringLiteral("Ports distfile") ||
                                 kind==QStringLiteral("Distfile de Ports")) {
-                                QLocalSocket socket;
-                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
-                                    .arg(static_cast<qulonglong>(getuid()));
-                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
-                                if(!socket.waitForConnected(1500)) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                const QByteArray request=QByteArray("CLEANUP_DISTFILE_DELETE ")+canonical.toUtf8()+QByteArray("\n");
-                                if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(1500) ||
-                                    !socket.waitForReadyRead(6000)) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                const QByteArray reply=socket.readLine().trimmed();
-                                if(reply=="OK DELETED") ++removed;
-                                else ++skippedCount;
+                                // Keep distfiles inventory-only until deletion is
+                                // bound to the scan-time identity and quarantine.
+                                ++skippedCount;
                                 continue;
                             }
                             if(kind==QStringLiteral("Empty directory") ||
