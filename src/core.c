@@ -12985,7 +12985,6 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
     char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
     char quarantine_name[96], *slash, *base;
     struct stat expected, current, parent_st, tmp_st, quarantine_st;
-    char *end;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
             &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
@@ -13115,6 +13114,8 @@ static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_TMP_DELETE ", 19) == 0)
+        return readonly_cleanup_tmp_delete(request + 19, response, response_size);
     if (request && strncmp(request, "CLEANUP_PORTS_WORK_FSTAT ", 25) == 0)
         return readonly_cleanup_ports_work_fstat(request + 25, response, response_size);
     if (request && strncmp(request, "CLEANUP_PORTS_WORK_DELETE ", 26) == 0)
