@@ -9766,8 +9766,48 @@ class AirBotzDashboard final : public QMainWindow {
                             const QString kind=candidate.kind;
                             if(kind==QStringLiteral("Build cache") ||
     kind==QStringLiteral("Caché de compilación")) {
-    // Direct GUI unlink is disabled pending daemon-side quarantine.
-    ++skippedCount;
+    if(!candidate.identityValid || !info.isFile() || info.isSymLink() ||
+        info.ownerId()!=static_cast<uint>(candidate.ownerUid)) {
+        ++skippedCount;
+        continue;
+    }
+    const QString homeCanonical=QFileInfo(candidate.ownerHome).canonicalFilePath();
+    const QString canonicalPath=info.canonicalFilePath();
+    const QString root1=QDir(homeCanonical).filePath(QStringLiteral(".ccache"));
+    const QString root2=QDir(homeCanonical).filePath(QStringLiteral(".cache/ccache"));
+    if(homeCanonical.isEmpty() || canonicalPath.isEmpty() ||
+        !(canonicalPath.startsWith(root1+QDir::separator()) ||
+          canonicalPath.startsWith(root2+QDir::separator()))) {
+        ++skippedCount;
+        continue;
+    }
+    QLocalSocket socket;
+    const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+        .arg(static_cast<qulonglong>(getuid()));
+    socket.connectToServer(socketPath,QIODevice::ReadWrite);
+    if(!socket.waitForConnected(2000)) {
+        ++skippedCount;
+        daemonErrors<<candidate.path+tr(" (daemon no disponible)"," (daemon unavailable)");
+        continue;
+    }
+    const QByteArray request=QStringLiteral(
+        "CLEANUP_BUILD_CACHE_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+        .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
+        .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
+        .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
+        .arg(candidate.ownerUid).arg(candidate.path).toUtf8();
+    if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(2000) ||
+        !socket.waitForReadyRead(10000)) {
+        ++skippedCount;
+        daemonErrors<<candidate.path+tr(" (sin respuesta del daemon)"," (daemon did not respond)");
+        continue;
+    }
+    const QByteArray reply=socket.readLine().trimmed();
+    if(reply=="OK DELETED") ++removed;
+    else {
+        ++skippedCount;
+        daemonErrors<<candidate.path+QStringLiteral(": ")+QString::fromUtf8(reply);
+    }
     continue;
 }
                             if(kind==QStringLiteral("Application cache") ||
