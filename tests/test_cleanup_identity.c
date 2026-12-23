@@ -488,6 +488,8 @@ test_empty_directory_unlink(void)
         goto out;
     close(childfd);
     childfd = -1;
+    if (fstatat(parentfd, "nonempty", &expected, AT_SYMLINK_NOFOLLOW) != 0)
+        goto out;
     if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "nonempty",
             &expected) == 0) {
         fprintf(stderr, "FAIL: non-empty directory was removed\n");
