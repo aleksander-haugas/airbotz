@@ -9980,7 +9980,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 const bool allowedRoot=
                                     (!distfilesRoot.isEmpty() && canonical.startsWith(distfilesRoot+QDir::separator())) ||
                                     (!varDistfilesRoot.isEmpty() && canonical.startsWith(varDistfilesRoot+QDir::separator()));
-                                if(!candidate.identityValid || candidate.ownerUid!=0 ||
+                                if(!candidate.identityValid ||
                                     canonical!=candidate.path || !allowedRoot ||
                                     !info.isFile() || info.isSymLink()) {
                                     ++skippedCount;
