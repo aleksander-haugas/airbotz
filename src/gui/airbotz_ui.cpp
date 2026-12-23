@@ -6087,6 +6087,44 @@ class AirBotzDashboard final : public QMainWindow {
                                     "No safe Ports tree found at /usr/ports");
                     }
                 }
+                if(selected.contains("logs_active")) {
+                    // Read-only inventory of oversized active system logs.
+                    // Rotated/compressed logs are handled by their own tasks.
+                    const QString logRoot=QStringLiteral("/var/log");
+                    const QFileInfo logRootInfo(logRoot);
+                    const QString canonicalLogRoot=logRootInfo.canonicalFilePath();
+                    if(!logRootInfo.isDir() || logRootInfo.isSymLink() ||
+                        canonicalLogRoot!=logRoot) {
+                        skipped<<tr("No se encontró un directorio /var/log seguro",
+                                    "No safe /var/log directory was found");
+                    } else {
+                        QDirIterator logs(canonicalLogRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::Subdirectories);
+                        const qint64 minimumLogSize=10LL*1024LL*1024LL;
+                        while(logs.hasNext() && candidates.size()<5000) {
+                            const QString path=logs.next();
+                            const QFileInfo info=logs.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                info.size()<minimumLogSize) continue;
+                            const QString name=info.fileName().toLower();
+                            if(name.endsWith(QStringLiteral(".gz")) ||
+                                name.endsWith(QStringLiteral(".bz2")) ||
+                                name.endsWith(QStringLiteral(".xz")) ||
+                                name.endsWith(QStringLiteral(".old")) ||
+                                name.contains(QRegularExpression(QStringLiteral("\\.\\d+$"))))
+                                continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalLogRoot+QDir::separator()))
+                                continue;
+                            candidates.append({canonical,
+                                tr("Log activo grande (solo inventario, %1 bytes)",
+                                   "Oversized active log (inventory only, %1 bytes)").arg(info.size()),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                }
                 if(selected.contains("ports_distfiles")) {
                     const QStringList distfileRoots={
                         QStringLiteral("/usr/ports/distfiles"),
