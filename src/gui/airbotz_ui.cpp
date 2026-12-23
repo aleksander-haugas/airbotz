@@ -6940,6 +6940,66 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron cachés de código en los perfiles conocidos",
                                     "No browser code caches were found in known profiles");
                 }
+                if(selected.contains("browser_service_worker")) {
+                    // Chromium stores service-worker registrations and CacheStorage
+                    // inside each profile's Service Worker directory. Inventory only.
+                    static const char *serviceWorkerBrowsers[]={
+                        ".config/chromium",".config/google-chrome"
+                    };
+                    struct ServiceWorkerHome { QString path; };
+                    QList<ServiceWorkerHome> serviceWorkerHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const ServiceWorkerHome &known:serviceWorkerHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) serviceWorkerHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedServiceWorkerRoots;
+                    for(const ServiceWorkerHome &user:serviceWorkerHomes) {
+                        for(const char *browserRoot:serviceWorkerBrowsers) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browserRoot);
+                            const QFileInfo profileRootInfo(profileRoot);
+                            if(!profileRootInfo.isDir() || profileRootInfo.isSymLink()) continue;
+                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject infoCache=doc.object().value(QStringLiteral("profile")).toObject()
+                                .value(QStringLiteral("info_cache")).toObject();
+                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                const QString profile=QDir(profileRoot).filePath(it.key());
+                                const QFileInfo profileInfo(profile);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                const QString serviceWorkerRoot=QDir(profile).filePath(
+                                    QStringLiteral("Service Worker"));
+                                const QFileInfo serviceInfo(serviceWorkerRoot);
+                                if(!serviceInfo.isDir() || serviceInfo.isSymLink()) continue;
+                                const QString canonical=serviceInfo.canonicalFilePath();
+                                if(canonical.isEmpty() || canonicalProfile.isEmpty() ||
+                                    !canonical.startsWith(canonicalProfile+QDir::separator()) ||
+                                    scannedServiceWorkerRoots.contains(canonical)) continue;
+                                scannedServiceWorkerRoots.insert(canonical);
+                                addTree(canonical,
+                                    tr("Datos de Service Workers (solo inventario)",
+                                       "Service Worker data (inventory only)"),
+                                    false,user.path);
+                            }
+                        }
+                    }
+                    if(scannedServiceWorkerRoots.isEmpty())
+                        skipped<<tr("No se encontraron directorios Service Worker de Chromium o Chrome en los perfiles conocidos",
+                                    "No Chromium or Chrome Service Worker directories were found in known profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
