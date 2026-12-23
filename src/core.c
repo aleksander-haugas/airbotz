@@ -13428,11 +13428,8 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
     }
     moved = 1;
     if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISDIR(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        !airbotz_cleanup_directory_identity_matches_after_move(&current,
+            &expected)) {
         /*
          * Rename may update ctime on the moved inode. The pre-rename
          * comparison checked ctime; after the move, dev/inode/size/uid/mtime
@@ -13495,9 +13492,8 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
             struct stat quarantined_stat;
             if (fstatat(quarantinefd, quarantine_name, &quarantined_stat,
                         AT_SYMLINK_NOFOLLOW) != 0 ||
-                !S_ISDIR(quarantined_stat.st_mode) ||
-                quarantined_stat.st_dev != expected.st_dev ||
-                quarantined_stat.st_ino != expected.st_ino) {
+                !airbotz_cleanup_directory_identity_matches_after_move(
+                    &quarantined_stat, &expected)) {
                 (void)snprintf(response, response_size,
                                "ERROR cannot verify quarantined directory\n");
                 goto out;
