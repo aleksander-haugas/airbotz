@@ -61,6 +61,26 @@ test_quarantine_move(void)
     if (unlinkat(quarantinefd, "collision", 0) != 0)
         goto out;
 
+    if (symlinkat("candidate", sourcefd, "source-link") != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_move_at(sourcefd, "source-link",
+            quarantinefd, "source-link-copy", &expected, NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine move followed a source symlink\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "source-link", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected source symlink was altered\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "source-link-copy", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: source symlink created a quarantine entry\\n");
+        goto out;
+    }
+    if (unlinkat(sourcefd, "source-link", 0) != 0)
+        goto out;
+
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
             quarantinefd, "verified", &expected, &moved) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&moved, &expected)) {
@@ -161,6 +181,7 @@ out:
     if (filefd >= 0) close(filefd);
     if (sourcefd >= 0) {
         (void)unlinkat(sourcefd, "candidate", 0);
+        (void)unlinkat(sourcefd, "source-link", 0);
         close(sourcefd);
     }
     if (quarantinefd >= 0) {
@@ -266,6 +287,6 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move, restore and unlink checks");
+    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move, restore and unlink checks reject symlinks");
     return 0;
 }
