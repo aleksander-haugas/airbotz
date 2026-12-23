@@ -6251,6 +6251,67 @@ class AirBotzDashboard final : public QMainWindow {
                                         "Inventory limited to 5,000 events");
                     }
                 }
+                if(selected.contains("icons_fonts")) {
+                    // Read-only inventory of generated icon-theme and system font caches.
+                    // Theme cache files may be package-owned, so this task never marks them
+                    // as removable candidates.
+                    QSet<QString> scannedVisualCaches;
+                    auto addVisualCache=[&](const QString &path,const QString &allowedRoot,
+                                            const QString &description) {
+                        if(candidates.size()>=5000) return;
+                        const QFileInfo info(path);
+                        if(info.isSymLink() || !info.isFile()) return;
+                        const QString canonical=info.canonicalFilePath();
+                        const QString canonicalRoot=QFileInfo(allowedRoot).canonicalFilePath();
+                        if(canonical.isEmpty() || canonicalRoot.isEmpty() ||
+                            !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                            scannedVisualCaches.contains(canonical)) return;
+                        scannedVisualCaches.insert(canonical);
+                        candidates.append({canonical,
+                            description+tr(" (solo inventario, %1 bytes)",
+                                            " (inventory only, %1 bytes)").arg(info.size()),
+                            info.lastModified(),QString()});
+                    };
+                    const QStringList iconRoots={
+                        QStringLiteral("/usr/local/share/icons"),
+                        QStringLiteral("/usr/share/icons")
+                    };
+                    for(const QString &root:iconRoots) {
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink() ||
+                            rootInfo.canonicalFilePath()!=root) continue;
+                        QDirIterator iconCaches(root,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::Subdirectories);
+                        while(iconCaches.hasNext() && candidates.size()<5000) {
+                            const QString path=iconCaches.next();
+                            if(QFileInfo(path).fileName()!=QStringLiteral("icon-theme.cache"))
+                                continue;
+                            addVisualCache(path,root,
+                                tr("Caché generada de tema de iconos",
+                                   "Generated icon theme cache"));
+                        }
+                    }
+                    const QString fontCacheRoot=QStringLiteral("/var/cache/fontconfig");
+                    const QFileInfo fontRootInfo(fontCacheRoot);
+                    if(fontRootInfo.isDir() && !fontRootInfo.isSymLink() &&
+                        fontRootInfo.canonicalFilePath()==fontCacheRoot) {
+                        QDirIterator fontCaches(fontCacheRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::NoIteratorFlags);
+                        while(fontCaches.hasNext() && candidates.size()<5000) {
+                            const QString path=fontCaches.next();
+                            const QFileInfo info(path);
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            addVisualCache(path,fontCacheRoot,
+                                tr("Caché de fuentes del sistema",
+                                   "System font cache"));
+                        }
+                    }
+                    if(scannedVisualCaches.isEmpty())
+                        skipped<<tr("No se encontraron cachés de iconos o fuentes del sistema en las ubicaciones conocidas",
+                                    "No icon or system font caches were found in known locations");
+                }
                 if(selected.contains("logs_security")) {
                     // Read-only inventory of dedicated authentication, BSM audit and PF logs.
                     // Do not sweep general messages/daemon logs here; they have separate tasks.
