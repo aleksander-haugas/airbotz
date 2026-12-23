@@ -6629,8 +6629,8 @@ class AirBotzDashboard final : public QMainWindow {
                             }
                             if(selected==0) {
                                 usageStatus->setText(tr(
-                                    "%1 archivos de caché pkg identificados por pkg clean -n. fstat no se aplica a estos elementos; no se ha realizado ninguna eliminación.",
-                                    "%1 pkg cache files identified by pkg clean -n. fstat does not apply to these items; nothing was deleted.").arg(pkgManaged));
+                                    "Elementos de caché de pkg identificados por pkg clean -n: %1. fstat no se aplica a estos elementos; no se ha eliminado nada.",
+                                    "pkg cache items identified by pkg clean -n: %1. fstat does not apply to these items; nothing was deleted.").arg(pkgManaged));
                                 return;
                             }
                             usageStatus->setText(tr(
