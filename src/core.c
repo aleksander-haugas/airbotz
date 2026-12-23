@@ -12853,22 +12853,14 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
                 }
                 if (nr == 0)
                     finished = 1;
-                else if (errno == EINTR)
-                    continue;
-                else if (errno != EAGAIN && errno != EWOULDBLOCK) {
-                    read_error = errno;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                         errno != EINTR)
                     finished = 1;
-                }
                 break;
             }
         }
     }
     output[used] = '\0';
-    if (read_error != 0) {
-        errno = read_error;
-        (void)snprintf(response, response_size, "ERROR could not read active-file check result\\n");
-        goto out;
-    }
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
         child = -1;
@@ -13053,14 +13045,22 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
                 }
                 if (nr == 0)
                     finished = 1;
-                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
-                         errno != EINTR)
+                else if (errno == EINTR)
+                    continue;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                    read_error = errno;
                     finished = 1;
+                }
                 break;
             }
         }
     }
     output[used] = '\0';
+    if (read_error != 0) {
+        errno = read_error;
+        (void)snprintf(response, response_size, "ERROR could not read active-file check result\\n");
+        goto out;
+    }
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
         child = -1;
