@@ -7508,6 +7508,63 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("backup_local_old")) {
+                    // Inventory files in conventional backup directories only.
+                    // Age is descriptive; no backup is inferred safe to remove.
+                    QStringList backupRoots={
+                        QStringLiteral("/var/backups"),
+                        QStringLiteral("/backup"),
+                        QStringLiteral("/backups")
+                    };
+                    struct BackupHome { QString path; };
+                    QList<BackupHome> backupHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const BackupHome &known:backupHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) backupHomes.append({home});
+                    }
+                    endpwent();
+                    for(const BackupHome &user:backupHomes) {
+                        backupRoots<<user.path+QStringLiteral("/Backups")
+                                   <<user.path+QStringLiteral("/backups")
+                                   <<user.path+QStringLiteral("/.local/share/backups");
+                    }
+                    QSet<QString> scannedBackups;
+                    int backupFiles=0;
+                    for(const QString &root:backupRoots) {
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty()) continue;
+                        QDirIterator itFiles(canonicalRoot,QDir::Files|QDir::Hidden|
+                            QDir::System|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+                        while(itFiles.hasNext() && candidates.size()<5000) {
+                            const QString path=itFiles.next();
+                            const QFileInfo info(path);
+                            if(!info.isFile() || info.isSymLink()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                scannedBackups.contains(canonical)) continue;
+                            scannedBackups.insert(canonical);
+                            const QString kind=tr("Copia local (solo inventario; no eliminable)",
+                                                   "Local backup (inventory only; not removable)");
+                            candidates.append({canonical,kind,info.lastModified(),QString()});
+                            ++backupFiles;
+                        }
+                        if(candidates.size()>=5000) break;
+                    }
+                    if(backupFiles==0)
+                        skipped<<tr("No se encontraron archivos en directorios convencionales de copias locales",
+                                    "No files were found in conventional local backup directories");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
