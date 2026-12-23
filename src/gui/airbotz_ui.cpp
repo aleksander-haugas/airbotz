@@ -5763,7 +5763,7 @@ class AirBotzDashboard final : public QMainWindow {
                     addTree(QStringLiteral("/tmp"),tr("Directorio vacío","Empty directory"),true);
                 if(selected.contains("thumbnails"))
                     addTree(cleanupHome+QStringLiteral("/.cache/thumbnails"),
-                        tr("Miniaturas regenerables","Regenerable thumbnails"),false);
+                        tr("Miniaturas regenerables","Regenerable thumbnails"),false,cleanupHome);
                 if(selected.contains("app_cache")) {
                     // Only scan well-known, regenerable application cache directories.
                     // Never recurse through the complete ~/.cache tree.
@@ -10113,22 +10113,56 @@ class AirBotzDashboard final : public QMainWindow {
                                 ++skippedCount;
                                 continue;
                             }
-                            // The generic fallback is reserved exclusively for
-                            // the known regenerable-thumbnail cache. Unknown or
-                            // inventory-only candidate kinds must never reach unlink.
-                            if(kind!=QStringLiteral("Regenerable thumbnails") &&
-                                kind!=QStringLiteral("Miniaturas regenerables")) {
-                                ++skippedCount;
+                            if(kind==QStringLiteral("Regenerable thumbnails") ||
+                                kind==QStringLiteral("Miniaturas regenerables")) {
+                                if(!candidate.identityValid || !info.isFile() || info.isSymLink() ||
+                                    info.ownerId()!=static_cast<uint>(candidate.ownerUid)) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                const QString thumbnailHome=QFileInfo(candidate.ownerHome).canonicalFilePath();
+                                const QString thumbnailRoot=QDir(thumbnailHome).filePath(QStringLiteral(".cache/thumbnails"));
+                                const QFileInfo rootInfo(thumbnailRoot);
+                                const QString canonicalThumbnailRoot=rootInfo.canonicalFilePath();
+                                if(thumbnailHome.isEmpty() || rootInfo.isSymLink() || !rootInfo.isDir() ||
+                                    rootInfo.ownerId()!=static_cast<uint>(candidate.ownerUid) ||
+                                    canonicalThumbnailRoot!=thumbnailRoot ||
+                                    !canonical.startsWith(thumbnailRoot+QDir::separator())) {
+                                    ++skippedCount;
+                                    continue;
+                                }
+                                QLocalSocket socket;
+                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+                                    .arg(static_cast<qulonglong>(getuid()));
+                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
+                                if(!socket.waitForConnected(2000)) {
+                                    ++skippedCount;
+                                    daemonErrors<<candidate.path+tr(" (daemon no disponible)"," (daemon unavailable)");
+                                    continue;
+                                }
+                                const QByteArray request=QStringLiteral(
+                                    "CLEANUP_THUMBNAIL_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+                                    .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
+                                    .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
+                                    .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
+                                    .arg(candidate.ownerUid).arg(candidate.path).toUtf8();
+                                if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(2000) ||
+                                    !socket.waitForReadyRead(10000)) {
+                                    ++skippedCount;
+                                    daemonErrors<<candidate.path+tr(" (sin respuesta del daemon)"," (daemon did not respond)");
+                                    continue;
+                                }
+                                const QByteArray reply=socket.readLine().trimmed();
+                                if(reply=="OK DELETED") ++removed;
+                                else {
+                                    ++skippedCount;
+                                    daemonErrors<<candidate.path+QStringLiteral(": ")+QString::fromUtf8(reply);
+                                }
                                 continue;
                             }
-                            const QString thumbnailPrefix=canonicalRoot.endsWith(QDir::separator())?
-                                canonicalRoot:canonicalRoot+QDir::separator();
-                            if(canonicalRoot.isEmpty() || !canonical.startsWith(thumbnailPrefix) ||
-                                !info.isFile() || info.ownerId()!=static_cast<uint>(QFileInfo(cleanupHome).ownerId()) ||
-                                !QFile::remove(candidate.path)) {
-                                ++skippedCount; continue;
-                            }
-                            ++removed;
+                            // Unknown or inventory-only candidate kinds never reach unlink.
+                            ++skippedCount;
+                            continue;
                         }
                         QString summary=tr("Archivos eliminados: %1\\nElementos omitidos: %2",
                             "Files deleted: %1\\nItems skipped: %2").arg(removed).arg(skippedCount);
