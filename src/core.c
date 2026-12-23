@@ -13594,7 +13594,157 @@ out:
 
 
 static int
-handle_readonly_status(const char *request, char *response,
+readonly_cleanup_build_cache_delete(const char *request, char *response,
+                                    size_t response_size)
+{
+    unsigned long long dev, ino, size, uid;
+    long long msec, mnsec, csec, cnsec;
+    int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
+    char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX];
+    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    struct passwd *pw;
+    struct stat expected, st, parentst, tmpst, qst;
+
+    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
+            &dev, &ino, &size, &msec, &mnsec, &csec, &cnsec, &uid, &consumed) != 8 ||
+        consumed <= 0 || !request[consumed] ||
+        strlen(request + consumed) >= sizeof(path) ||
+        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid build-cache cleanup request\n");
+        return -1;
+    }
+    (void)snprintf(path, sizeof(path), "%s", request + consumed);
+    if (uid > (unsigned long long)(uid_t)-1 ||
+        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
+        strlen(pw->pw_dir) >= sizeof(home) ||
+        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        (void)snprintf(response, response_size, "ERROR cannot resolve build-cache owner home\n");
+        return -1;
+    }
+    if (snprintf(cache1, sizeof(cache1), "%s/.ccache", home) >= (int)sizeof(cache1) ||
+        snprintf(cache2, sizeof(cache2), "%s/.cache/ccache", home) >= (int)sizeof(cache2) ||
+        lstat(cache1, &st) == 0 && S_ISLNK(st.st_mode)) {
+        (void)snprintf(response, response_size, "ERROR invalid build-cache root\n");
+        return -1;
+    }
+    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
+        st.st_uid != (uid_t)uid) {
+        (void)snprintf(response, response_size, "ERROR build-cache candidate is not an owned regular file\n");
+        return -1;
+    }
+    expected.st_dev = (dev_t)dev;
+    expected.st_ino = (ino_t)ino;
+    expected.st_size = (off_t)size;
+    expected.st_uid = (uid_t)uid;
+    expected.st_mtim.tv_sec = (time_t)msec;
+    expected.st_mtim.tv_nsec = (long)mnsec;
+    expected.st_ctim.tv_sec = (time_t)csec;
+    expected.st_ctim.tv_nsec = (long)cnsec;
+    if (st.st_dev != expected.st_dev || st.st_ino != expected.st_ino ||
+        st.st_size != expected.st_size || st.st_uid != expected.st_uid ||
+        st.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        st.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        st.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        st.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR build-cache file changed since analysis\n");
+        return -1;
+    }
+    if (!realpath(path, canonical) ||
+        !((strncmp(canonical, cache1, strlen(cache1)) == 0 &&
+           canonical[strlen(cache1)] == '/') ||
+          (strncmp(canonical, cache2, strlen(cache2)) == 0 &&
+           canonical[strlen(cache2)] == '/'))) {
+        (void)snprintf(response, response_size, "ERROR build-cache path is outside approved roots\n");
+        return -1;
+    }
+    (void)snprintf(parent, sizeof(parent), "%s", canonical);
+    slash = strrchr(parent, '/');
+    if (!slash || slash == parent) {
+        (void)snprintf(response, response_size, "ERROR invalid build-cache parent\n");
+        return -1;
+    }
+    *slash = '\0';
+    base = slash + 1;
+    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
+        !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor build-cache parent\n");
+        goto out;
+    }
+    tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (tmpfd < 0 || fstat(tmpfd, &tmpst) != 0 || tmpst.st_uid != 0 ||
+        (tmpst.st_mode & S_ISVTX) == 0 || tmpst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size,
+                       "ERROR protected quarantine is unavailable on the cache filesystem\n");
+        goto out;
+    }
+    if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
+        (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
+        goto out;
+    }
+    qfd = openat(tmpfd, ".airbotz-user-cache-quarantine",
+                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (qfd < 0 || fstat(qfd, &qst) != 0 || qst.st_uid != 0 ||
+        (qst.st_mode & 0777) != 0700 || qst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size, "ERROR user-cache quarantine is not protected\n");
+        goto out;
+    }
+    (void)snprintf(qname, sizeof(qname), "ccache-%ld-%llu-%llu",
+                   (long)getpid(), dev, ino);
+    if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        (void)snprintf(response, response_size, "ERROR user-cache quarantine name collision\n");
+        goto out;
+    }
+    if (renameat(parentfd, base, qfd, qname) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot move build-cache file into quarantine\n");
+        goto out;
+    }
+    moved = 1;
+    if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_dev != expected.st_dev ||
+        st.st_ino != expected.st_ino || st.st_size != expected.st_size ||
+        st.st_uid != expected.st_uid || st.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        st.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size, "ERROR build-cache file changed; original restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR build-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+        }
+        goto out;
+    }
+    if (unlinkat(qfd, qname, 0) != 0) {
+        (void)snprintf(response, response_size, "ERROR verified build-cache file remains in quarantine\n");
+        goto out;
+    }
+    moved = 0;
+    (void)unlinkat(tmpfd, ".airbotz-user-cache-quarantine", AT_REMOVEDIR);
+    (void)snprintf(response, response_size, "OK DELETED\n");
+    rc = 0;
+out:
+    if (moved && qfd >= 0 && parentfd >= 0) {
+        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size, "ERROR cleanup failed; original build-cache file restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR build-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+        }
+    }
+    if (qfd >= 0) close(qfd);
+    if (tmpfd >= 0) close(tmpfd);
+    if (parentfd >= 0) close(parentfd);
+    return rc;
+}
+
+
+static int
+handle_readonly_status(    if (request && strncmp(request, "CLEANUP_BUILD_CACHE_DELETE ", 27) == 0)
+        return readonly_cleanup_build_cache_delete(request + 27, response, response_size);
+const char *request, char *response,
                        size_t response_size, void *context)
 {
     if (request && strncmp(request, "CLEANUP_TMP_EMPTY_DIR_DELETE ", 29) == 0)
