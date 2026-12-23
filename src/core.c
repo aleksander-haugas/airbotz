@@ -12778,7 +12778,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         return -1;
     }
     (void)snprintf(path, sizeof(path), "%s", request + consumed);
-    if (uid != 0 || !realpath(path, canonical) || strcmp(path, canonical) != 0 ||
+    if (!realpath(path, canonical) || strcmp(path, canonical) != 0 ||
         lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
         S_ISLNK(current.st_mode)) {
         (void)snprintf(response, response_size, "ERROR distfile path is not a canonical regular file\n");
