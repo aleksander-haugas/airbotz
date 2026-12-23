@@ -12761,13 +12761,13 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
     if (used > 0 && output[used - 1] != '\n')
         lines++;
     if (lines > 1) {
-        (void)snprintf(response, response_size, "OK BUSY\\n");
+        (void)snprintf(response, response_size, "OK BUSY\n");
         rc = 0;
     } else if (lines == 1 && readonly_cleanup_fstat_header_valid(output)) {
-        (void)snprintf(response, response_size, "OK FREE\\n");
+        (void)snprintf(response, response_size, "OK FREE\n");
         rc = 0;
     } else {
-        (void)snprintf(response, response_size, "ERROR fstat output format is ambiguous\\n");
+        (void)snprintf(response, response_size, "ERROR fstat output format is ambiguous\n");
         goto out;
     }
 out:
@@ -13117,11 +13117,11 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
             lines++;
     }
     if (lines > 1) {
-        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\\n");
+        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\n");
         goto out;
     }
     if (lines != 1 || !readonly_cleanup_fstat_header_valid(output)) {
-        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\\n");
+        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\n");
         goto out;
     }
     rc = 0;
