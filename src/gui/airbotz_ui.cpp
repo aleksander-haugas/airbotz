@@ -7650,6 +7650,119 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron copias con marcadores explícitos de incompletas",
                                     "No backups with explicit incomplete markers were found");
                 }
+                if(selected.contains("backup_removed_apps")) {
+                    // Match package archives in conventional backup folders against
+                    // installed package origins. Only pkg's own archive metadata is trusted.
+                    const QString pkgExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("pkg"),
+                        {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
+                         QStringLiteral("/usr/bin"),QStringLiteral("/usr/local/bin")});
+                    if(pkgExecutable.isEmpty()) {
+                        skipped<<tr("No se encontró pkg; no se pudieron identificar paquetes en copias",
+                                    "pkg was not found; package backups could not be identified");
+                    } else {
+                        QProcess installedQuery;
+                        installedQuery.start(pkgExecutable,{QStringLiteral("query"),QStringLiteral("-a"),
+                                                            QStringLiteral("%o")});
+                        if(!installedQuery.waitForStarted(2000) ||
+                            !installedQuery.waitForFinished(10000) ||
+                            installedQuery.exitStatus()!=QProcess::NormalExit ||
+                            installedQuery.exitCode()!=0) {
+                            installedQuery.kill();
+                            installedQuery.waitForFinished(300);
+                            skipped<<tr("No se pudo consultar la lista de paquetes instalados",
+                                        "Could not query installed package origins");
+                        } else {
+                            QSet<QString> installedOrigins;
+                            const QString installedOutput=QString::fromLocal8Bit(installedQuery.readAllStandardOutput());
+                            for(const QString &origin:installedOutput.split(QLatin1Char('\\n'),Qt::SkipEmptyParts))
+                                if(!origin.trimmed().isEmpty()) installedOrigins.insert(origin.trimmed());
+
+                            QStringList backupRoots={
+                                QStringLiteral("/var/backups"),
+                                QStringLiteral("/backup"),
+                                QStringLiteral("/backups")
+                            };
+                            struct RemovedAppBackupHome { QString path; };
+                            QList<RemovedAppBackupHome> backupHomes;
+                            setpwent();
+                            while(struct passwd *entry=getpwent()) {
+                                if(!entry->pw_dir || !*entry->pw_dir) continue;
+                                const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                                if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                                    home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                                    continue;
+                                bool duplicate=false;
+                                for(const RemovedAppBackupHome &known:backupHomes)
+                                    if(known.path==home) { duplicate=true; break; }
+                                if(!duplicate) backupHomes.append({home});
+                            }
+                            endpwent();
+                            for(const RemovedAppBackupHome &user:backupHomes)
+                                backupRoots<<user.path+QStringLiteral("/Backups")
+                                           <<user.path+QStringLiteral("/backups")
+                                           <<user.path+QStringLiteral("/.local/share/backups");
+
+                            QSet<QString> scannedRoots;
+                            QSet<QString> reportedArchives;
+                            int inspectedArchives=0;
+                            int removedAppCount=0;
+                            bool inspectionLimitReached=false;
+                            for(const QString &root:backupRoots) {
+                                const QFileInfo rootInfo(root);
+                                if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                                const QString canonicalRoot=rootInfo.canonicalFilePath();
+                                if(canonicalRoot.isEmpty() || scannedRoots.contains(canonicalRoot)) continue;
+                                scannedRoots.insert(canonicalRoot);
+                                QDirIterator archives(canonicalRoot,QDir::Files|QDir::Hidden|
+                                    QDir::System|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+                                while(archives.hasNext() && candidates.size()<5000) {
+                                    const QString path=archives.next();
+                                    const QFileInfo info=archives.fileInfo();
+                                    if(!info.isFile() || info.isSymLink() ||
+                                        !info.fileName().toLower().endsWith(QStringLiteral(".pkg"))) continue;
+                                    const QString canonical=info.canonicalFilePath();
+                                    if(canonical.isEmpty() ||
+                                        !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                        reportedArchives.contains(canonical)) continue;
+                                    reportedArchives.insert(canonical);
+                                    if(inspectedArchives>=200) { inspectionLimitReached=true; break; }
+                                    ++inspectedArchives;
+                                    QProcess archiveQuery;
+                                    archiveQuery.start(pkgExecutable,{QStringLiteral("query"),QStringLiteral("-F"),
+                                        canonical,QStringLiteral("%n|%v|%o")});
+                                    if(!archiveQuery.waitForStarted(2000) ||
+                                        !archiveQuery.waitForFinished(5000) ||
+                                        archiveQuery.exitStatus()!=QProcess::NormalExit ||
+                                        archiveQuery.exitCode()!=0) {
+                                        archiveQuery.kill();
+                                        archiveQuery.waitForFinished(300);
+                                        continue;
+                                    }
+                                    const QString metadata=QString::fromLocal8Bit(archiveQuery.readAllStandardOutput()).trimmed();
+                                    const QStringList fields=metadata.split(QLatin1Char('|'));
+                                    if(fields.size()!=3 || fields.at(2).trimmed().isEmpty()) continue;
+                                    const QString origin=fields.at(2).trimmed();
+                                    if(installedOrigins.contains(origin)) continue;
+                                    const QString details=QStringLiteral("%1 | %2 | %3 | %4")
+                                        .arg(fields.at(0).trimmed(),fields.at(1).trimmed(),origin,canonical);
+                                    candidates.append({details,
+                                        tr("Paquete de copia cuyo origen no está instalado (solo inventario; no eliminable)",
+                                           "Backup package whose origin is not installed (inventory only; not removable)"),
+                                        info.lastModified(),QString()});
+                                    ++removedAppCount;
+                                }
+                                if(inspectionLimitReached || candidates.size()>=5000) break;
+                            }
+                            if(removedAppCount==0)
+                                skipped<<tr("No se encontraron archivos .pkg de copias cuyo origen no esté instalado",
+                                            "No backup .pkg archives with an origin absent from installed packages were found");
+                            if(inspectionLimitReached)
+                                skipped<<tr("Se alcanzó el límite de 200 archivos .pkg inspeccionados",
+                                            "The limit of 200 inspected .pkg archives was reached");
+                        }
+                    }
+                }
                 if(selected.contains("old_iso")) {
                     // Read-only inventory of installation and disk images in known locations.
                     // Age is displayed for review; an old image is not assumed disposable.
