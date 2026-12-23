@@ -6828,6 +6828,54 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
                                     "Core-dump inventory limited to 5,000 files");
                 }
+                if(selected.contains("failed_update_logs")) {
+                    // Read-only inventory of update-related log artifacts.
+                    // Do not infer failure from filenames; these are candidates for review only.
+                    const QStringList updateLogRoots={
+                        QStringLiteral("/var/log"),QStringLiteral("/var/db/freebsd-update")};
+                    const QRegularExpression updateLogName(
+                        QStringLiteral(".*(freebsd[-_. ]?update|pkg[-_. ]?(upgrade|update)|"
+                            "(upgrade|update)[-_. ]?(error|failure|failed|log)|"
+                            "(error|failure|failed)[-_. ]?(upgrade|update)).*"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedUpdateRoots;
+                    QSet<QString> reportedUpdateLogs;
+                    int scannedUpdateLogFiles=0;
+                    for(const QString &root:updateLogRoots) {
+                        if(scannedUpdateLogFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedUpdateRoots.contains(canonicalRoot))
+                            continue;
+                        scannedUpdateRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedUpdateLogFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !updateLogName.match(info.fileName()).hasMatch()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedUpdateLogs.contains(canonical)) continue;
+                            ++scannedUpdateLogFiles;
+                            reportedUpdateLogs.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Registro relacionado con actualizaciones · no confirma un fallo; revisar contenido",
+                                   "Update-related log · does not confirm a failure; review contents"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedUpdateLogs.isEmpty())
+                        skipped<<tr("No se encontraron archivos de registro con nombres relacionados con actualizaciones en /var/log ni /var/db/freebsd-update",
+                                    "No update-related log filenames were found in /var/log or /var/db/freebsd-update");
+                    if(scannedUpdateLogFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de registros de actualización limitado a 5.000 archivos",
+                                    "Update-log inventory limited to 5,000 files");
+                }
                 if(selected.contains("service_diagnostics")) {
                     // Read-only inventory of explicitly named service diagnostic artifacts.
                     // Ordinary service logs are not treated as disposable diagnostics.
