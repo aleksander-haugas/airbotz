@@ -6828,6 +6828,71 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
                                     "Core-dump inventory limited to 5,000 files");
                 }
+                if(selected.contains("crash_reports")) {
+                    // Read-only inventory of conventional application crash-report files.
+                    // This intentionally excludes core payloads and kernel dump names.
+                    QStringList crashReportRoots={QStringLiteral("/var/log"),
+                        QStringLiteral("/var/crash")};
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        crashReportRoots.append(home);
+                    }
+                    endpwent();
+
+                    const QRegularExpression crashReportName(
+                        QStringLiteral("^(.*\\.(crash|crashreport|crashlog|stackdump|ips|dmp)|"
+                            "hs_err_pid[0-9]+\\.log|crash[-_].*\\.(txt|log|json)|"
+                            ".*(crashreport|crash-report|crash_report|stacktrace).*\\.(txt|log|json))$"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedCrashRoots;
+                    QSet<QString> reportedCrashReports;
+                    int scannedCrashFiles=0;
+                    for(const QString &root:crashReportRoots) {
+                        if(scannedCrashFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedCrashRoots.contains(canonicalRoot))
+                            continue;
+                        scannedCrashRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedCrashFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !crashReportName.match(info.fileName()).hasMatch()) continue;
+                            const QString lower=info.fileName().toLower();
+                            if(lower==QStringLiteral("core") || lower.startsWith(QStringLiteral("core.")) ||
+                                lower.startsWith(QStringLiteral("vmcore.")) ||
+                                lower.startsWith(QStringLiteral("textdump.tar.")) ||
+                                lower.startsWith(QStringLiteral("core.txt."))) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedCrashReports.contains(canonical)) continue;
+                            ++scannedCrashFiles;
+                            reportedCrashReports.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Informe de fallo de aplicación · solo inventario; revisar contenido y retención",
+                                   "Application crash report · inventory only; review content and retention"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedCrashReports.isEmpty())
+                        skipped<<tr("No se encontraron informes de fallos con nombres reconocidos en /var/log, /var/crash ni en los directorios personales conocidos",
+                                    "No recognized crash-report filenames were found in /var/log, /var/crash or known home directories");
+                    if(scannedCrashFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de informes de fallos limitado a 5.000 archivos",
+                                    "Crash-report inventory limited to 5,000 files");
+                }
                 if(selected.contains("kernel_dumps")) {
                     // FreeBSD kernel crash dumps are conventionally retained in /var/crash.
                     // Inventory only the dump payloads; do not include bounds/minfree/info metadata.
