@@ -5732,6 +5732,7 @@ class AirBotzDashboard final : public QMainWindow {
                         QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDirIterator::Subdirectories);
                     while(it.hasNext() && candidates.size()<5000) {
                         const QString path=it.next();
+                        if(path.contains(QStringLiteral("/.airbotz-distfile-quarantine/"))) continue;
                         const QFileInfo info=it.fileInfo();
                         if(info.isSymLink() || (directories?!info.isDir():!info.isFile())) continue;
                         if(directories && !QDir(path).entryList(
