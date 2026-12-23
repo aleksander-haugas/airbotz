@@ -489,7 +489,10 @@ main(void)
 #undef CHECK_FIELD
 
 
-    original.st_mode = S_IFDIR | 0700;
+    if (stat(".", &original) != 0 || !S_ISDIR(original.st_mode)) {
+        fprintf(stderr, "FAIL: could not obtain directory identity fixture\n");
+        return 1;
+    }
     changed = original;
     if (!airbotz_cleanup_directory_identity_matches_after_move(&changed,
             &original)) {
@@ -502,8 +505,10 @@ main(void)
         fprintf(stderr, "FAIL: replaced quarantined directory identity was accepted\n");
         return 1;
     }
-    changed = original;
-    changed.st_mode = S_IFREG | 0600;
+    if (stat("Makefile", &changed) != 0 || S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: could not obtain regular-file identity fixture\n");
+        return 1;
+    }
     if (airbotz_cleanup_directory_identity_matches_after_move(&changed,
             &original)) {
         fprintf(stderr, "FAIL: non-directory quarantine object was accepted\n");
