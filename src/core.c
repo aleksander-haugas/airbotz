@@ -12926,7 +12926,8 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
                                           response, response_size) != 0)
             goto out;
     }
-    if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd,
+            quarantine_name, &current) != 0) {
         (void)snprintf(response, response_size, "ERROR verified distfile remains in protected quarantine\n");
         goto out;
     }
