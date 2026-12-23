@@ -12897,13 +12897,8 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     parentfd = walkfd;
     walkfd = -1;
     if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        !S_ISREG(current.st_mode) ||
+        !airbotz_cleanup_identity_matches(&current, &expected)) {
         (void)snprintf(response, response_size, "ERROR distfile changed during path validation\n");
         goto out;
     }
@@ -12935,13 +12930,8 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     }
     moved = 1;
     if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        !S_ISREG(current.st_mode) ||
+        !airbotz_cleanup_identity_matches(&current, &expected)) {
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
             errno == ENOENT &&
             renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
