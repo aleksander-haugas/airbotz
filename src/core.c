@@ -13456,11 +13456,16 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         DIR *entries = NULL;
         struct dirent *entry;
+        struct stat opened_dir;
         int empty = 1, read_error = 0;
-        if (dirfd < 0 || (entries = fdopendir(dirfd)) == NULL) {
+        if (dirfd < 0 || fstat(dirfd, &opened_dir) != 0 ||
+            !S_ISDIR(opened_dir.st_mode) ||
+            opened_dir.st_dev != expected.st_dev ||
+            opened_dir.st_ino != expected.st_ino ||
+            (entries = fdopendir(dirfd)) == NULL) {
             if (dirfd >= 0) close(dirfd);
             (void)snprintf(response, response_size,
-                           "ERROR cannot inspect quarantined directory\n");
+                           "ERROR quarantined directory identity could not be verified\n");
             goto out;
         }
         errno = 0;
@@ -13490,7 +13495,9 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
             struct stat quarantined_stat;
             if (fstatat(quarantinefd, quarantine_name, &quarantined_stat,
                         AT_SYMLINK_NOFOLLOW) != 0 ||
-                !S_ISDIR(quarantined_stat.st_mode)) {
+                !S_ISDIR(quarantined_stat.st_mode) ||
+                quarantined_stat.st_dev != expected.st_dev ||
+                quarantined_stat.st_ino != expected.st_ino) {
                 (void)snprintf(response, response_size,
                                "ERROR cannot verify quarantined directory\n");
                 goto out;
