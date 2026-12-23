@@ -6,8 +6,20 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <sys/fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/*
+ * FreeBSD renameat2 with AT_RENAME_NOREPLACE makes destination absence
+ * atomic. Never fall back to renameat: it may replace an existing entry.
+ */
+static inline int
+airbotz_cleanup_rename_noreplace_at(int fromfd, const char *from,
+    int tofd, const char *to)
+{
+    return renameat2(fromfd, from, tofd, to, AT_RENAME_NOREPLACE);
+}
 
 /* A rename may update ctime; verify the stable identity fields afterwards. */
 static inline int
@@ -53,7 +65,7 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)
         return -1;
 
-    if (renameat(sourcefd, source_name, quarantinefd, quarantine_name) != 0)
+    if (airbotz_cleanup_rename_noreplace_at(sourcefd, source_name, quarantinefd, quarantine_name) != 0)
         return -1;
 
     if (fstatat(quarantinefd, quarantine_name, &current,
@@ -62,7 +74,7 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
         if (fstatat(sourcefd, source_name, &destination,
                     AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name,
+            airbotz_cleanup_rename_noreplace_at(quarantinefd, quarantine_name,
                      sourcefd, source_name) == 0)
             return -1;
         return 1;
@@ -101,7 +113,7 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
     if (fstatat(sourcefd, source_name, &destination,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT)
         return -1;
-    if (renameat(quarantinefd, quarantine_name, sourcefd, source_name) != 0)
+    if (airbotz_cleanup_rename_noreplace_at(quarantinefd, quarantine_name, sourcefd, source_name) != 0)
         return -1;
 
     if (fstatat(sourcefd, source_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
@@ -109,7 +121,7 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
         if (fstatat(quarantinefd, quarantine_name, &destination,
                     AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT)
-            (void)renameat(sourcefd, source_name,
+            (void)airbotz_cleanup_rename_noreplace_at(sourcefd, source_name,
                            quarantinefd, quarantine_name);
         return -1;
     }
