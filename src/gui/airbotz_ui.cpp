@@ -7719,6 +7719,46 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron imágenes ISO o de instalación en las ubicaciones conocidas",
                                     "No ISO or installation images were found in known locations");
                 }
+                if(selected.contains("boot_environments")) {
+                    // Read-only FreeBSD boot environment inventory.
+                    // Never activate, mount, rename or destroy an environment here.
+                    const QString bectlExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("bectl"),
+                        {QStringLiteral("/sbin"),QStringLiteral("/usr/sbin"),
+                         QStringLiteral("/bin"),QStringLiteral("/usr/bin")});
+                    if(bectlExecutable.isEmpty()) {
+                        skipped<<tr("No se encontró bectl; no se pudo consultar el inventario de entornos de arranque",
+                                    "bectl was not found; boot environment inventory could not be queried");
+                    } else {
+                        QProcess beList;
+                        beList.start(bectlExecutable,{QStringLiteral("list"),QStringLiteral("-H")});
+                        if(beList.waitForStarted(2000) && beList.waitForFinished(10000) &&
+                            beList.exitStatus()==QProcess::NormalExit && beList.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(beList.readAllStandardOutput());
+                            const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                            int environmentCount=0;
+                            for(const QString &line:lines) {
+                                const QString details=line.trimmed();
+                                if(details.isEmpty() || candidates.size()>=5000) continue;
+                                candidates.append({details,
+                                    tr("Entorno de arranque FreeBSD (solo inventario; no eliminable)",
+                                       "FreeBSD boot environment (inventory only; not removable)"),
+                                    QDateTime(),QString()});
+                                ++environmentCount;
+                            }
+                            if(environmentCount==0)
+                                skipped<<tr("bectl no encontró entornos de arranque",
+                                            "bectl did not find any boot environments");
+                        } else {
+                            beList.kill();
+                            beList.waitForFinished(300);
+                            const QString error=QString::fromLocal8Bit(beList.readAllStandardError()).trimmed();
+                            skipped<<tr("No se pudo consultar bectl list: %1",
+                                        "Could not query bectl list: %1")
+                                .arg(error.isEmpty()?tr("error de ejecución","execution error"):error);
+                        }
+                    }
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
