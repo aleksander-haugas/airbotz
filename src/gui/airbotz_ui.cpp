@@ -7675,7 +7675,7 @@ class AirBotzDashboard final : public QMainWindow {
                         } else {
                             QSet<QString> installedOrigins;
                             const QString installedOutput=QString::fromLocal8Bit(installedQuery.readAllStandardOutput());
-                            for(const QString &origin:installedOutput.split(QLatin1Char('\\n'),Qt::SkipEmptyParts))
+                            for(const QString &origin:installedOutput.split(QLatin1Char('\n'),Qt::SkipEmptyParts))
                                 if(!origin.trimmed().isEmpty()) installedOrigins.insert(origin.trimmed());
 
                             QStringList backupRoots={
