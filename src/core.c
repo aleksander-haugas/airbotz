@@ -12753,77 +12753,11 @@ static int
 readonly_cleanup_distfile_delete(const char *path, char *response,
                                  size_t response_size)
 {
-    struct stat st, opened_st, named_st, parent_st;
-    char canonical[PATH_MAX], parent[PATH_MAX], *slash, *base;
-    char check[128];
-    int dirfd = -1, fd = -1, rc = -1;
-
-    if (!path || !*path || strlen(path) >= PATH_MAX ||
-        strchr(path, '\n') || strchr(path, '\r')) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
-        return -1;
-    }
-    if (readonly_cleanup_distfile_fstat(path, check, sizeof(check)) != 0 ||
-        strncmp(check, "OK FREE", 7) != 0) {
-        (void)snprintf(response, response_size, "ERROR distfile is busy or failed validation\n");
-        return -1;
-    }
-    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
-        S_ISLNK(st.st_mode) || !realpath(path, canonical)) {
-        (void)snprintf(response, response_size, "ERROR distfile changed before deletion\n");
-        return -1;
-    }
-    if (strlen(canonical) >= sizeof(parent)) return -1;
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    dirfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dirfd < 0 || fstat(dirfd, &parent_st) != 0 ||
-        !S_ISDIR(parent_st.st_mode) || parent_st.st_uid != 0 ||
-        (parent_st.st_mode & 0022) != 0) {
-        (void)snprintf(response, response_size,
-            "ERROR distfile directory must be root-owned and not group/world writable\n");
-        goto out;
-    }
-    fd = openat(dirfd, base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0 || fstat(fd, &opened_st) != 0 ||
-        !S_ISREG(opened_st.st_mode) ||
-        opened_st.st_dev != st.st_dev || opened_st.st_ino != st.st_ino ||
-        opened_st.st_size != st.st_size ||
-        opened_st.st_mtim.tv_sec != st.st_mtim.tv_sec ||
-        opened_st.st_mtim.tv_nsec != st.st_mtim.tv_nsec ||
-        opened_st.st_ctim.tv_sec != st.st_ctim.tv_sec ||
-        opened_st.st_ctim.tv_nsec != st.st_ctim.tv_nsec ||
-        fstatat(dirfd, base, &named_st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(named_st.st_mode) || S_ISLNK(named_st.st_mode) ||
-        named_st.st_dev != opened_st.st_dev ||
-        named_st.st_ino != opened_st.st_ino ||
-        named_st.st_size != opened_st.st_size ||
-        named_st.st_mtim.tv_sec != opened_st.st_mtim.tv_sec ||
-        named_st.st_mtim.tv_nsec != opened_st.st_mtim.tv_nsec ||
-        named_st.st_ctim.tv_sec != opened_st.st_ctim.tv_sec ||
-        named_st.st_ctim.tv_nsec != opened_st.st_ctim.tv_nsec) {
-        (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\n");
-        goto out;
-    }
-    if (unlinkat(dirfd, base, 0) != 0) {
-        (void)snprintf(response, response_size, "ERROR could not remove distfile\n");
-        goto out;
-    }
-    (void)snprintf(response, response_size, "OK DELETED\n");
-    rc = 0;
-out:
-    if (fd >= 0) close(fd);
-    if (dirfd >= 0) close(dirfd);
-    return rc;
+    (void)path;
+    (void)snprintf(response, response_size,
+        "ERROR distfile deletion is disabled pending identity-bound quarantine\\n");
+    return -1;
 }
-
-
 
 static int
 readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
