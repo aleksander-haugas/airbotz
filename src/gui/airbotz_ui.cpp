@@ -6162,6 +6162,45 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("logs_pkg")) {
+                    // Read-only inventory of dedicated pkg transaction logs.
+                    const QString logRoot=QStringLiteral("/var/log");
+                    const QFileInfo logRootInfo(logRoot);
+                    const QString canonicalLogRoot=logRootInfo.canonicalFilePath();
+                    if(!logRootInfo.isDir() || logRootInfo.isSymLink() ||
+                        canonicalLogRoot!=logRoot) {
+                        skipped<<tr("No se encontró un directorio /var/log seguro",
+                                    "No safe /var/log directory was found");
+                    } else {
+                        const QRegularExpression pkgLogName(
+                            QStringLiteral("^pkg(?:\\.log)?(?:[._-].*)?$"),
+                            QRegularExpression::CaseInsensitiveOption);
+                        QDirIterator logs(canonicalLogRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::Subdirectories);
+                        QSet<QString> scannedPkgLogs;
+                        while(logs.hasNext() && candidates.size()<5000) {
+                            const QString path=logs.next();
+                            const QFileInfo info=logs.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalLogRoot+QDir::separator()))
+                                continue;
+                            const QString relative=QDir(canonicalLogRoot).relativeFilePath(canonical);
+                            const QString lowerRelative=relative.toLower();
+                            const bool inPkgLogDir=lowerRelative.startsWith(QStringLiteral("pkg/"));
+                            const bool namedPkgLog=pkgLogName.match(info.fileName()).hasMatch();
+                            if((!inPkgLogDir && !namedPkgLog) ||
+                                scannedPkgLogs.contains(canonical)) continue;
+                            scannedPkgLogs.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Registro de transacciones pkg (solo inventario, %1 bytes)",
+                                   "pkg transaction log (inventory only, %1 bytes)").arg(info.size()),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                }
                 if(selected.contains("logs_periodic")) {
                     // Read-only inventory of FreeBSD periodic report files.
                     const QString logRoot=QStringLiteral("/var/log");
