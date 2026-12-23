@@ -13147,10 +13147,10 @@ out:
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original directory was restored\n");
+                               "ERROR cleanup failed; original file was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
                            quarantine_name);
         }
     }
