@@ -63,7 +63,7 @@ test_quarantine_move(void)
 
     if (airbotz_cleanup_quarantine_move_at(sourcefd, "candidate",
             quarantinefd, "verified", &expected, &moved) != 0 ||
-        !airbotz_cleanup_identity_matches(&moved, &expected)) {
+        !airbotz_cleanup_identity_matches_after_rename(&moved, &expected)) {
         fprintf(stderr, "FAIL: verified file was not moved into quarantine\n");
         goto out;
     }
@@ -74,7 +74,7 @@ test_quarantine_move(void)
     }
     if (fstatat(quarantinefd, "verified", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 ||
-        !airbotz_cleanup_identity_matches(&changed, &expected)) {
+        !airbotz_cleanup_identity_matches_after_rename(&changed, &expected)) {
         fprintf(stderr, "FAIL: quarantined file identity changed\n");
         goto out;
     }
