@@ -12634,8 +12634,7 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
                 !realpath(roots[i], root))
                 continue;
             root_len = strlen(root);
-            if (strncmp(canonical, root, root_len) == 0 &&
-                canonical[root_len] == '/') {
+            if (airbotz_cleanup_path_beneath_root(canonical, root)) {
                 allowed = 1;
                 break;
             }
@@ -12820,7 +12819,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             continue;
         n = strlen(root);
         if (strcmp(root, roots[i]) == 0 &&
-            strncmp(canonical, root, n) == 0 && canonical[n] == '/') {
+            airbotz_cleanup_path_beneath_root(canonical, root)) {
             root_index = i;
             root_len = n;
             break;
