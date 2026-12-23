@@ -6235,9 +6235,9 @@ class AirBotzDashboard final : public QMainWindow {
                             pkgQuery.exitStatus()==QProcess::NormalExit && pkgQuery.exitCode()==0) {
                             const QString output=QString::fromLocal8Bit(pkgQuery.readAllStandardOutput());
                             int foundLocalPackages=0;
-                            const QStringList packageLines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                            const QStringList packageLines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
                             for(const QString &line:packageLines) {
-                                const QStringList fields=line.split(QLatin1Char('\\t'));
+                                const QStringList fields=line.split(QLatin1Char('\t'));
                                 if(fields.size()<5 || fields.at(3).trimmed()!=QStringLiteral("unknown-repository"))
                                     continue;
                                 if(candidates.size()>=5000) break;
