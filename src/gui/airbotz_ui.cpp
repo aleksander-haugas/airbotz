@@ -6828,6 +6828,41 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
                                     "Core-dump inventory limited to 5,000 files");
                 }
+                if(selected.contains("kernel_dumps")) {
+                    // FreeBSD kernel crash dumps are conventionally retained in /var/crash.
+                    // Inventory only the dump payloads; do not include bounds/minfree/info metadata.
+                    const QString crashPath=QStringLiteral("/var/crash");
+                    const QFileInfo crashInfo(crashPath);
+                    const QString canonicalCrash=crashInfo.canonicalFilePath();
+                    QSet<QString> reportedKernelDumps;
+                    if(crashInfo.isDir() && !crashInfo.isSymLink() &&
+                        canonicalCrash==crashPath) {
+                        const QRegularExpression dumpName(
+                            QStringLiteral("^(vmcore\\.[0-9]+|textdump\\.tar\\.[0-9]+|core\\.txt\\.[0-9]+)$"));
+                        const QFileInfoList dumpFiles=QDir(canonicalCrash).entryInfoList(
+                            QDir::Files|QDir::Hidden|QDir::System,QDir::Name);
+                        for(const QFileInfo &info:dumpFiles) {
+                            if(candidates.size()>=5000) break;
+                            if(info.isSymLink() || !info.isFile() ||
+                                !dumpName.match(info.fileName()).hasMatch()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalCrash+QDir::separator()) ||
+                                reportedKernelDumps.contains(canonical)) continue;
+                            reportedKernelDumps.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Volcado del kernel de FreeBSD · solo inventario; requiere revisión manual",
+                                   "FreeBSD kernel dump · inventory only; requires manual review"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedKernelDumps.isEmpty())
+                        skipped<<tr("No se encontraron volcados vmcore, textdump o core.txt en /var/crash",
+                                    "No vmcore, textdump or core.txt dumps were found in /var/crash");
+                    if(candidates.size()>=5000)
+                        skipped<<tr("Inventario de volcados del kernel limitado a 5.000 archivos",
+                                    "Kernel-dump inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
