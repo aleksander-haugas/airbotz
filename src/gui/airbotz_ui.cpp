@@ -9812,8 +9812,66 @@ class AirBotzDashboard final : public QMainWindow {
 }
                             if(kind==QStringLiteral("Application cache") ||
     kind==QStringLiteral("Caché de aplicación")) {
-    // Direct GUI unlink is disabled pending daemon-side quarantine.
-    ++skippedCount;
+    if(!candidate.identityValid || !info.isFile() || info.isSymLink() ||
+        info.ownerId()!=static_cast<uint>(candidate.ownerUid)) {
+        ++skippedCount;
+        continue;
+    }
+    const QString homeCanonical=QFileInfo(candidate.ownerHome).canonicalFilePath();
+    const QString canonicalPath=info.canonicalFilePath();
+    const QString cacheParent=QDir(homeCanonical).filePath(QStringLiteral(".cache"));
+    const QStringList allowedNames={
+        QStringLiteral("fontconfig"),QStringLiteral("mesa_shader_cache"),
+        QStringLiteral("mesa_shader_cache_db"),QStringLiteral("gstreamer-1.0"),
+        QStringLiteral("qtshadercache")
+    };
+    bool allowed=false;
+    if(!homeCanonical.isEmpty() && !canonicalPath.isEmpty() &&
+        QFileInfo(cacheParent).isDir() && !QFileInfo(cacheParent).isSymLink() &&
+        QFileInfo(cacheParent).ownerId()==static_cast<uint>(candidate.ownerUid)) {
+        for(const QString &name:allowedNames) {
+            const QString root=QDir(cacheParent).filePath(name);
+            const QFileInfo rootInfo(root);
+            const QString canonicalRoot=rootInfo.canonicalFilePath();
+            if(rootInfo.isDir() && !rootInfo.isSymLink() &&
+                rootInfo.ownerId()==static_cast<uint>(candidate.ownerUid) &&
+                canonicalRoot==root && canonicalPath.startsWith(root+QDir::separator())) {
+                allowed=true;
+                break;
+            }
+        }
+    }
+    if(!allowed) {
+        ++skippedCount;
+        continue;
+    }
+    QLocalSocket socket;
+    const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
+        .arg(static_cast<qulonglong>(getuid()));
+    socket.connectToServer(socketPath,QIODevice::ReadWrite);
+    if(!socket.waitForConnected(2000)) {
+        ++skippedCount;
+        daemonErrors<<candidate.path+tr(" (daemon no disponible)"," (daemon unavailable)");
+        continue;
+    }
+    const QByteArray request=QStringLiteral(
+        "CLEANUP_APPLICATION_CACHE_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+        .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
+        .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
+        .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
+        .arg(candidate.ownerUid).arg(candidate.path).toUtf8();
+    if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(2000) ||
+        !socket.waitForReadyRead(10000)) {
+        ++skippedCount;
+        daemonErrors<<candidate.path+tr(" (sin respuesta del daemon)"," (daemon did not respond)");
+        continue;
+    }
+    const QByteArray reply=socket.readLine().trimmed();
+    if(reply=="OK DELETED") ++removed;
+    else {
+        ++skippedCount;
+        daemonErrors<<candidate.path+QStringLiteral(": ")+QString::fromUtf8(reply);
+    }
     continue;
 }
                             if(kind==QStringLiteral("Browser HTTP cache") ||
