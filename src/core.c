@@ -13122,7 +13122,7 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
             errno == ENOENT)
             (void)renameat(quarantinefd, quarantine_name, parentfd, base);
         (void)snprintf(response, response_size,
-                       "ERROR quarantined object did not match analyzed file; not deleted\n");
+                       "ERROR quarantined directory did not match analyzed directory; not deleted\n");
         goto out;
     }
     if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
@@ -13147,10 +13147,10 @@ out:
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; original file was restored\n");
+                               "ERROR cleanup failed; original directory was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           "ERROR directory retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
                            quarantine_name);
         }
     }
@@ -13194,7 +13194,7 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
     }
     if (lstat(path, &current) != 0 || !S_ISDIR(current.st_mode) ||
         S_ISLNK(current.st_mode)) {
-        (void)snprintf(response, response_size, "ERROR temporary directory is not a regular file\n");
+        (void)snprintf(response, response_size, "ERROR temporary directory is not a directory\n");
         return -1;
     }
     expected.st_dev = (dev_t)dev;
