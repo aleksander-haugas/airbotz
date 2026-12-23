@@ -13141,8 +13141,17 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
 out:
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT)
-            (void)renameat(quarantinefd, quarantine_name, parentfd, base);
+            errno == ENOENT &&
+            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+            moved = 0;
+            if (rc != 0)
+                (void)snprintf(response, response_size,
+                               "ERROR cleanup failed; original file was restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                           "ERROR file retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           quarantine_name);
+        }
     }
     if (quarantinefd >= 0) close(quarantinefd);
     if (walkfd >= 0) close(walkfd);
@@ -13318,8 +13327,17 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
 out:
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT)
-            (void)renameat(quarantinefd, quarantine_name, parentfd, base);
+            errno == ENOENT &&
+            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+            moved = 0;
+            if (rc != 0)
+                (void)snprintf(response, response_size,
+                               "ERROR cleanup failed; recovery file was restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
+                           quarantine_name);
+        }
     }
     if (quarantinefd >= 0) close(quarantinefd);
     if (walkfd >= 0) close(walkfd);
