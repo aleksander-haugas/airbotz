@@ -6008,6 +6008,113 @@ class AirBotzDashboard final : public QMainWindow {
                                     "No safe pkg cache found at /var/cache/pkg");
                     }
                 }
+                if(selected.contains("duplicate_sha")) {
+                    // Read-only duplicate inventory in conventional user data and backup roots.
+                    // Hash only regular files, group by size first, and bound traversal and I/O.
+                    struct DuplicateRoot { QString path; QString ownerHome; };
+                    QList<DuplicateRoot> duplicateRoots;
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Pictures"),QStringLiteral("Imágenes"),
+                        QStringLiteral("Videos"),QStringLiteral("Vídeos"),
+                        QStringLiteral("Music"),QStringLiteral("Música"),
+                        QStringLiteral("Backups"),QStringLiteral("backups")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            duplicateRoots.append({QDir(home).filePath(name),home});
+                        duplicateRoots.append({QDir(home).filePath(
+                            QStringLiteral(".local/share/backups")),home});
+                    }
+                    endpwent();
+                    duplicateRoots.append({QStringLiteral("/var/backups"),QString()});
+                    duplicateRoots.append({QStringLiteral("/backup"),QString()});
+                    duplicateRoots.append({QStringLiteral("/backups"),QString()});
+
+                    QSet<QString> scannedDuplicateRoots;
+                    QMap<qint64,QStringList> sameSize;
+                    int scannedDuplicateFiles=0;
+                    for(const DuplicateRoot &root:duplicateRoots) {
+                        if(scannedDuplicateFiles>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedDuplicateRoots.contains(canonicalRoot))
+                            continue;
+                        scannedDuplicateRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedDuplicateFiles<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() || info.size()<=0) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator())) continue;
+                            sameSize[info.size()].append(canonical);
+                            ++scannedDuplicateFiles;
+                        }
+                    }
+                    qint64 hashedBytes=0;
+                    int duplicateGroups=0;
+                    for(auto group=sameSize.cbegin();group!=sameSize.cend();++group) {
+                        if(group.value().size()<2) continue;
+                        QHash<QByteArray,QStringList> byHash;
+                        for(const QString &path:group.value()) {
+                            const QFileInfo before(path);
+                            if(before.isSymLink() || !before.isFile() ||
+                                before.size()!=group.key() ||
+                                hashedBytes+before.size()>qint64(2)*1024*1024*1024)
+                                continue;
+                            QFile file(path);
+                            if(!file.open(QIODevice::ReadOnly)) continue;
+                            QCryptographicHash hash(QCryptographicHash::Sha256);
+                            bool readOk=true;
+                            while(!file.atEnd()) {
+                                const QByteArray chunk=file.read(1024*1024);
+                                if(chunk.isEmpty() && file.error()!=QFile::NoError) {
+                                    readOk=false;
+                                    break;
+                                }
+                                hash.addData(chunk);
+                            }
+                            const QFileInfo after(path);
+                            if(!readOk || after.isSymLink() || !after.isFile() ||
+                                after.size()!=before.size()) continue;
+                            hashedBytes+=before.size();
+                            byHash[hash.result()].append(path);
+                        }
+                        for(auto duplicate=byHash.cbegin();duplicate!=byHash.cend();++duplicate) {
+                            if(duplicate.value().size()<2) continue;
+                            ++duplicateGroups;
+                            for(const QString &path:duplicate.value()) {
+                                if(candidates.size()>=5000) break;
+                                const QFileInfo info(path);
+                                candidates.append({path,
+                                    tr("Archivo idéntico · grupo %1 · SHA-256 · solo inventario")
+                                       .arg(duplicateGroups),
+                                    info.lastModified(),QString()});
+                            }
+                        }
+                        if(hashedBytes>=qint64(2)*1024*1024*1024 ||
+                            candidates.size()>=5000) break;
+                    }
+                    if(duplicateGroups==0)
+                        skipped<<tr("No se encontraron archivos idénticos en las ubicaciones conocidas o se alcanzó el límite de análisis",
+                                    "No identical files were found in known locations or the scan limit was reached");
+                    if(scannedDuplicateFiles>=5000 || hashedBytes>=qint64(2)*1024*1024*1024)
+                        skipped<<tr("Análisis de duplicados limitado a 5.000 archivos y 2 GiB leídos",
+                                    "Duplicate scan limited to 5,000 files and 2 GiB read");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
