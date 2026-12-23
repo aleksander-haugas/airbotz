@@ -504,7 +504,7 @@ test_empty_directory_unlink(void)
 
     if (mkdirat(parentfd, "stale", 0700) != 0 ||
         fstatat(parentfd, "stale", &expected, AT_SYMLINK_NOFOLLOW) != 0 ||
-        unlinkat(parentfd, "stale", AT_REMOVEDIR) != 0 ||
+        renameat(parentfd, "stale", parentfd, "stale-original") != 0 ||
         mkdirat(parentfd, "stale", 0700) != 0)
         goto out;
     if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "stale",
@@ -539,6 +539,7 @@ out:
         (void)unlinkat(parentfd, "nonempty/child", 0);
         (void)unlinkat(parentfd, "nonempty", AT_REMOVEDIR);
         (void)unlinkat(parentfd, "stale", AT_REMOVEDIR);
+        (void)unlinkat(parentfd, "stale-original", AT_REMOVEDIR);
         (void)unlinkat(parentfd, "empty", AT_REMOVEDIR);
         (void)unlinkat(parentfd, "link", 0);
         close(parentfd);
