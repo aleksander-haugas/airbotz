@@ -45,6 +45,7 @@
 #include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
 #include "rc_dependencies_scan.h"
+#include "cleanup_identity.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -12826,12 +12827,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     expected.st_mtim.tv_nsec = (long)mtime_nsec;
     expected.st_ctim.tv_sec = (time_t)ctime_sec;
     expected.st_ctim.tv_nsec = (long)ctime_nsec;
-    if (current.st_dev != expected.st_dev || current.st_ino != expected.st_ino ||
-        current.st_size != expected.st_size || current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+    if (!airbotz_cleanup_identity_matches(&current, &expected)) {
         (void)snprintf(response, response_size, "ERROR distfile changed since analysis\n");
         return -1;
     }
