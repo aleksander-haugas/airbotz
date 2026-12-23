@@ -51,6 +51,25 @@ main(void)
 
 #undef CHECK_FIELD
 
-    puts("PASS: cleanup identity accepts exact snapshots and rejects changes to every identity field");
+
+    if (airbotz_cleanup_fstat_output_state(
+            "USER     CMD          PID FD MOUNT INUM MODE\\n") != 0) {
+        fprintf(stderr, "FAIL: valid fstat header was not classified free\\n");
+        return 1;
+    }
+    if (airbotz_cleanup_fstat_output_state(
+            "USER     CMD          PID FD MOUNT INUM MODE\\n"
+            "root     pkg          123 wd /usr 456 drwx\\n") != 1) {
+        fprintf(stderr, "FAIL: fstat row was not classified busy\\n");
+        return 1;
+    }
+    if (airbotz_cleanup_fstat_output_state("") != -1 ||
+        airbotz_cleanup_fstat_output_state("permission denied\\n") != -1 ||
+        airbotz_cleanup_fstat_output_state("USER CMD PID\\n") != -1) {
+        fprintf(stderr, "FAIL: ambiguous fstat output was not rejected\\n");
+        return 1;
+    }
+
+    puts("PASS: cleanup identity and fstat output classification reject changed or ambiguous snapshots");
     return 0;
 }
