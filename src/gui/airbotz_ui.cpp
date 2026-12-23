@@ -7336,8 +7336,8 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(!workInfo.isDir() || workInfo.isSymLink() || canonicalWork.isEmpty() ||
                                     !canonicalWork.startsWith(portsPrefix)) continue;
                                 candidates.append({canonicalWork,
-                                    tr("Directorio work de Ports",
-                                       "Ports work directory"),
+                                    tr("Directorio work de Ports (solo inventario)",
+                                       "Ports work directory (inventory only)"),
                                     workInfo.lastModified(),QString()});
                             }
                             if(candidates.size()>=5000) break;
