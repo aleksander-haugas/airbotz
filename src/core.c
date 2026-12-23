@@ -12976,6 +12976,133 @@ out:
 }
 
 
+
+static int
+readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
+                              char *response, size_t response_size)
+{
+    int pipefd[2] = { -1, -1 }, status = 0, lines = 0, rc = -1;
+    pid_t child = -1;
+    char output[8192];
+    size_t used = 0;
+    struct stat after;
+
+    if (!path || !expected || strlen(path) >= PATH_MAX ||
+        strchr(path, '\\n') || strchr(path, '\\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid active-file check path\\n");
+        return -1;
+    }
+    if (pipe(pipefd) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot start active-file check\\n");
+        return -1;
+    }
+    child = fork();
+    if (child < 0) {
+        (void)snprintf(response, response_size, "ERROR cannot start active-file check\\n");
+        goto out;
+    }
+    if (child == 0) {
+        (void)close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0)
+            _exit(126);
+        (void)close(pipefd[1]);
+        execl("/usr/bin/fstat", "fstat", "-m", path, (char *)NULL);
+        _exit(127);
+    }
+    (void)close(pipefd[1]);
+    pipefd[1] = -1;
+    {
+        int flags = fcntl(pipefd[0], F_GETFL, 0);
+        if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+            (void)snprintf(response, response_size, "ERROR cannot monitor active-file check\\n");
+            goto out;
+        }
+    }
+    {
+        struct pollfd pfd;
+        int finished = 0;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        while (!finished) {
+            int pr = poll(&pfd, 1, 5000);
+            if (pr < 0 && errno == EINTR)
+                continue;
+            if (pr <= 0) {
+                (void)snprintf(response, response_size, "ERROR active-file check timed out\\n");
+                goto out;
+            }
+            for (;;) {
+                ssize_t nr = read(pipefd[0], output + used,
+                                  sizeof(output) - used - 1U);
+                if (nr > 0) {
+                    used += (size_t)nr;
+                    if (used >= sizeof(output) - 1U) {
+                        (void)snprintf(response, response_size, "ERROR active-file check output exceeded limit\\n");
+                        goto out;
+                    }
+                    continue;
+                }
+                if (nr == 0)
+                    finished = 1;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                         errno != EINTR)
+                    finished = 1;
+                break;
+            }
+        }
+    }
+    output[used] = '\\0';
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        child = -1;
+        (void)snprintf(response, response_size, "ERROR active-file check failed\\n");
+        goto out;
+    }
+    child = -1;
+    if (used == 0) {
+        (void)snprintf(response, response_size, "ERROR active-file check returned no data\\n");
+        goto out;
+    }
+    if (lstat(path, &after) != 0 || !S_ISREG(after.st_mode) ||
+        S_ISLNK(after.st_mode) || after.st_dev != expected->st_dev ||
+        after.st_ino != expected->st_ino || after.st_size != expected->st_size ||
+        after.st_uid != expected->st_uid ||
+        after.st_mtim.tv_sec != expected->st_mtim.tv_sec ||
+        after.st_mtim.tv_nsec != expected->st_mtim.tv_nsec ||
+        after.st_ctim.tv_sec != expected->st_ctim.tv_sec ||
+        after.st_ctim.tv_nsec != expected->st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR file changed during active-file check\\n");
+        goto out;
+    }
+    {
+        size_t i;
+        for (i = 0; i < used; i++)
+            if (output[i] == '\\n')
+                lines++;
+        if (used > 0 && output[used - 1] != '\\n')
+            lines++;
+    }
+    if (lines > 1) {
+        (void)snprintf(response, response_size, "ERROR file is currently in use; it was not deleted\\n");
+        goto out;
+    }
+    if (lines != 1) {
+        (void)snprintf(response, response_size, "ERROR active-file check result is ambiguous\\n");
+        goto out;
+    }
+    rc = 0;
+out:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+    }
+    if (pipefd[0] >= 0) close(pipefd[0]);
+    if (pipefd[1] >= 0) close(pipefd[1]);
+    return rc;
+}
+
+
 static int
 readonly_cleanup_tmp_delete(const char *request, char *response,
                             size_t response_size)
@@ -13087,6 +13214,8 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(path, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
         goto out;
@@ -13531,6 +13660,8 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor recovery parent\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(path, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-recovery-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
         goto out;
@@ -13768,6 +13899,8 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
         goto out;
@@ -13932,6 +14065,8 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
         goto out;
@@ -14109,6 +14244,8 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
         goto out;
@@ -14273,6 +14410,8 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
+    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+        goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
         goto out;
