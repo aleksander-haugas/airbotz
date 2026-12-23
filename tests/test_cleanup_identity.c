@@ -63,6 +63,23 @@ main(void)
         fprintf(stderr, "FAIL: fstat row was not classified busy\n");
         return 1;
     }
+    if (!airbotz_cleanup_path_beneath_root(
+            "/tmp/distfiles/pkg.txz", "/tmp/distfiles") ||
+        !airbotz_cleanup_path_beneath_root(
+            "/tmp/distfiles/category/pkg.txz", "/tmp/distfiles") ||
+        airbotz_cleanup_path_beneath_root(
+            "/tmp/distfiles", "/tmp/distfiles") ||
+        airbotz_cleanup_path_beneath_root(
+            "/tmp/distfiles-old/pkg.txz", "/tmp/distfiles") ||
+        airbotz_cleanup_path_beneath_root(
+            "/tmp/distfiles/pkg.txz", "/tmp/distfiles-old") ||
+        airbotz_cleanup_path_beneath_root(
+            "tmp/distfiles/pkg.txz", "/tmp/distfiles") ||
+        airbotz_cleanup_path_beneath_root(NULL, "/tmp/distfiles")) {
+        fprintf(stderr, "FAIL: approved-root path boundary validation failed\\n");
+        return 1;
+    }
+
     if (airbotz_cleanup_fstat_output_state("") != -1 ||
         airbotz_cleanup_fstat_output_state("permission denied\n") != -1 ||
         airbotz_cleanup_fstat_output_state("USER CMD PID\n") != -1) {
@@ -70,6 +87,6 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity and fstat output classification reject changed or ambiguous snapshots");
+    puts("PASS: cleanup identity, approved-root boundaries and fstat output classification reject unsafe or ambiguous snapshots");
     return 0;
 }
