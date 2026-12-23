@@ -451,10 +451,109 @@ expect_mismatch(const char *field, struct stat *changed,
     return 0;
 }
 
+
+static int
+test_empty_directory_unlink(void)
+{
+    char root[] = "/tmp/airbotz-empty-dir.XXXXXX";
+    int parentfd = -1, childfd = -1, rc = -1;
+    struct stat expected, changed;
+
+    if (!mkdtemp(root))
+        return -1;
+    parentfd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (parentfd < 0)
+        goto out;
+
+    if (mkdirat(parentfd, "empty", 0700) != 0 ||
+        fstatat(parentfd, "empty", &expected, AT_SYMLINK_NOFOLLOW) != 0)
+        goto out;
+    if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "empty",
+            &expected) != 0) {
+        fprintf(stderr, "FAIL: verified empty directory was not removed\n");
+        goto out;
+    }
+    if (fstatat(parentfd, "empty", &changed, AT_SYMLINK_NOFOLLOW) == 0 ||
+        errno != ENOENT) {
+        fprintf(stderr, "FAIL: empty directory remained after removal\n");
+        goto out;
+    }
+
+    if (mkdirat(parentfd, "nonempty", 0700) != 0 ||
+        fstatat(parentfd, "nonempty", &expected, AT_SYMLINK_NOFOLLOW) != 0)
+        goto out;
+    childfd = openat(parentfd, "nonempty/child",
+                     O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (childfd < 0)
+        goto out;
+    close(childfd);
+    childfd = -1;
+    if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "nonempty",
+            &expected) == 0) {
+        fprintf(stderr, "FAIL: non-empty directory was removed\n");
+        goto out;
+    }
+    if (fstatat(parentfd, "nonempty", &changed, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected non-empty directory was altered\n");
+        goto out;
+    }
+    if (unlinkat(parentfd, "nonempty/child", 0) != 0 ||
+        unlinkat(parentfd, "nonempty", AT_REMOVEDIR) != 0)
+        goto out;
+
+    if (mkdirat(parentfd, "stale", 0700) != 0 ||
+        fstatat(parentfd, "stale", &expected, AT_SYMLINK_NOFOLLOW) != 0 ||
+        unlinkat(parentfd, "stale", AT_REMOVEDIR) != 0 ||
+        mkdirat(parentfd, "stale", 0700) != 0)
+        goto out;
+    if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "stale",
+            &expected) == 0) {
+        fprintf(stderr, "FAIL: replaced directory identity was accepted\n");
+        goto out;
+    }
+    if (fstatat(parentfd, "stale", &changed, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected replacement directory was altered\n");
+        goto out;
+    }
+    if (unlinkat(parentfd, "stale", AT_REMOVEDIR) != 0)
+        goto out;
+
+    if (symlinkat("missing", parentfd, "link") != 0)
+        goto out;
+    if (airbotz_cleanup_unlink_empty_directory_at(parentfd, "link",
+            &expected) == 0) {
+        fprintf(stderr, "FAIL: directory removal followed a symlink\n");
+        goto out;
+    }
+    if (fstatat(parentfd, "link", &changed, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISLNK(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected directory symlink was altered\n");
+        goto out;
+    }
+    rc = 0;
+out:
+    if (childfd >= 0) close(childfd);
+    if (parentfd >= 0) {
+        (void)unlinkat(parentfd, "nonempty/child", 0);
+        (void)unlinkat(parentfd, "nonempty", AT_REMOVEDIR);
+        (void)unlinkat(parentfd, "stale", AT_REMOVEDIR);
+        (void)unlinkat(parentfd, "empty", AT_REMOVEDIR);
+        (void)unlinkat(parentfd, "link", 0);
+        close(parentfd);
+    }
+    (void)rmdir(root);
+    return rc;
+}
+
 int
 main(void)
 {
     struct stat original, changed;
+
+    if (test_empty_directory_unlink() != 0)
+        return 1;
 
     memset(&original, 0, sizeof(original));
     original.st_dev = 1;
