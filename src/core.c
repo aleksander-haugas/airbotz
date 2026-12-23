@@ -52,6 +52,7 @@
 #include <sys/wait.h>
 #include <poll.h>
 #include <fts.h>
+#include <pwd.h>
 #include <dirent.h>
 #include <signal.h>
 #include <unistd.h>
