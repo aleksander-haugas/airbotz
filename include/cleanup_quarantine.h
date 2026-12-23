@@ -52,7 +52,7 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
         strcmp(quarantine_name, "..") == 0)
         return -1;
 
-    source_file = openat(sourcefd, source_name, O_RDONLY | O_NOFOLLOW);
+    source_file = openat(sourcefd, source_name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (source_file < 0 || fstat(source_file, &current) != 0 ||
         !S_ISREG(current.st_mode) ||
         !airbotz_cleanup_identity_matches(&current, expected))
@@ -117,7 +117,7 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
         return -1;
 
     quarantine_file = openat(quarantinefd, quarantine_name,
-        O_RDONLY | O_NOFOLLOW);
+        O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (quarantine_file < 0 || fstat(quarantine_file, &current) != 0 ||
         !S_ISREG(current.st_mode) ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected))
@@ -173,7 +173,7 @@ airbotz_cleanup_quarantine_unlink_at(int quarantinefd,
         strcmp(quarantine_name, "..") == 0)
         return -1;
 
-    filefd = openat(quarantinefd, quarantine_name, O_RDONLY | O_NOFOLLOW);
+    filefd = openat(quarantinefd, quarantine_name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (filefd < 0 || fstat(filefd, &current) != 0 ||
         !S_ISREG(current.st_mode) ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected))
