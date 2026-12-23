@@ -493,20 +493,20 @@ main(void)
     changed = original;
     if (!airbotz_cleanup_directory_identity_matches_after_move(&changed,
             &original)) {
-        fprintf(stderr, "FAIL: identical quarantined directory identity was rejected\\n");
+        fprintf(stderr, "FAIL: identical quarantined directory identity was rejected\n");
         return 1;
     }
     changed.st_ino++;
     if (airbotz_cleanup_directory_identity_matches_after_move(&changed,
             &original)) {
-        fprintf(stderr, "FAIL: replaced quarantined directory identity was accepted\\n");
+        fprintf(stderr, "FAIL: replaced quarantined directory identity was accepted\n");
         return 1;
     }
     changed = original;
     changed.st_mode = S_IFREG | 0600;
     if (airbotz_cleanup_directory_identity_matches_after_move(&changed,
             &original)) {
-        fprintf(stderr, "FAIL: non-directory quarantine object was accepted\\n");
+        fprintf(stderr, "FAIL: non-directory quarantine object was accepted\n");
         return 1;
     }
 
