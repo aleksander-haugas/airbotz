@@ -6476,8 +6476,8 @@ class AirBotzDashboard final : public QMainWindow {
                     QSet<QString> reportedInstallers;
                     int scannedInstallerFiles=0;
                     const QRegularExpression installerName(
-                        QStringLiteral("(install|installer|setup|freebsd)",
-                                       QRegularExpression::CaseInsensitiveOption));
+                        QStringLiteral("(install|installer|setup|freebsd)"),
+                        QRegularExpression::CaseInsensitiveOption);
                     const QStringList installerSuffixes={
                         QStringLiteral(".pkg"),QStringLiteral(".txz"),
                         QStringLiteral(".tar.gz"),QStringLiteral(".tar.xz"),
