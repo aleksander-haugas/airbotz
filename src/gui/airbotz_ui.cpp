@@ -31,6 +31,7 @@
 #include <functional>
 #include <unistd.h>
 #include <pwd.h>
+#include <grp.h>
 #include <cstdlib>
 #include <ifaddrs.h>
 #include <net/if.h>
