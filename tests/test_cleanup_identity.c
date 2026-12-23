@@ -132,6 +132,18 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: verified quarantine unlink left the entry\\n");
         goto out;
     }
+    if (symlinkat("../source/candidate", quarantinefd, "symlink-entry") != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "symlink-entry",
+            &moved_again) == 0) {
+        fprintf(stderr, "FAIL: quarantine unlink followed a symbolic link\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "symlink-entry", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected quarantine symlink was altered\\n");
+        goto out;
+    }
     rc = 0;
 out:
     if (filefd >= 0) close(filefd);
@@ -142,6 +154,7 @@ out:
     if (quarantinefd >= 0) {
         (void)unlinkat(quarantinefd, "verified", 0);
         (void)unlinkat(quarantinefd, "delete-me", 0);
+        (void)unlinkat(quarantinefd, "symlink-entry", 0);
         (void)unlinkat(quarantinefd, "collision", 0);
         close(quarantinefd);
     }
