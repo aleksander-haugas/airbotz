@@ -76,7 +76,7 @@ main(void)
         airbotz_cleanup_path_beneath_root(
             "tmp/distfiles/pkg.txz", "/tmp/distfiles") ||
         airbotz_cleanup_path_beneath_root(NULL, "/tmp/distfiles")) {
-        fprintf(stderr, "FAIL: approved-root path boundary validation failed\\n");
+        fprintf(stderr, "FAIL: approved-root path boundary validation failed\n");
         return 1;
     }
 
