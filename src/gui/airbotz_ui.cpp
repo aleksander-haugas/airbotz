@@ -5742,7 +5742,12 @@ class AirBotzDashboard final : public QMainWindow {
                         Candidate candidate;
                         candidate.path=path;
                         candidate.kind=kind;
-                        candidate.modified=info.lastModified();
+                        // Keep the displayed/filter timestamp bound to the same
+                        // lstat snapshot used for the deletion identity.
+                        const qint64 snapshotMsecs=
+                            static_cast<qint64>(snapshot.st_mtim.tv_sec)*1000LL+
+                            static_cast<qint64>(snapshot.st_mtim.tv_nsec/1000000L);
+                        candidate.modified=QDateTime::fromMSecsSinceEpoch(snapshotMsecs).toLocalTime();
                         candidate.ownerHome=ownerHome;
                         candidate.device=static_cast<quint64>(snapshot.st_dev);
                         candidate.inode=static_cast<quint64>(snapshot.st_ino);
