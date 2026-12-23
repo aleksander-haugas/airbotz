@@ -9940,90 +9940,15 @@ class AirBotzDashboard final : public QMainWindow {
     }
     continue;
 }
+                            // Ports work directories and distfiles remain inventory-only.
+                            // Do not send deletion requests from the GUI.
                             if(kind==QStringLiteral("Ports work directory") ||
-                                kind==QStringLiteral("Directorio work de Ports")) {
-                                const QString portsRoot=QFileInfo(QStringLiteral("/usr/ports")).canonicalFilePath();
-                                const QString relative=QDir(QStringLiteral("/usr/ports")).relativeFilePath(canonical);
-                                const QStringList parts=relative.split(QDir::separator(),Qt::SkipEmptyParts);
-                                if(portsRoot!=QStringLiteral("/usr/ports") ||
-                                    !canonical.startsWith(portsRoot+QDir::separator()) ||
-                                    parts.size()!=3 || parts.last()!=QStringLiteral("work") ||
-                                    !info.isDir() || info.isSymLink()) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                QLocalSocket socket;
-                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
-                                    .arg(static_cast<qulonglong>(getuid()));
-                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
-                                if(!socket.waitForConnected(2000)) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                const QByteArray request=QByteArray("CLEANUP_PORTS_WORK_DELETE ")+canonical.toUtf8()+QByteArray("\n");
-                                if(socket.write(request)!=request.size() || !socket.waitForBytesWritten(2000) ||
-                                    !socket.waitForReadyRead(125000)) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                const QByteArray reply=socket.readLine().trimmed();
-                                if(reply.startsWith("OK DELETED")) ++removed;
-                                else ++skippedCount;
-                                continue;
-                            }
-                            if(kind==QStringLiteral("Ports distfile") ||
+                                kind==QStringLiteral("Directorio work de Ports") ||
+                                kind==QStringLiteral("Ports distfile") ||
                                 kind==QStringLiteral("Distfile de Ports") ||
                                 kind==QStringLiteral("Ports distfile (inventory only)") ||
                                 kind==QStringLiteral("Distfile de Ports (solo inventario)")) {
-                                const QString distfilesRoot=QFileInfo(QStringLiteral("/usr/ports/distfiles")).canonicalFilePath();
-                                const QString varDistfilesRoot=QFileInfo(QStringLiteral("/var/ports/distfiles")).canonicalFilePath();
-                                const bool allowedRoot=
-                                    (!distfilesRoot.isEmpty() && canonical.startsWith(distfilesRoot+QDir::separator())) ||
-                                    (!varDistfilesRoot.isEmpty() && canonical.startsWith(varDistfilesRoot+QDir::separator()));
-                                if(!candidate.identityValid ||
-                                    canonical!=candidate.path || !allowedRoot ||
-                                    !info.isFile() || info.isSymLink()) {
-                                    ++skippedCount;
-                                    continue;
-                                }
-                                QByteArray request("CLEANUP_DISTFILE_DELETE ");
-                                request+=QByteArray::number(candidate.device);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.inode);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.size);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.mtimeSec);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.mtimeNsec);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.ctimeSec);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.ctimeNsec);
-                                request+=' ';
-                                request+=QByteArray::number(candidate.ownerUid);
-                                request+=' ';
-                                request+=canonical.toUtf8();
-                                request+='\n';
-                                QLocalSocket socket;
-                                const QString socketPath=QStringLiteral("/var/run/airbotz-readonly-%1.sock")
-                                    .arg(static_cast<qulonglong>(getuid()));
-                                socket.connectToServer(socketPath,QIODevice::ReadWrite);
-                                if(!socket.waitForConnected(2000) ||
-                                    socket.write(request)!=request.size() ||
-                                    !socket.waitForBytesWritten(2000) ||
-                                    !socket.waitForReadyRead(125000)) {
-                                    ++skippedCount;
-                                    daemonErrors<<tr("No se pudo completar la limpieza segura del distfile: ","Could not complete safe distfile cleanup: ")+canonical;
-                                    continue;
-                                }
-                                const QByteArray reply=socket.readLine().trimmed();
-                                if(reply=="OK DELETED") ++removed;
-                                else {
-                                    ++skippedCount;
-                                    if(daemonErrors.size()<10)
-                                        daemonErrors<<QString::fromUtf8(reply);
-                                }
+                                ++skippedCount;
                                 continue;
                             }
                             if(kind==QStringLiteral("Empty directory") ||
