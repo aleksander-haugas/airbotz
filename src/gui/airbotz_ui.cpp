@@ -6447,6 +6447,84 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de directorios limitado a 5.000 entradas",
                                     "Directory inventory limited to 5,000 entries");
                 }
+                if(selected.contains("old_installers")) {
+                    // Read-only inventory of downloaded installer packages/scripts.
+                    // Filename and extension are heuristics; no package is presumed obsolete.
+                    QStringList installerRoots={
+                        QStringLiteral("/var/cache"),QStringLiteral("/var/tmp"),
+                        QStringLiteral("/tmp")
+                    };
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            installerRoots.append(QDir(home).filePath(name));
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedInstallerRoots;
+                    QSet<QString> reportedInstallers;
+                    int scannedInstallerFiles=0;
+                    const QRegularExpression installerName(
+                        QStringLiteral("(install|installer|setup|freebsd)",
+                                       QRegularExpression::CaseInsensitiveOption));
+                    const QStringList installerSuffixes={
+                        QStringLiteral(".pkg"),QStringLiteral(".txz"),
+                        QStringLiteral(".tar.gz"),QStringLiteral(".tar.xz"),
+                        QStringLiteral(".tar.zst"),QStringLiteral(".sh"),
+                        QStringLiteral(".run"),QStringLiteral(".bin")
+                    };
+                    for(const QString &root:installerRoots) {
+                        if(scannedInstallerFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedInstallerRoots.contains(canonicalRoot))
+                            continue;
+                        scannedInstallerRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedInstallerFiles<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedInstallers.contains(canonical)) continue;
+                            const QString fileName=info.fileName();
+                            const QString lower=fileName.toLower();
+                            bool installerSuffix=false;
+                            for(const QString &suffix:installerSuffixes)
+                                if(lower.endsWith(suffix)) { installerSuffix=true; break; }
+                            if(!installerSuffix || !installerName.match(fileName).hasMatch())
+                                continue;
+                            ++scannedInstallerFiles;
+                            reportedInstallers.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Posible instalador descargado · clasificación por nombre · solo inventario",
+                                   "Possible downloaded installer · filename classification · inventory only"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedInstallers.isEmpty())
+                        skipped<<tr("No se encontraron posibles instaladores en las ubicaciones conocidas",
+                                    "No possible installers were found in known locations");
+                    if(scannedInstallerFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de instaladores limitado a 5.000 archivos",
+                                    "Installer inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
