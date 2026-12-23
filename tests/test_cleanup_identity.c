@@ -181,18 +181,18 @@ test_quarantine_move(void)
     filefd = -1;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "replaced-restore", &moved, NULL) == 0) {
-        fprintf(stderr, "FAIL: restore accepted a replaced quarantine inode\\n");
+        fprintf(stderr, "FAIL: restore accepted a replaced quarantine inode\n");
         goto out;
     }
     if (fstatat(quarantinefd, "verified", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(changed.st_mode) ||
         airbotz_cleanup_identity_matches_after_rename(&changed, &moved)) {
-        fprintf(stderr, "FAIL: rejected restore altered replacement inode\\n");
+        fprintf(stderr, "FAIL: rejected restore altered replacement inode\n");
         goto out;
     }
     if (fstatat(sourcefd, "replaced-restore", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: stale restore snapshot created source entry\\n");
+        fprintf(stderr, "FAIL: stale restore snapshot created source entry\n");
         goto out;
     }
     if (unlinkat(quarantinefd, "verified", 0) != 0 ||
@@ -269,13 +269,13 @@ test_quarantine_move(void)
     filefd = -1;
     if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "delete-me",
             &moved_again) == 0) {
-        fprintf(stderr, "FAIL: unlink accepted a replaced quarantine inode\\n");
+        fprintf(stderr, "FAIL: unlink accepted a replaced quarantine inode\n");
         goto out;
     }
     if (fstatat(quarantinefd, "delete-me", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(changed.st_mode) ||
         airbotz_cleanup_identity_matches_after_rename(&changed, &moved_again)) {
-        fprintf(stderr, "FAIL: rejected unlink altered replacement inode\\n");
+        fprintf(stderr, "FAIL: rejected unlink altered replacement inode\n");
         goto out;
     }
     if (unlinkat(quarantinefd, "delete-me", 0) != 0 ||
