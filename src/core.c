@@ -12939,16 +12939,15 @@ out:
         (void)snprintf(response, response_size,
             "ERROR distfile quarantine validation failed; no deletion was performed\n");
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+        if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
+                quarantine_name, parentfd, base, &current, NULL) == 0) {
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                    "ERROR distfile cleanup failed; original was restored\n");
+                    "ERROR distfile cleanup failed; original was restored\\n");
         } else {
             (void)snprintf(response, response_size,
-                "ERROR distfile retained in protected quarantine\n");
+                "ERROR distfile retained in protected quarantine\\n");
         }
     }
     if (quarantinefd >= 0) close(quarantinefd);
