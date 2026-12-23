@@ -13123,10 +13123,10 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
             renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
             moved = 0;
             (void)snprintf(response, response_size,
-                           "ERROR directory changed during quarantine; original directory was restored\n");
+                           "ERROR file changed during quarantine; original file was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           "ERROR file changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
                            quarantine_name);
         }
         goto out;
@@ -13315,10 +13315,10 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
             renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
             moved = 0;
             (void)snprintf(response, response_size,
-                           "ERROR file changed during quarantine; original file was restored\n");
+                           "ERROR directory changed during quarantine; original directory was restored\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR file changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                           "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
                            quarantine_name);
         }
         goto out;
