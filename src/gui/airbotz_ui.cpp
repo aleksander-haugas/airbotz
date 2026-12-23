@@ -7650,6 +7650,75 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron copias con marcadores explícitos de incompletas",
                                     "No backups with explicit incomplete markers were found");
                 }
+                if(selected.contains("old_iso")) {
+                    // Read-only inventory of installation and disk images in known locations.
+                    // Age is displayed for review; an old image is not assumed disposable.
+                    QStringList imageRoots={
+                        QStringLiteral("/var/cache"),
+                        QStringLiteral("/usr/local/share/iso"),
+                        QStringLiteral("/usr/local/share/images")
+                    };
+                    struct ImageUserHome { QString path; };
+                    QList<ImageUserHome> imageHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const ImageUserHome &known:imageHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) imageHomes.append({home});
+                    }
+                    endpwent();
+                    for(const ImageUserHome &user:imageHomes) {
+                        imageRoots<<user.path+QStringLiteral("/Downloads")
+                                  <<user.path+QStringLiteral("/Descargas")
+                                  <<user.path+QStringLiteral("/Desktop")
+                                  <<user.path+QStringLiteral("/Escritorio");
+                    }
+                    QSet<QString> scannedImageRoots;
+                    int imageCount=0;
+                    const QStringList imageSuffixes={
+                        QStringLiteral(".iso"),QStringLiteral(".img"),
+                        QStringLiteral(".memstick"),QStringLiteral(".dvd"),
+                        QStringLiteral(".iso.xz"),QStringLiteral(".img.xz"),
+                        QStringLiteral(".iso.gz"),QStringLiteral(".img.gz")
+                    };
+                    for(const QString &root:imageRoots) {
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedImageRoots.contains(canonicalRoot)) continue;
+                        scannedImageRoots.insert(canonicalRoot);
+                        QDirIterator images(canonicalRoot,QDir::Files|QDir::Hidden|
+                            QDir::System|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+                        while(images.hasNext() && candidates.size()<5000) {
+                            const QString path=images.next();
+                            const QFileInfo info=images.fileInfo();
+                            if(!info.isFile() || info.isSymLink()) continue;
+                            const QString name=info.fileName().toLower();
+                            bool isImage=false;
+                            for(const QString &suffix:imageSuffixes)
+                                if(name.endsWith(suffix)) { isImage=true; break; }
+                            if(!isImage) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator())) continue;
+                            candidates.append({canonical,
+                                tr("Imagen ISO o de instalación (solo inventario; no eliminable)",
+                                   "ISO or installation image (inventory only; not removable)"),
+                                info.lastModified(),QString()});
+                            ++imageCount;
+                        }
+                        if(candidates.size()>=5000) break;
+                    }
+                    if(imageCount==0)
+                        skipped<<tr("No se encontraron imágenes ISO o de instalación en las ubicaciones conocidas",
+                                    "No ISO or installation images were found in known locations");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
