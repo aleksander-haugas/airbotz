@@ -6686,6 +6686,82 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("browser_media")) {
+                    // Chromium-family browsers keep media cache separate from HTTP Cache.
+                    // Firefox media objects live inside cache2/entries and are already
+                    // represented by browser_http, so do not duplicate them here.
+                    struct MediaBrowserRoot {
+                        const char *root;
+                        const char *cacheBase;
+                    };
+                    static const MediaBrowserRoot mediaBrowsers[]={
+                        {".config/chromium",".cache/chromium"},
+                        {".config/google-chrome",".cache/google-chrome"}
+                    };
+                    struct MediaUserHome { QString path; };
+                    QList<MediaUserHome> mediaHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const MediaUserHome &known:mediaHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) mediaHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedMediaRoots;
+                    for(const MediaUserHome &user:mediaHomes) {
+                        for(const auto &browser:mediaBrowsers) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.root);
+                            if(!QFileInfo(profileRoot).isDir() ||
+                                QFileInfo(profileRoot).isSymLink()) continue;
+                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject infoCache=doc.object().value("profile").toObject()
+                                .value("info_cache").toObject();
+                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                const QString profileName=it.key();
+                                const QString profile=QDir(profileRoot).filePath(profileName);
+                                if(!QFileInfo(profile).isDir() || QFileInfo(profile).isSymLink()) continue;
+                                const QString cacheBase=user.path+QStringLiteral("/")+
+                                    QString::fromLatin1(browser.cacheBase);
+                                const QStringList mediaRoots={
+                                    QDir(profile).filePath(QStringLiteral("Media Cache")),
+                                    QDir(cacheBase).filePath(profileName+QStringLiteral("/Media Cache"))
+                                };
+                                for(const QString &mediaRoot:mediaRoots) {
+                                    const QFileInfo rootInfo(mediaRoot);
+                                    if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                                    const QString canonical=rootInfo.canonicalFilePath();
+                                    const QString canonicalProfile=QFileInfo(profile).canonicalFilePath();
+                                    const QString canonicalCacheBase=QFileInfo(cacheBase).canonicalFilePath();
+                                    const bool inProfile=!canonicalProfile.isEmpty() &&
+                                        canonical.startsWith(canonicalProfile+QDir::separator());
+                                    const bool inCache=!canonicalCacheBase.isEmpty() &&
+                                        canonical.startsWith(canonicalCacheBase+QDir::separator());
+                                    if(canonical.isEmpty() || (!inProfile && !inCache) ||
+                                        scannedMediaRoots.contains(canonical)) continue;
+                                    scannedMediaRoots.insert(canonical);
+                                    addTree(canonical,
+                                        tr("Caché multimedia del navegador (solo inventario)",
+                                           "Browser media cache (inventory only)"),
+                                        false,user.path);
+                                }
+                            }
+                        }
+                    }
+                    if(scannedMediaRoots.isEmpty())
+                        skipped<<tr("No se encontraron directorios Media Cache de Chromium o Chrome en los perfiles conocidos",
+                                    "No Chromium or Chrome Media Cache directories were found in known profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
