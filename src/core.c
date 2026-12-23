@@ -12981,9 +12981,10 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long mtime_sec, mtime_nsec, ctime_sec, ctime_nsec;
     int consumed = 0, tmpfd = -1, parentfd = -1, quarantinefd = -1;
-    int moved = 0, rc = -1;
+    int moved = 0, rc = -1, walkfd = -1;
     char path[PATH_MAX], parent[PATH_MAX], canonical_parent[PATH_MAX];
-    char quarantine_name[96], *slash, *base;
+    char relative_parent[PATH_MAX], quarantine_name[96], *slash, *base;
+    char *saveptr = NULL, *component;
     struct stat expected, current, parent_st, tmp_st, quarantine_st;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
@@ -13042,11 +13043,41 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         return -1;
     }
     tmpfd = open("/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    parentfd = open(canonical_parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (tmpfd < 0 || parentfd < 0 || fstat(tmpfd, &tmp_st) != 0 ||
-        fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+    if (tmpfd < 0 || fstat(tmpfd, &tmp_st) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor /tmp\n");
+        goto out;
+    }
+    walkfd = dup(tmpfd);
+    if (walkfd < 0) {
+        (void)snprintf(response, response_size, "ERROR cannot duplicate /tmp descriptor\n");
+        goto out;
+    }
+    if (strcmp(canonical_parent, "/tmp") != 0) {
+        (void)snprintf(relative_parent, sizeof(relative_parent), "%s", canonical_parent + 5);
+        component = strtok_r(relative_parent, "/", &saveptr);
+        while (component) {
+            int nextfd;
+            if (!*component || strcmp(component, ".") == 0 ||
+                strcmp(component, "..") == 0) {
+                (void)snprintf(response, response_size, "ERROR invalid temporary parent component\n");
+                goto out;
+            }
+            nextfd = openat(walkfd, component,
+                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (nextfd < 0) {
+                (void)snprintf(response, response_size, "ERROR temporary parent changed during validation\n");
+                goto out;
+            }
+            close(walkfd);
+            walkfd = nextfd;
+            component = strtok_r(NULL, "/", &saveptr);
+        }
+    }
+    parentfd = walkfd;
+    walkfd = -1;
+    if (fstat(parentfd, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
         tmp_st.st_dev != parent_st.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor temporary directories\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
         goto out;
     }
     if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
@@ -13108,6 +13139,7 @@ out:
             (void)renameat(quarantinefd, quarantine_name, parentfd, base);
     }
     if (quarantinefd >= 0) close(quarantinefd);
+    if (walkfd >= 0) close(walkfd);
     if (parentfd >= 0) close(parentfd);
     if (tmpfd >= 0) close(tmpfd);
     return rc;
