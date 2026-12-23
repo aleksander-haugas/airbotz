@@ -6116,6 +6116,104 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Análisis de duplicados limitado a 5.000 archivos y 2 GiB leídos",
                                     "Duplicate scan limited to 5,000 files and 2 GiB read");
                 }
+                if(selected.contains("duplicate_downloads")) {
+                    // Read-only duplicate-download inventory. Compare files with the
+                    // same basename and size across conventional Downloads directories,
+                    // then verify content with SHA-256 before reporting duplicates.
+                    struct DownloadRoot { QString path; QString ownerHome; };
+                    QList<DownloadRoot> downloadRoots;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        downloadRoots.append({QDir(home).filePath(QStringLiteral("Downloads")),home});
+                        downloadRoots.append({QDir(home).filePath(QStringLiteral("Descargas")),home});
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedDownloadRoots;
+                    QMap<QString,QStringList> sameNameAndSize;
+                    int scannedDownloadFiles=0;
+                    for(const DownloadRoot &root:downloadRoots) {
+                        if(scannedDownloadFiles>=5000) break;
+                        const QFileInfo rootInfo(root.path);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedDownloadRoots.contains(canonicalRoot))
+                            continue;
+                        scannedDownloadRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedDownloadFiles<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() || info.size()<=0) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator())) continue;
+                            const QString key=QString::number(info.size())+
+                                QLatin1Char('\t')+info.fileName().toCaseFolded();
+                            sameNameAndSize[key].append(canonical);
+                            ++scannedDownloadFiles;
+                        }
+                    }
+
+                    qint64 hashedBytes=0;
+                    int duplicateDownloadGroups=0;
+                    for(auto group=sameNameAndSize.cbegin();group!=sameNameAndSize.cend();++group) {
+                        if(group.value().size()<2) continue;
+                        QHash<QByteArray,QStringList> byHash;
+                        for(const QString &path:group.value()) {
+                            const QFileInfo before(path);
+                            if(before.isSymLink() || !before.isFile() ||
+                                hashedBytes+before.size()>qint64(2)*1024*1024*1024)
+                                continue;
+                            QFile file(path);
+                            if(!file.open(QIODevice::ReadOnly)) continue;
+                            QCryptographicHash hash(QCryptographicHash::Sha256);
+                            bool readOk=true;
+                            while(!file.atEnd()) {
+                                const QByteArray chunk=file.read(1024*1024);
+                                if(chunk.isEmpty() && file.error()!=QFile::NoError) {
+                                    readOk=false;
+                                    break;
+                                }
+                                hash.addData(chunk);
+                            }
+                            const QFileInfo after(path);
+                            if(!readOk || after.isSymLink() || !after.isFile() ||
+                                after.size()!=before.size()) continue;
+                            hashedBytes+=before.size();
+                            byHash[hash.result()].append(path);
+                        }
+                        for(auto duplicate=byHash.cbegin();duplicate!=byHash.cend();++duplicate) {
+                            if(duplicate.value().size()<2) continue;
+                            ++duplicateDownloadGroups;
+                            for(const QString &path:duplicate.value()) {
+                                if(candidates.size()>=5000) break;
+                                const QFileInfo info(path);
+                                candidates.append({path,
+                                    tr("Descarga duplicada · grupo %1 · SHA-256 · solo inventario",
+                                       "Duplicate download · group %1 · SHA-256 · inventory only")
+                                       .arg(duplicateDownloadGroups),
+                                    info.lastModified(),QString()});
+                            }
+                        }
+                        if(hashedBytes>=qint64(2)*1024*1024*1024 ||
+                            candidates.size()>=5000) break;
+                    }
+                    if(duplicateDownloadGroups==0)
+                        skipped<<tr("No se encontraron descargas idénticas con el mismo nombre en las carpetas conocidas",
+                                    "No identical downloads with the same name were found in known folders");
+                    if(scannedDownloadFiles>=5000 ||
+                        hashedBytes>=qint64(2)*1024*1024*1024)
+                        skipped<<tr("Análisis de descargas limitado a 5.000 archivos y 2 GiB leídos",
+                                    "Download scan limited to 5,000 files and 2 GiB read");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
