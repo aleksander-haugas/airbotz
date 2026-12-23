@@ -4,6 +4,7 @@
 #include "cleanup_identity.h"
 
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/fcntl.h>
@@ -190,6 +191,68 @@ airbotz_cleanup_quarantine_unlink_at(int quarantinefd,
 out:
     if (filefd >= 0)
         close(filefd);
+    return rc;
+}
+
+
+/*
+ * Remove an empty directory only if its name still refers to the opened
+ * directory. funlinkat(..., AT_REMOVEDIR) provides the identity check and
+ * avoids a check-then-rmdir race or a rename-based quarantine restore.
+ */
+static inline int
+airbotz_cleanup_unlink_empty_directory_at(int parentfd, const char *name,
+    const struct stat *expected)
+{
+    struct stat current, after;
+    DIR *entries = NULL;
+    struct dirent *entry;
+    int pathfd = -1, readfd = -1, empty = 1, read_error = 0, rc = -1;
+
+    if (parentfd < 0 || !name || !*name || !expected || name[0] == '/' ||
+        strchr(name, '/') || strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+        return -1;
+
+    pathfd = openat(parentfd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (pathfd < 0 || fstat(pathfd, &current) != 0 ||
+        !S_ISDIR(current.st_mode) ||
+        !airbotz_cleanup_identity_matches(&current, expected))
+        goto out;
+
+    readfd = openat(pathfd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (readfd < 0 || (entries = fdopendir(readfd)) == NULL)
+        goto out;
+    readfd = -1;
+    errno = 0;
+    while ((entry = readdir(entries)) != NULL) {
+        if (strcmp(entry->d_name, ".") != 0 &&
+            strcmp(entry->d_name, "..") != 0) {
+            empty = 0;
+            break;
+        }
+    }
+    if (entry == NULL && errno != 0)
+        read_error = errno;
+    closedir(entries);
+    entries = NULL;
+    if (read_error != 0 || !empty)
+        goto out;
+
+    if (funlinkat(parentfd, name, pathfd, AT_REMOVEDIR) != 0)
+        goto out;
+    if (fstatat(parentfd, name, &after, AT_SYMLINK_NOFOLLOW) == 0 ||
+        errno != ENOENT) {
+        rc = 1;
+        goto out;
+    }
+    rc = 0;
+out:
+    if (entries)
+        closedir(entries);
+    if (readfd >= 0)
+        close(readfd);
+    if (pathfd >= 0)
+        close(pathfd);
     return rc;
 }
 
