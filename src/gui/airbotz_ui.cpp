@@ -6888,6 +6888,85 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de temporales de depuración limitado a 5.000 archivos",
                                     "Debug-temporary inventory limited to 5,000 files");
                 }
+                if(selected.contains("database_dumps")) {
+                    // Read-only inventory of likely database export/dump files.
+                    // Search conventional backup/export locations only; never inspect live database directories.
+                    QStringList databaseDumpRoots={
+                        QStringLiteral("/var/backups"),QStringLiteral("/backup"),
+                        QStringLiteral("/backups")};
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &folder:QStringList{
+                            QStringLiteral("Backups"),QStringLiteral("backups"),
+                            QStringLiteral("Documents"),QStringLiteral("Downloads"),
+                            QStringLiteral("Escritorio"),QStringLiteral("Descargas")}) {
+                            const QString candidate=QDir(home).filePath(folder);
+                            const QFileInfo folderInfo(candidate);
+                            if(folderInfo.isDir() && !folderInfo.isSymLink())
+                                databaseDumpRoots.append(candidate);
+                        }
+                    }
+                    endpwent();
+
+                    const QRegularExpression databaseDumpName(
+                        QStringLiteral(".*(database|db[-_. ]?(dump|backup|export)|"
+                            "(dump|backup|export)[-_. ]?(database|db)|"
+                            "mysql|mariadb|postgres(ql)?|mongod(b)?|redis|sqlite).*"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    const QRegularExpression databaseDumpExtension(
+                        QStringLiteral(".*\\.(sql(\\.(gz|bz2|xz|zst))?|dump(\\.(gz|bz2|xz|zst))?|"
+                            "sqlite(3)?|db3?|bak|backup)$"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedDatabaseDumpRoots;
+                    QSet<QString> reportedDatabaseDumps;
+                    int scannedDatabaseDumpFiles=0;
+                    for(const QString &root:databaseDumpRoots) {
+                        if(scannedDatabaseDumpFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedDatabaseDumpRoots.contains(canonicalRoot))
+                            continue;
+                        scannedDatabaseDumpRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedDatabaseDumpFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString filename=info.fileName();
+                            const bool explicitDatabaseName=databaseDumpName.match(filename).hasMatch();
+                            const bool sqlExport=QRegularExpression(
+                                QStringLiteral(".*\\.sql(\\.(gz|bz2|xz|zst))?$"),
+                                QRegularExpression::CaseInsensitiveOption).match(filename).hasMatch();
+                            const bool databaseExtension=databaseDumpExtension.match(filename).hasMatch();
+                            if(!sqlExport && !(explicitDatabaseName && databaseExtension)) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedDatabaseDumps.contains(canonical)) continue;
+                            ++scannedDatabaseDumpFiles;
+                            reportedDatabaseDumps.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Posible volcado o exportación de base de datos · solo inventario; no borrar sin verificar",
+                                   "Possible database dump or export · inventory only; do not delete without verification"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedDatabaseDumps.isEmpty())
+                        skipped<<tr("No se encontraron posibles volcados de bases de datos en las ubicaciones habituales de copias, documentos y descargas",
+                                    "No possible database dumps were found in conventional backup, document and download locations");
+                    if(scannedDatabaseDumpFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de volcados de bases de datos limitado a 5.000 archivos",
+                                    "Database-dump inventory limited to 5,000 files");
+                }
                 if(selected.contains("failed_update_logs")) {
                     // Read-only inventory of update-related log artifacts.
                     // Do not infer failure from filenames; these are candidates for review only.
