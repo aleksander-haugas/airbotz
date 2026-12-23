@@ -25,7 +25,7 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-snapshot.XXXXXX";
-    const char feed[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char feed[] = "192.0.2.1\t3\n192.0.2.2\t2\n";
     struct ip_rep_feed_metadata metadata, loaded;
     struct ip_rep_feed_approval approval;
     unsigned char digest[SHA256_DIGEST_LENGTH];
@@ -50,6 +50,7 @@ main(void)
 
     memset(&approval, 0, sizeof(approval));
     snprintf(approval.source_id, sizeof(approval.source_id), "stamparm_ipsum");
+    approval.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(approval.endpoint, sizeof(approval.endpoint),
         "https://example.net/feeds/ipsum.txt");
     snprintf(approval.independence_group, sizeof(approval.independence_group),
@@ -70,6 +71,22 @@ main(void)
     CHECK(mkdtemp(directory) != NULL, "create temporary storage directory");
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
+
+    memset(&loaded, 0x7f, sizeof(loaded));
+    memset(approved_restored, 0x7f, sizeof(approved_restored));
+    approved_length = 99;
+    CHECK(ip_rep_feed_snapshot_load_approved_optional(&approval, 1100,
+        &loaded, approved_restored, sizeof(approved_restored),
+        &approved_length) == 1,
+        "report absent approved snapshot distinctly");
+    CHECK(approved_length == 0 && loaded.source_id[0] == 0,
+        "absent snapshot clears metadata and length");
+    {
+        size_t i;
+        for (i = 0; i < sizeof(approved_restored); i++)
+            CHECK(approved_restored[i] == 0,
+                "absent snapshot clears output buffer");
+    }
 
     approval.download_approved = 0;
     approval.state = IP_REP_FEED_APPROVAL_REVIEWED;
@@ -134,6 +151,16 @@ main(void)
     CHECK(ip_rep_feed_snapshot_load(metadata.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == -1,
         "reject tampered persisted snapshot");
+    memset(&loaded, 0x7f, sizeof(loaded));
+    memset(approved_restored, 0x7f, sizeof(approved_restored));
+    approved_length = 99;
+    CHECK(ip_rep_feed_snapshot_load_approved_optional(&approval, 1100,
+        &loaded, approved_restored, sizeof(approved_restored),
+        &approved_length) == -1,
+        "report tampered snapshot as an error, not absence");
+    CHECK(approved_length == 0 && loaded.source_id[0] == 0 &&
+        approved_restored[0] == 0,
+        "corrupt snapshot clears optional restore outputs");
 
     free(raw);
     CHECK(storage_shutdown() == 0, "shutdown storage");

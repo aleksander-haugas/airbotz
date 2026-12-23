@@ -7,11 +7,11 @@ CXX?=c++
 CXXFLAGS?=-O2 -pipe
 CFLAGS+=-Iinclude -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic
 LDFLAGS?=
-SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/ip_reputation.c src/ip_reputation_history.c src/ip_reputation_scheduler.c src/ip_reputation_pending.c src/ip_reputation_discovery.c src/abuseipdb_parse.c src/ip_reputation_feed.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_ingest.c
+SRC=src/main.c src/integrity_db.c src/integrity_signature.c src/integrity_baseline.c src/integrity_scan.c src/integrity_compare.c src/integrity_profile.c src/audit_engine.c src/vulnerability_inventory.c src/vulnerability_vuxml.c src/vulnerability_pkg.c src/pf/pf_rules.c src/resource_limits.c src/core.c src/rc_dependencies.c src/rc_dependencies_scan.c src/ipc.c src/readonly_ipc.c src/feed_admin_ipc.c src/config.c src/logger.c src/storage.c src/path_security.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/dronebl_client.c src/dronebl_worker.c src/psbl_client.c src/psbl_worker.c src/uceprotect_client.c src/uceprotect_worker.c src/tor_exit_client.c src/tor_directory.c src/tor_directory_download.c src/tor_directory_cache.c src/tor_directory_runtime.c src/ip_reputation.c src/ip_reputation_history.c src/ip_reputation_scheduler.c src/ip_reputation_pending.c src/ip_reputation_discovery.c src/abuseipdb_parse.c src/ip_reputation_feed.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_approval_transition.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_audit.c src/ip_reputation_feed_recovery.c
 OBJ=$(SRC:.c=.o)
 
 # Shared daemon sources for lifecycle and STATUS integration tests.
-CORE_TEST_SRC=src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/ipc.c src/readonly_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/ip_reputation.c src/ip_reputation_history.c src/ip_reputation_scheduler.c src/ip_reputation_pending.c src/ip_reputation_discovery.c src/abuseipdb_parse.c
+CORE_TEST_SRC=src/psbl_client.c src/psbl_worker.c src/uceprotect_client.c src/uceprotect_worker.c src/path_security.c src/audit_engine.c src/vulnerability_inventory.c src/pf/pf_rules.c src/integrity_signature.c src/integrity_baseline.c src/integrity_profile.c src/integrity_scan.c src/integrity_db.c src/integrity_compare.c src/core.c src/rc_dependencies.c src/rc_dependencies_scan.c src/ipc.c src/readonly_ipc.c src/feed_admin_ipc.c src/config.c src/logger.c src/storage.c src/address_manager.c src/pf/pf.c src/ssh/ssh.c src/ssh/ssh_parser.c src/ssh/ssh_detection.c src/ssh/ssh_blocking.c src/net_capture.c src/net_packet.c src/network_context.c src/network_ipv6_udp_scan.c src/arp_gateway.c src/notify_publisher.c src/provider_secrets.c src/abuseipdb_client.c src/abuseipdb_worker.c src/spamhaus_dqs_client.c src/spamhaus_dqs_worker.c src/spamcop_client.c src/spamcop_worker.c src/dronebl_client.c src/dronebl_worker.c src/tor_directory.c src/tor_directory_download.c src/tor_directory_cache.c src/tor_directory_runtime.c src/ip_reputation.c src/ip_reputation_history.c src/ip_reputation_scheduler.c src/ip_reputation_pending.c src/ip_reputation_discovery.c src/abuseipdb_parse.c src/ip_reputation_feed.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_approval_transition.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_audit.c src/ip_reputation_feed_recovery.c
 
 all: airbotz airbotz-integrity-sign
 
@@ -26,6 +26,18 @@ test-jail-activity: tests/test_jail_activity
 
 tests/test_service_activity: tests/test_service_activity.cpp src/gui/service_activity.h
 	$(CXX) $(CXXFLAGS) -U_POSIX_C_SOURCE -std=c++17 -fPIC -Isrc/gui `pkg-config --cflags Qt6Core` -o $@ tests/test_service_activity.cpp `pkg-config --libs Qt6Core`
+
+tests/test_rc_dependencies: tests/test_rc_dependencies.c src/rc_dependencies.c include/rc_dependencies.h
+	$(CC) $(CFLAGS) -o $@ tests/test_rc_dependencies.c src/rc_dependencies.c
+
+tests/test_rc_dependencies_scan: tests/test_rc_dependencies_scan.c src/rc_dependencies_scan.c src/rc_dependencies.c include/rc_dependencies_scan.h include/rc_dependencies.h
+	$(CC) $(CFLAGS) -o $@ tests/test_rc_dependencies_scan.c src/rc_dependencies_scan.c src/rc_dependencies.c
+
+test-rc-dependencies: tests/test_rc_dependencies
+	./tests/test_rc_dependencies
+
+test-rc-dependencies-scan: tests/test_rc_dependencies_scan
+	./tests/test_rc_dependencies_scan
 
 test-service-activity: tests/test_service_activity
 	./tests/test_service_activity
@@ -56,6 +68,9 @@ airbotz: $(OBJ)
 # libcurl headers are supplied by pkg-config on FreeBSD.
 src/abuseipdb_client.o: src/abuseipdb_client.c include/abuseipdb_client.h include/provider_secrets.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/abuseipdb_client.d -MT $@ -c $< -o $@
+
+src/tor_directory_download.o: src/tor_directory_download.c include/tor_directory_download.h include/tor_directory.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/tor_directory_download.d -MT $@ -c $< -o $@
 
 src/ip_reputation_feed_download.o: src/ip_reputation_feed_download.c include/ip_reputation_feed_download.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -MMD -MP -MF src/ip_reputation_feed_download.d -MT $@ -c $< -o $@
@@ -133,6 +148,24 @@ tests/test_ip_reputation_discovery: tests/test_ip_reputation_discovery.c src/ip_
 tests/test_ip_reputation_pending: tests/test_ip_reputation_pending.c src/ip_reputation_pending.c src/ip_reputation.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/ip_reputation_pending.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_ip_reputation_pending.c src/ip_reputation_pending.c src/ip_reputation.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
+tests/test_ip_reputation_feed_batch: tests/test_ip_reputation_feed_batch.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c include/ip_reputation_feed_batch.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_batch.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c
+
+tests/test_ip_reputation_feed_cycle: tests/test_ip_reputation_feed_cycle.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c include/ip_reputation_feed_cycle.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_cycle.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c
+
+tests/test_ip_reputation_feed_cycle_state: tests/test_ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c include/ip_reputation_feed_cycle_state.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c
+
+tests/test_ip_reputation_feed_cycle_store: tests/test_ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_cycle_store.h include/ip_reputation_feed_store.h include/ip_reputation_feed_ingest.h include/ip_reputation_feed_approval_store.h include/storage.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+
+tests/test_ip_reputation_feed_recovery: tests/test_ip_reputation_feed_recovery.c src/ip_reputation_feed_recovery.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_recovery.h include/ip_reputation_feed_cycle_store.h include/ip_reputation_feed_store.h include/ip_reputation_feed_ingest.h include/ip_reputation_feed_approval_store.h include/storage.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_recovery.c src/ip_reputation_feed_recovery.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+
+tests/test_ip_reputation_feed_scheduler: tests/test_ip_reputation_feed_scheduler.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c include/ip_reputation_feed_scheduler.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_scheduler.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c
+
 tests/test_ip_reputation_scheduler: tests/test_ip_reputation_scheduler.c src/ip_reputation_scheduler.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_scheduler.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_scheduler.c src/ip_reputation_scheduler.c src/ip_reputation_history.c src/ip_reputation.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
 
@@ -161,6 +194,33 @@ tests/test_spamhaus_dqs_worker: tests/test_spamhaus_dqs_worker.c src/spamhaus_dq
 tests/test_spamcop_client: tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/spamcop_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_spamcop_client.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
+tests/test_dronebl_client: tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/dronebl_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_dronebl_client.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_psbl_client: tests/test_psbl_client.c src/psbl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/psbl_client.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_psbl_client.c src/psbl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_psbl_worker: tests/test_psbl_worker.c src/psbl_worker.c src/psbl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/psbl_worker.h include/psbl_client.h include/abuseipdb_client.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_psbl_worker.c src/psbl_worker.c src/psbl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_uceprotect_client: tests/test_uceprotect_client.c src/uceprotect_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/uceprotect_client.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_uceprotect_client.c src/uceprotect_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_tor_exit_client: tests/test_tor_exit_client.c src/tor_exit_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_exit_client.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_exit_client.c src/tor_exit_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_tor_directory_cache: tests/test_tor_directory_cache.c src/tor_directory_cache.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_directory_cache.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory_cache.c src/tor_directory_cache.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+
+tests/test_tor_directory_download: tests/test_tor_directory_download.c src/tor_directory_download.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_directory_download.h include/tor_directory.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory_download.c src/tor_directory_download.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_tor_directory: tests/test_tor_directory.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/tor_directory.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -o $@ tests/test_tor_directory.c src/tor_directory.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
+tests/test_uceprotect_worker: tests/test_uceprotect_worker.c src/uceprotect_worker.c src/uceprotect_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/uceprotect_worker.h include/uceprotect_client.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_uceprotect_worker.c src/uceprotect_worker.c src/uceprotect_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
 tests/test_ip_reputation: tests/test_ip_reputation.c src/ip_reputation.c include/ip_reputation.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation.c src/ip_reputation.c
 
@@ -179,20 +239,38 @@ tests/test_ip_reputation_feed_catalog: tests/test_ip_reputation_feed_catalog.c s
 tests/test_ip_reputation_feed_approval: tests/test_ip_reputation_feed_approval.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_approval.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c
 
+tests/test_ip_reputation_feed_approval_transition: tests/test_ip_reputation_feed_approval_transition.c src/ip_reputation_feed_approval_transition.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_approval_transition.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval_transition.c src/ip_reputation_feed_approval_transition.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c
+
+tests/test_ip_reputation_feed_approval_audit: tests/test_ip_reputation_feed_approval_audit.c src/ip_reputation_feed_approval_audit.c src/logger.c src/path_security.c include/ip_reputation_feed_approval_audit.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval_audit.c src/ip_reputation_feed_approval_audit.c src/logger.c src/path_security.c
+
+tests/test_ip_reputation_feed_approval_codec: tests/test_ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_approval_codec.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c
+
+tests/test_ip_reputation_feed_approval_store: tests/test_ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_approval_store.h
+	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+
 tests/test_ip_reputation_feed_download: tests/test_ip_reputation_feed_download.c src/ip_reputation_feed_download.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c include/ip_reputation_feed_download.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_FEED_DOWNLOAD_TESTING `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_download.c src/ip_reputation_feed_download.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c `pkg-config --libs libcurl`
 
 tests/test_ip_reputation_feed_validate: tests/test_ip_reputation_feed_validate.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c include/ip_reputation_feed_validate.h
 	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_validate.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c -lcrypto
 
-tests/test_ip_reputation_feed_ingest: tests/test_ip_reputation_feed_ingest.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_ingest.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+tests/test_ip_reputation_feed_ingest: tests/test_ip_reputation_feed_ingest.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_ingest.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
 
-tests/test_ip_reputation_feed_acquire: tests/test_ip_reputation_feed_acquire.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -DAIRBOTZ_FEED_DOWNLOAD_TESTING -pthread -o $@ tests/test_ip_reputation_feed_acquire.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+tests/test_ip_reputation_feed_acquire: tests/test_ip_reputation_feed_acquire.c src/ip_reputation_feed_recovery.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -DAIRBOTZ_FEED_DOWNLOAD_TESTING -pthread -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_acquire.c src/ip_reputation_feed_recovery.c src/ip_reputation_feed_cycle_store.c src/ip_reputation_feed_cycle_state.c src/ip_reputation_feed_cycle.c src/ip_reputation_feed_batch.c src/ip_reputation_feed_scheduler.c src/ip_reputation_feed_approval_store.c src/ip_reputation_feed_approval_codec.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
 
-tests/test_ip_reputation_feed_store_memory: tests/test_ip_reputation_feed_store_memory.c src/ip_reputation_feed_store.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
-	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_store_memory.c src/ip_reputation_feed_store.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+tests/test_ip_reputation_feed_trie: tests/test_ip_reputation_feed_trie.c src/ip_reputation_feed_trie.c include/ip_reputation_feed_trie.h include/ip_reputation_feed.h
+	$(CC) $(CFLAGS) -o $@ tests/test_ip_reputation_feed_trie.c src/ip_reputation_feed_trie.c
+
+tests/test_ip_reputation_feed_aggregate: tests/test_ip_reputation_feed_aggregate.c src/ip_reputation_feed_aggregate.c src/ip_reputation.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_aggregate.c src/ip_reputation_feed_aggregate.c src/ip_reputation.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
+
+tests/test_ip_reputation_feed_store_memory: tests/test_ip_reputation_feed_store_memory.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_ip_reputation_feed_store_memory.c src/ip_reputation_feed_store.c src/ip_reputation_feed_trie.c src/ip_reputation_feed_ingest.c src/ip_reputation_feed_download.c src/ip_reputation_feed_validate.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/ip_reputation_feed.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto `pkg-config --libs libcurl`
 
 tests/test_ip_reputation_feed_snapshot_store: tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c include/ip_reputation_feed_snapshot.h include/storage.h
 	$(CC) $(CFLAGS) -DAIRBOTZ_STORAGE_TESTING -o $@ tests/test_ip_reputation_feed_snapshot_store.c src/ip_reputation_feed_snapshot.c src/ip_reputation_feed_metadata.c src/ip_reputation_feed.c src/ip_reputation_feed_approval.c src/ip_reputation_feed_catalog.c src/storage.c src/pf/pf.c src/pf/pf_rules.c src/logger.c src/path_security.c -lcrypto
@@ -203,6 +281,9 @@ tests/test_ip_reputation_feed_store: tests/test_ip_reputation_feed_store.c src/s
 tests/test_spamcop_worker: tests/test_spamcop_worker.c src/spamcop_worker.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/spamcop_worker.h include/spamcop_client.h include/abuseipdb_client.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_spamcop_worker.c src/spamcop_worker.c src/spamcop_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
+tests/test_dronebl_worker: tests/test_dronebl_worker.c src/dronebl_worker.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/dronebl_worker.h include/dronebl_client.h include/abuseipdb_client.h
+	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_dronebl_worker.c src/dronebl_worker.c src/dronebl_client.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
+
 tests/test_abuseipdb_worker: tests/test_abuseipdb_worker.c src/abuseipdb_worker.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c include/abuseipdb_worker.h include/abuseipdb_client.h include/provider_secrets.h include/path_security.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -pthread -o $@ tests/test_abuseipdb_worker.c src/abuseipdb_worker.c src/abuseipdb_client.c src/provider_secrets.c src/path_security.c `pkg-config --libs libcurl`
 
@@ -212,6 +293,12 @@ tests/test_readonly_ipc: tests/test_readonly_ipc.c src/readonly_ipc.c include/re
 
 test-readonly-ipc: tests/test_readonly_ipc
 	./tests/test_readonly_ipc
+
+tests/test_feed_admin_ipc: tests/test_feed_admin_ipc.c src/feed_admin_ipc.c include/feed_admin_ipc.h
+	$(CC) $(CFLAGS) -o $@ tests/test_feed_admin_ipc.c src/feed_admin_ipc.c
+
+test-feed-admin-ipc: tests/test_feed_admin_ipc
+	./tests/test_feed_admin_ipc
 
 tests/test_ipc: tests/test_ipc.c src/ipc.c
 	$(CC) $(CFLAGS) -DAIRBOTZ_IPC_TESTING -o $@ tests/test_ipc.c src/ipc.c
@@ -269,9 +356,9 @@ fuzz-ssh: tests/fuzz_ssh_parser
 	    -artifact_prefix="$$corpus/" "$$corpus"
 
 clean:
-	rm -f $(OBJ) $(DEP) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_ip_reputation_history tests/test_ip_reputation_scheduler tests/test_ip_reputation_pending tests/test_ip_reputation_feed tests/test_ip_reputation_feed_metadata tests/test_ip_reputation_feed_snapshot tests/test_ip_reputation_feed_catalog tests/test_ip_reputation_feed_approval tests/test_ip_reputation_feed_download tests/test_ip_reputation_feed_validate tests/test_ip_reputation_feed_ingest tests/test_ip_reputation_feed_store_memory tests/test_ip_reputation_feed_acquire tests/test_ip_reputation_feed_snapshot_store tests/test_ip_reputation_feed_store tests/test_ip_reputation_discovery tests/test_address_manager tests/test_provider_secrets tests/test_abuseipdb_parse tests/test_abuseipdb_client tests/test_abuseipdb_worker tests/test_spamhaus_dqs_client tests/test_spamhaus_dqs_worker tests/test_spamcop_client tests/test_spamcop_worker tests/test_ip_reputation tests/test_ipc tests/test_readonly_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration tests/test_jail_activity tests/test_service_activity
+	rm -f $(OBJ) $(DEP) airbotz airbotz-dashboard airbotz-integrity-sign tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_network_context tests/test_pf_rules tests/test_pf tests/test_pf_live tests/test_ssh_rotation tests/test_ssh_detection tests/test_ssh_blocking tests/bench_ssh_detection tests/test_storage tests/test_ip_reputation_history tests/test_ip_reputation_scheduler tests/test_ip_reputation_pending tests/test_ip_reputation tests/test_ip_reputation_feed tests/test_ip_reputation_feed_metadata tests/test_ip_reputation_feed_snapshot tests/test_ip_reputation_feed_catalog tests/test_ip_reputation_feed_approval tests/test_ip_reputation_feed_approval_transition tests/test_ip_reputation_feed_approval_audit tests/test_ip_reputation_feed_approval_codec tests/test_ip_reputation_feed_approval_store tests/test_ip_reputation_feed_scheduler tests/test_ip_reputation_feed_batch tests/test_ip_reputation_feed_cycle tests/test_ip_reputation_feed_cycle_state tests/test_ip_reputation_feed_cycle_store tests/test_ip_reputation_feed_recovery tests/test_ip_reputation_feed_download tests/test_ip_reputation_feed_validate tests/test_ip_reputation_feed_ingest tests/test_ip_reputation_feed_store_memory tests/test_ip_reputation_feed_trie tests/test_ip_reputation_feed_aggregate tests/test_ip_reputation_feed_acquire tests/test_ip_reputation_feed_snapshot_store tests/test_ip_reputation_feed_store tests/test_ip_reputation_discovery tests/test_address_manager tests/test_provider_secrets tests/test_abuseipdb_parse tests/test_abuseipdb_client tests/test_abuseipdb_worker tests/test_spamhaus_dqs_client tests/test_spamhaus_dqs_worker tests/test_spamcop_client tests/test_spamcop_worker tests/test_dronebl_client tests/test_dronebl_worker tests/test_psbl_client tests/test_psbl_worker tests/test_uceprotect_client tests/test_uceprotect_worker tests/test_tor_exit_client tests/test_tor_directory tests/test_tor_directory_cache tests/test_tor_directory_download tests/test_ip_reputation tests/test_ipc tests/test_readonly_ipc tests/test_feed_admin_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_signature_verify tests/test_integrity_audit_signature tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile tests/fuzz_ssh_parser tests/eval_ssh_detection tests/audit_ssh_log tests/test_notify_publisher tests/test_notify_integration tests/test_jail_activity tests/test_service_activity
 
-test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_abuseipdb_parse tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_provider_secrets tests/test_abuseipdb_client tests/test_abuseipdb_worker tests/test_spamhaus_dqs_client tests/test_spamhaus_dqs_worker tests/test_spamcop_client tests/test_spamcop_worker tests/test_ip_reputation_history tests/test_ip_reputation_scheduler tests/test_ip_reputation_pending tests/test_ip_reputation_feed tests/test_ip_reputation_feed_metadata tests/test_ip_reputation_feed_store tests/test_ip_reputation_feed_snapshot tests/test_ip_reputation_feed_snapshot_store tests/test_ip_reputation_feed_catalog tests/test_ip_reputation_feed_approval tests/test_ip_reputation_feed_download tests/test_ip_reputation_feed_validate tests/test_ip_reputation_feed_ingest tests/test_ip_reputation_feed_store_memory tests/test_ip_reputation_feed_acquire tests/test_ip_reputation_feed_download_https.sh tests/feed_https_test_server.py tests/test_ip_reputation_discovery tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity test-interface-launchers test-readonly-ipc
+test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-fallback tests/test_abuseipdb_parse tests/test_network_context tests/test_pf_rules tests/test_ssh tests/test_net_packet tests/test_network_ipv6_udp_scan tests/test_ssh_blocking tests/test_pf tests/test_ssh_rotation tests/test_ssh_detection tests/test_storage tests/test_address_manager tests/test_provider_secrets tests/test_abuseipdb_client tests/test_abuseipdb_worker tests/test_spamhaus_dqs_client tests/test_spamhaus_dqs_worker tests/test_spamcop_client tests/test_spamcop_worker tests/test_dronebl_client tests/test_dronebl_worker tests/test_psbl_client tests/test_psbl_worker tests/test_uceprotect_client tests/test_uceprotect_worker tests/test_tor_exit_client tests/test_tor_directory tests/test_tor_directory_cache tests/test_tor_directory_download tests/test_ip_reputation tests/test_ip_reputation_history tests/test_ip_reputation_scheduler tests/test_ip_reputation_pending tests/test_ip_reputation_feed tests/test_ip_reputation_feed_metadata tests/test_ip_reputation_feed_store tests/test_ip_reputation_feed_snapshot tests/test_ip_reputation_feed_snapshot_store tests/test_ip_reputation_feed_catalog tests/test_ip_reputation_feed_approval tests/test_ip_reputation_feed_approval_transition tests/test_ip_reputation_feed_approval_audit tests/test_ip_reputation_feed_approval_codec tests/test_ip_reputation_feed_approval_store tests/test_ip_reputation_feed_scheduler tests/test_ip_reputation_feed_batch tests/test_ip_reputation_feed_cycle tests/test_ip_reputation_feed_cycle_state tests/test_ip_reputation_feed_cycle_store tests/test_ip_reputation_feed_recovery tests/test_ip_reputation_feed_download tests/test_ip_reputation_feed_validate tests/test_ip_reputation_feed_ingest tests/test_ip_reputation_feed_store_memory tests/test_ip_reputation_feed_trie tests/test_ip_reputation_feed_aggregate tests/test_ip_reputation_feed_acquire tests/test_ip_reputation_feed_download_https.sh tests/feed_https_test_server.py tests/test_ip_reputation_discovery tests/test_ipc tests/test_config tests/test_logger tests/test_core_lifecycle tests/test_status tests/test_audit_engine tests/test_vulnerability_inventory tests/test_vulnerability_vuxml tests/test_integrity_db tests/test_integrity_baseline tests/test_integrity_scan tests/test_integrity_compare tests/test_integrity_profile test-integrity-sign test-rcd test-install test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity tests/test_rc_dependencies tests/test_rc_dependencies_scan test-rc-dependencies test-rc-dependencies-scan test-interface-launchers test-readonly-ipc test-feed-admin-ipc
 	./tests/test_ssh
 	./tests/test_net_packet
 	./tests/test_pf_rules
@@ -291,9 +378,21 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_ip_reputation_feed_snapshot_store
 	./tests/test_ip_reputation_feed_catalog
 	./tests/test_ip_reputation_feed_approval
+	./tests/test_ip_reputation_feed_approval_transition
+	./tests/test_ip_reputation_feed_approval_audit
+	./tests/test_ip_reputation_feed_approval_codec
+	./tests/test_ip_reputation_feed_approval_store
+	./tests/test_ip_reputation_feed_scheduler
+	./tests/test_ip_reputation_feed_batch
+	./tests/test_ip_reputation_feed_cycle
+	./tests/test_ip_reputation_feed_cycle_state
+	./tests/test_ip_reputation_feed_cycle_store
+	./tests/test_ip_reputation_feed_recovery
 	./tests/test_ip_reputation_feed_validate
 	./tests/test_ip_reputation_feed_ingest
 	./tests/test_ip_reputation_feed_store_memory
+	./tests/test_ip_reputation_feed_trie
+	./tests/test_ip_reputation_feed_aggregate
 	sh tests/test_ip_reputation_feed_download_https.sh ./tests/test_ip_reputation_feed_download ./tests/test_ip_reputation_feed_acquire
 	./tests/test_ip_reputation_feed_store
 	./tests/test_ip_reputation_discovery
@@ -305,6 +404,16 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_spamhaus_dqs_client
 	./tests/test_spamhaus_dqs_worker
 	./tests/test_spamcop_client
+	./tests/test_dronebl_client
+	./tests/test_psbl_client
+	./tests/test_psbl_worker
+	./tests/test_uceprotect_client
+	./tests/test_uceprotect_worker
+	./tests/test_tor_exit_client
+	./tests/test_tor_directory
+	./tests/test_tor_directory_cache
+	./tests/test_tor_directory_download
+	./tests/test_dronebl_worker
 	./tests/test_spamcop_worker
 	./tests/test_ip_reputation
 	./tests/test_ipc
@@ -350,7 +459,7 @@ test-install: airbotz airbotz-integrity-sign
 test-pf-live: tests/test_pf_live
 	@echo "Run with root privileges: ./tests/test_pf_live"
 
-.PHONY: test-cli-inventory-filters test-cli-config-fallback all gui install-gui clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity test-interface-launchers test-readonly-ipc install uninstall
+.PHONY: test-cli-inventory-filters test-cli-config-fallback all gui install-gui clean test test-integrity-sign test-integrity-audit-signature test-rcd test-install test-pf-live test-ssh-log-audit fuzz-ssh bench-ssh-detection eval-ssh-detection test-notify-frontend test-notify-publisher test-notify-integration test-jail-activity test-service-activity test-rc-dependencies test-interface-launchers test-readonly-ipc test-feed-admin-ipc install uninstall
 
 install: airbotz airbotz-integrity-sign
 	install -d $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/etc/airbotz $(DESTDIR)$(RCDIR)
@@ -385,8 +494,9 @@ uninstall:
 
 # Optional dashboard installation; does not affect daemon/CLI/notification agent.
 install-gui: gui
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR)
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/share/airbotz/translations
 	install -m 0555 airbotz-dashboard $(DESTDIR)$(LIBEXECDIR)/airbotz-dashboard
+	install -m 0444 src/gui/translations/es.json src/gui/translations/en.json src/gui/translations/et.json src/gui/translations/nl.json src/gui/translations/fr.json src/gui/translations/pt.json src/gui/translations/zh.json src/gui/translations/hi.json src/gui/translations/ru.json src/gui/translations/ar.json $(DESTDIR)$(PREFIX)/share/airbotz/translations/
 	sed 's|@PREFIX@|$(PREFIX)|g' tools/airbotz-gui.sh > $(DESTDIR)$(BINDIR)/airbotz-gui
 	chmod 0555 $(DESTDIR)$(BINDIR)/airbotz-gui
 

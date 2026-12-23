@@ -1,6 +1,6 @@
 # IP reputation: DNSBL and multisource design
 
-**Status:** design contract; implementation is incremental.  
+**Status:** implemented in the daemon, read-only IPC and Qt 6 reputation view; operator build validation completed on FreeBSD 15.1. Runtime freshness and provider availability remain host-dependent.  
 **Scope:** the existing IP reputation catalogue, provider observations, DNSBL queries and locally maintained threat feeds.  
 **Platform:** FreeBSD; C implementation; daemon-owned persistence.
 
@@ -24,9 +24,9 @@ The current `include/ip_reputation.h` and `src/ip_reputation.c` already provide:
 - Categories: malicious, reputation and policy.
 - Stable source IDs, operator/provenance metadata, independence groups, refresh intervals and enabled state.
 - Observation statuses including LISTED, NOT_LISTED, ERROR, STALE, UNAVAILABLE and UNSUPPORTED.
-- An aggregator that counts a provenance group at most once per category and excludes failed or expired observations from the evaluated count.
+- An aggregator that counts a provenance group at most once per category and excludes failed or expired observations from the evaluated count. The daemon's `IP_REPUTATION_SUMMARY <IP>` read-only IPC handler obtains the latest source observations in the daemon main loop and returns the aggregate counters.
 
-The current static catalogue contains SpamCop SCBL and AbuseIPDB. Spamhaus DQS client/worker code also exists, but DQS activation is deliberately not assumed: its credential and operational readiness must be verified separately. The current model and catalogue are a starting point, not a completed multisource DNSBL implementation.
+The current static provider catalogue contains SpamCop SCBL, DroneBL, PSBL, UCEPROTECT L1/L2/L3 and AbuseIPDB. UCEPROTECT's three levels share one independence group: L1 is direct-IP evidence; L2/L3 are broader network/ASN scope evidence and are exposed separately rather than counted as additional direct-IP votes. Spamhaus is deliberately paused: the GUI does not issue Spamhaus requests because no ZEN/DQS key is configured. Existing DQS client/worker code is not an indication that the provider is active.
 
 ## 3. Result and denominator contract
 
@@ -159,17 +159,15 @@ Keep the following concepts separate:
 4. **Risk interpretation:** a later policy layer may interpret corroboration, recency and source quality; it must not relabel a ratio as probability.
 5. **Response:** no DNSBL or feed result automatically blocks an IP or changes PF. Any response remains governed by the existing explicit operator policy and approval boundaries.
 
-## 9. Implementation sequence and gates
+## 9. Current integration and validation boundaries
 
-1. **Catalogue audit:** reconcile every existing source ID, provider state, category, independence group, refresh interval and actual adapter support.
-2. **Aggregation contract tests:** cover duplicates, shared provenance, category separation, expired observations, clock bounds, errors, unsupported families and partial coverage.
-3. **DNSBL adapter contract:** normalize provider-specific DNS answers and errors without changing the existing GUI.
-4. **Feed metadata and parser:** add a bounded, fixture-tested parser and local snapshot format before enabling network downloads.
-5. **Feed refresh worker:** add allowlisted HTTPS retrieval, atomic publication, freshness and resource ceilings.
-6. **Scheduler integration:** bounded per-source refresh and per-IP matching; do not let one provider monopolize the worker or rate budget.
-7. **Unified read-only output:** expose category ratios and per-source drilldown through the existing reputation interfaces without changing their visual layout unless separately requested.
+- The daemon aggregates fresh observations by independent provenance group and exposes `IP_REPUTATION_SUMMARY <IP>` through read-only IPC.
+- The Qt 6 reputation view polls that summary and displays independent listed/evaluated counts, errors, stale observations, unsupported sources and broader UCEPROTECT network/ASN listings. Provider-specific results remain available separately.
+- The displayed ratio is evidence coverage, not a probability or confidence score. Errors, stale data and unsupported sources do not become clean votes.
+- Aggregation unit tests and the privileged STATUS integration test have been reported passing by the operator. The GUI and full build targets also compiled successfully after the summary view was added.
+- A successful GUI compile and visual inspection do not establish that the currently installed daemon serves the newest IPC response. That requires a separate runtime check against the matching daemon build.
 
-Each step must be implemented and tested independently. Provider activation, credentials, runtime configuration changes, daemon installation and service restart require separate operator authorization. No production service should be restarted as part of catalogue or parser development.
+Provider activation, credentials, runtime configuration changes, daemon installation and service restart require separate operator authorization. No production service should be restarted as part of catalogue or parser development.
 
 ## 10. Explicit non-goals
 

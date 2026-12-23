@@ -30,6 +30,14 @@ int ip_rep_feed_snapshot_load(const char *source_id,
     struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
     size_t *feed_length);
 
+/* Restore with explicit absence semantics: 0 loaded, 1 absent, -1 invalid,
+ * expired, incompatible or inaccessible. Output metadata/feed stay empty on
+ * either non-success result; feed_length is zero. */
+int ip_rep_feed_snapshot_load_approved_optional(
+    const struct ip_rep_feed_approval *approval, time_t now,
+    struct ip_rep_feed_metadata *metadata, void *feed, size_t feed_capacity,
+    size_t *feed_length);
+
 /* Restore only while the matching download approval remains current. */
 int ip_rep_feed_snapshot_load_approved(
     const struct ip_rep_feed_approval *approval, time_t now,

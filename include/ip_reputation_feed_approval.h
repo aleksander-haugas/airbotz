@@ -11,7 +11,7 @@
 #define IP_REP_FEED_APPROVAL_LICENSE_LEN 64U
 #define IP_REP_FEED_APPROVAL_ATTRIBUTION_LEN 128U
 #define IP_REP_FEED_APPROVAL_EVIDENCE_URL_LEN 256U
-#define IP_REP_FEED_APPROVAL_MAX_BYTES (1024U * 1024U)
+#define IP_REP_FEED_APPROVAL_MAX_BYTES (16U * 1024U * 1024U)
 #define IP_REP_FEED_APPROVAL_MAX_TTL_SECONDS (30U * 24U * 60U * 60U)
 
 enum ip_rep_feed_approval_state {
@@ -29,6 +29,7 @@ enum ip_rep_feed_approval_state {
  */
 struct ip_rep_feed_approval {
     char source_id[IP_REP_FEED_CATALOG_ID_LEN];
+    unsigned int catalog_contract_revision;
     char endpoint[IP_REP_FEED_CATALOG_URL_LEN];
     char independence_group[IP_REP_FEED_CATALOG_GROUP_LEN];
     char license[IP_REP_FEED_APPROVAL_LICENSE_LEN];

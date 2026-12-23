@@ -26,6 +26,7 @@ struct ip_rep_feed_candidate {
     char name[IP_REP_FEED_CATALOG_NAME_LEN];
     char reference_url[IP_REP_FEED_CATALOG_URL_LEN];
     char independence_group[IP_REP_FEED_CATALOG_GROUP_LEN];
+    unsigned int approval_contract_revision;
     enum ip_rep_feed_candidate_kind kind;
     int download_enabled;
     int reputation_enabled;

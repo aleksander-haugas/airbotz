@@ -13,7 +13,8 @@
 #define STORAGE_IP_REPUTATION_STATUS_LEN 16
 #define STORAGE_IP_REPUTATION_LAST_REPORTED_LEN 40
 #define STORAGE_IP_REPUTATION_FEED_ID_LEN 32
-#define STORAGE_IP_REPUTATION_FEED_MAX_BYTES (1024U * 1024U)
+#define STORAGE_IP_REPUTATION_FEED_MAX_BYTES (16U * 1024U * 1024U + 1024U)
+#define STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES (16U * 1024U * 1024U + 128U)
 
 struct storage_ip_reputation_observation {
     char ip[STORAGE_IP_LEN];
@@ -160,6 +161,14 @@ int storage_save_ip_reputation_feed_snapshot(const char *source_id,
 int storage_load_ip_reputation_feed_snapshot(const char *source_id,
                                              void *data, size_t capacity,
                                              size_t *length);
+/* Optional variant: 0 loaded, 1 absent (ENOENT), -1 invalid/corrupt/I/O error. */
+int storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
+                                             void *data, size_t capacity,
+                                             size_t *length);
+/* Official Tor relay directory cache; opaque bytes, bounded and atomically stored. */
+int storage_save_tor_directory_cache(const void *data, size_t length);
+int storage_load_tor_directory_cache(void *data, size_t capacity, size_t *length);
+int storage_load_tor_directory_cache_optional(void *data, size_t capacity, size_t *length);
 /* ARP gateway baseline: load returns 1 when no baseline exists. */
 int storage_load_arp_gateway(struct storage_arp_gateway *entry);
 int storage_save_arp_gateway(const struct storage_arp_gateway *entry);
@@ -197,6 +206,8 @@ enum storage_test_crash {
 };
 #ifdef AIRBOTZ_STORAGE_TESTING
 void storage_test_fail_stage(int stage);
+/* Skip matching stage occurrences, then fail once; test builds only. */
+void storage_test_fail_stage_after(int stage, unsigned occurrences);
 void storage_test_crash_stage(int stage);
 #endif
 

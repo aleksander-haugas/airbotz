@@ -50,6 +50,7 @@ struct ip_rep_observation {
 
 struct ip_rep_summary {
     unsigned listed_sources;
+    unsigned scope_listed_sources;
     unsigned evaluated_sources;
     unsigned error_sources;
     unsigned stale_sources;

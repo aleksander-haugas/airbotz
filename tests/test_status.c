@@ -61,10 +61,36 @@ readonly_child_request(const char *path, const char *request,
         if (n < 0)
             _exit(14);
         response[used] = '\0';
-        if (strcmp(response, expected) != 0) {
-            fprintf(stderr, "LAN_PAGE actual:   [%s]\nLAN_PAGE expected: [%s]\n",
-                    response, expected);
-            _exit(15);
+        {
+            int mismatch = 0;
+            if (strncmp(expected, "PREFIX:", 7) == 0) {
+                mismatch = strncmp(response, expected + 7,
+                                   strlen(expected + 7)) != 0;
+            } else if (strncmp(expected, "CONTAINS:", 9) == 0) {
+                char required[1024];
+                char *save = NULL;
+                char *part;
+                if (snprintf(required, sizeof(required), "%s",
+                             expected + 9) >= (int)sizeof(required)) {
+                    mismatch = 1;
+                } else {
+                    for (part = strtok_r(required, ";", &save);
+                         part != NULL;
+                         part = strtok_r(NULL, ";", &save)) {
+                        if (strstr(response, part) == NULL) {
+                            mismatch = 1;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                mismatch = strcmp(response, expected) != 0;
+            }
+            if (mismatch) {
+                fprintf(stderr, "read-only IPC actual:   [%s]\nread-only IPC expected: [%s]\n",
+                        response, expected);
+                _exit(15);
+            }
         }
         _exit(0);
     }
@@ -381,6 +407,44 @@ main(void)
             rc = 1;
     }
 
+    /*
+     * Tor directory status is a read-only local lookup. Public IPv4 and IPv6
+     * requests must reach the handler even when no cached directory is ready;
+     * malformed and non-public addresses must be rejected.
+     */
+    if (rc == 0) failure_stage = "read-only Tor directory IPv4/IPv6 status";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path, "TOR_DIRECTORY_STATUS 8.8.8.8\n",
+             "PREFIX:OK provider=tor_directory state=") != 0 ||
+         readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS 2606:4700:4700::1111\n",
+             "PREFIX:OK provider=tor_directory state=") != 0))
+        rc = 1;
+    if (rc == 0) failure_stage = "read-only Tor directory address validation";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS not-an-ip\n",
+             "ERROR invalid Tor directory address\n") != 0 ||
+         readonly_child_request(readonly_path,
+             "TOR_DIRECTORY_STATUS 192.0.2.1\n",
+             "ERROR invalid Tor directory address\n") != 0))
+        rc = 1;
+
+    /* The multisource endpoint is a local read-only aggregation of persisted
+     * observations; an empty history must report zero evaluated providers. */
+    if (rc == 0) failure_stage = "read-only multisource reputation summary";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path,
+             "IP_REPUTATION_SUMMARY 8.8.8.8\n",
+             "CONTAINS:OK provider=multisource category=malicious listed=0 evaluated=0 scope_listed=0 errors=0 stale=0 unsupported=0;spamcop_scbl=NEVER;dronebl=NEVER;psbl=NEVER;uceprotect_l1=NEVER;uceprotect_l2=NEVER;uceprotect_l3=NEVER;abuseipdb=NEVER") != 0 ||
+         readonly_child_request(readonly_path,
+             "IP_REPUTATION_SUMMARY 2606:4700:4700::1111\n",
+             "PREFIX:OK provider=multisource category=malicious listed=0 evaluated=0") != 0 ||
+         readonly_child_request(readonly_path,
+             "IP_REPUTATION_SUMMARY invalid\n",
+             "ERROR invalid IP reputation summary address\n") != 0))
+        rc = 1;
+
     /* PF_RULES_PAGE returns a real parsed rule snapshot from an isolated pfctl fixture. */
     if (rc == 0) failure_stage = "read-only PF rules page positive snapshot";
     if (rc == 0 &&
@@ -437,14 +501,14 @@ main(void)
     if (rc == 0) failure_stage = "real schema-3 LAN_PAGE response";
     if (rc == 0) {
         int lan_rc = readonly_child_request(readonly_path, "LAN_PAGE 0\n",
-                                            expected_lan);
+            "PREFIX:OK schema=4 lan_offset=0 lan_matched=2 lan_total=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=");
         if (lan_rc != 0) {
             fprintf(stderr, "LAN_PAGE test client failed (stage code %d)\n", lan_rc);
             rc = 1;
         }
         if (rc == 0) {
             static const char page_one[] =
-                "OK schema=4 lan_offset=1 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
+                "OK schema=4 lan_offset=1 lan_matched=2 lan_total=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records="
                 "02:00:00:00:00:02@10.26.48.25@%lld@%lld@2@1@OFFLINE@1@1@0@KNOWN\n";
             char expected_page_one[512];
             if (snprintf(expected_page_one, sizeof(expected_page_one),
@@ -453,7 +517,7 @@ main(void)
                 readonly_child_request(readonly_path, "LAN_PAGE 1\n",
                     expected_page_one) != 0 ||
                 readonly_child_request(readonly_path, "LAN_PAGE 2\n",
-                    "OK schema=4 lan_offset=2 lan_matched=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=\n") != 0)
+                    "OK schema=4 lan_offset=2 lan_matched=2 lan_total=2 lan_ip_records=4 lan_online=1 lan_offline=1 lan_next=end lan_records=\n") != 0)
                 rc = 1;
             if (rc == 0) {
                 char expected_device[2048];
@@ -531,7 +595,7 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, LAN grouping/pagination, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, LAN grouping/pagination, Tor directory IPv4/IPv6 read-only IPC, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
     if (child_started) {

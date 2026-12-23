@@ -7,6 +7,7 @@
 #include "address_manager.h"
 #include "ipc.h"
 #include "readonly_ipc.h"
+#include "feed_admin_ipc.h"
 #include "logger.h"
 #include "pf.h"
 #include "ssh.h"
@@ -25,17 +26,32 @@
 #include "abuseipdb_worker.h"
 #include "spamhaus_dqs_worker.h"
 #include "spamcop_worker.h"
+#include "dronebl_worker.h"
+#include "psbl_worker.h"
+#include "uceprotect_worker.h"
+#include "ip_reputation.h"
 #include "ip_reputation_history.h"
 #include "ip_reputation_scheduler.h"
 #include "ip_reputation_pending.h"
 #include "ip_reputation_discovery.h"
+#include "ip_reputation_feed_recovery.h"
+#include "tor_directory_runtime.h"
+#include "tor_directory.h"
+#include "ip_reputation_feed_catalog.h"
+#include "ip_reputation_feed_approval.h"
+#include "ip_reputation_feed_approval_store.h"
+#include "ip_reputation_feed_approval_audit.h"
+#include "ip_reputation_feed_approval_transition.h"
+#include "ip_reputation_feed_batch.h"
 #include "abuseipdb_parse.h"
+#include "rc_dependencies_scan.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <poll.h>
+#include <fts.h>
 #include <signal.h>
 #include <unistd.h>
 #include <string.h>
@@ -75,13 +91,29 @@ static int pf_ready;
 static int ssh_ready;
 static int ipc_ready;
 static int readonly_ipc_ready;
+static int feed_admin_ipc_ready;
 static int abuseipdb_worker_ready;
 static int spamhaus_dqs_worker_ready;
 static int spamcop_worker_ready;
+static int dronebl_worker_ready;
+static int psbl_worker_ready;
+static int uceprotect_worker_ready;
 static struct ip_rep_pending ip_rep_pending_jobs;
+static struct ip_rep_feed_recovery ip_rep_feed_recovery;
+static int ip_rep_feed_recovery_ready;
+static int ip_rep_feed_policy_restored;
+static struct timespec ip_rep_feed_last_tick;
+static int ip_rep_feed_tick_started;
+static size_t ip_rep_feed_cursor;
 static char ip_rep_spamcop_cursor[STORAGE_IP_LEN];
+static char ip_rep_dronebl_cursor[STORAGE_IP_LEN];
+static char ip_rep_psbl_cursor[STORAGE_IP_LEN];
+static char ip_rep_uceprotect_cursor[STORAGE_IP_LEN];
 static char ip_rep_abuseipdb_cursor[STORAGE_IP_LEN];
 static time_t ip_rep_spamcop_last_dispatch;
+static time_t ip_rep_dronebl_last_dispatch;
+static time_t ip_rep_psbl_last_dispatch;
+static time_t ip_rep_uceprotect_last_dispatch;
 static time_t ip_rep_abuseipdb_last_dispatch;
 static long ip_rep_abuseipdb_quota_limit;
 static long ip_rep_abuseipdb_quota_remaining;
@@ -10720,7 +10752,7 @@ readonly_services_page(char *response, size_t response_size)
         return -1;
     if (geteuid() != 0) {
         (void)snprintf(response, response_size,
-            "ERROR root privileges required for complete FreeBSD service inventory\\n");
+            "ERROR root privileges required for complete FreeBSD service inventory\n");
         return -1;
     }
     if (pipe(pipefd) != 0)
@@ -11297,6 +11329,226 @@ spamcop_job_state_name(enum spamcop_job_state state)
     }
 }
 
+
+static const char *
+psbl_job_state_name(enum psbl_job_state state)
+{
+    switch (state) {
+    case PSBL_JOB_PENDING: return "PENDING";
+    case PSBL_JOB_LISTED: return "LISTED";
+    case PSBL_JOB_NOT_LISTED: return "NOT_LISTED";
+    case PSBL_JOB_DNS_ERROR: return "DNS_ERROR";
+    case PSBL_JOB_INVALID: return "INVALID";
+    case PSBL_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case PSBL_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_psbl_request(const char *request, char *response,
+                      size_t response_size)
+{
+    const char *address;
+    struct psbl_job_result result;
+
+    if (strncmp(request, "PSBL_CHECK ", 11) == 0) {
+        address = request + 11;
+        if (!*address || strchr(address, ' ') ||
+            psbl_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable PSBL request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=psbl state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "PSBL_STATUS ", 12) == 0) {
+        address = request + 12;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid PSBL status request\n");
+            return -1;
+        }
+        if (psbl_worker_status(address, &result) != 0 &&
+            result.state != PSBL_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR PSBL status unavailable\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            const char *history_status = NULL;
+            switch (result.state) {
+            case PSBL_JOB_LISTED: history_status = "LISTED"; break;
+            case PSBL_JOB_NOT_LISTED: history_status = "NOT_LISTED"; break;
+            case PSBL_JOB_DNS_ERROR: history_status = "ERROR"; break;
+            case PSBL_JOB_UNSUPPORTED_IP: history_status = "UNSUPPORTED"; break;
+            default: break;
+            }
+            if (history_status &&
+                ip_rep_history_record(address, "psbl", history_status,
+                    result.completed_at) != 0)
+                logger_log("WARN",
+                    "Cannot persist PSBL reputation observation for %s",
+                    address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=psbl state=%s\n",
+            psbl_job_state_name(result.state));
+        return 0;
+    }
+    return 1;
+}
+
+static const char *
+uceprotect_job_state_name(enum uceprotect_job_state state)
+{
+    switch (state) {
+    case UCEPROTECT_JOB_PENDING: return "PENDING";
+    case UCEPROTECT_JOB_LISTED: return "LISTED";
+    case UCEPROTECT_JOB_NOT_LISTED: return "NOT_LISTED";
+    case UCEPROTECT_JOB_DNS_ERROR: return "DNS_ERROR";
+    case UCEPROTECT_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case UCEPROTECT_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static const char *
+uceprotect_history_state(enum uceprotect_job_state state)
+{
+    switch (state) {
+    case UCEPROTECT_JOB_LISTED: return "LISTED";
+    case UCEPROTECT_JOB_NOT_LISTED: return "NOT_LISTED";
+    case UCEPROTECT_JOB_UNSUPPORTED_IP: return "UNSUPPORTED";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_uceprotect_request(const char *request, char *response,
+                            size_t response_size)
+{
+    const char *address;
+    struct uceprotect_job_result result;
+
+    if (strncmp(request, "UCEPROTECT_CHECK ", 17) == 0) {
+        address = request + 17;
+        if (!*address || strchr(address, ' ') ||
+            uceprotect_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable UCEPROTECT request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=uceprotect state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "UCEPROTECT_STATUS ", 18) == 0) {
+        address = request + 18;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid UCEPROTECT status request\n");
+            return -1;
+        }
+        if (uceprotect_worker_status(address, &result) != 0 &&
+            result.level1 != UCEPROTECT_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR UCEPROTECT status unavailable\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            if (ip_rep_history_record(address, "uceprotect_l1",
+                    uceprotect_history_state(result.level1), result.completed_at) != 0 ||
+                ip_rep_history_record(address, "uceprotect_l2",
+                    uceprotect_history_state(result.level2), result.completed_at) != 0 ||
+                ip_rep_history_record(address, "uceprotect_l3",
+                    uceprotect_history_state(result.level3), result.completed_at) != 0)
+                logger_log("WARN", "Cannot persist UCEPROTECT level observations for %s", address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=uceprotect l1=%s l2=%s l3=%s\n",
+            uceprotect_job_state_name(result.level1),
+            uceprotect_job_state_name(result.level2),
+            uceprotect_job_state_name(result.level3));
+        return 0;
+    }
+    return 1;
+}
+
+static const char *
+dronebl_job_state_name(enum dronebl_job_state state)
+{
+    switch (state) {
+    case DRONEBL_JOB_PENDING: return "PENDING";
+    case DRONEBL_JOB_LISTED: return "LISTED";
+    case DRONEBL_JOB_NOT_LISTED: return "NOT_LISTED";
+    case DRONEBL_JOB_DNS_ERROR: return "DNS_ERROR";
+    case DRONEBL_JOB_INVALID: return "INVALID";
+    case DRONEBL_JOB_UNSUPPORTED_IP: return "UNSUPPORTED_IP";
+    case DRONEBL_JOB_NOT_FOUND: return "NOT_FOUND";
+    default: return "ERROR";
+    }
+}
+
+static int
+readonly_dronebl_request(const char *request, char *response,
+                         size_t response_size)
+{
+    const char *address;
+    struct dronebl_job_result result;
+
+    if (strncmp(request, "DRONEBL_CHECK ", 14) == 0) {
+        address = request + 14;
+        if (!*address || strchr(address, ' ') ||
+            dronebl_worker_request(address) < 0) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid or unavailable DroneBL request\n");
+            return -1;
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=dronebl state=PENDING\n");
+        return 0;
+    }
+    if (strncmp(request, "DRONEBL_STATUS ", 15) == 0) {
+        address = request + 15;
+        if (!*address || strchr(address, ' ')) {
+            (void)snprintf(response, response_size,
+                "ERROR invalid DroneBL status request\n");
+            return -1;
+        }
+        if (dronebl_worker_status(address, &result) != 0 &&
+            result.state != DRONEBL_JOB_NOT_FOUND) {
+            (void)snprintf(response, response_size,
+                "ERROR DroneBL status unavailable\n");
+            return -1;
+        }
+        if (ip_rep_history_ready && result.completed_at > 0) {
+            const char *history_status = NULL;
+            switch (result.state) {
+            case DRONEBL_JOB_LISTED: history_status = "LISTED"; break;
+            case DRONEBL_JOB_NOT_LISTED: history_status = "NOT_LISTED"; break;
+            case DRONEBL_JOB_DNS_ERROR: history_status = "ERROR"; break;
+            case DRONEBL_JOB_UNSUPPORTED_IP: history_status = "UNSUPPORTED"; break;
+            default: break;
+            }
+            if (history_status &&
+                ip_rep_history_record(address, "dronebl", history_status,
+                    result.completed_at) != 0)
+                logger_log("WARN",
+                    "Cannot persist DroneBL reputation observation for %s",
+                    address);
+        }
+        (void)snprintf(response, response_size,
+            "OK provider=dronebl state=%s code=%s\n",
+            dronebl_job_state_name(result.state),
+            result.listing_code[0] ? result.listing_code : "-");
+        return 0;
+    }
+    return 1;
+}
+
 static int
 readonly_spamcop_request(const char *request, char *response,
                          size_t response_size)
@@ -11363,16 +11615,1365 @@ readonly_spamcop_request(const char *request, char *response,
     return 1;
 }
 
+static const char *
+ip_rep_feed_approval_state_name(enum ip_rep_feed_approval_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_APPROVAL_REVIEWED: return "REVIEWED";
+    case IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED: return "DOWNLOAD_APPROVED";
+    case IP_REP_FEED_APPROVAL_REPUTATION_APPROVED: return "REPUTATION_APPROVED";
+    case IP_REP_FEED_APPROVAL_SUSPENDED: return "SUSPENDED";
+    default: return "UNREVIEWED";
+    }
+}
+
+static const char *
+ip_rep_feed_cycle_result_name(enum ip_rep_feed_cycle_result result)
+{
+    switch (result) {
+    case IP_REP_FEED_CYCLE_SUCCESS: return "SUCCESS";
+    case IP_REP_FEED_CYCLE_RETRY: return "RETRY";
+    case IP_REP_FEED_CYCLE_BLOCKED: return "BLOCKED";
+    case IP_REP_FEED_CYCLE_INVALID: return "INVALID";
+    default: return "NEVER";
+    }
+}
+
+static const char *
+ip_rep_feed_snapshot_state_name(
+    enum ip_rep_feed_recovery_snapshot_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_ABSENT: return "ABSENT";
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_VALID: return "VALID";
+    case IP_REP_FEED_RECOVERY_SNAPSHOT_INVALID: return "INVALID";
+    default: return "NOT_AUTHORIZED";
+    }
+}
+
+/* One bounded, read-only record per recovered approval; no endpoint/secrets. */
+static int
+readonly_ip_reputation_feeds(char *response, size_t response_size)
+{
+    size_t used = 0, i;
+    int n;
+    time_t now = time(NULL);
+
+    if (!response || response_size == 0)
+        return -1;
+    if (!ip_rep_feed_recovery_ready || !ip_rep_feed_policy_restored) {
+        n = snprintf(response, response_size,
+            "OK feed_count=0 policy=NOT_CONFIGURED\n");
+        return n < 0 || (size_t)n >= response_size ? -1 : 0;
+    }
+    n = snprintf(response, response_size, "OK feed_count=%zu",
+        ip_rep_feed_recovery.approval_count);
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+    for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+        const struct ip_rep_feed_approval *approval =
+            &ip_rep_feed_recovery.approvals[i];
+        const struct ip_rep_feed_cycle_state *cycle =
+            &ip_rep_feed_recovery.cycle_states[i];
+        const struct ip_rep_feed_metadata *metadata =
+            &ip_rep_feed_recovery.metadata[i];
+        const char *approval_state =
+            ip_rep_feed_approval_state_name(approval->state);
+        const char *cycle_state =
+            ip_rep_feed_cycle_result_name(cycle->last_result);
+        const char *snapshot_state =
+            ip_rep_feed_snapshot_state_name(
+                ip_rep_feed_recovery.snapshot_states[i]);
+        n = snprintf(response + used, response_size - used,
+            " feed%zu=%s,%s,%d,%d,%s,%u,%lld,%lld,%lld,%s,%zu",
+            i, approval->source_id, approval_state,
+            approval->download_approved, approval->reputation_approved,
+            cycle_state, cycle->consecutive_failures,
+            (long long)cycle->last_attempt_at,
+            (long long)cycle->last_success_at,
+            (long long)cycle->retry_after, snapshot_state,
+            ip_rep_feed_recovery.snapshot_states[i] ==
+                IP_REP_FEED_RECOVERY_SNAPSHOT_VALID ?
+                metadata->prefix_count : 0U);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+    }
+    if (used + 2U > response_size)
+        return -1;
+    response[used++] = '\n';
+    response[used] = '\0';
+    (void)now;
+    return 0;
+}
+
+static const char *
+feed_admin_approval_state_name(enum ip_rep_feed_approval_state state)
+{
+    switch (state) {
+    case IP_REP_FEED_APPROVAL_REVIEWED: return "REVIEWED";
+    case IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED: return "DOWNLOAD_APPROVED";
+    case IP_REP_FEED_APPROVAL_REPUTATION_APPROVED: return "REPUTATION_APPROVED";
+    case IP_REP_FEED_APPROVAL_SUSPENDED: return "SUSPENDED";
+    default: return "UNREVIEWED";
+    }
+}
+
+static int
+feed_admin_parse_size(const char *text, size_t *value)
+{
+    char *end = NULL;
+    unsigned long long parsed;
+    if (!text || !*text || !value || *text == '+' || *text == '-')
+        return -1;
+    errno = 0;
+    parsed = strtoull(text, &end, 10);
+    if (errno || !end || *end || parsed == 0 || parsed > SIZE_MAX)
+        return -1;
+    *value = (size_t)parsed;
+    return 0;
+}
+
+static int
+feed_admin_parse_time(const char *text, time_t *value)
+{
+    size_t parsed;
+    if (feed_admin_parse_size(text, &parsed) != 0 ||
+        (uintmax_t)parsed > (uintmax_t)LLONG_MAX)
+        return -1;
+    *value = (time_t)parsed;
+    return *value > 0 && (uintmax_t)*value == (uintmax_t)parsed ? 0 : -1;
+}
+
+static int
+feed_admin_token_valid(const char *value, size_t capacity)
+{
+    size_t i, length;
+    if (!value || (length = strnlen(value, capacity)) == 0 ||
+        length >= capacity)
+        return 0;
+    for (i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)value[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+              c == '.' || c == ':' || c == '/'))
+            return 0;
+    }
+    return 1;
+}
+
+static int
+feed_admin_split_fields(char *input, char **fields, size_t expected)
+{
+    size_t count = 0;
+    char *start, *separator;
+
+    if (!input || !fields || expected == 0)
+        return -1;
+    start = input;
+    for (;;) {
+        if (*start == '\0' || count >= expected)
+            return -1;
+        separator = strchr(start, '|');
+        if (separator)
+            *separator = '\0';
+        fields[count++] = start;
+        if (!separator)
+            break;
+        start = separator + 1;
+    }
+    return count == expected ? 0 : -1;
+}
+
+static int
+feed_admin_review(const char *request, char *response, size_t response_size)
+{
+    char copy[2048], *fields[13];
+    struct ip_rep_feed_approval proposed;
+    struct ip_rep_feed_approval records[IP_REP_FEED_RECOVERY_MAX_SOURCES];
+    const struct ip_rep_feed_candidate *candidate;
+    enum ip_rep_feed_approval_state old_state = IP_REP_FEED_APPROVAL_UNREVIEWED;
+    size_t count = 0, i, bytes, prefixes;
+    unsigned long ttl;
+    char *end = NULL;
+    time_t now = time(NULL), next_review;
+    char actor[32];
+    int n, found = 0;
+
+    if (!response || response_size == 0)
+        return -1;
+    (void)snprintf(response, response_size,
+        "ERROR invalid review request or field format\n");
+    if (!request || strlen(request) >= sizeof(copy))
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    if (feed_admin_split_fields(copy, fields, 13) != 0 ||
+        strcmp(fields[0], "FEED_REVIEW") != 0 ||
+        !feed_admin_token_valid(fields[1], sizeof(proposed.source_id)) ||
+        !feed_admin_token_valid(fields[2], sizeof(proposed.endpoint)) ||
+        !feed_admin_token_valid(fields[3], sizeof(proposed.independence_group)) ||
+        !feed_admin_token_valid(fields[4], sizeof(proposed.license)) ||
+        !feed_admin_token_valid(fields[5], sizeof(proposed.attribution)) ||
+        !feed_admin_token_valid(fields[6], sizeof(proposed.reviewer)) ||
+        !feed_admin_token_valid(fields[7], sizeof(proposed.evidence_url)) ||
+        now <= 0 || feed_admin_parse_time(fields[8], &next_review) != 0 ||
+        feed_admin_parse_size(fields[9], &bytes) != 0 ||
+        feed_admin_parse_size(fields[10], &prefixes) != 0)
+        return -1;
+
+    errno = 0;
+    ttl = strtoul(fields[11], &end, 10);
+    if (errno || !end || *end || ttl == 0 || ttl > UINT_MAX ||
+        strcmp(fields[12], "v1") != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid TTL or protocol version\n");
+        return -1;
+    }
+
+    candidate = ip_rep_feed_catalog_find(fields[1]);
+    if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY) {
+        (void)snprintf(response, response_size,
+            "ERROR source is not an approved community catalogue candidate\n");
+        return -1;
+    }
+
+    memset(&proposed, 0, sizeof(proposed));
+    (void)snprintf(proposed.source_id, sizeof(proposed.source_id), "%s", fields[1]);
+    proposed.catalog_contract_revision = candidate->approval_contract_revision;
+    (void)snprintf(proposed.endpoint, sizeof(proposed.endpoint), "%s", fields[2]);
+    (void)snprintf(proposed.independence_group, sizeof(proposed.independence_group), "%s", fields[3]);
+    (void)snprintf(proposed.license, sizeof(proposed.license), "%s", fields[4]);
+    (void)snprintf(proposed.attribution, sizeof(proposed.attribution), "%s", fields[5]);
+    (void)snprintf(proposed.reviewer, sizeof(proposed.reviewer), "%s", fields[6]);
+    (void)snprintf(proposed.evidence_url, sizeof(proposed.evidence_url), "%s", fields[7]);
+    proposed.reviewed_at = now;
+    proposed.next_review_at = next_review;
+    proposed.max_bytes = bytes;
+    proposed.max_prefixes = prefixes;
+    proposed.ttl_seconds = (unsigned int)ttl;
+    proposed.state = IP_REP_FEED_APPROVAL_REVIEWED;
+
+    if (!ip_rep_feed_approval_valid(&proposed, now)) {
+        (void)snprintf(response, response_size,
+            "ERROR review metadata rejected: check HTTPS URLs, limits, TTL and review date\n");
+        return -1;
+    }
+
+    if (ip_rep_feed_policy_restored) {
+        count = ip_rep_feed_recovery.approval_count;
+        if (count > IP_REP_FEED_RECOVERY_MAX_SOURCES) {
+            (void)snprintf(response, response_size,
+                "ERROR approval catalogue capacity exceeded\n");
+            return -1;
+        }
+        memcpy(records, ip_rep_feed_recovery.approvals,
+            count * sizeof(records[0]));
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(records[i].source_id, proposed.source_id) == 0) {
+            found = 1;
+            old_state = records[i].state;
+            if (old_state != IP_REP_FEED_APPROVAL_SUSPENDED ||
+                !ip_rep_feed_approval_transition_valid(&records[i],
+                    &proposed, now)) {
+                (void)snprintf(response, response_size,
+                    "ERROR source already reviewed; only a suspended source can be freshly reviewed\n");
+                return -1;
+            }
+            records[i] = proposed;
+            break;
+        }
+    }
+    if (!found) {
+        if (count >= IP_REP_FEED_RECOVERY_MAX_SOURCES) {
+            (void)snprintf(response, response_size,
+                "ERROR approval catalogue capacity exceeded\n");
+            return -1;
+        }
+        records[count++] = proposed;
+    }
+
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor) ||
+        ip_rep_feed_approval_audit_log(actor, "REVIEW",
+            proposed.source_id, old_state, IP_REP_FEED_APPROVAL_REVIEWED,
+            "REQUESTED") != 0) {
+        (void)snprintf(response, response_size, "ERROR audit unavailable\n");
+        return -1;
+    }
+    if (ip_rep_feed_approval_store_save(records, count, now) != 0) {
+        (void)snprintf(response, response_size, "ERROR approval persistence failed\n");
+        return -1;
+    }
+    if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
+        ip_rep_feed_policy_restored = 0;
+        (void)snprintf(response, response_size,
+            "ERROR policy saved but recovery failed; refresh disabled\n");
+        return -1;
+    }
+    /*
+     * A fresh review after SUSPENDED is an explicit policy reset. Clear only
+     * this source's terminal cycle outcome so a prior INVALID/BLOCKED result
+     * cannot suppress the newly reviewed configuration.
+     */
+    if (found && old_state == IP_REP_FEED_APPROVAL_SUSPENDED) {
+        for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+            if (strcmp(ip_rep_feed_recovery.approvals[i].source_id,
+                    proposed.source_id) == 0)
+                break;
+        }
+        if (i == ip_rep_feed_recovery.approval_count ||
+            ip_rep_feed_cycle_reset(&ip_rep_feed_recovery.cycle_states[i]) != 0 ||
+            ip_rep_feed_cycle_store_save_for_entries(
+                ip_rep_feed_recovery.entries,
+                ip_rep_feed_recovery.cycle_states,
+                ip_rep_feed_recovery.approval_count) != 0) {
+            ip_rep_feed_policy_restored = 0;
+            (void)snprintf(response, response_size,
+                "ERROR review saved but cycle reset could not be persisted; refresh disabled\n");
+            return -1;
+        }
+    }
+    ip_rep_feed_policy_restored = 1;
+    (void)snprintf(response, response_size,
+        "OK reviewed source=%s state=REVIEWED permissions=NONE\n",
+        proposed.source_id);
+    return 0;
+}
+
+static int
+feed_admin_transition(const char *request, char *response,
+    size_t response_size)
+{
+    char copy[256], *fields[4];
+    struct ip_rep_feed_approval records[IP_REP_FEED_RECOVERY_MAX_SOURCES];
+    struct ip_rep_feed_approval proposed;
+    const char *action;
+    enum ip_rep_feed_approval_state old_state, new_state;
+    size_t count, i;
+    time_t now = time(NULL);
+    char actor[32];
+    int n;
+
+    if (!request || strlen(request) >= sizeof(copy) || now <= 0)
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    if (feed_admin_split_fields(copy, fields, 4) != 0 ||
+        strcmp(fields[0], "FEED_TRANSITION") != 0 ||
+        !feed_admin_token_valid(fields[1], IP_REP_FEED_CATALOG_ID_LEN) ||
+        !feed_admin_token_valid(fields[2], 32) ||
+        strcmp(fields[3], "v1") != 0 || !ip_rep_feed_policy_restored)
+        return -1;
+
+    count = ip_rep_feed_recovery.approval_count;
+    if (count == 0 || count > IP_REP_FEED_RECOVERY_MAX_SOURCES)
+        return -1;
+    memcpy(records, ip_rep_feed_recovery.approvals,
+        count * sizeof(records[0]));
+    for (i = 0; i < count; i++)
+        if (strcmp(records[i].source_id, fields[1]) == 0)
+            break;
+    if (i == count) {
+        (void)snprintf(response, response_size, "ERROR source not reviewed\n");
+        return -1;
+    }
+
+    proposed = records[i];
+    old_state = proposed.state;
+    action = fields[2];
+    if (strcmp(action, "APPROVE_DOWNLOAD") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "APPROVE_REPUTATION") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_REPUTATION_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 1;
+    } else if (strcmp(action, "WITHDRAW_REPUTATION") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_DOWNLOAD_APPROVED;
+        proposed.download_approved = 1;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "WITHDRAW_ALL") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_REVIEWED;
+        proposed.download_approved = 0;
+        proposed.reputation_approved = 0;
+    } else if (strcmp(action, "SUSPEND") == 0) {
+        new_state = IP_REP_FEED_APPROVAL_SUSPENDED;
+        proposed.download_approved = 0;
+        proposed.reputation_approved = 0;
+    } else {
+        return -1;
+    }
+    proposed.state = new_state;
+    if (!ip_rep_feed_approval_transition_valid(&records[i], &proposed, now)) {
+        (void)snprintf(response, response_size,
+            "ERROR transition not permitted from %s\n",
+            feed_admin_approval_state_name(old_state));
+        return -1;
+    }
+
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor) ||
+        ip_rep_feed_approval_audit_log(actor, action, proposed.source_id,
+            old_state, new_state, "REQUESTED") != 0) {
+        (void)snprintf(response, response_size, "ERROR audit unavailable\n");
+        return -1;
+    }
+    records[i] = proposed;
+    if (ip_rep_feed_approval_store_save(records, count, now) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR approval persistence failed\n");
+        return -1;
+    }
+    if (ip_rep_feed_recovery_restore(&ip_rep_feed_recovery, now, 3600U) != 0) {
+        ip_rep_feed_policy_restored = 0;
+        (void)snprintf(response, response_size,
+            "ERROR policy saved but recovery failed; refresh disabled\n");
+        return -1;
+    }
+    ip_rep_feed_policy_restored = 1;
+    (void)snprintf(response, response_size,
+        "OK source=%s state=%s download=%d reputation=%d\n",
+        proposed.source_id, feed_admin_approval_state_name(new_state),
+        proposed.download_approved, proposed.reputation_approved);
+    return 0;
+}
+
+
+static const char *
+feed_admin_cycle_result_name(enum ip_rep_feed_cycle_result result)
+{
+    switch (result) {
+    case IP_REP_FEED_CYCLE_SUCCESS: return "SUCCESS";
+    case IP_REP_FEED_CYCLE_RETRY: return "RETRY";
+    case IP_REP_FEED_CYCLE_BLOCKED: return "BLOCKED";
+    case IP_REP_FEED_CYCLE_INVALID: return "INVALID";
+    default: return "NEVER";
+    }
+}
+
+static int
+feed_admin_refresh_now(const char *request, char *response,
+    size_t response_size)
+{
+    char copy[128], *fields[3], actor[32];
+    enum ip_rep_feed_cycle_result result = IP_REP_FEED_CYCLE_NONE;
+    size_t prefix_count = 0, i;
+    enum ip_rep_feed_approval_state approval_state =
+        IP_REP_FEED_APPROVAL_UNREVIEWED;
+    time_t now = time(NULL);
+    int n;
+
+    if (!response || response_size == 0)
+        return -1;
+    (void)snprintf(response, response_size,
+        "ERROR invalid manual feed refresh request\n");
+    if (!request || strlen(request) >= sizeof(copy) || now <= 0 ||
+        !ip_rep_feed_policy_restored || !ip_rep_feed_recovery_ready)
+        return -1;
+    (void)snprintf(copy, sizeof(copy), "%s", request);
+    if (feed_admin_split_fields(copy, fields, 3) != 0 ||
+        strcmp(fields[0], "FEED_REFRESH_NOW") != 0 ||
+        !feed_admin_token_valid(fields[1], IP_REP_FEED_CATALOG_ID_LEN) ||
+        strcmp(fields[2], "v1") != 0)
+        return -1;
+
+    for (i = 0; i < ip_rep_feed_recovery.approval_count; i++) {
+        if (strcmp(ip_rep_feed_recovery.approvals[i].source_id, fields[1]) == 0) {
+            approval_state = ip_rep_feed_recovery.approvals[i].state;
+            break;
+        }
+    }
+    n = snprintf(actor, sizeof(actor), "uid_%u", cfg.feed_admin_uid);
+    if (n < 0 || (size_t)n >= sizeof(actor))
+        return -1;
+    if (ip_rep_feed_recovery_refresh_source_durable(&ip_rep_feed_recovery,
+            fields[1], now, &result, &prefix_count) != 0) {
+        (void)ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
+            fields[1], approval_state, approval_state, "REJECTED_OR_FAILED");
+        (void)snprintf(response, response_size,
+            "ERROR manual refresh rejected or could not be persisted\n");
+        return -1;
+    }
+    if (ip_rep_feed_approval_audit_log(actor, "REFRESH_NOW",
+            fields[1], approval_state, approval_state,
+            feed_admin_cycle_result_name(result)) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR refresh completed but audit record failed\n");
+        return -1;
+    }
+    (void)snprintf(response, response_size,
+        "OK refresh source=%s cycle=%s prefixes=%zu\n",
+        fields[1], feed_admin_cycle_result_name(result), prefix_count);
+    return 0;
+}
+
+/* Dedicated authenticated endpoint; only closed, validated feed-policy
+ * operations are accepted here. It is not the dashboard read-only channel. */
+static int
+handle_feed_admin_request(const char *request, char *response,
+                          size_t response_size, void *context)
+{
+    size_t i, j, count = 0, used;
+    int n;
+
+    (void)context;
+    if (!request || !response || response_size == 0)
+        return -1;
+    if (strncmp(request, "FEED_REVIEW|", 12) == 0)
+        return feed_admin_review(request, response, response_size);
+    if (strncmp(request, "FEED_TRANSITION|", 16) == 0)
+        return feed_admin_transition(request, response, response_size);
+    if (strncmp(request, "FEED_REFRESH_NOW|", 17) == 0)
+        return feed_admin_refresh_now(request, response, response_size);
+    if (strcmp(request, "FEED_ADMIN_STATUS") != 0)
+        return -1;
+
+    n = snprintf(response, response_size, "OK admin=1 policy=%s feed_count=",
+        ip_rep_feed_policy_restored ? "RESTORED" : "NOT_CONFIGURED");
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+    for (i = 0; i < ip_rep_feed_catalog_count(); i++) {
+        const struct ip_rep_feed_candidate *candidate =
+            ip_rep_feed_catalog_get(i);
+        const struct ip_rep_feed_approval *approval = NULL;
+        const char *state = "UNREVIEWED";
+        int download = 0, reputation = 0;
+
+        if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+            continue;
+        for (j = 0; j < ip_rep_feed_recovery.approval_count; j++) {
+            if (strcmp(ip_rep_feed_recovery.approvals[j].source_id,
+                       candidate->source_id) == 0) {
+                approval = &ip_rep_feed_recovery.approvals[j];
+                break;
+            }
+        }
+        if (approval) {
+            state = feed_admin_approval_state_name(approval->state);
+            download = approval->download_approved;
+            reputation = approval->reputation_approved;
+        }
+        n = snprintf(response + used, response_size - used,
+            " feed%zu=%s,%s,%d,%d", count, candidate->source_id,
+            state, download, reputation);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+        count++;
+    }
+    n = snprintf(response + used, response_size - used, "\n");
+    if (n < 0 || (size_t)n >= response_size - used)
+        return -1;
+    {
+        char *field = strstr(response, "feed_count=");
+        char *records_start = strstr(response, " feed0=");
+        char count_text[16];
+        size_t prefix, suffix;
+        int count_length = snprintf(count_text, sizeof(count_text), "%zu", count);
+        if (!field || count_length < 0 ||
+            (size_t)count_length >= sizeof(count_text))
+            return -1;
+        prefix = (size_t)(field - response) + strlen("feed_count=");
+        suffix = records_start ? (size_t)(records_start - response) :
+            strlen(response) - 1U;
+        memmove(response + prefix + (size_t)count_length,
+            response + suffix, strlen(response + suffix) + 1U);
+        memcpy(response + prefix, count_text, (size_t)count_length);
+    }
+    return 0;
+}
+
+static enum ip_rep_status
+ip_rep_summary_status(const char *status)
+{
+    if (!status) return IP_REP_STATUS_UNKNOWN;
+    if (strcmp(status, "LISTED") == 0) return IP_REP_STATUS_LISTED;
+    if (strcmp(status, "NOT_LISTED") == 0) return IP_REP_STATUS_NOT_LISTED;
+    if (strcmp(status, "ERROR") == 0) return IP_REP_STATUS_ERROR;
+    if (strcmp(status, "STALE") == 0) return IP_REP_STATUS_STALE;
+    if (strcmp(status, "UNSUPPORTED") == 0) return IP_REP_STATUS_UNSUPPORTED;
+    if (strcmp(status, "UNAVAILABLE") == 0) return IP_REP_STATUS_UNAVAILABLE;
+    return IP_REP_STATUS_UNKNOWN;
+}
+
+/* Read-only view over the daemon-owned latest observations. The IPC listener
+ * runs in the main loop, matching the history manager's single-thread contract. */
+static int
+readonly_ip_reputation_summary(const char *request, char *response,
+    size_t response_size)
+{
+    const char *address;
+    struct ip_rep_observation observations[IP_REPUTATION_SOURCE_MAX];
+    struct ip_rep_summary summary;
+    size_t observation_count = 0, i, used;
+    time_t now = time(NULL);
+    int n;
+
+    if (!request || !response || response_size == 0 ||
+        strncmp(request, "IP_REPUTATION_SUMMARY ", 22) != 0)
+        return -1;
+    address = request + 22;
+    if (!*address || strlen(address) >= STORAGE_IP_LEN ||
+        strpbrk(address, " \t\r\n") ||
+        tor_directory_lookup(NULL, 0, address, NULL) < 0 || now <= 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid IP reputation summary address\n");
+        return -1;
+    }
+    if (!ip_rep_history_ready) {
+        (void)snprintf(response, response_size,
+            "ERROR IP reputation history not ready\n");
+        return -1;
+    }
+
+    for (i = 0; i < ip_rep_source_count(); i++) {
+        const struct ip_rep_source *source = ip_rep_source_at(i);
+        struct storage_ip_reputation_observation stored;
+
+        if (!source)
+            continue;
+        if (source->category == IP_REP_CATEGORY_MALICIOUS &&
+            ip_rep_history_latest(address, source->id, &stored) == 0) {
+            if (observation_count >= IP_REPUTATION_SOURCE_MAX)
+                return -1;
+            observations[observation_count].source_id = source->id;
+            observations[observation_count].status =
+                ip_rep_summary_status(stored.status);
+            observations[observation_count].checked_at = stored.checked_at;
+            observations[observation_count].fresh_until = stored.fresh_until;
+            observation_count++;
+        }
+    }
+
+    if (ip_rep_aggregate(IP_REP_CATEGORY_MALICIOUS, observations,
+            observation_count, now, &summary) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR IP reputation aggregation failed\n");
+        return -1;
+    }
+
+    n = snprintf(response, response_size,
+        "OK provider=multisource category=malicious listed=%u evaluated=%u scope_listed=%u errors=%u stale=%u unsupported=%u",
+        summary.listed_sources, summary.evaluated_sources,
+        summary.scope_listed_sources, summary.error_sources,
+        summary.stale_sources, summary.unsupported_sources);
+    if (n < 0 || (size_t)n >= response_size)
+        return -1;
+    used = (size_t)n;
+
+    /* Keep the per-source observations alongside the ratio for drill-down. */
+    for (i = 0; i < ip_rep_source_count(); i++) {
+        const struct ip_rep_source *source = ip_rep_source_at(i);
+        struct storage_ip_reputation_observation stored;
+        const char *state = "NEVER";
+        if (!source)
+            continue;
+        if (ip_rep_history_latest(address, source->id, &stored) == 0)
+            state = stored.status;
+        n = snprintf(response + used, response_size - used,
+            " %s=%s", source->id, state);
+        if (n < 0 || (size_t)n >= response_size - used)
+            return -1;
+        used += (size_t)n;
+    }
+    if (used + 2U > response_size)
+        return -1;
+    response[used++] = '\n';
+    response[used] = '\0';
+    return 0;
+}
+
+static int
+readonly_tor_directory_status(const char *request, char *response,
+    size_t response_size)
+{
+    const char *address;
+    size_t prefix_length = sizeof("TOR_DIRECTORY_STATUS ") - 1U;
+    size_t count;
+    int is_exit = 0, rc;
+
+    if (!request || !response || response_size == 0 ||
+        strncmp(request, "TOR_DIRECTORY_STATUS ", prefix_length) != 0)
+        return -1;
+    address = request + prefix_length;
+    if (!*address || strchr(address, ' ') ||
+        tor_directory_lookup(NULL, 0, address, NULL) < 0) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid Tor directory address\n");
+        return -1;
+    }
+    count = tor_directory_runtime_address_count();
+    rc = tor_directory_runtime_lookup(address, &is_exit);
+    if (rc < 0) {
+        (void)snprintf(response, response_size,
+            "OK provider=tor_directory state=INCONCLUSIVE addresses=%zu\n",
+            count);
+        return 0;
+    }
+    (void)snprintf(response, response_size,
+        "OK provider=tor_directory state=%s is_exit=%d addresses=%zu\n",
+        rc == 1 ? "TOR_RELAY" : "NOT_TOR_RELAY",
+        rc == 1 ? is_exit : 0, count);
+    return 0;
+}
+
+static int
+readonly_service_dependencies_page(const char *request, char *response,
+                                   size_t response_size)
+{
+    struct rc_dependency_service *services = NULL;
+    char payload[40U * 1024U];
+    char offset_text[24], extra;
+    char *end = NULL;
+    size_t count = 0, offset, used = 0, i;
+    int parsed, n, rc = -1;
+
+    parsed = sscanf(request, "SERVICE_DEPENDENCIES_PAGE %23s%c",
+                    offset_text, &extra);
+    errno = 0;
+    offset = parsed == 1 ? (size_t)strtoul(offset_text, &end, 10) : 0;
+    if (parsed != 1 || errno != 0 || !end || end == offset_text ||
+        *end != '\0' || offset_text[0] == '-' || offset > RC_DEPENDENCY_SERVICES_MAX) {
+        (void)snprintf(response, response_size,
+            "ERROR invalid service dependency page request\n");
+        return -1;
+    }
+
+    services = calloc(RC_DEPENDENCY_SERVICES_MAX, sizeof(*services));
+    if (!services)
+        return -1;
+    if (rc_dependencies_scan("/etc/rc.d", "/usr/local/etc/rc.d",
+            services, RC_DEPENDENCY_SERVICES_MAX, &count) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR rc.d dependency inventory unavailable or incomplete\n");
+        goto out;
+    }
+    if (offset > count) {
+        (void)snprintf(response, response_size,
+            "ERROR service dependency offset exceeds record count %zu\n", count);
+        goto out;
+    }
+
+    for (i = offset; i < count; i++) {
+        const struct rc_dependency_metadata *m = &services[i].metadata;
+        size_t j;
+        n = snprintf(payload + used, sizeof(payload) - used, "%s|%s|",
+            services[i].name, services[i].origin);
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->require_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->require[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "|");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->before_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->before[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "|");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+        for (j = 0; j < m->keyword_count; j++) {
+            n = snprintf(payload + used, sizeof(payload) - used, "%s%s",
+                j ? "," : "", m->keyword[j]);
+            if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+            used += (size_t)n;
+        }
+        n = snprintf(payload + used, sizeof(payload) - used, "\n");
+        if (n < 0 || (size_t)n >= sizeof(payload) - used) goto out;
+        used += (size_t)n;
+    }
+
+    n = snprintf(response, response_size,
+        "OK schema=1 dep_state=available dep_total=%zu dep_offset=%zu dep_count=%zu",
+        count, offset, count - offset);
+    if (n < 0 || (size_t)n >= response_size) goto out;
+    {
+        size_t response_used = (size_t)n;
+        if (audit_page_append_b64(response, response_size, &response_used,
+                "dep_b64", payload, used) != 0 ||
+            response_used + 2U > response_size)
+            goto out;
+        response[response_used++] = '\n';
+        response[response_used] = '\0';
+    }
+    rc = 0;
+out:
+    free(services);
+    return rc;
+}
+
+static int
+readonly_cleanup_ports_work_fstat(const char *path, char *response,
+                                  size_t response_size)
+{
+    char canonical[PATH_MAX], resolved_root[PATH_MAX];
+    struct stat st, root_st;
+    FTS *tree = NULL;
+    FTSENT *entry;
+    char *paths[2];
+    unsigned int files = 0;
+    int busy = 0, rc = -1;
+    time_t started = time(NULL);
+
+    if (!path || strncmp(path, "/usr/ports/", 11) != 0 ||
+        strlen(path) >= PATH_MAX || strchr(path, '\n') || strchr(path, '\r') ||
+        strstr(path, "/../") || strstr(path, "/./") ||
+        strstr(path, "//") || strstr(path, "/work/")) {
+        (void)snprintf(response, response_size, "ERROR invalid Ports work path\n");
+        return -1;
+    }
+    {
+        char copy[PATH_MAX], *save = NULL, *part;
+        int components = 0;
+        (void)snprintf(copy, sizeof(copy), "%s", path);
+        for (part = strtok_r(copy, "/", &save); part;
+             part = strtok_r(NULL, "/", &save)) {
+            components++;
+            if ((components == 3 || components == 4 || components == 5) &&
+                (!*part || strcmp(part, ".") == 0 || strcmp(part, "..") == 0)) {
+                (void)snprintf(response, response_size, "ERROR invalid Ports path component\n");
+                return -1;
+            }
+        }
+        if (components != 5 || strcmp(strrchr(path, '/') + 1, "work") != 0) {
+            (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+            return -1;
+        }
+    }
+    if (lstat("/usr/ports", &root_st) != 0 || !S_ISDIR(root_st.st_mode) ||
+        S_ISLNK(root_st.st_mode) || !realpath("/usr/ports", resolved_root) ||
+        strcmp(resolved_root, "/usr/ports") != 0 ||
+        lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        S_ISLNK(st.st_mode) || !realpath(path, canonical) ||
+        strcmp(canonical, path) != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work directory failed validation\n");
+        return -1;
+    }
+
+    paths[0] = (char *)canonical;
+    paths[1] = NULL;
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot open Ports work tree\n");
+        return -1;
+    }
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
+        if (time(NULL) - started > 60 || files > 5000) {
+            (void)snprintf(response, response_size, "ERROR Ports work inspection limit exceeded\n");
+            goto out;
+        }
+        switch (entry->fts_info) {
+        case FTS_D:
+            break;
+        case FTS_DP:
+            break;
+        case FTS_F: {
+            int pfd[2] = { -1, -1 }, status = 0;
+            pid_t child;
+            char output[4096];
+            size_t used = 0;
+            struct pollfd pollfd;
+            int done = 0;
+            files++;
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISREG(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR file changed during Ports inspection\n");
+                goto out;
+            }
+            if (pipe(pfd) != 0) {
+                (void)snprintf(response, response_size, "ERROR cannot create fstat pipe\n");
+                goto out;
+            }
+            child = fork();
+            if (child < 0) {
+                close(pfd[0]); close(pfd[1]);
+                (void)snprintf(response, response_size, "ERROR cannot start fstat\n");
+                goto out;
+            }
+            if (child == 0) {
+                close(pfd[0]);
+                if (dup2(pfd[1], STDOUT_FILENO) < 0 ||
+                    dup2(pfd[1], STDERR_FILENO) < 0) _exit(126);
+                close(pfd[1]);
+                execl("/usr/bin/fstat", "fstat", "-m", entry->fts_path, (char *)NULL);
+                _exit(127);
+            }
+            close(pfd[1]);
+            {
+                int flags = fcntl(pfd[0], F_GETFL, 0);
+                if (flags < 0 || fcntl(pfd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+                    kill(child, SIGKILL); waitpid(child, NULL, 0); close(pfd[0]);
+                    (void)snprintf(response, response_size, "ERROR fstat pipe setup failed\n");
+                    goto out;
+                }
+            }
+            pollfd.fd = pfd[0]; pollfd.events = POLLIN | POLLHUP;
+            while (!done) {
+                int pr;
+                /* Each fstat gets a bounded five-second timeout. The
+                 * enclosing traversal enforces the overall 60-second limit. */
+                pr = poll(&pollfd, 1, 5000);
+                if (pr < 0 && errno == EINTR) continue;
+                if (pr <= 0) {
+                    kill(child, SIGKILL); waitpid(child, &status, 0); close(pfd[0]);
+                    (void)snprintf(response, response_size, "ERROR fstat timeout\n");
+                    goto out;
+                }
+                for (;;) {
+                    ssize_t nr = read(pfd[0], output + used, sizeof(output) - used - 1);
+                    if (nr > 0) {
+                        used += (size_t)nr;
+                        if (used >= sizeof(output) - 1) {
+                            kill(child, SIGKILL); waitpid(child, &status, 0); close(pfd[0]);
+                            (void)snprintf(response, response_size, "ERROR fstat output limit exceeded\n");
+                            goto out;
+                        }
+                    } else {
+                        if (nr == 0) done = 1;
+                        else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+                            done = 1;
+                        break;
+                    }
+                }
+            }
+            close(pfd[0]); output[used] = '\0';
+            if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+                WEXITSTATUS(status) != 0 || used == 0) {
+                (void)snprintf(response, response_size, "ERROR fstat failed during Ports inspection\n");
+                goto out;
+            }
+            {
+                int lines = 0;
+                size_t k;
+                for (k = 0; k < used; k++) if (output[k] == '\n') lines++;
+                if (used && output[used - 1] != '\n') lines++;
+                if (lines > 1) busy = 1;
+            }
+            break;
+        }
+        case FTS_SL:
+        case FTS_SLNONE:
+            (void)snprintf(response, response_size, "ERROR symbolic link found in Ports work tree\n");
+            goto out;
+        default:
+            (void)snprintf(response, response_size, "ERROR incomplete or unsupported entry in Ports work tree\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work traversal failed\n");
+        goto out;
+    }
+    if (files == 0) {
+        (void)snprintf(response, response_size, "OK FREE\n");
+    } else {
+        (void)snprintf(response, response_size, busy ? "OK BUSY\n" : "OK FREE\n");
+    }
+    rc = 0;
+out:
+    if (tree) fts_close(tree);
+    return rc;
+}
+
+static int
+readonly_cleanup_ports_work_delete(const char *path, char *response,
+                                   size_t response_size)
+{
+    char canonical[PATH_MAX], resolved_root[PATH_MAX], copy[PATH_MAX];
+    struct stat root_st, st;
+    FTS *tree = NULL;
+    FTSENT *entry;
+    char *paths[2], *save = NULL, *part;
+    unsigned int files = 0, directories = 0;
+    int components = 0, rc = -1;
+    time_t started = time(NULL);
+
+    if (!path || strlen(path) >= PATH_MAX ||
+        strncmp(path, "/usr/ports/", 11) != 0 ||
+        strchr(path, '\n') || strchr(path, '\r') ||
+        strstr(path, "/../") || strstr(path, "/./") || strstr(path, "//")) {
+        (void)snprintf(response, response_size, "ERROR invalid Ports work path\n");
+        return -1;
+    }
+    (void)snprintf(copy, sizeof(copy), "%s", path);
+    for (part = strtok_r(copy, "/", &save); part;
+         part = strtok_r(NULL, "/", &save)) {
+        components++;
+        if (components == 5 && strcmp(part, "work") != 0) {
+            (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+            return -1;
+        }
+    }
+    if (components != 5 || strcmp(strrchr(path, '/') + 1, "work") != 0) {
+        (void)snprintf(response, response_size, "ERROR path is not a Ports work directory\n");
+        return -1;
+    }
+    if (lstat("/usr/ports", &root_st) != 0 || !S_ISDIR(root_st.st_mode) ||
+        S_ISLNK(root_st.st_mode) || !realpath("/usr/ports", resolved_root) ||
+        strcmp(resolved_root, "/usr/ports") != 0 ||
+        lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+        S_ISLNK(st.st_mode) || !realpath(path, canonical) ||
+        strcmp(canonical, path) != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work directory failed validation\n");
+        return -1;
+    }
+    {
+        char parent[PATH_MAX];
+        struct stat parent_st;
+        char *slash;
+        (void)snprintf(parent, sizeof(parent), "%s", canonical);
+        slash = strrchr(parent, '/');
+        if (!slash || slash == parent) return -1;
+        *slash = '\0';
+        if (lstat(parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode) ||
+            S_ISLNK(parent_st.st_mode) || parent_st.st_uid != 0 ||
+            (parent_st.st_mode & 0022) != 0) {
+            (void)snprintf(response, response_size,
+                "ERROR Ports work parent must be root-owned and not group/world writable\n");
+            return -1;
+        }
+    }
+
+    /* First pass: reject links, special files, mount crossings and oversized trees. */
+    paths[0] = canonical;
+    paths[1] = NULL;
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot inspect Ports work tree\n");
+        return -1;
+    }
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
+        if (time(NULL) - started > 120 || files + directories > 100000U) {
+            (void)snprintf(response, response_size, "ERROR Ports work tree exceeds cleanup limits\n");
+            goto out;
+        }
+        switch (entry->fts_info) {
+        case FTS_D:
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISDIR(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR Ports directory changed during validation\n");
+                goto out;
+            }
+            directories++;
+            break;
+        case FTS_DP:
+            break;
+        case FTS_F:
+            if (lstat(entry->fts_path, &st) != 0 || !S_ISREG(st.st_mode) ||
+                S_ISLNK(st.st_mode)) {
+                (void)snprintf(response, response_size, "ERROR Ports file changed during validation\n");
+                goto out;
+            }
+            files++;
+            break;
+        default:
+            (void)snprintf(response, response_size,
+                "ERROR symlink, mount point or unsupported entry in Ports work tree\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work validation traversal failed\n");
+        goto out;
+    }
+    if (fts_close(tree) != 0) {
+        tree = NULL;
+        (void)snprintf(response, response_size, "ERROR cannot close Ports validation traversal\n");
+        return -1;
+    }
+    tree = NULL;
+
+    /* Second pass: remove regular files and then directories, without following links. */
+    started = time(NULL);
+    tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, NULL);
+    if (!tree) {
+        (void)snprintf(response, response_size, "ERROR cannot reopen Ports work tree\n");
+        return -1;
+    }
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (!entry) break;
+        if (time(NULL) - started > 120) {
+            (void)snprintf(response, response_size, "ERROR Ports work deletion timed out\n");
+            goto out;
+        }
+        if (entry->fts_info == FTS_F) {
+            if (unlink(entry->fts_path) != 0) {
+                (void)snprintf(response, response_size, "ERROR could not remove a Ports work file\n");
+                goto out;
+            }
+        } else if (entry->fts_info == FTS_DP) {
+            if (rmdir(entry->fts_path) != 0) {
+                (void)snprintf(response, response_size, "ERROR could not remove a Ports work directory\n");
+                goto out;
+            }
+        } else if (entry->fts_info != FTS_D) {
+            (void)snprintf(response, response_size, "ERROR Ports work tree changed during deletion\n");
+            goto out;
+        }
+    }
+    if (errno != 0) {
+        (void)snprintf(response, response_size, "ERROR Ports work deletion traversal failed\n");
+        goto out;
+    }
+    (void)snprintf(response, response_size,
+        "OK DELETED files=%u directories=%u\n", files, directories);
+    rc = 0;
+out:
+    if (tree) fts_close(tree);
+    return rc;
+}
+
+static int
+readonly_cleanup_distfile_fstat(const char *path, char *response,
+                                size_t response_size)
+{
+    struct stat path_st, final_st;
+    char canonical[PATH_MAX], root[PATH_MAX];
+    const char *roots[] = { "/usr/ports/distfiles", "/var/ports/distfiles" };
+    int pipefd[2] = { -1, -1 }, status = 0;
+    pid_t child = -1;
+    char output[8192];
+    size_t used = 0;
+    int i, lines = 0, rc = -1;
+
+    if (!path || !*path || strlen(path) >= PATH_MAX ||
+        strchr(path, '\n') || strchr(path, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
+        return -1;
+    }
+    if (lstat(path, &path_st) != 0 || !S_ISREG(path_st.st_mode) ||
+        S_ISLNK(path_st.st_mode) || !realpath(path, canonical)) {
+        (void)snprintf(response, response_size, "ERROR distfile is not a regular non-symlink file\n");
+        return -1;
+    }
+    {
+        int allowed = 0;
+        for (i = 0; i < 2; i++) {
+            struct stat root_st;
+            size_t root_len;
+            if (lstat(roots[i], &root_st) != 0 ||
+                !S_ISDIR(root_st.st_mode) || S_ISLNK(root_st.st_mode) ||
+                !realpath(roots[i], root))
+                continue;
+            root_len = strlen(root);
+            if (strncmp(canonical, root, root_len) == 0 &&
+                canonical[root_len] == '/') {
+                allowed = 1;
+                break;
+            }
+        }
+        if (!allowed) {
+            (void)snprintf(response, response_size, "ERROR distfile path outside approved directories\n");
+            return -1;
+        }
+    }
+    if (pipe(pipefd) != 0)
+        goto out;
+    child = fork();
+    if (child < 0)
+        goto out;
+    if (child == 0) {
+        (void)close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0)
+            _exit(126);
+        (void)close(pipefd[1]);
+        execl("/usr/bin/fstat", "fstat", "-m", canonical, (char *)NULL);
+        _exit(127);
+    }
+    (void)close(pipefd[1]);
+    pipefd[1] = -1;
+    {
+        int flags = fcntl(pipefd[0], F_GETFL, 0);
+        if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
+            (void)kill(child, SIGKILL);
+            (void)waitpid(child, NULL, 0);
+            child = -1;
+            goto out;
+        }
+    }
+    {
+        struct pollfd pfd;
+        int finished = 0;
+        pfd.fd = pipefd[0];
+        pfd.events = POLLIN | POLLHUP;
+        while (!finished) {
+            int pr = poll(&pfd, 1, 5000);
+            if (pr < 0 && errno == EINTR)
+                continue;
+            if (pr <= 0) {
+                (void)kill(child, SIGKILL);
+                (void)waitpid(child, &status, 0);
+                child = -1;
+                (void)snprintf(response, response_size, "ERROR fstat timeout\n");
+                goto out;
+            }
+            for (;;) {
+                ssize_t nr = read(pipefd[0], output + used,
+                                  sizeof(output) - used - 1U);
+                if (nr > 0) {
+                    used += (size_t)nr;
+                    if (used >= sizeof(output) - 1U) {
+                        (void)kill(child, SIGKILL);
+                        (void)waitpid(child, &status, 0);
+                        child = -1;
+                        (void)snprintf(response, response_size, "ERROR fstat output exceeded limit\n");
+                        goto out;
+                    }
+                    continue;
+                }
+                if (nr == 0)
+                    finished = 1;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
+                         errno != EINTR)
+                    finished = 1;
+                break;
+            }
+        }
+    }
+    output[used] = '\0';
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        child = -1;
+        (void)snprintf(response, response_size, "ERROR fstat execution failed\n");
+        goto out;
+    }
+    child = -1;
+    if (used == 0) {
+        (void)snprintf(response, response_size, "ERROR fstat returned no data\n");
+        goto out;
+    }
+    if (lstat(path, &final_st) != 0 ||
+        !S_ISREG(final_st.st_mode) || S_ISLNK(final_st.st_mode) ||
+        path_st.st_dev != final_st.st_dev || path_st.st_ino != final_st.st_ino) {
+        (void)snprintf(response, response_size, "ERROR distfile changed during fstat\n");
+        goto out;
+    }
+    for (i = 0; (size_t)i < used; i++)
+        if (output[i] == '\n')
+            lines++;
+    if (used > 0 && output[used - 1] != '\n')
+        lines++;
+    (void)snprintf(response, response_size, lines > 1 ? "OK BUSY\n" : "OK FREE\n");
+    rc = 0;
+out:
+    if (child > 0) {
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+    }
+    if (pipefd[0] >= 0) close(pipefd[0]);
+    if (pipefd[1] >= 0) close(pipefd[1]);
+    return rc;
+}
+
+
+static int
+readonly_cleanup_distfile_delete(const char *path, char *response,
+                                 size_t response_size)
+{
+    struct stat st, opened_st, parent_st;
+    char canonical[PATH_MAX], parent[PATH_MAX], *slash, *base;
+    char check[128];
+    int dirfd = -1, fd = -1, rc = -1;
+
+    if (!path || !*path || strlen(path) >= PATH_MAX ||
+        strchr(path, '\n') || strchr(path, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile path\n");
+        return -1;
+    }
+    if (readonly_cleanup_distfile_fstat(path, check, sizeof(check)) != 0 ||
+        strncmp(check, "OK FREE", 7) != 0) {
+        (void)snprintf(response, response_size, "ERROR distfile is busy or failed validation\n");
+        return -1;
+    }
+    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
+        S_ISLNK(st.st_mode) || !realpath(path, canonical)) {
+        (void)snprintf(response, response_size, "ERROR distfile changed before deletion\n");
+        return -1;
+    }
+    if (strlen(canonical) >= sizeof(parent)) return -1;
+    (void)snprintf(parent, sizeof(parent), "%s", canonical);
+    slash = strrchr(parent, '/');
+    if (!slash || slash == parent) {
+        (void)snprintf(response, response_size, "ERROR invalid distfile parent\n");
+        return -1;
+    }
+    *slash = '\0';
+    base = slash + 1;
+    dirfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dirfd < 0 || fstat(dirfd, &parent_st) != 0 ||
+        !S_ISDIR(parent_st.st_mode) || parent_st.st_uid != 0 ||
+        (parent_st.st_mode & 0022) != 0) {
+        (void)snprintf(response, response_size,
+            "ERROR distfile directory must be root-owned and not group/world writable\n");
+        goto out;
+    }
+    fd = openat(dirfd, base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0 || fstat(fd, &opened_st) != 0 ||
+        !S_ISREG(opened_st.st_mode) ||
+        opened_st.st_dev != st.st_dev || opened_st.st_ino != st.st_ino ||
+        fstatat(dirfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_dev != opened_st.st_dev ||
+        st.st_ino != opened_st.st_ino) {
+        (void)snprintf(response, response_size, "ERROR distfile changed during deletion validation\n");
+        goto out;
+    }
+    if (unlinkat(dirfd, base, 0) != 0) {
+        (void)snprintf(response, response_size, "ERROR could not remove distfile\n");
+        goto out;
+    }
+    (void)snprintf(response, response_size, "OK DELETED\n");
+    rc = 0;
+out:
+    if (fd >= 0) close(fd);
+    if (dirfd >= 0) close(dirfd);
+    return rc;
+}
+
 static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_PORTS_WORK_FSTAT ", 25) == 0)
+        return readonly_cleanup_ports_work_fstat(request + 25, response, response_size);
+    if (request && strncmp(request, "CLEANUP_PORTS_WORK_DELETE ", 26) == 0)
+        return readonly_cleanup_ports_work_delete(request + 26, response, response_size);
+    if (request && strncmp(request, "CLEANUP_DISTFILE_FSTAT ", 23) == 0)
+        return readonly_cleanup_distfile_fstat(request + 23, response, response_size);
+    if (request && strncmp(request, "CLEANUP_DISTFILE_DELETE ", 24) == 0)
+        return readonly_cleanup_distfile_delete(request + 24, response, response_size);
     if (request && strcmp(request, "INTERFACES_PAGE") == 0)
         return readonly_interfaces_page(response, response_size);
     if (request && strcmp(request, "CONNECTIONS_PAGE") == 0)
         return readonly_connections_page(response, response_size);
     if (request && strcmp(request, "SERVICES_PAGE") == 0)
         return readonly_services_page(response, response_size);
+    if (request && strncmp(request, "SERVICE_DEPENDENCIES_PAGE ", 26) == 0)
+        return readonly_service_dependencies_page(request, response, response_size);
+    if (request && strcmp(request, "IP_REPUTATION_FEEDS_PAGE") == 0)
+        return readonly_ip_reputation_feeds(response, response_size);
+    if (request && strncmp(request, "TOR_DIRECTORY_STATUS ", 21) == 0)
+        return readonly_tor_directory_status(request, response, response_size);
+    if (request && strncmp(request, "IP_REPUTATION_SUMMARY ", 22) == 0)
+        return readonly_ip_reputation_summary(request, response, response_size);
     if (request && (strncmp(request, "IP_REPUTATION_CHECK ", 20) == 0 ||
                     strncmp(request, "IP_REPUTATION_STATUS ", 21) == 0))
         return readonly_abuseipdb_request(request, response, response_size);
@@ -11382,6 +12983,15 @@ handle_readonly_status(const char *request, char *response,
     if (request && (strncmp(request, "SPAMCOP_CHECK ", 14) == 0 ||
                     strncmp(request, "SPAMCOP_STATUS ", 15) == 0))
         return readonly_spamcop_request(request, response, response_size);
+    if (request && (strncmp(request, "UCEPROTECT_CHECK ", 17) == 0 ||
+                    strncmp(request, "UCEPROTECT_STATUS ", 18) == 0))
+        return readonly_uceprotect_request(request, response, response_size);
+    if (request && (strncmp(request, "DRONEBL_CHECK ", 14) == 0 ||
+                    strncmp(request, "DRONEBL_STATUS ", 15) == 0))
+        return readonly_dronebl_request(request, response, response_size);
+    if (request && (strncmp(request, "PSBL_CHECK ", 11) == 0 ||
+                    strncmp(request, "PSBL_STATUS ", 12) == 0))
+        return readonly_psbl_request(request, response, response_size);
     static const char *const allowed[] = {
         "pf=", "pf_temp_entries=", "pf_perm_entries=",
         "pf_temp_drift=", "pf_perm_drift=", "ssh_auto_blocking=", "ssh_source=", "ssh_auth_failures=",
@@ -12256,7 +13866,98 @@ ip_reputation_scheduler_poll_pending(void)
         int terminal = 0;
         int persisted = 0;
 
-        if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
+
+        if (strcmp(source_id, "uceprotect_l1") == 0 && uceprotect_worker_ready) {
+            struct uceprotect_job_result result;
+            int status_rc = uceprotect_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 && result.level1 != UCEPROTECT_JOB_NOT_FOUND) ||
+                result.level1 == UCEPROTECT_JOB_PENDING ||
+                result.level2 == UCEPROTECT_JOB_PENDING ||
+                result.level3 == UCEPROTECT_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.level1 == UCEPROTECT_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, "uceprotect_l1", "ERROR", missing_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l2", "ERROR", missing_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l3", "ERROR", missing_at) == 0;
+            } else if (result.completed_at > 0) {
+                terminal = 1;
+                persisted =
+                    ip_rep_history_record(address, "uceprotect_l1", uceprotect_history_state(result.level1), result.completed_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l2", uceprotect_history_state(result.level2), result.completed_at) == 0 &&
+                    ip_rep_history_record(address, "uceprotect_l3", uceprotect_history_state(result.level3), result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "psbl") == 0 && psbl_worker_ready) {
+            struct psbl_job_result result;
+            int status_rc = psbl_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 && result.state != PSBL_JOB_NOT_FOUND) ||
+                result.state == PSBL_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == PSBL_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+            } else if (result.completed_at > 0) {
+                const char *status = "ERROR";
+                if (result.state == PSBL_JOB_LISTED) status = "LISTED";
+                else if (result.state == PSBL_JOB_NOT_LISTED) status = "NOT_LISTED";
+                else if (result.state == PSBL_JOB_UNSUPPORTED_IP) status = "UNSUPPORTED";
+                terminal = 1;
+                persisted = ip_rep_history_record(address, source_id,
+                    status, result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "dronebl") == 0 && dronebl_worker_ready) {
+            struct dronebl_job_result result;
+            int status_rc = dronebl_worker_status(address, &result);
+            if (status_rc < 0 ||
+                (status_rc > 0 &&
+                    result.state != DRONEBL_JOB_NOT_FOUND) ||
+                result.state == DRONEBL_JOB_PENDING) {
+                i++;
+                continue;
+            }
+            if (result.state == DRONEBL_JOB_NOT_FOUND) {
+                time_t missing_at = time(NULL);
+                terminal = 1;
+                persisted = missing_at > 0 &&
+                    ip_rep_history_record(address, source_id, "ERROR",
+                        missing_at) == 0;
+                logger_log("WARN",
+                    "Scheduled DroneBL result missing for %s; retry deferred",
+                    address);
+            } else if (result.completed_at > 0) {
+                const char *status = NULL;
+                switch (result.state) {
+                case DRONEBL_JOB_LISTED: status = "LISTED"; break;
+                case DRONEBL_JOB_NOT_LISTED: status = "NOT_LISTED"; break;
+                case DRONEBL_JOB_DNS_ERROR: status = "ERROR"; break;
+                case DRONEBL_JOB_UNSUPPORTED_IP: status = "UNSUPPORTED"; break;
+                default: status = "ERROR"; break;
+                }
+                terminal = 1;
+                persisted = ip_rep_history_record(address, source_id,
+                    status, result.completed_at) == 0;
+            } else {
+                terminal = 1;
+                persisted = 1;
+            }
+        } else if (strcmp(source_id, "spamcop_scbl") == 0 && spamcop_worker_ready) {
             struct spamcop_job_result result;
             int status_rc = spamcop_worker_status(address, &result);
             if (status_rc < 0 ||
@@ -12442,7 +14143,13 @@ ip_reputation_scheduler_dispatch(const char *source_id, char *cursor,
         (void)snprintf(cursor, cursor_size, "%s", batch.next_cursor);
         return;
     }
-    if (strcmp(source_id, "spamcop_scbl") == 0)
+    if (strcmp(source_id, "uceprotect_l1") == 0)
+        request_rc = uceprotect_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "psbl") == 0)
+        request_rc = psbl_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "dronebl") == 0)
+        request_rc = dronebl_worker_request(batch.ips[0]);
+    else if (strcmp(source_id, "spamcop_scbl") == 0)
         request_rc = spamcop_worker_request(batch.ips[0]);
     else if (strcmp(source_id, "abuseipdb") == 0)
         request_rc = abuseipdb_worker_request(batch.ips[0]);
@@ -12620,10 +14327,74 @@ ip_reputation_discovery_tick(void)
     }
 }
 
+#define IP_REP_FEED_TICK_INTERVAL_SECONDS 60L
+#define IP_REP_FEED_TICK_MAX_DISPATCH 1U
+#define IP_REP_FEED_RETRY_BASE_SECONDS 300U
+
+/*
+ * Refresh one explicitly approved feed at a time. The monotonic gate prevents
+ * wall-clock changes and the durable runner commits each result before any
+ * later source can be dispatched.
+ */
+static void
+ip_reputation_feed_tick(void)
+{
+    struct timespec now_mono;
+    time_t wall_now;
+    size_t executed = 0, next_cursor = ip_rep_feed_cursor;
+    int rc;
+
+    if (!ip_rep_feed_recovery_ready || !ip_rep_feed_policy_restored ||
+        ip_rep_feed_recovery.approval_count == 0)
+        return;
+    if (clock_gettime(CLOCK_MONOTONIC, &now_mono) != 0)
+        return;
+    if (ip_rep_feed_tick_started) {
+        time_t seconds = now_mono.tv_sec - ip_rep_feed_last_tick.tv_sec;
+        long nanoseconds = now_mono.tv_nsec - ip_rep_feed_last_tick.tv_nsec;
+        if (seconds < IP_REP_FEED_TICK_INTERVAL_SECONDS ||
+            (seconds == IP_REP_FEED_TICK_INTERVAL_SECONDS &&
+             nanoseconds < 0))
+            return;
+    }
+    ip_rep_feed_last_tick = now_mono;
+    ip_rep_feed_tick_started = 1;
+    wall_now = time(NULL);
+    if (wall_now <= 0)
+        return;
+
+    rc = ip_rep_feed_recovery_run_batch_durable(&ip_rep_feed_recovery,
+        wall_now, IP_REP_FEED_TICK_MAX_DISPATCH, ip_rep_feed_cursor,
+        IP_REP_FEED_RETRY_BASE_SECONDS,
+        IP_REP_FEED_BATCH_MAX_RETRY_SECONDS, &executed, &next_cursor);
+    if (rc != 0) {
+        logger_log("WARN",
+            "Approved IP reputation feed refresh batch failed; later sources were not dispatched");
+        return;
+    }
+    ip_rep_feed_cursor = next_cursor;
+    if (executed != 0)
+        logger_log("INFO",
+            "IP reputation feed refresh batch durably recorded %zu source result(s)",
+            executed);
+}
+
 static void
 ip_reputation_scheduler_tick(void)
 {
     ip_reputation_scheduler_poll_pending();
+    ip_reputation_scheduler_dispatch("uceprotect_l1",
+        ip_rep_uceprotect_cursor, sizeof(ip_rep_uceprotect_cursor),
+        uceprotect_worker_ready, &ip_rep_uceprotect_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
+    ip_reputation_scheduler_dispatch("psbl",
+        ip_rep_psbl_cursor, sizeof(ip_rep_psbl_cursor),
+        psbl_worker_ready, &ip_rep_psbl_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
+    ip_reputation_scheduler_dispatch("dronebl",
+        ip_rep_dronebl_cursor, sizeof(ip_rep_dronebl_cursor),
+        dronebl_worker_ready, &ip_rep_dronebl_last_dispatch,
+        IP_REP_SCHEDULER_SPAMCOP_MIN_INTERVAL_SECONDS);
     ip_reputation_scheduler_dispatch("spamcop_scbl",
         ip_rep_spamcop_cursor, sizeof(ip_rep_spamcop_cursor),
         spamcop_worker_ready, &ip_rep_spamcop_last_dispatch,
@@ -12641,17 +14412,29 @@ core_init(const char *path)
 
     /* A second initialization would overwrite saved handlers and live state. */
     if (sigint_handler_ready || sigterm_handler_ready || logger_ready ||
-        pf_ready || ssh_ready || ipc_ready || readonly_ipc_ready)
+        pf_ready || ssh_ready || ipc_ready || readonly_ipc_ready ||
+        feed_admin_ipc_ready)
         return -1;
 
     stopping = 0;
     logger_ready = 0;
     storage_ready = 0;
     ip_rep_history_ready = 0;
+    ip_rep_feed_recovery_ready = 0;
+    ip_rep_feed_policy_restored = 0;
+    ip_rep_feed_tick_started = 0;
+    ip_rep_feed_cursor = 0;
+    memset(&ip_rep_feed_last_tick, 0, sizeof(ip_rep_feed_last_tick));
     ip_rep_pending_init(&ip_rep_pending_jobs);
     ip_rep_spamcop_cursor[0] = '\0';
+    ip_rep_dronebl_cursor[0] = '\0';
+    ip_rep_psbl_cursor[0] = '\0';
+    ip_rep_uceprotect_cursor[0] = '\0';
     ip_rep_abuseipdb_cursor[0] = '\0';
     ip_rep_spamcop_last_dispatch = 0;
+    ip_rep_dronebl_last_dispatch = 0;
+    ip_rep_psbl_last_dispatch = 0;
+    ip_rep_uceprotect_last_dispatch = 0;
     ip_rep_abuseipdb_last_dispatch = 0;
     ip_rep_abuseipdb_quota_limit = 0;
     ip_rep_abuseipdb_quota_remaining = 0;
@@ -12663,8 +14446,13 @@ core_init(const char *path)
     ssh_ready = 0;
     ipc_ready = 0;
     readonly_ipc_ready = 0;
+    feed_admin_ipc_ready = 0;
     abuseipdb_worker_ready = 0;
     spamhaus_dqs_worker_ready = 0;
+    spamcop_worker_ready = 0;
+    dronebl_worker_ready = 0;
+    psbl_worker_ready = 0;
+    uceprotect_worker_ready = 0;
     network_capture_shutdown();
     ssh_detection_reset();
     ssh_blocking_reset();
@@ -12753,12 +14541,44 @@ core_init(const char *path)
         return -1;
     }
     storage_ready = 1;
+    {
+        int tor_cache_rc = tor_directory_runtime_init();
+        if (tor_cache_rc == 0) {
+            logger_log("INFO", "Restored Tor relay directory cache: %zu addresses",
+                tor_directory_runtime_address_count());
+        } else if (tor_cache_rc == 1) {
+            logger_log("INFO", "No Tor relay directory cache is available yet");
+        } else {
+            logger_log("WARN", "Tor relay directory cache is unavailable or invalid; Tor lookups remain inconclusive");
+        }
+    }
     if (ip_rep_history_init() != 0) {
         logger_log("ERROR", "Cannot restore IP reputation history");
         core_shutdown();
         return -1;
     }
     ip_rep_history_ready = 1;
+    ip_rep_feed_recovery_init(&ip_rep_feed_recovery);
+    ip_rep_feed_recovery_ready = 1;
+    {
+        int feed_recovery_rc = ip_rep_feed_recovery_restore(
+            &ip_rep_feed_recovery, time(NULL), 3600U);
+        if (feed_recovery_rc < 0) {
+            logger_log("ERROR",
+                "Cannot restore approved IP reputation feed policy/state; automatic feed refresh remains disabled");
+            core_shutdown();
+            return -1;
+        }
+        if (feed_recovery_rc == 1) {
+            logger_log("INFO",
+                "No approved IP reputation feed policy found; feed candidates remain inactive");
+        } else {
+            ip_rep_feed_policy_restored = 1;
+            logger_log("INFO",
+                "Restored %zu approved IP reputation feed policy records",
+                ip_rep_feed_recovery.approval_count);
+        }
+    }
     if (network_device_inventory_restore() != 0) {
         logger_log("ERROR", "Cannot restore persistent network device inventory");
         core_shutdown();
@@ -12878,6 +14698,24 @@ core_init(const char *path)
             return -1;
         }
         spamcop_worker_ready = 1;
+        if (dronebl_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous DroneBL worker");
+            core_shutdown();
+            return -1;
+        }
+        dronebl_worker_ready = 1;
+        if (psbl_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous PSBL worker");
+            core_shutdown();
+            return -1;
+        }
+        psbl_worker_ready = 1;
+        if (uceprotect_worker_init() != 0) {
+            logger_log("ERROR", "Cannot initialize asynchronous UCEPROTECT worker");
+            core_shutdown();
+            return -1;
+        }
+        uceprotect_worker_ready = 1;
         if (path_length < 0 || (size_t)path_length >= sizeof(readonly_path) ||
             readonly_ipc_init(readonly_path, (uid_t)cfg.readonly_socket_uid,
                               handle_readonly_status, &addresses) != 0) {
@@ -12890,6 +14728,23 @@ core_init(const char *path)
         readonly_ipc_ready = 1;
         logger_log("INFO", "Dashboard read-only socket ready for UID %u",
                    cfg.readonly_socket_uid);
+    }
+    if (cfg.feed_admin_uid != 0) {
+        char admin_path[104];
+        int path_length = snprintf(admin_path, sizeof(admin_path),
+            "/var/run/airbotz-feed-admin-%u.sock", cfg.feed_admin_uid);
+        if (path_length < 0 || (size_t)path_length >= sizeof(admin_path) ||
+            feed_admin_ipc_init(admin_path, (uid_t)cfg.feed_admin_uid,
+                handle_feed_admin_request, NULL) != 0) {
+            logger_log("ERROR",
+                "Cannot create feed administration socket for configured UID %u",
+                cfg.feed_admin_uid);
+            core_shutdown();
+            return -1;
+        }
+        feed_admin_ipc_ready = 1;
+        logger_log("INFO", "Feed administration socket ready for UID %u",
+                   cfg.feed_admin_uid);
     }
 
     logger_log("INFO",
@@ -12904,6 +14759,10 @@ core_init(const char *path)
 int
 core_run(void)
 {
+#ifndef AIRBOTZ_PF_TESTING
+    if (tor_directory_runtime_start_refresh() != 0)
+        logger_log("WARN", "Could not start background Tor relay directory refresh; cached results remain available");
+#endif
     while (!stopping) {
         size_t expired = 0;
         unsigned capture_tick;
@@ -12922,11 +14781,14 @@ core_run(void)
             logger_log("ERROR", "Control socket processing failed");
         if (readonly_ipc_ready && readonly_ipc_process() != 0)
             logger_log("ERROR", "Dashboard read-only socket processing failed");
+        if (feed_admin_ipc_ready && feed_admin_ipc_process() != 0)
+            logger_log("ERROR", "Feed administration socket processing failed");
         audit_worker_launch_pending();
         if (ip_rep_history_ready) {
             ip_reputation_discovery_tick();
             ip_reputation_scheduler_tick();
         }
+        ip_reputation_feed_tick();
         {
             int expire_rc = address_manager_expire(&addresses, time(NULL), &expired);
             if (expire_rc == -3)
@@ -12964,6 +14826,7 @@ void
 core_shutdown(void)
 {
     audit_worker_shutdown();
+    tor_directory_runtime_shutdown();
     if (storage_ready) {
         network_device_inventory_flush(1);
         ipv6_device_inventory_flush(1);
@@ -12975,6 +14838,10 @@ core_shutdown(void)
     if (readonly_ipc_ready) {
         readonly_ipc_shutdown();
         readonly_ipc_ready = 0;
+    }
+    if (feed_admin_ipc_ready) {
+        feed_admin_ipc_shutdown();
+        feed_admin_ipc_ready = 0;
     }
     if (abuseipdb_worker_ready) {
         abuseipdb_worker_shutdown();
@@ -12988,6 +14855,18 @@ core_shutdown(void)
         spamcop_worker_shutdown();
         spamcop_worker_ready = 0;
     }
+    if (uceprotect_worker_ready) {
+        uceprotect_worker_shutdown();
+        uceprotect_worker_ready = 0;
+    }
+    if (psbl_worker_ready) {
+        psbl_worker_shutdown();
+        psbl_worker_ready = 0;
+    }
+    if (dronebl_worker_ready) {
+        dronebl_worker_shutdown();
+        dronebl_worker_ready = 0;
+    }
     if (ipc_ready) {
         ipc_shutdown();
         ipc_ready = 0;
@@ -12999,6 +14878,10 @@ core_shutdown(void)
     if (pf_ready) {
         pf_shutdown();
         pf_ready = 0;
+    }
+    if (ip_rep_feed_recovery_ready) {
+        ip_rep_feed_recovery_destroy(&ip_rep_feed_recovery);
+        ip_rep_feed_recovery_ready = 0;
     }
     if (ip_rep_history_ready) {
         ip_rep_history_shutdown();

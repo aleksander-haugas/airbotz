@@ -116,7 +116,10 @@ ip_rep_feed_approval_valid(const struct ip_rep_feed_approval *approval,
 
     candidate = ip_rep_feed_catalog_find(approval->source_id);
     if (!candidate ||
-        candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
+        candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY ||
+        candidate->approval_contract_revision == 0 ||
+        approval->catalog_contract_revision !=
+            candidate->approval_contract_revision)
         return 0;
 
     if (strcmp(approval->independence_group, "unreviewed") == 0 ||

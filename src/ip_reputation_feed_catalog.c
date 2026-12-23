@@ -6,57 +6,57 @@ static const struct ip_rep_feed_candidate candidates[] = {
     {
         "stamparm_ipsum", "stamparm/ipsum",
         "https://github.com/stamparm/ipsum/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
     },
     {
         "bitwire_ipblocklist", "bitwire-it/ipblocklist",
         "https://github.com/bitwire-it/ipblocklist/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
     },
     {
         "iamshab_malicious_ips", "iamshab/Malicious-IPs-Feed",
         "https://github.com/iamshab/Malicious-IPs-Feed/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
     },
     {
         "criminalip_c2_daily", "criminalip/C2-Daily-Feed",
         "https://github.com/criminalip/C2-Daily-Feed/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_COMMUNITY, 0, 0
     },
     {
         "ipwhois_enrichment", "ipwhois.net",
         "https://ipwhois.net/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_ENRICHMENT, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_ENRICHMENT, 0, 0
     },
     {
         "ip_db_enrichment", "ip-db.com",
         "https://ip-db.com/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_ENRICHMENT, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_ENRICHMENT, 0, 0
     },
     {
         "dnsbl_directory", "DNSBL.info directory",
         "https://www.dnsbl.info/dnsbl-list.php",
-        "unreviewed", IP_REP_FEED_CANDIDATE_DNSBL_DIRECTORY, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_DNSBL_DIRECTORY, 0, 0
     },
     {
         "uceprotect", "UCEPROTECT",
         "https://www.uceprotect.net/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
     },
     {
         "psbl", "PSBL",
         "https://www.psbl.org/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
     },
     {
         "dronebl", "DroneBL",
         "https://www.dronebl.org/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_DNSBL_OPERATOR, 0, 0
     },
     {
         "spamhaus_manual", "Spamhaus manual IP reputation check",
         "https://check.spamhaus.org/results/",
-        "unreviewed", IP_REP_FEED_CANDIDATE_MANUAL_REFERENCE, 0, 0
+        "unreviewed", 1U, IP_REP_FEED_CANDIDATE_MANUAL_REFERENCE, 0, 0
     }
 };
 
@@ -113,6 +113,7 @@ ip_rep_feed_catalog_valid(void)
                 sizeof(entry->reference_url)) ||
             !bounded_nonempty(entry->independence_group,
                 sizeof(entry->independence_group)) ||
+            entry->approval_contract_revision == 0 ||
             strncmp(entry->reference_url, "https://", 8) != 0 ||
             entry->kind < IP_REP_FEED_CANDIDATE_COMMUNITY ||
             entry->kind > IP_REP_FEED_CANDIDATE_MANUAL_REFERENCE ||

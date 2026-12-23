@@ -20,6 +20,13 @@ write_sha256_hex(const unsigned char digest[SHA256_DIGEST_LENGTH],
     output[64] = '\0';
 }
 
+
+/*
+ * IPsum's primary file is not the generic one-address-per-line format:
+ * each data row is an IPv4 address, a TAB, and its upstream-list count.
+ * The count is validated but deliberately not treated as an independent
+ * AirBotz provider vote; the catalogue source remains one provider.
+ */
 int
 ip_rep_feed_validate_acquired(
     const struct ip_rep_feed_approval *approval,
@@ -55,8 +62,9 @@ ip_rep_feed_validate_acquired(
     if (!candidate || candidate->kind != IP_REP_FEED_CANDIDATE_COMMUNITY)
         return -1;
 
-    if (ip_rep_feed_parse((const char *)feed, feed_length, prefixes,
-            prefix_capacity, &count) != 0 ||
+    if (ip_rep_feed_parse_source(approval->source_id,
+            (const char *)feed, feed_length, prefixes, prefix_capacity,
+            &count) != 0 ||
         count == 0 || count > approval->max_prefixes)
         return -1;
 

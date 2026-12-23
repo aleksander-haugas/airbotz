@@ -17,6 +17,7 @@ valid_record(void)
 
     memset(&a, 0, sizeof(a));
     snprintf(a.source_id, sizeof(a.source_id), "%s", "stamparm_ipsum");
+    a.catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(a.endpoint, sizeof(a.endpoint), "%s", "https://example.net/feed.txt");
     snprintf(a.independence_group, sizeof(a.independence_group), "%s",
         "stamparm_original");
@@ -40,6 +41,10 @@ main(void)
     struct ip_rep_feed_approval a = valid_record();
 
     CHECK(ip_rep_feed_approval_valid(&a, 1500), "valid reviewed record");
+    a.catalog_contract_revision++;
+    CHECK(!ip_rep_feed_approval_valid(&a, 1500),
+        "stale catalogue contract revision rejected");
+    a.catalog_contract_revision--;
     CHECK(!ip_rep_feed_approval_valid(&a, 2000), "expired review");
     CHECK(!ip_rep_feed_approval_valid(NULL, 1500), "NULL record");
 

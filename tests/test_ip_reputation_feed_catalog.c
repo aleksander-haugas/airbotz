@@ -49,6 +49,8 @@ main(void)
             "candidate download remains disabled");
         CHECK(entry->reputation_enabled == 0,
             "candidate reputation remains disabled");
+        CHECK(entry->approval_contract_revision == 1U,
+            "candidate has explicit approval contract revision");
         CHECK(strncmp(entry->reference_url, "https://", 8) == 0,
             "candidate reference uses HTTPS");
     }

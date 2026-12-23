@@ -98,6 +98,7 @@ main(void)
         "desktop_notifications_enabled=true\ndesktop_notifications_enabled=false\n",
         "notification_uid=1001\nnotification_uid=1002\n",
         "readonly_socket_uid=1001\nreadonly_socket_uid=1002\n",
+        "feed_admin_uid=1001\nfeed_admin_uid=1002\n",
         "ssh_block_exempt_addresses=192.0.2.1\nssh_block_exempt_addresses=192.0.2.2\n",
         "ssh_block_threshold=8\nssh_block_threshold=9\n",
         "ssh_block_window_seconds=300\nssh_block_window_seconds=400\n",
@@ -197,6 +198,16 @@ main(void)
            cfg.notification_fifo_path[0] == '\0' &&
            cfg.notification_uid == 0);
     assert(cfg.readonly_socket_uid == 0);
+    assert(cfg.feed_admin_uid == 0);
+    assert(load_text("feed_admin_uid=1001\n",
+                     sizeof("feed_admin_uid=1001\n") - 1, &cfg) == 0);
+    assert(cfg.feed_admin_uid == 1001);
+    assert(load_text("feed_admin_uid=0\n",
+                     sizeof("feed_admin_uid=0\n") - 1, &cfg) == 0);
+    assert(cfg.feed_admin_uid == 0);
+    assert(load_text("feed_admin_uid=4294967296\n",
+                     sizeof("feed_admin_uid=4294967296\n") - 1,
+                     &cfg) == -1);
     assert(load_text("desktop_notifications_enabled=true\n",
                      sizeof("desktop_notifications_enabled=true\n") - 1,
                      &cfg) == -1);

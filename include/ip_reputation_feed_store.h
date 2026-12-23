@@ -3,18 +3,20 @@
 
 #include "ip_reputation_feed.h"
 #include "ip_reputation_feed_approval.h"
+#include "ip_reputation_feed_trie.h"
 
 #include <stddef.h>
 #include <time.h>
 
 #define IP_REP_FEED_STORE_MAX_SOURCES 16U
-#define IP_REP_FEED_STORE_MAX_PREFIXES 32768U
+#define IP_REP_FEED_STORE_MAX_PREFIXES 262144U
 
 struct ip_rep_feed_store_entry {
     int active;
     char source_id[IP_REP_FEED_CATALOG_ID_LEN];
     char independence_group[IP_REP_FEED_CATALOG_GROUP_LEN];
     time_t expires_at;
+    time_t approval_expires_at;
     size_t prefix_count;
     struct ip_rep_feed_prefix *prefixes;
 };
@@ -22,6 +24,7 @@ struct ip_rep_feed_store_entry {
 struct ip_rep_feed_store {
     struct ip_rep_feed_store_entry entries[IP_REP_FEED_STORE_MAX_SOURCES];
     size_t total_prefixes;
+    struct ip_rep_feed_trie *index;
 };
 
 /*
@@ -39,20 +42,28 @@ int ip_rep_feed_store_load_approved(
     struct ip_rep_feed_store *store,
     const struct ip_rep_feed_approval *approval, time_t now);
 
+/* Optional recovery: 0 loaded, 1 snapshot absent, -1 invalid/expired/I/O.
+ * Absence or invalid snapshot revokes an already loaded source. A valid
+ * snapshot that cannot be installed for resource reasons leaves it unchanged. */
+int ip_rep_feed_store_restore_approved_optional(
+    struct ip_rep_feed_store *store,
+    const struct ip_rep_feed_approval *approval, time_t now);
+
 /* Remove a source, returning 0 if removed and -1 if absent or invalid. */
 int ip_rep_feed_store_remove(struct ip_rep_feed_store *store,
     const char *source_id);
 
-/* Expire entries at expires_at <= now and return the number removed. */
+/* Remove entries whose feed or approval review deadline is <= now. */
 size_t ip_rep_feed_store_expire(struct ip_rep_feed_store *store, time_t now);
 
 /*
- * Count distinct loaded sources containing an IPv4 or IPv6 address.
- * Returns 0 on a valid query (including no matches), -1 on invalid input.
- * Expired entries are ignored even before an explicit expire() call.
+ * Count distinct independence groups containing an IPv4 or IPv6 address.
+ * Multiple feeds sharing one provenance group count once. Returns 0 on a
+ * valid query (including no matches), -1 on invalid input. Expired entries
+ * are ignored even before an explicit expire() call.
  */
 int ip_rep_feed_store_contains(const struct ip_rep_feed_store *store,
-    const char *address, time_t now, size_t *source_matches);
+    const char *address, time_t now, size_t *independent_groups);
 
 size_t ip_rep_feed_store_source_count(const struct ip_rep_feed_store *store);
 size_t ip_rep_feed_store_prefix_count(const struct ip_rep_feed_store *store);

@@ -2,9 +2,9 @@
 
 ## 1. Purpose and status
 
-The AirBotz dashboard is an optional Qt 6 Widgets desktop client. It runs as the logged-in desktop user and reads information exposed by the daemon through a dedicated, UID-restricted Unix-domain socket.
+The AirBotz dashboard is an optional Qt 6 Widgets desktop client. It runs as the logged-in desktop user and reads information exposed by the daemon through a dedicated, UID-restricted Unix-domain socket. An optional advanced panel in the existing IP Reputation page can administer feed approvals through a second, separately authenticated, narrowly scoped socket when explicitly enabled by the root-owned configuration.
 
-The GUI is a presentation and inspection layer. It is not the administrative control plane, does not replace the CLI, and is not required for the daemon, SSH monitoring, packet capture, persistence or notification agent to operate.
+The GUI does not replace the CLI and is not required for the daemon, SSH monitoring, packet capture, persistence or notification agent to operate. Its advanced feed controls do not provide general system administration.
 
 This document is the canonical reference for the current graphical interface. It describes the implementation in `src/gui/airbotz_ui.cpp`, the GUI-specific activity helpers in `src/gui/service_activity.h` and `src/gui/jail_activity.h`, the read-only IPC handler in `src/core.c`, and the build/install targets in the Makefile.
 
@@ -234,9 +234,9 @@ The dashboard uses a dedicated optional Unix-domain socket:
 
 The active root-owned AirBotz configuration enables it with `readonly_socket_uid` set to the numeric UID of the desktop account. The default value is zero (disabled). Replace the example UID with the actual desktop user's `id -u`; do not copy a sample number without checking it.
 
-When enabled, the daemon creates the socket in root-controlled `/var/run`, assigns the configured desktop UID as owner, sets mode 0600 and checks peer credentials for each accepted connection. The endpoint is distinct from the root-only administrative socket.
+When enabled, the daemon creates the socket in root-controlled `/var/run`, assigns the configured desktop UID as owner, sets mode 0600 and checks peer credentials for each accepted connection. The endpoint is distinct from the feed-administration socket and from the root-only control socket.
 
-The dashboard launcher rejects root execution. The dashboard does not connect to the administrative socket, invoke sudo/doas, or reuse administrative CLI commands.
+The dashboard launcher rejects root execution. It does not invoke sudo/doas or connect to the root-only control socket.
 
 ### 12.2 Current read-only request surface
 
@@ -258,9 +258,41 @@ The current GUI uses these request families:
 
 The GUI expects explicit response schema markers. Current versions include schema 1 for STATUS, connections, services, PF rules, LAN_DEVICE, audit, vulnerability and integrity responses, and schema 4 for LAN_PAGE. These are implementation contracts; clients must reject malformed, oversized or inconsistent responses rather than render partial data as authoritative.
 
-The daemon rejects commands outside the read-only handler's allow-listed request surface. The administrative socket remains separate and root-only.
+The daemon rejects commands outside the read-only handler's allow-listed request surface. Feed approval operations are never sent through this read-only endpoint.
 
-### 12.3 Operations deliberately unavailable to the GUI
+### 12.3 Separate advanced feed-administration socket
+
+The optional advanced panel in **Red y Firewall → Reputación IP** uses:
+
+`/var/run/airbotz-feed-admin-UID.sock`
+
+Enable it only in the root-owned daemon configuration with
+`feed_admin_uid` set to the numeric UID of the intended desktop account. The
+default is zero (disabled). This setting is independent of
+`readonly_socket_uid`; both sockets perform peer-credential checks and are
+owned by the configured UID with mode 0600. Enabling or changing the setting
+requires an intentional daemon restart. Do not copy a sample UID: obtain the
+account's actual value with `id -u`.
+
+The closed request surface is limited to `FEED_ADMIN_STATUS`, `FEED_REVIEW`,
+`FEED_TRANSITION` and `FEED_REFRESH_NOW`. Review records start with no
+permissions. The only transitions exposed are download approval, reputation
+approval, withdrawal, and suspension. Re-review is allowed only from SUSPENDED
+and creates a fresh review record with permissions cleared. Each accepted
+policy mutation is audited and persisted through the approval store; policy
+recovery is then reloaded.
+
+The Reputation IP feed table allows selecting one source and pressing
+**Actualizar ahora** beside the read-only **Actualizar** button. This explicit
+administrator request bypasses the normal refresh interval and previous
+terminal cycle result for that source only, but still requires a current,
+valid download approval. It runs the same bounded HTTPS download, validation,
+snapshot persistence and durable cycle-state recording as automatic refresh.
+The result is audited and returned to the GUI. It does not grant approval,
+activate unapproved sources, change PF or refresh other feeds. The GUI cannot
+select arbitrary commands or edit daemon configuration.
+
+### 12.4 Operations deliberately unavailable to the GUI
 
 The dashboard cannot:
 
@@ -270,7 +302,7 @@ The dashboard cannot:
 - Change PF rules, PF tables or managed addresses.
 - Block or unblock IP addresses.
 - Start, stop, restart, enable, disable or reload services.
-- Edit AirBotz, SSH, PF, Samba or other system configuration.
+- Edit AirBotz, SSH, PF, Samba or other system configuration (including `feed_admin_uid`).
 - Enable a service after an audit or hardening result.
 - Initiate active network scans or probes.
 - Run an antivirus scan or quarantine/delete files.

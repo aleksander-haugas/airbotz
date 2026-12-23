@@ -11,12 +11,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/ok":
             body = b"192.0.2.10\n198.51.100.0/24\n"
             self.send_response(200)
+        elif self.path == "/ipsum":
+            body = b"192.0.2.10\t3\n198.51.100.0\t2\n"
+            self.send_response(200)
         elif self.path == "/notfound":
             body = b"not found"
             self.send_response(404)
+        elif self.path == "/retry":
+            body = b"temporarily unavailable"
+            self.send_response(503)
+        elif self.path == "/rate-limit":
+            body = b"rate limited"
+            self.send_response(429)
         elif self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
             self.end_headers()
             return
         elif self.path == "/large":

@@ -745,6 +745,15 @@ int config_load(const char *path, struct ab_config *c) {
             }
             seen |= bit;
             c->readonly_socket_uid = (unsigned)x;
+        } else if (!strcmp(k, "feed_admin_uid")) {
+            unsigned long x;
+            bit = UINT64_C(1) << 61;
+            if ((seen & bit) || parse_bounded_ulong(v, UINT_MAX, &x) != 0) {
+                fclose(f);
+                return -1;
+            }
+            seen |= bit;
+            c->feed_admin_uid = (unsigned)x;
         } else if (!strcmp(k, "integrity_signature_required")) {
             bit = UINT64_C(1) << 55;
             if (seen & bit) { fclose(f); return -1; }

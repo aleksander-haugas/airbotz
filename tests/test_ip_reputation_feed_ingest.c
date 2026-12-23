@@ -1,5 +1,7 @@
 #include "ip_reputation_feed_ingest.h"
 #include "ip_reputation_feed_snapshot.h"
+#include "ip_reputation_feed_scheduler.h"
+#include "ip_reputation_feed_cycle_store.h"
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -15,6 +17,7 @@ make_approval(struct ip_rep_feed_approval *a)
 {
     memset(a, 0, sizeof(*a));
     snprintf(a->source_id, sizeof(a->source_id), "stamparm_ipsum");
+    a->catalog_contract_revision = ip_rep_feed_catalog_find("stamparm_ipsum")->approval_contract_revision;
     snprintf(a->endpoint, sizeof(a->endpoint), "https://example.net/ipsum.txt");
     snprintf(a->independence_group, sizeof(a->independence_group), "stamparm_original");
     snprintf(a->license, sizeof(a->license), "CC-BY-4.0");
@@ -34,12 +37,15 @@ int
 main(void)
 {
     char directory[] = "/tmp/airbotz-feed-ingest.XXXXXX";
-    const char valid[] = "192.0.2.0/24\n2001:db8::/32\n";
+    const char valid[] = "192.0.2.7\t3\n198.51.100.9\t2\n";
     const char invalid[] = "192.0.2.1\nhttps://invalid.example/feed\n";
     struct ip_rep_feed_approval approval;
     struct ip_rep_feed_metadata metadata, loaded;
     struct ip_rep_feed_prefix prefixes[8];
-    unsigned char expected_v4[16] = {0}, expected_v6[16] = {0};
+    struct ip_rep_feed_batch_entry cycle_entry;
+    struct ip_rep_feed_cycle_state cycle_state; 
+    struct ip_rep_feed_refresh_plan refresh_plan;
+    unsigned char expected_v4[16] = {0}, expected_v4_second[16] = {0};
     char restored[128];
     size_t count = 0, restored_length = 0;
 
@@ -48,11 +54,33 @@ main(void)
     CHECK(rmdir(directory) == 0, "prepare storage directory");
     CHECK(storage_init(directory) == 0, "initialize storage");
 
+    memset(&loaded, 0xa5, sizeof(loaded));
+    memset(prefixes, 0xa5, sizeof(prefixes));
+    count = 99;
+    CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
+        prefixes, 8, &count) == 1 && count == 0 &&
+        loaded.source_id[0] == '\0' && prefixes[0].family == 0,
+        "distinguish absent first-run snapshot and clear outputs");
+
     CHECK(ip_rep_feed_ingest_approved(&approval, 1100, 1050, valid,
         sizeof(valid) - 1U, &metadata, &count) == 0,
         "validate and persist approved feed");
     CHECK(count == 2 && metadata.prefix_count == 2,
         "return validated prefix count");
+
+    memset(&cycle_entry, 0, sizeof(cycle_entry));
+    cycle_entry.approval = &approval;
+    cycle_entry.refresh_interval_seconds = 500;
+    memset(&cycle_state, 0x5A, sizeof(cycle_state));
+    CHECK(ip_rep_feed_cycle_store_restore(&cycle_entry, &cycle_state, 1) == 1 &&
+        cycle_state.last_result == IP_REP_FEED_CYCLE_NONE,
+        "simulate restart after snapshot commit but before cycle-state commit");
+    CHECK(ip_rep_feed_scheduler_plan(&approval, &metadata, 1, 1100, 500,
+        &refresh_plan) == 0 && refresh_plan.eligible && !refresh_plan.due &&
+        refresh_plan.reason == IP_REP_FEED_REFRESH_NOT_DUE &&
+        refresh_plan.due_at == 1550,
+        "recovered snapshot timestamp prevents an immediate duplicate fetch");
+
     CHECK(ip_rep_feed_snapshot_load(approval.source_id, &loaded, restored,
         sizeof(restored), &restored_length) == 0,
         "load ingested snapshot");
@@ -62,21 +90,24 @@ main(void)
     CHECK(strcmp(loaded.sha256, metadata.sha256) == 0,
         "snapshot metadata digest matches");
 
-    CHECK(inet_pton(AF_INET, "192.0.2.0", expected_v4) == 1 &&
-        inet_pton(AF_INET6, "2001:db8::", expected_v6) == 1,
-        "prepare expected canonical network addresses");
+    CHECK(inet_pton(AF_INET, "192.0.2.7", expected_v4) == 1 &&
+        inet_pton(AF_INET, "198.51.100.9", expected_v4_second) == 1,
+        "prepare expected IPsum addresses");
     CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,
         8, &count) == 0, "restore approved snapshot as parsed prefixes");
+    CHECK(ip_rep_feed_restore_approved_optional(&approval, 1100, &loaded,
+        prefixes, 8, &count) == 0,
+        "optional restore loads a valid approved snapshot");
     CHECK(count == 2 && loaded.prefix_count == 2,
         "restored prefix count matches provenance");
     CHECK(prefixes[0].family == AF_INET &&
-        prefixes[0].prefix_length == 24 &&
+        prefixes[0].prefix_length == 32 &&
         memcmp(prefixes[0].address, expected_v4, 4) == 0,
-        "restore canonical IPv4 network prefix");
-    CHECK(prefixes[1].family == AF_INET6 &&
+        "restore first IPsum IPv4 address");
+    CHECK(prefixes[1].family == AF_INET &&
         prefixes[1].prefix_length == 32 &&
-        memcmp(prefixes[1].address, expected_v6, 16) == 0,
-        "restore canonical IPv6 network prefix");
+        memcmp(prefixes[1].address, expected_v4_second, 4) == 0,
+        "restore second IPsum IPv4 address");
 
     memset(prefixes, 0xa5, sizeof(prefixes));
     CHECK(ip_rep_feed_restore_approved(&approval, 1100, &loaded, prefixes,

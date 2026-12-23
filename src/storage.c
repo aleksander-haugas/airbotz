@@ -25,10 +25,17 @@ static int db_dir_fd = -1;
 
 #ifdef AIRBOTZ_STORAGE_TESTING
 static int test_fail_stage;
+static unsigned test_fail_stage_skip;
 static int test_crash_stage;
 void storage_test_fail_stage(int stage)
 {
     test_fail_stage = stage;
+    test_fail_stage_skip = 0;
+}
+void storage_test_fail_stage_after(int stage, unsigned occurrences)
+{
+    test_fail_stage = stage;
+    test_fail_stage_skip = occurrences;
 }
 void storage_test_crash_stage(int stage)
 {
@@ -41,7 +48,14 @@ static void storage_test_maybe_crash(int stage)
 }
 static int storage_test_should_fail(int stage)
 {
-    return test_fail_stage == stage;
+    if (test_fail_stage != stage)
+        return 0;
+    if (test_fail_stage_skip > 0) {
+        test_fail_stage_skip--;
+        return 0;
+    }
+    test_fail_stage = STORAGE_TEST_FAIL_NONE;
+    return 1;
 }
 #else
 static void storage_test_maybe_crash(int stage)
@@ -531,7 +545,7 @@ static int atomic_writer(const char *name,
                          int (*write_data)(FILE *, const void *), const void *data)
 {
     char temp[NAME_MAX + 1];
-    int fd = -1, dirfd = -1, saved = 0, attempt;
+    int fd = -1, dirfd = -1, saved = 0, attempt, fail_rename;
     FILE *f = NULL;
 
     if (db_dir_fd < 0) {
@@ -646,9 +660,9 @@ static int atomic_writer(const char *name,
     /* Test-only hard stop simulates process death before replacement. */
     storage_test_maybe_crash(STORAGE_TEST_CRASH_BEFORE_RENAME);
 
-    if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME) ||
-        renameat(dirfd, temp, dirfd, name) != 0) {
-        if (storage_test_should_fail(STORAGE_TEST_FAIL_RENAME)) errno = EIO;
+    fail_rename = storage_test_should_fail(STORAGE_TEST_FAIL_RENAME);
+    if (fail_rename || renameat(dirfd, temp, dirfd, name) != 0) {
+        if (fail_rename) errno = EIO;
         saved = errno ? errno : EIO;
         (void)unlinkat(dirfd, temp, 0);
         (void)close(dirfd);
@@ -2059,6 +2073,93 @@ storage_save_ip_reputation_feed_snapshot(const char *source_id,
     return atomic_writer(name, write_ip_reputation_feed_snapshot, &snapshot);
 }
 
+
+struct tor_directory_cache_data {
+    const void *bytes;
+    size_t length;
+};
+
+static int
+write_tor_directory_cache(FILE *f, const void *data)
+{
+    const struct tor_directory_cache_data *cache = data;
+    if (!f || !cache || !cache->bytes || cache->length == 0 ||
+        cache->length > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES)
+        return -1;
+    return fwrite(cache->bytes, 1, cache->length, f) == cache->length ? 0 : -1;
+}
+
+int
+storage_save_tor_directory_cache(const void *data, size_t length)
+{
+    struct tor_directory_cache_data cache;
+    if (!data || length == 0 ||
+        length > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES) {
+        errno = EINVAL;
+        return -1;
+    }
+    cache.bytes = data;
+    cache.length = length;
+    return atomic_writer("tor_directory.cache", write_tor_directory_cache, &cache);
+}
+
+int
+storage_load_tor_directory_cache(void *data, size_t capacity, size_t *length)
+{
+    struct stat st;
+    unsigned char extra;
+    size_t used = 0;
+    int fd, saved;
+    if (!data || capacity == 0 || !length) {
+        errno = EINVAL;
+        return -1;
+    }
+    *length = 0;
+    fd = secure_file("tor_directory.cache", 0);
+    if (fd < 0) return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        (uintmax_t)st.st_size > STORAGE_TOR_DIRECTORY_CACHE_MAX_BYTES ||
+        (uintmax_t)st.st_size > capacity) {
+        saved = errno ? errno : EINVAL;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    while (used < (size_t)st.st_size) {
+        ssize_t got = read(fd, (unsigned char *)data + used,
+            (size_t)st.st_size - used);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) {
+            saved = got == 0 ? EIO : errno;
+            (void)close(fd);
+            errno = saved;
+            return -1;
+        }
+        used += (size_t)got;
+    }
+    if (read(fd, &extra, 1) != 0) {
+        saved = errno ? errno : EIO;
+        (void)close(fd);
+        errno = saved;
+        return -1;
+    }
+    if (close(fd) != 0) return -1;
+    *length = used;
+    return 0;
+}
+
+int
+storage_load_tor_directory_cache_optional(void *data, size_t capacity, size_t *length)
+{
+    int rc;
+    if (length) *length = 0;
+    errno = 0;
+    rc = storage_load_tor_directory_cache(data, capacity, length);
+    if (rc == 0) return 0;
+    if (errno == ENOENT) return 1;
+    return -1;
+}
+
 int
 storage_load_ip_reputation_feed_snapshot(const char *source_id, void *data,
                                          size_t capacity, size_t *length)
@@ -2115,4 +2216,23 @@ storage_load_ip_reputation_feed_snapshot(const char *source_id, void *data,
         return -1;
     *length = used;
     return 0;
+}
+
+int
+storage_load_ip_reputation_feed_snapshot_optional(const char *source_id,
+                                         void *data, size_t capacity,
+                                         size_t *length)
+{
+    int rc;
+
+    if (length)
+        *length = 0;
+    errno = 0;
+    rc = storage_load_ip_reputation_feed_snapshot(source_id, data,
+        capacity, length);
+    if (rc == 0)
+        return 0;
+    if (errno == ENOENT)
+        return 1;
+    return -1;
 }

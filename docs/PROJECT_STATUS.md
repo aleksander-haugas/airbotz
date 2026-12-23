@@ -1,6 +1,6 @@
 # AirBotz — Current project status and progress
 
-**Status date:** 2026-12-13  
+**Status date:** 2026-12-19  
 **Repository:** `aleksander-haugas/airbotz`  
 **Active development branch:** `rebuild/minimal-pf-ssh`  
 **Operator-validation platform:** FreeBSD 15.1-RELEASE-p8 amd64  
@@ -28,6 +28,7 @@ The GUI and its documentation are not a substitute for the engines underneath th
 | Passive network capture | Optional BPF capture and bounded packet parsing implemented | Coverage depends on interfaces, BPF, topology and capture health; broader real-world PCAP validation remains |
 | Network scan observations | Alert-only IPv4/IPv6 scan and discovery pattern observations implemented | Not a complete IDS or reliable identification of a particular scanner; broader labelled evaluation remains |
 | LAN / ARP / IPv6 | Inventory/history, gateway and trust observations implemented in stages | Visibility and trust depend on topology, interface coverage and operator-configured trust anchors |
+| IP reputation and threat feeds | Multi-source aggregation is integrated into the daemon, read-only `IP_REPUTATION_SUMMARY` IPC and Qt 6 reputation view; local feed snapshots, approval/review workflow, durable recovery/refresh and advanced GUI administration are integrated | Catalogue remains inactive by default; each feed requires explicit download and reputation approval; UCEPROTECT L2/L3 are scope evidence, not extra direct-IP votes; Spamhaus lookup is paused without ZEN/DQS credentials; no automatic PF blocking |
 | PF integration | Read-only state/rule inspection and managed temporary/permanent address operations implemented | Safe reconciliation against independent PF writers remains an explicit design constraint |
 | Vulnerability intelligence | Local package inventory, VuXML/CVE correlation and KEV/EPSS context implemented | Feed refresh and package inventory are explicit operations; no automatic package upgrades |
 | Filesystem integrity | SHA-256 baseline, verification, drift reporting and optional detached Ed25519 signatures implemented | Offline/remote trust, escrow and anti-rollback generation tracking remain |
@@ -127,7 +128,7 @@ The obsolete fragmented SSH guides and the former separate PF parser guide were 
 
 ## 7. Validation evidence and interpretation
 
-Operator-shared results from the recent development sequence include successful builds/tests for the audit engine, GUI, daemon and dedicated service/jail activity tests. The full `make test` suite was also reported successful in an earlier state, with three privileged integration tests skipped when run without root. A skip is not a pass.
+Operator-shared results from the recent development sequence include successful builds/tests for the audit engine, GUI, daemon and dedicated service/jail activity tests. The multisource reputation aggregation test and privileged STATUS integration test were also reported passing. After the Qt multisource summary was added, `make -j4` and `make gui` completed successfully; the operator reported that the view appears to work. This visual check does not independently verify the runtime IPC response from the installed daemon. The full `make test` suite was also reported successful in an earlier state, with three privileged integration tests skipped when run without root. A skip is not a pass.
 
 The most recently reported audit-engine test output included:
 
