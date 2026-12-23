@@ -143,12 +143,12 @@ test_quarantine_move(void)
         goto out;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "restore-symlink-target", &moved, NULL) == 0) {
-        fprintf(stderr, "FAIL: restore overwrote an existing symlink\\n");
+        fprintf(stderr, "FAIL: restore overwrote an existing symlink\n");
         goto out;
     }
     if (fstatat(sourcefd, "restore-symlink-target", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected restore destination symlink was altered\\n");
+        fprintf(stderr, "FAIL: rejected restore destination symlink was altered\n");
         goto out;
     }
     if (unlinkat(sourcefd, "restore-symlink-target", 0) != 0)
@@ -158,12 +158,12 @@ test_quarantine_move(void)
         goto out;
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "restore-directory-target", &moved, NULL) == 0) {
-        fprintf(stderr, "FAIL: restore replaced an existing directory\\n");
+        fprintf(stderr, "FAIL: restore replaced an existing directory\n");
         goto out;
     }
     if (fstatat(sourcefd, "restore-directory-target", &changed,
                 AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
-        fprintf(stderr, "FAIL: rejected restore destination directory was altered\\n");
+        fprintf(stderr, "FAIL: rejected restore destination directory was altered\n");
         goto out;
     }
     if (unlinkat(sourcefd, "restore-directory-target", AT_REMOVEDIR) != 0)
