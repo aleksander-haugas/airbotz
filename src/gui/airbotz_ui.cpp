@@ -9705,6 +9705,14 @@ class AirBotzDashboard final : public QMainWindow {
                             if(canonical.isEmpty() || info.isSymLink()) {
                                 ++skippedCount; continue;
                             }
+                            // The preview is a snapshot. Refuse deletion if the
+                            // selected object changed after analysis, even when
+                            // its path and active-use checks still pass.
+                            if(candidate.modified.isValid() &&
+                                info.lastModified()!=candidate.modified) {
+                                ++skippedCount;
+                                continue;
+                            }
                             const QString kind=candidate.kind;
                             if(kind==QStringLiteral("Build cache") ||
                                 kind==QStringLiteral("Caché de compilación")) {
