@@ -7565,6 +7565,73 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron archivos en directorios convencionales de copias locales",
                                     "No files were found in conventional local backup directories");
                 }
+                if(selected.contains("backup_incomplete")) {
+                    // Only explicit incomplete markers are reported. A small or old
+                    // backup is not sufficient evidence that it is incomplete.
+                    QStringList backupRoots={
+                        QStringLiteral("/var/backups"),
+                        QStringLiteral("/backup"),
+                        QStringLiteral("/backups")
+                    };
+                    struct IncompleteBackupHome { QString path; };
+                    QList<IncompleteBackupHome> backupHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const IncompleteBackupHome &known:backupHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) backupHomes.append({home});
+                    }
+                    endpwent();
+                    for(const IncompleteBackupHome &user:backupHomes) {
+                        backupRoots<<user.path+QStringLiteral("/Backups")
+                                   <<user.path+QStringLiteral("/backups")
+                                   <<user.path+QStringLiteral("/.local/share/backups");
+                    }
+                    const QStringList incompleteSuffixes={
+                        QStringLiteral(".partial"),QStringLiteral(".incomplete"),
+                        QStringLiteral(".part")
+                    };
+                    QSet<QString> scannedIncomplete;
+                    int incompleteCount=0;
+                    for(const QString &root:backupRoots) {
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty()) continue;
+                        QDirIterator itFiles(canonicalRoot,QDir::Files|QDir::Hidden|
+                            QDir::System|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+                        while(itFiles.hasNext() && candidates.size()<5000) {
+                            const QString path=itFiles.next();
+                            const QFileInfo info(path);
+                            if(!info.isFile() || info.isSymLink()) continue;
+                            const QString name=info.fileName().toLower();
+                            bool markedIncomplete=false;
+                            for(const QString &suffix:incompleteSuffixes)
+                                if(name.endsWith(suffix)) { markedIncomplete=true; break; }
+                            if(!markedIncomplete) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                scannedIncomplete.contains(canonical)) continue;
+                            scannedIncomplete.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Copia con marcador de incompleta (solo inventario)",
+                                   "Backup with incomplete marker (inventory only)"),
+                                info.lastModified(),QString()});
+                            ++incompleteCount;
+                        }
+                        if(candidates.size()>=5000) break;
+                    }
+                    if(incompleteCount==0)
+                        skipped<<tr("No se encontraron copias con marcadores explícitos de incompletas",
+                                    "No backups with explicit incomplete markers were found");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
