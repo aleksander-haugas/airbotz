@@ -9309,9 +9309,7 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Application cache") ||
                         candidate.kind==QStringLiteral("Caché de aplicación") ||
                         candidate.kind==QStringLiteral("Build cache") ||
-                        candidate.kind==QStringLiteral("Caché de compilación") ||
-                        candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
-                        candidate.kind.startsWith(QStringLiteral("pkg cache"));
+                        candidate.kind==QStringLiteral("Caché de compilación");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
                     selection->setCheckState(Qt::Unchecked);
