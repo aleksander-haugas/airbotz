@@ -89,7 +89,7 @@ test-notify-integration: tests/test_notify_integration
 
 
 tests/test_cleanup_identity: tests/test_cleanup_identity.c include/cleanup_identity.h include/cleanup_quarantine.h
-	$(CC) $(CFLAGS) -o $@ tests/test_cleanup_identity.c
+	$(CC) $(CFLAGS) -D__BSD_VISIBLE=1 -o $@ tests/test_cleanup_identity.c
 
 tests/test_ssh: tests/test_ssh.c src/ssh/ssh_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_ssh.c src/ssh/ssh_parser.c
