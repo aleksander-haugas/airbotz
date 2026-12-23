@@ -12805,7 +12805,8 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
             !realpath(roots[i], root))
             continue;
         n = strlen(root);
-        if (strncmp(canonical, root, n) == 0 && canonical[n] == '/') {
+        if (strcmp(root, roots[i]) == 0 &&
+            strncmp(canonical, root, n) == 0 && canonical[n] == '/') {
             root_index = i;
             root_len = n;
             break;
@@ -12817,13 +12818,22 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     }
     (void)snprintf(relative, sizeof(relative), "%s", canonical + root_len + 1);
     slash = strrchr(relative, '/');
-    if (!slash || slash == relative || !slash[1]) {
-        (void)snprintf(response, response_size, "ERROR invalid distfile parent path\\n");
-        return -1;
+    if (slash) {
+        if (slash == relative || !slash[1]) {
+            (void)snprintf(response, response_size, "ERROR invalid distfile parent path\\n");
+            return -1;
+        }
+        *slash = '\\0';
+        base = slash + 1;
+        (void)snprintf(parent_relative, sizeof(parent_relative), "%s", relative);
+    } else {
+        if (!*relative) {
+            (void)snprintf(response, response_size, "ERROR invalid distfile name\\n");
+            return -1;
+        }
+        base = relative;
+        parent_relative[0] = '\\0';
     }
-    *slash = '\\0';
-    base = canonical + root_len + 1 + (slash - relative) + 1;
-    (void)snprintf(parent_relative, sizeof(parent_relative), "%s", relative);
     rootfd = open(roots[root_index], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (rootfd < 0 || fstat(rootfd, &root_st) != 0 ||
         !S_ISDIR(root_st.st_mode) || root_st.st_uid != 0 ||
@@ -12833,7 +12843,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     }
     walkfd = dup(rootfd);
     if (walkfd < 0) goto out;
-    component = strtok_r(parent_relative, "/", &saveptr);
+    component = parent_relative[0] ? strtok_r(parent_relative, "/", &saveptr) : NULL;
     while (component) {
         int nextfd;
         if (!*component || strcmp(component, ".") == 0 || strcmp(component, "..") == 0)
