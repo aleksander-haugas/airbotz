@@ -14100,9 +14100,177 @@ out:
 
 
 static int
+readonly_cleanup_thumbnail_delete(const char *request, char *response,
+                                    size_t response_size)
+{
+    unsigned long long dev, ino, size, uid;
+    long long msec, mnsec, csec, cnsec;
+    int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
+    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
+    static const char *const cache_names[] = { "thumbnails" };
+    size_t cache_index;
+    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    struct passwd *pw;
+    struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
+
+    if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
+            &dev, &ino, &size, &msec, &mnsec, &csec, &cnsec, &uid, &consumed) != 8 ||
+        consumed <= 0 || !request[consumed] ||
+        strlen(request + consumed) >= sizeof(path) ||
+        strchr(request + consumed, '\n') || strchr(request + consumed, '\r')) {
+        (void)snprintf(response, response_size, "ERROR invalid thumbnail-cache cleanup request\n");
+        return -1;
+    }
+    (void)snprintf(path, sizeof(path), "%s", request + consumed);
+    if (uid > (unsigned long long)(uid_t)-1 ||
+        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
+        strlen(pw->pw_dir) >= sizeof(home) ||
+        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        (void)snprintf(response, response_size, "ERROR cannot resolve thumbnail-cache owner home\n");
+        return -1;
+    }
+    if (snprintf(cache_root, sizeof(cache_root), "%s/.cache", home) >= (int)sizeof(cache_root) ||
+        lstat(cache_root, &cacheparentst) != 0 || !S_ISDIR(cacheparentst.st_mode) ||
+        S_ISLNK(cacheparentst.st_mode) || cacheparentst.st_uid != (uid_t)uid) {
+        (void)snprintf(response, response_size, "ERROR thumbnail-cache parent is not a real user-owned directory\n");
+        return -1;
+    }
+    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
+        st.st_uid != (uid_t)uid) {
+        (void)snprintf(response, response_size, "ERROR thumbnail-cache candidate is not an owned regular file\n");
+        return -1;
+    }
+    expected.st_dev = (dev_t)dev;
+    expected.st_ino = (ino_t)ino;
+    expected.st_size = (off_t)size;
+    expected.st_uid = (uid_t)uid;
+    expected.st_mtim.tv_sec = (time_t)msec;
+    expected.st_mtim.tv_nsec = (long)mnsec;
+    expected.st_ctim.tv_sec = (time_t)csec;
+    expected.st_ctim.tv_nsec = (long)cnsec;
+    if (st.st_dev != expected.st_dev || st.st_ino != expected.st_ino ||
+        st.st_size != expected.st_size || st.st_uid != expected.st_uid ||
+        st.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        st.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
+        st.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
+        st.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        (void)snprintf(response, response_size, "ERROR thumbnail-cache file changed since analysis\n");
+        return -1;
+    }
+    if (!realpath(path, canonical)) {
+        (void)snprintf(response, response_size, "ERROR thumbnail-cache path cannot be resolved\n");
+        return -1;
+    }
+    {
+        int allowed = 0;
+        for (cache_index = 0; cache_index < sizeof(cache_names) / sizeof(cache_names[0]); cache_index++) {
+            char candidate_root[PATH_MAX];
+            if (snprintf(candidate_root, sizeof(candidate_root), "%s/%s", cache_root, cache_names[cache_index]) >= (int)sizeof(candidate_root))
+                continue;
+            if (lstat(candidate_root, &rootst) != 0 || !S_ISDIR(rootst.st_mode) ||
+                S_ISLNK(rootst.st_mode) || rootst.st_uid != (uid_t)uid)
+                continue;
+            if (strncmp(canonical, candidate_root, strlen(candidate_root)) == 0 &&
+                canonical[strlen(candidate_root)] == '/') {
+                allowed = 1;
+                break;
+            }
+        }
+        if (!allowed) {
+            (void)snprintf(response, response_size, "ERROR thumbnail-cache path is outside approved roots\n");
+            return -1;
+        }
+    }
+    (void)snprintf(parent, sizeof(parent), "%s", canonical);
+    slash = strrchr(parent, '/');
+    if (!slash || slash == parent) {
+        (void)snprintf(response, response_size, "ERROR invalid thumbnail-cache parent\n");
+        return -1;
+    }
+    *slash = '\0';
+    base = slash + 1;
+    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
+        !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size, "ERROR cannot anchor thumbnail-cache parent\n");
+        goto out;
+    }
+    tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (tmpfd < 0 || fstat(tmpfd, &tmpst) != 0 || tmpst.st_uid != 0 ||
+        (tmpst.st_mode & S_ISVTX) == 0 || tmpst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size,
+                       "ERROR protected quarantine is unavailable on the cache filesystem\n");
+        goto out;
+    }
+    if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
+        (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
+        goto out;
+    }
+    qfd = openat(tmpfd, ".airbotz-user-cache-quarantine",
+                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (qfd < 0 || fstat(qfd, &qst) != 0 || qst.st_uid != 0 ||
+        (qst.st_mode & 0777) != 0700 || qst.st_dev != expected.st_dev) {
+        (void)snprintf(response, response_size, "ERROR user-cache quarantine is not protected\n");
+        goto out;
+    }
+    (void)snprintf(qname, sizeof(qname), "thumbnail-%ld-%llu-%llu",
+                   (long)getpid(), dev, ino);
+    if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        (void)snprintf(response, response_size, "ERROR user-cache quarantine name collision\n");
+        goto out;
+    }
+    if (renameat(parentfd, base, qfd, qname) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot move thumbnail-cache file into quarantine\n");
+        goto out;
+    }
+    moved = 1;
+    if (fstatat(qfd, qname, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(st.st_mode) || st.st_dev != expected.st_dev ||
+        st.st_ino != expected.st_ino || st.st_size != expected.st_size ||
+        st.st_uid != expected.st_uid || st.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
+        st.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size, "ERROR thumbnail-cache file changed; original restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+        }
+        goto out;
+    }
+    if (unlinkat(qfd, qname, 0) != 0) {
+        (void)snprintf(response, response_size, "ERROR verified thumbnail-cache file remains in quarantine\n");
+        goto out;
+    }
+    moved = 0;
+    (void)unlinkat(tmpfd, ".airbotz-user-cache-quarantine", AT_REMOVEDIR);
+    (void)snprintf(response, response_size, "OK DELETED\n");
+    rc = 0;
+out:
+    if (moved && qfd >= 0 && parentfd >= 0) {
+        if (fstatat(parentfd, base, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+            errno == ENOENT && renameat(qfd, qname, parentfd, base) == 0) {
+            moved = 0;
+            (void)snprintf(response, response_size, "ERROR cleanup failed; original thumbnail-cache file restored\n");
+        } else {
+            (void)snprintf(response, response_size,
+                "ERROR thumbnail-cache file retained in protected quarantine: /var/tmp/.airbotz-user-cache-quarantine/%s\n", qname);
+        }
+    }
+    if (qfd >= 0) close(qfd);
+    if (tmpfd >= 0) close(tmpfd);
+    if (parentfd >= 0) close(parentfd);
+    return rc;
+}
+
+
+static int
 handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_THUMBNAIL_DELETE ", 25) == 0)
+        return readonly_cleanup_thumbnail_delete(request + 25, response, response_size);
     if (request && strncmp(request, "CLEANUP_BROWSER_CACHE_DELETE ", 29) == 0)
         return readonly_cleanup_browser_cache_delete(request + 29, response, response_size);
     if (request && strncmp(request, "CLEANUP_APPLICATION_CACHE_DELETE ", 33) == 0)
