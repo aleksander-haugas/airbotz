@@ -7763,9 +7763,9 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
-                if(selected.contains("old_iso")) {
-                    // Read-only inventory of installation and disk images in known locations.
-                    // Age is displayed for review; an old image is not assumed disposable.
+                if(selected.contains("old_iso") || selected.contains("install_images")) {
+                    // Read-only image inventory. Installer media is classified separately
+                    // by explicit filename markers to avoid duplicate rows when both tasks run.
                     QStringList imageRoots={
                         QStringLiteral("/var/cache"),
                         QStringLiteral("/usr/local/share/iso"),
@@ -7817,20 +7817,37 @@ class AirBotzDashboard final : public QMainWindow {
                             for(const QString &suffix:imageSuffixes)
                                 if(name.endsWith(suffix)) { isImage=true; break; }
                             if(!isImage) continue;
+                            const QStringList installerMarkers={
+                                QStringLiteral("freebsd"),QStringLiteral("installer"),
+                                QStringLiteral("install"),QStringLiteral("memstick"),
+                                QStringLiteral("bootonly"),QStringLiteral("disc1"),
+                                QStringLiteral("dvd"),QStringLiteral("rescue")
+                            };
+                            bool installerImage=false;
+                            for(const QString &marker:installerMarkers)
+                                if(name.contains(marker)) { installerImage=true; break; }
+                            if(selected.contains("install_images") && !installerImage) continue;
+                            if(selected.contains("old_iso") && !selected.contains("install_images") &&
+                                installerImage) continue;
                             const QString canonical=info.canonicalFilePath();
                             if(canonical.isEmpty() ||
                                 !canonical.startsWith(canonicalRoot+QDir::separator())) continue;
-                            candidates.append({canonical,
-                                tr("Imagen ISO o de instalación (solo inventario; no eliminable)",
-                                   "ISO or installation image (inventory only; not removable)"),
-                                info.lastModified(),QString()});
+                            const QString kind=installerImage?
+                                tr("Medio de instalación (solo inventario; no eliminable)",
+                                   "Installation media (inventory only; not removable)"):
+                                tr("Imagen ISO antigua (solo inventario; no eliminable)",
+                                   "Old ISO image (inventory only; not removable)");
+                            candidates.append({canonical,kind,info.lastModified(),QString()});
                             ++imageCount;
                         }
                         if(candidates.size()>=5000) break;
                     }
                     if(imageCount==0)
-                        skipped<<tr("No se encontraron imágenes ISO o de instalación en las ubicaciones conocidas",
-                                    "No ISO or installation images were found in known locations");
+                        skipped<<(selected.contains("install_images")?
+                            tr("No se encontraron medios de instalación reconocibles en las ubicaciones conocidas",
+                               "No recognizable installation media were found in known locations"):
+                            tr("No se encontraron imágenes ISO no clasificadas como medios de instalación",
+                               "No ISO images outside the installation-media category were found"));
                 }
                 if(selected.contains("boot_environments")) {
                     // Read-only FreeBSD boot environment inventory.
