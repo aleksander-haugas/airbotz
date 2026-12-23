@@ -13704,39 +13704,27 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR quarantine name collision\n");
         goto out;
     }
-    if (renameat(parentfd, base, quarantinefd, quarantine_name) != 0) {
-        (void)snprintf(response, response_size, "ERROR cannot move temporary file into quarantine\n");
-        goto out;
-    }
-    moved = 1;
-    if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(current.st_mode) || current.st_dev != expected.st_dev ||
-        current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
-        current.st_uid != expected.st_uid ||
-        current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
-        /*
-         * Rename may update ctime on the moved inode. The pre-rename
-         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
-         * bind the quarantined object to the analyzed file.
-         */
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size,
-                           "ERROR recovery file changed during quarantine; original file was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR recovery file changed; retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
-                           quarantine_name);
+    {
+        int quarantine_rc = airbotz_cleanup_quarantine_move_at(parentfd, base,
+            quarantinefd, quarantine_name, &expected, &current);
+        if (quarantine_rc != 0) {
+            if (quarantine_rc > 0) {
+                moved = 0;
+                (void)snprintf(response, response_size,
+                    "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\\n",
+                    quarantine_name);
+            } else {
+                (void)snprintf(response, response_size,
+                    "ERROR recovery file could not be moved safely into quarantine\\n");
+            }
+            goto out;
         }
-        goto out;
+        moved = 1;
     }
     {
         char quarantined_path[PATH_MAX];
         if (fstatat(quarantinefd, quarantine_name, &current, AT_SYMLINK_NOFOLLOW) != 0) {
-            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\n");
+            (void)snprintf(response, response_size, "ERROR cannot revalidate quarantined recovery file\\n");
             goto out;
         }
         (void)snprintf(quarantined_path, sizeof(quarantined_path),
@@ -13745,32 +13733,27 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
                                           response, response_size) != 0)
             goto out;
     }
-    if (unlinkat(quarantinefd, quarantine_name, 0) != 0) {
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, quarantine_name,
+                                              &current) != 0) {
         (void)snprintf(response, response_size,
-                       "ERROR verified file remains in protected quarantine\n");
+                       "ERROR verified recovery file remains in protected quarantine\\n");
         goto out;
     }
     moved = 0;
-    /*
-     * The quarantine is private and this IPC handler serializes requests.
-     * Remove the empty directory after a successful operation; if anything
-     * unexpected remains, leave it protected rather than forcing cleanup.
-     */
     (void)unlinkat(tmpfd, ".airbotz-recovery-quarantine", AT_REMOVEDIR);
-    (void)snprintf(response, response_size, "OK DELETED\n");
+    (void)snprintf(response, response_size, "OK DELETED\\n");
     rc = 0;
 out:
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
+        if (airbotz_cleanup_quarantine_restore_at(quarantinefd, quarantine_name,
+                parentfd, base, &current, NULL) == 0) {
             moved = 0;
             if (rc != 0)
                 (void)snprintf(response, response_size,
-                               "ERROR cleanup failed; recovery file was restored\n");
+                               "ERROR cleanup failed; recovery file was restored\\n");
         } else {
             (void)snprintf(response, response_size,
-                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\n",
+                           "ERROR recovery file retained in protected quarantine: /var/tmp/.airbotz-recovery-quarantine/%s\\n",
                            quarantine_name);
         }
     }
