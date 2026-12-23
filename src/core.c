@@ -13080,9 +13080,12 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         current.st_ino != expected.st_ino || current.st_size != expected.st_size ||
         current.st_uid != expected.st_uid ||
         current.st_mtim.tv_sec != expected.st_mtim.tv_sec ||
-        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec ||
-        current.st_ctim.tv_sec != expected.st_ctim.tv_sec ||
-        current.st_ctim.tv_nsec != expected.st_ctim.tv_nsec) {
+        current.st_mtim.tv_nsec != expected.st_mtim.tv_nsec) {
+        /*
+         * Rename may update ctime on the moved inode. The pre-rename
+         * comparison checked ctime; after the move, dev/inode/size/uid/mtime
+         * bind the quarantined object to the analyzed file.
+         */
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
             errno == ENOENT)
             (void)renameat(quarantinefd, quarantine_name, parentfd, base);
