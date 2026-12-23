@@ -12978,7 +12978,7 @@ out:
 
 
 static int
-readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
+readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
                               char *response, size_t response_size)
 {
     int pipefd[2] = { -1, -1 }, status = 0, lines = 0, rc = -1;
@@ -13064,7 +13064,8 @@ readonly_cleanup_file_is_free(const char *path, const struct stat *expected,
         (void)snprintf(response, response_size, "ERROR active-file check returned no data\n");
         goto out;
     }
-    if (lstat(path, &after) != 0 || !S_ISREG(after.st_mode) ||
+    if (lstat(path, &after) != 0 ||
+        (!S_ISREG(after.st_mode) && !S_ISDIR(after.st_mode)) ||
         S_ISLNK(after.st_mode) || after.st_dev != expected->st_dev ||
         after.st_ino != expected->st_ino || after.st_size != expected->st_size ||
         after.st_uid != expected->st_uid ||
@@ -13214,7 +13215,7 @@ readonly_cleanup_tmp_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor temporary parent\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(path, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(path, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-cleanup-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
@@ -13492,9 +13493,30 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
                            "ERROR could not verify directory contents; it was not deleted\n");
             goto out;
         }
-        if (!empty || unlinkat(quarantinefd, quarantine_name, AT_REMOVEDIR) != 0) {
+        if (!empty) {
             (void)snprintf(response, response_size,
                            "ERROR directory is no longer empty; it was not deleted\n");
+            goto out;
+        }
+        {
+            char quarantined_path[PATH_MAX];
+            struct stat quarantined_stat;
+            if (fstatat(quarantinefd, quarantine_name, &quarantined_stat,
+                        AT_SYMLINK_NOFOLLOW) != 0 ||
+                !S_ISDIR(quarantined_stat.st_mode)) {
+                (void)snprintf(response, response_size,
+                               "ERROR cannot verify quarantined directory\n");
+                goto out;
+            }
+            (void)snprintf(quarantined_path, sizeof(quarantined_path),
+                           "/tmp/.airbotz-cleanup-quarantine/%s", quarantine_name);
+            if (readonly_cleanup_path_is_free(quarantined_path, &quarantined_stat,
+                                              response, response_size) != 0)
+                goto out;
+        }
+        if (unlinkat(quarantinefd, quarantine_name, AT_REMOVEDIR) != 0) {
+            (void)snprintf(response, response_size,
+                           "ERROR directory could not be removed; it was not deleted\n");
             goto out;
         }
     }
@@ -13660,7 +13682,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR cannot anchor recovery parent\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(path, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(path, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-recovery-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create protected cleanup quarantine\n");
@@ -13899,7 +13921,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
@@ -14065,7 +14087,7 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
@@ -14244,7 +14266,7 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
@@ -14410,7 +14432,7 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
                        "ERROR protected quarantine is unavailable on the cache filesystem\n");
         goto out;
     }
-    if (readonly_cleanup_file_is_free(canonical, &expected, response, response_size) != 0)
+    if (readonly_cleanup_path_is_free(canonical, &expected, response, response_size) != 0)
         goto out;
     if (mkdirat(tmpfd, ".airbotz-user-cache-quarantine", 0700) != 0 && errno != EEXIST) {
         (void)snprintf(response, response_size, "ERROR cannot create user-cache quarantine\n");
