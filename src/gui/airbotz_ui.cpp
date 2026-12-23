@@ -6251,6 +6251,61 @@ class AirBotzDashboard final : public QMainWindow {
                                         "Inventory limited to 5,000 events");
                     }
                 }
+                if(selected.contains("logs_security")) {
+                    // Read-only inventory of dedicated authentication, BSM audit and PF logs.
+                    // Do not sweep general messages/daemon logs here; they have separate tasks.
+                    QSet<QString> scannedSecurityLogs;
+                    auto addSecurityLog=[&](const QString &path,const QString &allowedRoot) {
+                        if(candidates.size()>=5000) return;
+                        const QFileInfo info(path);
+                        if(info.isSymLink() || !info.isFile()) return;
+                        const QString canonical=info.canonicalFilePath();
+                        const QString canonicalRoot=QFileInfo(allowedRoot).canonicalFilePath();
+                        if(canonical.isEmpty() || canonicalRoot.isEmpty() ||
+                            !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                            scannedSecurityLogs.contains(canonical)) return;
+                        scannedSecurityLogs.insert(canonical);
+                        candidates.append({canonical,
+                            tr("Registro de seguridad/autenticación/PF/BSM (solo inventario, %1 bytes)",
+                               "Security/authentication/PF/BSM log (inventory only, %1 bytes)").arg(info.size()),
+                            info.lastModified(),QString()});
+                    };
+                    const QString logRoot=QStringLiteral("/var/log");
+                    const QFileInfo logRootInfo(logRoot);
+                    if(logRootInfo.isDir() && !logRootInfo.isSymLink() &&
+                        logRootInfo.canonicalFilePath()==logRoot) {
+                        const QStringList dedicatedPatterns={
+                            QStringLiteral("auth.log*"),
+                            QStringLiteral("security*"),
+                            QStringLiteral("pflog*"),
+                            QStringLiteral("audit.log*")
+                        };
+                        for(const QString &pattern:dedicatedPatterns) {
+                            const QFileInfoList entries=QDir(logRoot).entryInfoList(
+                                {pattern},QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                            for(const QFileInfo &entry:entries)
+                                addSecurityLog(entry.absoluteFilePath(),logRoot);
+                        }
+                    } else {
+                        skipped<<tr("No se encontró un directorio /var/log seguro",
+                                    "No safe /var/log directory was found");
+                    }
+                    const QString auditRoot=QStringLiteral("/var/audit");
+                    const QFileInfo auditRootInfo(auditRoot);
+                    if(auditRootInfo.isDir() && !auditRootInfo.isSymLink() &&
+                        auditRootInfo.canonicalFilePath()==auditRoot) {
+                        QDirIterator auditFiles(auditRoot,
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
+                            QDirIterator::NoIteratorFlags);
+                        while(auditFiles.hasNext() && candidates.size()<5000) {
+                            const QString path=auditFiles.next();
+                            addSecurityLog(path,auditRoot);
+                        }
+                    }
+                    if(scannedSecurityLogs.isEmpty())
+                        skipped<<tr("No se encontraron archivos dedicados de autenticación, seguridad, PF o BSM en las ubicaciones conocidas",
+                                    "No dedicated authentication, security, PF or BSM files were found in known locations");
+                }
                 if(selected.contains("logs_desktop")) {
                     // Read-only inventory of well-known X11/desktop-session log locations.
                     // Avoid guessing from arbitrary filenames or recursively scanning user data.
