@@ -25,6 +25,24 @@ airbotz_cleanup_identity_matches(const struct stat *current,
 }
 
 
+/*
+ * Directory identity after quarantine rename. ctime is intentionally omitted:
+ * rename may update it, while dev/inode/size/owner/mtime bind the moved object.
+ */
+static inline int
+airbotz_cleanup_directory_identity_matches_after_move(
+    const struct stat *current, const struct stat *expected)
+{
+    return current && expected && S_ISDIR(current->st_mode) &&
+        S_ISDIR(expected->st_mode) &&
+        current->st_dev == expected->st_dev &&
+        current->st_ino == expected->st_ino &&
+        current->st_size == expected->st_size &&
+        current->st_uid == expected->st_uid &&
+        current->st_mtim.tv_sec == expected->st_mtim.tv_sec &&
+        current->st_mtim.tv_nsec == expected->st_mtim.tv_nsec;
+}
+
 /* Accept only strict descendants of an approved canonical directory. */
 static inline int
 airbotz_cleanup_path_beneath_root(const char *path, const char *root)
