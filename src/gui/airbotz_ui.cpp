@@ -9388,24 +9388,18 @@ class AirBotzDashboard final : public QMainWindow {
                     [table,candidates,removeThumbs,usageStatus,tr](QTableWidgetItem *item) {
                         if(item && item->column()==0) {
                             int selected=0;
-                            bool onlyPortsWork=true;
                             for(int row=0;row<candidates.size();++row) {
                                 const QTableWidgetItem *selection=table->item(row,0);
                                 if(!selection || !selection->flags().testFlag(Qt::ItemIsUserCheckable) ||
                                     selection->checkState()!=Qt::Checked) continue;
                                 selected++;
-                                const QString &kind=candidates.at(row).kind;
-                                if(kind!=QStringLiteral("Ports work directory") &&
-                                   kind!=QStringLiteral("Directorio work de Ports"))
-                                    onlyPortsWork=false;
                             }
-                            removeThumbs->setEnabled(selected>0 && onlyPortsWork);
-                            if(selected>0 && onlyPortsWork)
-                                usageStatus->setText(tr("Directorios work seleccionados. No se ejecutará fstat; el daemon validará la estructura y el contenido antes de eliminarlos.",
-                                    "Ports work directories selected. No fstat will run; the daemon will validate their structure and contents before deletion."));
-                            else
-                                usageStatus->setText(tr("La selección ha cambiado. Vuelve a comprobar el uso antes de eliminar.",
-                                    "Selection changed. Check active use again before deleting."));
+                            removeThumbs->setEnabled(false);
+                            usageStatus->setText(selected>0 ?
+                                tr("La selección ha cambiado. Vuelve a comprobar el uso antes de eliminar.",
+                                    "Selection changed. Check active use again before deleting.") :
+                                tr("Selecciona elementos para analizar su uso.",
+                                    "Select items to check whether they are in use."));
                         }
                     });
                 auto distfilesChecked=std::make_shared<bool>(false);
