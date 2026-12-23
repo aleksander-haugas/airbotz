@@ -6295,6 +6295,85 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de archivos grandes limitado a 5.000 archivos",
                                     "Large-file inventory limited to 5,000 files");
                 }
+                if(selected.contains("invalid_owner")) {
+                    // Read-only inventory of files whose numeric UID or GID has no
+                    // corresponding local account/group entry. Do not infer ownership
+                    // from names and never change ownership automatically.
+                    QStringList ownerRoots={
+                        QStringLiteral("/var/backups"),QStringLiteral("/backup"),
+                        QStringLiteral("/backups"),QStringLiteral("/var/tmp"),
+                        QStringLiteral("/tmp")
+                    };
+                    const QStringList personalDirs={
+                        QStringLiteral("Downloads"),QStringLiteral("Descargas"),
+                        QStringLiteral("Desktop"),QStringLiteral("Escritorio"),
+                        QStringLiteral("Documents"),QStringLiteral("Documentos"),
+                        QStringLiteral("Pictures"),QStringLiteral("Imágenes"),
+                        QStringLiteral("Videos"),QStringLiteral("Vídeos"),
+                        QStringLiteral("Music"),QStringLiteral("Música"),
+                        QStringLiteral("Backups"),QStringLiteral("backups"),
+                        QStringLiteral(".local/share/backups")
+                    };
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        const QFileInfo homeInfo(home);
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) ||
+                            !homeInfo.isDir() || homeInfo.isSymLink()) continue;
+                        for(const QString &name:personalDirs)
+                            ownerRoots.append(QDir(home).filePath(name));
+                    }
+                    endpwent();
+
+                    QSet<QString> scannedOwnerRoots;
+                    QSet<QString> reportedOwnerFiles;
+                    int scannedOwnerFiles=0;
+                    for(const QString &root:ownerRoots) {
+                        if(scannedOwnerFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedOwnerRoots.contains(canonicalRoot))
+                            continue;
+                        scannedOwnerRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedOwnerFiles<5000 &&
+                            candidates.size()<5000) {
+                            const QString path=it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedOwnerFiles.contains(canonical)) continue;
+                            ++scannedOwnerFiles;
+                            struct passwd *owner=getpwuid(static_cast<uid_t>(info.ownerId()));
+                            struct group *group=getgrgid(static_cast<gid_t>(info.groupId()));
+                            if(owner && group) continue;
+                            reportedOwnerFiles.insert(canonical);
+                            const QString ownerText=owner
+                                ? QString::fromLocal8Bit(owner->pw_name)
+                                : QStringLiteral("UID %1").arg(info.ownerId());
+                            const QString groupText=group
+                                ? QString::fromLocal8Bit(group->gr_name)
+                                : QStringLiteral("GID %1").arg(info.groupId());
+                            candidates.append({canonical,
+                                tr("Propietario no resuelto · %1 · %2 · solo inventario",
+                                   "Unresolved owner · %1 · %2 · inventory only")
+                                   .arg(ownerText,groupText),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedOwnerFiles.isEmpty())
+                        skipped<<tr("No se encontraron archivos con UID o GID inexistente en las ubicaciones conocidas",
+                                    "No files with missing UID or GID entries were found in known locations");
+                    if(scannedOwnerFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de propietarios limitado a 5.000 archivos",
+                                    "Owner inventory limited to 5,000 files");
+                }
                 if(selected.contains("pkg_repo_metadata")) {
                     // Repository metadata is inventory-only: pkg owns these files,
                     // so never expose them as selectable cleanup candidates.
