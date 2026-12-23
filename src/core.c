@@ -13435,17 +13435,15 @@ readonly_cleanup_tmp_empty_dir_delete(const char *request, char *response,
          * comparison checked ctime; after the move, dev/inode/size/uid/mtime
          * bind the quarantined object to the analyzed file.
          */
-        if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
-            errno == ENOENT &&
-            renameat(quarantinefd, quarantine_name, parentfd, base) == 0) {
-            moved = 0;
-            (void)snprintf(response, response_size,
-                           "ERROR directory changed during quarantine; original directory was restored\n");
-        } else {
-            (void)snprintf(response, response_size,
-                           "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
-                           quarantine_name);
-        }
+        /*
+         * The quarantined object did not match the analyzed identity.
+         * Do not attempt a check-then-rename restore: another process could
+         * create the original name between the check and rename, and
+         * renameat may replace an empty destination directory.
+         */
+        (void)snprintf(response, response_size,
+                       "ERROR directory changed; retained in protected quarantine: /tmp/.airbotz-cleanup-quarantine/%s\n",
+                       quarantine_name);
         goto out;
     }
     {
