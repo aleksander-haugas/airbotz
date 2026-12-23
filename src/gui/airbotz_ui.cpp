@@ -7446,6 +7446,68 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("zfs_repeated_snapshots")) {
+                    // Show snapshot series per dataset. Multiple snapshots are not
+                    // considered duplicates or safe to remove; this is grouping only.
+                    const QString zfsExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("zfs"),
+                        {QStringLiteral("/sbin"),QStringLiteral("/usr/sbin"),
+                         QStringLiteral("/bin"),QStringLiteral("/usr/bin")});
+                    if(zfsExecutable.isEmpty()) {
+                        skipped<<tr("No se encontró zfs; no se pudo agrupar el inventario de snapshots",
+                                    "zfs was not found; snapshot inventory could not be grouped");
+                    } else {
+                        QProcess zfsList;
+                        zfsList.start(zfsExecutable,{QStringLiteral("list"),QStringLiteral("-H"),
+                            QStringLiteral("-p"),QStringLiteral("-t"),QStringLiteral("snapshot"),
+                            QStringLiteral("-o"),QStringLiteral("name,creation")});
+                        if(zfsList.waitForStarted(2000) && zfsList.waitForFinished(10000) &&
+                            zfsList.exitStatus()==QProcess::NormalExit && zfsList.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(zfsList.readAllStandardOutput());
+                            const QStringList lines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
+                            QHash<QString,QStringList> snapshotsByDataset;
+                            QHash<QString,qint64> oldestByDataset;
+                            QHash<QString,qint64> newestByDataset;
+                            for(const QString &line:lines) {
+                                const QStringList fields=line.split(QLatin1Char('\t'));
+                                if(fields.size()<2) continue;
+                                const QString snapshot=fields.at(0).trimmed();
+                                const int at=snapshot.lastIndexOf(QLatin1Char('@'));
+                                bool timeOk=false;
+                                const qint64 created=fields.at(1).trimmed().toLongLong(&timeOk);
+                                if(at<=0 || !timeOk) continue;
+                                const QString dataset=snapshot.left(at);
+                                snapshotsByDataset[dataset].append(snapshot);
+                                if(!oldestByDataset.contains(dataset) || created<oldestByDataset.value(dataset))
+                                    oldestByDataset[dataset]=created;
+                                if(!newestByDataset.contains(dataset) || created>newestByDataset.value(dataset))
+                                    newestByDataset[dataset]=created;
+                            }
+                            int seriesCount=0;
+                            for(auto it=snapshotsByDataset.cbegin();it!=snapshotsByDataset.cend();++it) {
+                                if(it.value().size()<2 || candidates.size()>=5000) continue;
+                                const QString dataset=it.key();
+                                const QString details=QStringLiteral("%1 | %2 snapshots")
+                                    .arg(dataset).arg(it.value().size());
+                                candidates.append({details,
+                                    tr("Serie de snapshots del mismo dataset (solo información)",
+                                       "Snapshot series for the same dataset (information only)"),
+                                    QDateTime::fromSecsSinceEpoch(newestByDataset.value(dataset)),QString()});
+                                ++seriesCount;
+                            }
+                            if(seriesCount==0)
+                                skipped<<tr("No hay datasets con más de un snapshot",
+                                            "No datasets with more than one snapshot were found");
+                        } else {
+                            zfsList.kill();
+                            zfsList.waitForFinished(300);
+                            const QString error=QString::fromLocal8Bit(zfsList.readAllStandardError()).trimmed();
+                            skipped<<tr("No se pudo agrupar snapshots ZFS: %1",
+                                        "Could not group ZFS snapshots: %1")
+                                .arg(error.isEmpty()?tr("error de ejecución","execution error"):error);
+                        }
+                    }
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
