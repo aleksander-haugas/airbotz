@@ -9468,9 +9468,15 @@ class AirBotzDashboard final : public QMainWindow {
                                 QStringLiteral("/.cache/mozilla/firefox"),
                                 QStringLiteral("/.cache/librewolf")
                             };
+                            const QString canonicalBrowserHome=QFileInfo(browserHome).canonicalFilePath();
                             for(const QString &base:browserCacheBases) {
-                                const QString browserRoot=QFileInfo(browserHome+base).canonicalFilePath();
-                                if(browserRoot.isEmpty()) continue;
+                                const QString rootPath=browserHome+base;
+                                const QFileInfo rootInfo(rootPath);
+                                const QString browserRoot=rootInfo.canonicalFilePath();
+                                const QString expectedRoot=canonicalBrowserHome.isEmpty()?QString():
+                                    QDir(canonicalBrowserHome).filePath(base.mid(1));
+                                if(rootInfo.isSymLink() || browserRoot.isEmpty() ||
+                                    expectedRoot.isEmpty() || browserRoot!=expectedRoot) continue;
                                 const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
                                     browserRoot:browserRoot+QDir::separator();
                                 if(canonical.startsWith(browserPrefix)) {
@@ -9782,9 +9788,15 @@ class AirBotzDashboard final : public QMainWindow {
                                     QStringLiteral("/.cache/mozilla/firefox"),
                                     QStringLiteral("/.cache/librewolf")
                                 };
+                                const QString canonicalBrowserHome=QFileInfo(browserHome).canonicalFilePath();
                                 for(const QString &base:browserCacheBases) {
-                                    const QString browserRoot=QFileInfo(browserHome+base).canonicalFilePath();
-                                    if(browserRoot.isEmpty()) continue;
+                                    const QString rootPath=browserHome+base;
+                                    const QFileInfo rootInfo(rootPath);
+                                    const QString browserRoot=rootInfo.canonicalFilePath();
+                                    const QString expectedRoot=canonicalBrowserHome.isEmpty()?QString():
+                                        QDir(canonicalBrowserHome).filePath(base.mid(1));
+                                    if(rootInfo.isSymLink() || browserRoot.isEmpty() ||
+                                        expectedRoot.isEmpty() || browserRoot!=expectedRoot) continue;
                                     const QString browserPrefix=browserRoot.endsWith(QDir::separator())?
                                         browserRoot:browserRoot+QDir::separator();
                                     if(canonical.startsWith(browserPrefix)) {
