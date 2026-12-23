@@ -6828,6 +6828,54 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("Inventario de volcados de memoria limitado a 5.000 archivos",
                                     "Core-dump inventory limited to 5,000 files");
                 }
+                if(selected.contains("service_diagnostics")) {
+                    // Read-only inventory of explicitly named service diagnostic artifacts.
+                    // Ordinary service logs are not treated as disposable diagnostics.
+                    const QStringList serviceDiagnosticRoots={
+                        QStringLiteral("/var/log"),QStringLiteral("/var/tmp")};
+                    const QRegularExpression diagnosticName(
+                        QStringLiteral(".*(service[-_. ]?diagnostic|diagnostic[-_. ]?service|"
+                            "service[-_. ]?debug|debug[-_. ]?service|service[-_. ]?trace|"
+                            "trace[-_. ]?service).*"),
+                        QRegularExpression::CaseInsensitiveOption);
+                    QSet<QString> scannedDiagnosticRoots;
+                    QSet<QString> reportedServiceDiagnostics;
+                    int scannedServiceDiagnosticFiles=0;
+                    for(const QString &root:serviceDiagnosticRoots) {
+                        if(scannedServiceDiagnosticFiles>=5000 || candidates.size()>=5000) break;
+                        const QFileInfo rootInfo(root);
+                        if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                        const QString canonicalRoot=rootInfo.canonicalFilePath();
+                        if(canonicalRoot.isEmpty() || scannedDiagnosticRoots.contains(canonicalRoot))
+                            continue;
+                        scannedDiagnosticRoots.insert(canonicalRoot);
+                        QDirIterator it(canonicalRoot,QDir::Files|QDir::NoDotAndDotDot|
+                            QDir::Hidden|QDir::System,QDirIterator::Subdirectories);
+                        while(it.hasNext() && scannedServiceDiagnosticFiles<5000 &&
+                            candidates.size()<5000) {
+                            it.next();
+                            const QFileInfo info=it.fileInfo();
+                            if(info.isSymLink() || !info.isFile() ||
+                                !diagnosticName.match(info.fileName()).hasMatch()) continue;
+                            const QString canonical=info.canonicalFilePath();
+                            if(canonical.isEmpty() ||
+                                !canonical.startsWith(canonicalRoot+QDir::separator()) ||
+                                reportedServiceDiagnostics.contains(canonical)) continue;
+                            ++scannedServiceDiagnosticFiles;
+                            reportedServiceDiagnostics.insert(canonical);
+                            candidates.append({canonical,
+                                tr("Artefacto de diagnóstico de servicio · solo inventario; revisar antes de cualquier acción",
+                                   "Service diagnostic artifact · inventory only; review before any action"),
+                                info.lastModified(),QString()});
+                        }
+                    }
+                    if(reportedServiceDiagnostics.isEmpty())
+                        skipped<<tr("No se encontraron artefactos con nombres explícitos de diagnóstico de servicios en /var/log ni /var/tmp",
+                                    "No explicitly named service diagnostic artifacts were found in /var/log or /var/tmp");
+                    if(scannedServiceDiagnosticFiles>=5000 || candidates.size()>=5000)
+                        skipped<<tr("Inventario de diagnósticos de servicios limitado a 5.000 archivos",
+                                    "Service-diagnostic inventory limited to 5,000 files");
+                }
                 if(selected.contains("crash_reports")) {
                     // Read-only inventory of conventional application crash-report files.
                     // This intentionally excludes core payloads and kernel dump names.
