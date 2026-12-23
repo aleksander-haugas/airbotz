@@ -13428,7 +13428,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
            (size_t)(component_end - relative_path));
     recovery_component[component_end - relative_path] = '\0';
     if (!strcasestr(recovery_component, "recover")) {
-        (void)snprintf(response, response_size, "ERROR parent is not a named recovery directory\\n");
+        (void)snprintf(response, response_size, "ERROR parent is not a named recovery directory\n");
         return -1;
     }
     if (lstat(path, &current) != 0 || !S_ISREG(current.st_mode) ||
