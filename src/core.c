@@ -12628,12 +12628,10 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
         int allowed = 0;
         for (i = 0; i < 2; i++) {
             struct stat root_st;
-            size_t root_len;
             if (lstat(roots[i], &root_st) != 0 ||
                 !S_ISDIR(root_st.st_mode) || S_ISLNK(root_st.st_mode) ||
                 !realpath(roots[i], root))
                 continue;
-            root_len = strlen(root);
             if (airbotz_cleanup_path_beneath_root(canonical, root)) {
                 allowed = 1;
                 break;
