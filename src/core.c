@@ -13623,7 +13623,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     }
     if (snprintf(cache1, sizeof(cache1), "%s/.ccache", home) >= (int)sizeof(cache1) ||
         snprintf(cache2, sizeof(cache2), "%s/.cache/ccache", home) >= (int)sizeof(cache2) ||
-        lstat(cache1, &st) == 0 && S_ISLNK(st.st_mode)) {
+        (lstat(cache1, &st) == 0 && S_ISLNK(st.st_mode))) {
         (void)snprintf(response, response_size, "ERROR invalid build-cache root\n");
         return -1;
     }
@@ -13742,11 +13742,11 @@ out:
 
 
 static int
-handle_readonly_status(    if (request && strncmp(request, "CLEANUP_BUILD_CACHE_DELETE ", 27) == 0)
-        return readonly_cleanup_build_cache_delete(request + 27, response, response_size);
-const char *request, char *response,
+handle_readonly_status(const char *request, char *response,
                        size_t response_size, void *context)
 {
+    if (request && strncmp(request, "CLEANUP_BUILD_CACHE_DELETE ", 27) == 0)
+        return readonly_cleanup_build_cache_delete(request + 27, response, response_size);
     if (request && strncmp(request, "CLEANUP_TMP_EMPTY_DIR_DELETE ", 29) == 0)
         return readonly_cleanup_tmp_empty_dir_delete(request + 29, response, response_size);
     if (request && strncmp(request, "CLEANUP_RECOVERY_DELETE ", 24) == 0)
