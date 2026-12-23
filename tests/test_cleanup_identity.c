@@ -139,6 +139,36 @@ test_quarantine_move(void)
     if (unlinkat(sourcefd, "candidate", 0) != 0)
         goto out;
 
+    if (symlinkat("missing-target", sourcefd, "restore-symlink-target") != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
+            sourcefd, "restore-symlink-target", &moved, NULL) == 0) {
+        fprintf(stderr, "FAIL: restore overwrote an existing symlink\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "restore-symlink-target", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected restore destination symlink was altered\\n");
+        goto out;
+    }
+    if (unlinkat(sourcefd, "restore-symlink-target", 0) != 0)
+        goto out;
+
+    if (mkdirat(sourcefd, "restore-directory-target", 0700) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
+            sourcefd, "restore-directory-target", &moved, NULL) == 0) {
+        fprintf(stderr, "FAIL: restore replaced an existing directory\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "restore-directory-target", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected restore destination directory was altered\\n");
+        goto out;
+    }
+    if (unlinkat(sourcefd, "restore-directory-target", AT_REMOVEDIR) != 0)
+        goto out;
+
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "candidate", &moved, &changed) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&changed, &expected)) {
@@ -242,6 +272,8 @@ out:
         (void)unlinkat(sourcefd, "candidate", 0);
         (void)unlinkat(sourcefd, "source-link", 0);
         (void)unlinkat(sourcefd, "source-directory", AT_REMOVEDIR);
+        (void)unlinkat(sourcefd, "restore-symlink-target", 0);
+        (void)unlinkat(sourcefd, "restore-directory-target", AT_REMOVEDIR);
         close(sourcefd);
     }
     if (quarantinefd >= 0) {
