@@ -144,6 +144,18 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: rejected quarantine symlink was altered\\n");
         goto out;
     }
+    if (mkdirat(quarantinefd, "directory-entry", 0700) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_unlink_at(quarantinefd, "directory-entry",
+            &moved_again) == 0) {
+        fprintf(stderr, "FAIL: quarantine unlink accepted a directory\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "directory-entry", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected quarantine directory was altered\\n");
+        goto out;
+    }
     rc = 0;
 out:
     if (filefd >= 0) close(filefd);
@@ -155,6 +167,7 @@ out:
         (void)unlinkat(quarantinefd, "verified", 0);
         (void)unlinkat(quarantinefd, "delete-me", 0);
         (void)unlinkat(quarantinefd, "symlink-entry", 0);
+        (void)unlinkat(quarantinefd, "directory-entry", AT_REMOVEDIR);
         (void)unlinkat(quarantinefd, "collision", 0);
         close(quarantinefd);
     }
@@ -253,6 +266,6 @@ main(void)
         return 1;
     }
 
-    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move and restore checks");
+    puts("PASS: cleanup identity, approved-root boundaries, fstat classification and isolated quarantine move, restore and unlink checks");
     return 0;
 }
