@@ -9915,7 +9915,7 @@ class AirBotzDashboard final : public QMainWindow {
         continue;
     }
     const QByteArray request=QStringLiteral(
-        "CLEANUP_BROWSER_CACHE_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\\n")
+        "CLEANUP_BROWSER_CACHE_DELETE %1 %2 %3 %4 %5 %6 %7 %8 %9\n")
         .arg(candidate.device).arg(candidate.inode).arg(candidate.size)
         .arg(candidate.mtimeSec).arg(candidate.mtimeNsec)
         .arg(candidate.ctimeSec).arg(candidate.ctimeNsec)
