@@ -13671,7 +13671,7 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX], parent[PATH_MAX];
     char canonical[PATH_MAX], qname[96], base[PATH_MAX];
     struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
