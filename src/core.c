@@ -13215,7 +13215,7 @@ readonly_cleanup_recovery_delete(const char *request, char *response,
     base = slash + 1;
     if (!*base || !realpath(parent, canonical_parent) ||
         (strcmp(canonical_parent, "/var/tmp") != 0 &&
-         strncmp(canonical_parent, "/var/tmp/", 5) != 0)) {
+         strncmp(canonical_parent, "/var/tmp/", 9) != 0)) {
         (void)snprintf(response, response_size, "ERROR temporary parent escaped /tmp\n");
         return -1;
     }
