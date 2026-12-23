@@ -14173,7 +14173,7 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
     char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { "thumbnails" };
     size_t cache_index;
-    char canonical[PATH_MAX], parent[PATH_MAX], qname[96], *slash, *base;
+    char canonical[PATH_MAX], qname[96], base[PATH_MAX];
     struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
@@ -14250,18 +14250,11 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
             return -1;
         }
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid thumbnail-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(base));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor thumbnail-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved thumbnail-cache parent without following links\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
