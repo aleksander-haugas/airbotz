@@ -207,7 +207,8 @@ airbotz_cleanup_unlink_empty_directory_at(int parentfd, const char *name,
     struct stat current, after;
     DIR *entries = NULL;
     struct dirent *entry;
-    int pathfd = -1, readfd = -1, empty = 1, read_error = 0, rc = -1;
+    int pathfd = -1, readfd = -1, scanfd = -1;
+    int empty = 1, read_error = 0, rc = -1;
 
     if (parentfd < 0 || !name || !*name || !expected || name[0] == '/' ||
         strchr(name, '/') || strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
@@ -220,9 +221,10 @@ airbotz_cleanup_unlink_empty_directory_at(int parentfd, const char *name,
         goto out;
 
     readfd = openat(pathfd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (readfd < 0 || (entries = fdopendir(readfd)) == NULL)
+    if (readfd < 0 || (scanfd = dup(readfd)) < 0 ||
+        (entries = fdopendir(scanfd)) == NULL)
         goto out;
-    readfd = -1;
+    scanfd = -1;
     errno = 0;
     while ((entry = readdir(entries)) != NULL) {
         if (strcmp(entry->d_name, ".") != 0 &&
@@ -238,7 +240,7 @@ airbotz_cleanup_unlink_empty_directory_at(int parentfd, const char *name,
     if (read_error != 0 || !empty)
         goto out;
 
-    if (funlinkat(parentfd, name, pathfd, AT_REMOVEDIR) != 0)
+    if (funlinkat(parentfd, name, readfd, AT_REMOVEDIR) != 0)
         goto out;
     if (fstatat(parentfd, name, &after, AT_SYMLINK_NOFOLLOW) == 0 ||
         errno != ENOENT) {
@@ -249,6 +251,8 @@ airbotz_cleanup_unlink_empty_directory_at(int parentfd, const char *name,
 out:
     if (entries)
         closedir(entries);
+    if (scanfd >= 0)
+        close(scanfd);
     if (readfd >= 0)
         close(readfd);
     if (pathfd >= 0)
