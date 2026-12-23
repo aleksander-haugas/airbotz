@@ -196,6 +196,45 @@ test_quarantine_move(void)
         fprintf(stderr, "FAIL: rejected quarantine directory was altered\\n");
         goto out;
     }
+
+    if (symlinkat("../source/candidate", quarantinefd,
+            "restore-symlink") != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
+            "restore-symlink", sourcefd, "restored-link", &moved_again,
+            NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine restore followed a symlink\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "restore-symlink", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISLNK(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected restore symlink was altered\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "restored-link", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: restore symlink created a source entry\\n");
+        goto out;
+    }
+
+    if (mkdirat(quarantinefd, "restore-directory", 0700) != 0)
+        goto out;
+    if (airbotz_cleanup_quarantine_restore_at(quarantinefd,
+            "restore-directory", sourcefd, "restored-directory",
+            &moved_again, NULL) == 0) {
+        fprintf(stderr, "FAIL: quarantine restore accepted a directory\\n");
+        goto out;
+    }
+    if (fstatat(quarantinefd, "restore-directory", &changed,
+                AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(changed.st_mode)) {
+        fprintf(stderr, "FAIL: rejected restore directory was altered\\n");
+        goto out;
+    }
+    if (fstatat(sourcefd, "restored-directory", &changed,
+                AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
+        fprintf(stderr, "FAIL: restore directory created a source entry\\n");
+        goto out;
+    }
     rc = 0;
 out:
     if (filefd >= 0) close(filefd);
@@ -210,6 +249,8 @@ out:
         (void)unlinkat(quarantinefd, "delete-me", 0);
         (void)unlinkat(quarantinefd, "symlink-entry", 0);
         (void)unlinkat(quarantinefd, "directory-entry", AT_REMOVEDIR);
+        (void)unlinkat(quarantinefd, "restore-symlink", 0);
+        (void)unlinkat(quarantinefd, "restore-directory", AT_REMOVEDIR);
         (void)unlinkat(quarantinefd, "collision", 0);
         close(quarantinefd);
     }
