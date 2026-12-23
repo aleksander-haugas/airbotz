@@ -6762,6 +6762,83 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontraron directorios Media Cache de Chromium o Chrome en los perfiles conocidos",
                                     "No Chromium or Chrome Media Cache directories were found in known profiles");
                 }
+                if(selected.contains("browser_gpu")) {
+                    // Chromium-family GPUCache is profile-generated data.
+                    // Inventory only: do not infer that a cache file is safe to remove
+                    // while the browser may be using it.
+                    struct GpuBrowserRoot {
+                        const char *root;
+                        const char *cacheBase;
+                    };
+                    static const GpuBrowserRoot gpuBrowsers[]={
+                        {".config/chromium",".cache/chromium"},
+                        {".config/google-chrome",".cache/google-chrome"}
+                    };
+                    struct GpuUserHome { QString path; };
+                    QList<GpuUserHome> gpuHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const GpuUserHome &known:gpuHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) gpuHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedGpuRoots;
+                    for(const GpuUserHome &user:gpuHomes) {
+                        for(const auto &browser:gpuBrowsers) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.root);
+                            if(!QFileInfo(profileRoot).isDir() ||
+                                QFileInfo(profileRoot).isSymLink()) continue;
+                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject infoCache=doc.object().value("profile").toObject()
+                                .value("info_cache").toObject();
+                            const QString cacheBase=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.cacheBase);
+                            const QString canonicalCacheBase=QFileInfo(cacheBase).canonicalFilePath();
+                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                const QString profileName=it.key();
+                                const QString profile=QDir(profileRoot).filePath(profileName);
+                                const QFileInfo profileInfo(profile);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                const QStringList gpuRoots={
+                                    QDir(profile).filePath(QStringLiteral("GPUCache")),
+                                    QDir(cacheBase).filePath(profileName+QStringLiteral("/GPUCache"))
+                                };
+                                for(const QString &gpuRoot:gpuRoots) {
+                                    const QFileInfo rootInfo(gpuRoot);
+                                    if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                                    const QString canonical=rootInfo.canonicalFilePath();
+                                    const bool inProfile=!canonicalProfile.isEmpty() &&
+                                        canonical.startsWith(canonicalProfile+QDir::separator());
+                                    const bool inCache=!canonicalCacheBase.isEmpty() &&
+                                        canonical.startsWith(canonicalCacheBase+QDir::separator());
+                                    if(canonical.isEmpty() || (!inProfile && !inCache) ||
+                                        scannedGpuRoots.contains(canonical)) continue;
+                                    scannedGpuRoots.insert(canonical);
+                                    addTree(canonical,
+                                        tr("Caché GPU del navegador (solo inventario)",
+                                           "Browser GPU cache (inventory only)"),
+                                        false,user.path);
+                                }
+                            }
+                        }
+                    }
+                    if(scannedGpuRoots.isEmpty())
+                        skipped<<tr("No se encontraron directorios GPUCache de Chromium o Chrome en los perfiles conocidos",
+                                    "No Chromium or Chrome GPUCache directories were found in known profiles");
+                }
                 if(selected.contains("var_tmp"))
                     addTree(QStringLiteral("/var/tmp"),tr("Temporal persistente","Persistent temporary"),false);
                 if(selected.contains("recovery_files")) {
