@@ -9310,10 +9310,6 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Caché de aplicación") ||
                         candidate.kind==QStringLiteral("Build cache") ||
                         candidate.kind==QStringLiteral("Caché de compilación") ||
-                        candidate.kind==QStringLiteral("Ports distfile") ||
-                        candidate.kind==QStringLiteral("Distfile de Ports") ||
-                        candidate.kind==QStringLiteral("Ports work directory") ||
-                        candidate.kind==QStringLiteral("Directorio work de Ports") ||
                         candidate.kind.startsWith(QStringLiteral("Caché pkg")) ||
                         candidate.kind.startsWith(QStringLiteral("pkg cache"));
                     selection->setFlags(selectable ?
@@ -9694,23 +9690,7 @@ class AirBotzDashboard final : public QMainWindow {
                             usageStatus->setText(tr("%1 archivos están en uso y se han desmarcado automáticamente. Vuelve a comprobar los restantes.",
                                 "%1 files are in use and have been unchecked automatically. Check the remaining files again.").arg(result.second.size()));
                         } else {
-                            bool onlyPortsWork=selected>0;
-                            for(int row=0;row<candidates.size();++row) {
-                                const QTableWidgetItem *item=table->item(row,0);
-                                if(!item || !item->flags().testFlag(Qt::ItemIsUserCheckable) ||
-                                    item->checkState()!=Qt::Checked) continue;
-                                const QString &kind=candidates.at(row).kind;
-                                if(kind!=QStringLiteral("Ports work directory") &&
-                                   kind!=QStringLiteral("Directorio work de Ports"))
-                                    onlyPortsWork=false;
-                            }
-                            if(onlyPortsWork) {
-                                usageStatus->setText(tr("No se ejecutó fstat. La ruta es válida; el daemon validará el árbol antes de eliminarlo.",
-                                    "No fstat was run. The path is valid; the daemon will validate the tree before deletion."));
-                            } else if(*distfilesChecked) {
-                                usageStatus->setText(tr("Comprobación fstat correcta. Los distfiles seleccionados podrán eliminarse tras una última validación del daemon.",
-                                    "fstat check passed. Selected distfiles can be deleted after a final daemon-side validation."));
-                            } else {
+                            {
                                 usageStatus->setText(tr("Comprobación correcta: no se detectó uso activo en los elementos seleccionados. Revisa la confirmación antes de eliminarlos.",
                                     "Check passed: no active use was detected in the selected items. Review the confirmation before deleting them."));
                             }
