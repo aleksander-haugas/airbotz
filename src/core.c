@@ -12853,14 +12853,22 @@ readonly_cleanup_distfile_fstat(const char *path, char *response,
                 }
                 if (nr == 0)
                     finished = 1;
-                else if (errno != EAGAIN && errno != EWOULDBLOCK &&
-                         errno != EINTR)
+                else if (errno == EINTR)
+                    continue;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                    read_error = errno;
                     finished = 1;
+                }
                 break;
             }
         }
     }
     output[used] = '\0';
+    if (read_error != 0) {
+        errno = read_error;
+        (void)snprintf(response, response_size, "ERROR could not read active-file check result\\n");
+        goto out;
+    }
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
         child = -1;
@@ -12981,7 +12989,7 @@ static int
 readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
                               char *response, size_t response_size)
 {
-    int pipefd[2] = { -1, -1 }, status = 0, lines = 0, rc = -1;
+    int pipefd[2] = { -1, -1 }, status = 0, lines = 0, rc = -1, read_error = 0;
     pid_t child = -1;
     char output[8192];
     size_t used = 0;
