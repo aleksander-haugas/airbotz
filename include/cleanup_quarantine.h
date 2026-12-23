@@ -35,7 +35,7 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
     const struct stat *expected, struct stat *moved_stat)
 {
     struct stat current;
-    int source_file = -1, quarantine_file = -1, rc = -1;
+    int source_file = -1, rc = -1;
 
     if (sourcefd < 0 || quarantinefd < 0 || !source_name ||
         !*source_name || !quarantine_name || !*quarantine_name ||
@@ -53,30 +53,28 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
         goto out;
 
     /*
-     * linkat creates the quarantine name atomically and fails with EEXIST;
-     * funlinkat later removes the source only if it still names source_file.
+     * linkat creates the quarantine name atomically and fails with EEXIST.
+     * funlinkat removes a name only while it still refers to source_file.
      */
     if (linkat(sourcefd, source_name, quarantinefd, quarantine_name, 0) != 0)
         goto out;
-    quarantine_file = openat(quarantinefd, quarantine_name,
-        O_RDONLY | O_NOFOLLOW);
-    if (quarantine_file < 0 || fstat(quarantine_file, &current) != 0 ||
+    if (fstatat(quarantinefd, quarantine_name, &current,
+                AT_SYMLINK_NOFOLLOW) != 0 ||
         !S_ISREG(current.st_mode) ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
-        if (quarantine_file >= 0)
-            (void)funlinkat(quarantinefd, quarantine_name, quarantine_file, 0);
-        else
-            (void)unlinkat(quarantinefd, quarantine_name, 0);
-        goto out;
-    }
-
-    if (funlinkat(sourcefd, source_name, source_file, 0) != 0) {
-        if (funlinkat(quarantinefd, quarantine_name, quarantine_file, 0) != 0)
+        if (funlinkat(quarantinefd, quarantine_name, source_file, 0) != 0)
             rc = 1;
         goto out;
     }
 
-    if (fstat(quarantine_file, &current) != 0 ||
+    if (funlinkat(sourcefd, source_name, source_file, 0) != 0) {
+        if (funlinkat(quarantinefd, quarantine_name, source_file, 0) != 0)
+            rc = 1;
+        goto out;
+    }
+
+    if (fstatat(quarantinefd, quarantine_name, &current,
+                AT_SYMLINK_NOFOLLOW) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
         rc = 1;
         goto out;
@@ -85,8 +83,6 @@ airbotz_cleanup_quarantine_move_at(int sourcefd, const char *source_name,
         *moved_stat = current;
     rc = 0;
 out:
-    if (quarantine_file >= 0)
-        close(quarantine_file);
     if (source_file >= 0)
         close(source_file);
     return rc;
@@ -103,7 +99,7 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
     const struct stat *expected, struct stat *restored_stat)
 {
     struct stat current;
-    int quarantine_file = -1, source_file = -1, rc = -1;
+    int quarantine_file = -1, rc = -1;
 
     if (quarantinefd < 0 || sourcefd < 0 || !quarantine_name ||
         !*quarantine_name || !source_name || !*source_name || !expected ||
@@ -124,24 +120,21 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
     /* linkat refuses to replace an existing source name. */
     if (linkat(quarantinefd, quarantine_name, sourcefd, source_name, 0) != 0)
         goto out;
-    source_file = openat(sourcefd, source_name, O_RDONLY | O_NOFOLLOW);
-    if (source_file < 0 || fstat(source_file, &current) != 0 ||
+    if (fstatat(sourcefd, source_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
         !S_ISREG(current.st_mode) ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
-        if (source_file >= 0)
-            (void)funlinkat(sourcefd, source_name, source_file, 0);
-        else
-            (void)unlinkat(sourcefd, source_name, 0);
-        goto out;
-    }
-
-    if (funlinkat(quarantinefd, quarantine_name, quarantine_file, 0) != 0) {
-        if (funlinkat(sourcefd, source_name, source_file, 0) != 0)
+        if (funlinkat(sourcefd, source_name, quarantine_file, 0) != 0)
             rc = 1;
         goto out;
     }
 
-    if (fstat(source_file, &current) != 0 ||
+    if (funlinkat(quarantinefd, quarantine_name, quarantine_file, 0) != 0) {
+        if (funlinkat(sourcefd, source_name, quarantine_file, 0) != 0)
+            rc = 1;
+        goto out;
+    }
+
+    if (fstatat(sourcefd, source_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&current, expected)) {
         rc = 1;
         goto out;
@@ -150,8 +143,6 @@ airbotz_cleanup_quarantine_restore_at(int quarantinefd,
         *restored_stat = current;
     rc = 0;
 out:
-    if (source_file >= 0)
-        close(source_file);
     if (quarantine_file >= 0)
         close(quarantine_file);
     return rc;
