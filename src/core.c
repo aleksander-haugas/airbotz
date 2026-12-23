@@ -12769,6 +12769,8 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     size_t root_len = 0;
     int root_index = -1, i;
 
+    if (response_size > 0)
+        response[0] = '\\0';
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
             &dev, &ino, &size, &mtime_sec, &mtime_nsec, &ctime_sec,
             &ctime_nsec, &uid, &consumed) != 8 || consumed <= 0 ||
@@ -12944,6 +12946,9 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     (void)snprintf(response, response_size, "OK DELETED\n");
     rc = 0;
 out:
+    if (rc != 0 && response_size > 0 && response[0] == '\\0')
+        (void)snprintf(response, response_size,
+            "ERROR distfile quarantine validation failed; no deletion was performed\\n");
     if (moved && quarantinefd >= 0 && parentfd >= 0) {
         if (fstatat(parentfd, base, &current, AT_SYMLINK_NOFOLLOW) != 0 &&
             errno == ENOENT &&
