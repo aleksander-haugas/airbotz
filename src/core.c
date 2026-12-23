@@ -13610,6 +13610,61 @@ out:
 
 
 static int
+readonly_cleanup_open_user_cache_parent(const char *home, const char *canonical,
+                                        uid_t owner, char *base,
+                                        size_t base_size)
+{
+    char relative[PATH_MAX], *slash, *saveptr = NULL, *component;
+    struct stat st;
+    int dirfd = -1;
+
+    if (!home || !canonical || !base || base_size == 0 ||
+        strncmp(canonical, home, strlen(home)) != 0 ||
+        canonical[strlen(home)] != '/' ||
+        strlen(canonical + strlen(home) + 1) >= sizeof(relative))
+        return -1;
+
+    (void)snprintf(relative, sizeof(relative), "%s",
+                   canonical + strlen(home) + 1);
+    slash = strrchr(relative, '/');
+    if (!slash || slash == relative || !slash[1] ||
+        strlen(slash + 1) >= base_size)
+        return -1;
+    (void)snprintf(base, base_size, "%s", slash + 1);
+    *slash = '\0';
+
+    dirfd = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dirfd < 0 || fstat(dirfd, &st) != 0 ||
+        !S_ISDIR(st.st_mode) || st.st_uid != owner) {
+        if (dirfd >= 0) close(dirfd);
+        return -1;
+    }
+
+    component = strtok_r(relative, "/", &saveptr);
+    while (component) {
+        int nextfd;
+        if (!*component || strcmp(component, ".") == 0 ||
+            strcmp(component, "..") == 0) {
+            close(dirfd);
+            return -1;
+        }
+        nextfd = openat(dirfd, component,
+                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (nextfd < 0 || fstat(nextfd, &st) != 0 ||
+            !S_ISDIR(st.st_mode) || st.st_uid != owner) {
+            if (nextfd >= 0) close(nextfd);
+            close(dirfd);
+            return -1;
+        }
+        close(dirfd);
+        dirfd = nextfd;
+        component = strtok_r(NULL, "/", &saveptr);
+    }
+    return dirfd;
+}
+
+
+static int
 readonly_cleanup_build_cache_delete(const char *request, char *response,
                                     size_t response_size)
 {
@@ -13690,18 +13745,11 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR build-cache path is outside approved roots\n");
         return -1;
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid build-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor build-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -13861,18 +13909,11 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
             return -1;
         }
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid application-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor application-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -14045,18 +14086,11 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
             return -1;
         }
     }
-    (void)snprintf(parent, sizeof(parent), "%s", canonical);
-    slash = strrchr(parent, '/');
-    if (!slash || slash == parent) {
-        (void)snprintf(response, response_size, "ERROR invalid browser-cache parent\n");
-        return -1;
-    }
-    *slash = '\0';
-    base = slash + 1;
-    parentfd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    parentfd = readonly_cleanup_open_user_cache_parent(home, canonical,
+        (uid_t)uid, base, sizeof(canonical));
     if (parentfd < 0 || fstat(parentfd, &parentst) != 0 ||
         !S_ISDIR(parentst.st_mode) || parentst.st_dev != expected.st_dev) {
-        (void)snprintf(response, response_size, "ERROR cannot anchor browser-cache parent\n");
+        (void)snprintf(response, response_size, "ERROR cannot anchor approved cache parent without following links\n");
         goto out;
     }
     tmpfd = open("/var/tmp", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
