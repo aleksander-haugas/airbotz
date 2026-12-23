@@ -6163,7 +6163,8 @@ class AirBotzDashboard final : public QMainWindow {
                     }
                 }
                 if(selected.contains("logs_pkg")) {
-                    // Read-only inventory of dedicated pkg transaction logs.
+                    // Read-only inventory of actual pkg(8) events written by syslog.
+                    // Do not classify generic "package" or PackageKit messages as pkg transactions.
                     const QString logRoot=QStringLiteral("/var/log");
                     const QFileInfo logRootInfo(logRoot);
                     const QString canonicalLogRoot=logRootInfo.canonicalFilePath();
@@ -6172,33 +6173,82 @@ class AirBotzDashboard final : public QMainWindow {
                         skipped<<tr("No se encontró un directorio /var/log seguro",
                                     "No safe /var/log directory was found");
                     } else {
-                        const QRegularExpression pkgLogName(
-                            QStringLiteral("^pkg(?:\\.log)?(?:[._-].*)?$"),
-                            QRegularExpression::CaseInsensitiveOption);
-                        QDirIterator logs(canonicalLogRoot,
-                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,
-                            QDirIterator::Subdirectories);
-                        QSet<QString> scannedPkgLogs;
-                        while(logs.hasNext() && candidates.size()<5000) {
-                            const QString path=logs.next();
-                            const QFileInfo info=logs.fileInfo();
-                            if(info.isSymLink() || !info.isFile()) continue;
-                            const QString canonical=info.canonicalFilePath();
+                        const QString bzcat=QStandardPaths::findExecutable(
+                            QStringLiteral("bzcat"),
+                            {QStringLiteral("/usr/bin"),QStringLiteral("/usr/local/bin")});
+                        const QRegularExpression pkgEvent(
+                            QStringLiteral("\\bpkg\\[\\d+\\]:\\s*(.+)$"));
+                        const QFileInfoList messageFiles=QDir(canonicalLogRoot).entryInfoList(
+                            {QStringLiteral("messages*")},
+                            QDir::Files|QDir::NoDotAndDotDot|QDir::Hidden,QDir::Name);
+                        int pkgEvents=0;
+                        for(const QFileInfo &logInfo:messageFiles) {
+                            if(candidates.size()>=5000) break;
+                            if(logInfo.isSymLink() || !logInfo.isFile()) continue;
+                            const QString canonical=logInfo.canonicalFilePath();
                             if(canonical.isEmpty() ||
                                 !canonical.startsWith(canonicalLogRoot+QDir::separator()))
                                 continue;
-                            const QString relative=QDir(canonicalLogRoot).relativeFilePath(canonical);
-                            const QString lowerRelative=relative.toLower();
-                            const bool inPkgLogDir=lowerRelative.startsWith(QStringLiteral("pkg/"));
-                            const bool namedPkgLog=pkgLogName.match(info.fileName()).hasMatch();
-                            if((!inPkgLogDir && !namedPkgLog) ||
-                                scannedPkgLogs.contains(canonical)) continue;
-                            scannedPkgLogs.insert(canonical);
-                            candidates.append({canonical,
-                                tr("Registro de transacciones pkg (solo inventario, %1 bytes)",
-                                   "pkg transaction log (inventory only, %1 bytes)").arg(info.size()),
-                                info.lastModified(),QString()});
+                            QStringList lines;
+                            if(logInfo.fileName().endsWith(QStringLiteral(".bz2"),
+                                                           Qt::CaseInsensitive)) {
+                                if(bzcat.isEmpty() || logInfo.size()>32LL*1024LL*1024LL) {
+                                    skipped<<tr("No se pudo leer el log comprimido: %1",
+                                                "Could not read compressed log: %1").arg(logInfo.fileName());
+                                    continue;
+                                }
+                                QProcess decoder;
+                                decoder.start(bzcat,{canonical});
+                                if(!decoder.waitForStarted(2000) ||
+                                    !decoder.waitForFinished(15000) ||
+                                    decoder.exitStatus()!=QProcess::NormalExit ||
+                                    decoder.exitCode()!=0) {
+                                    decoder.kill();
+                                    decoder.waitForFinished(300);
+                                    skipped<<tr("No se pudo descomprimir el log: %1",
+                                                "Could not decompress log: %1").arg(logInfo.fileName());
+                                    continue;
+                                }
+                                const QByteArray decoded=decoder.readAllStandardOutput();
+                                if(decoded.size()>256LL*1024LL*1024LL) {
+                                    skipped<<tr("Log demasiado grande para analizar: %1",
+                                                "Log too large to analyse: %1").arg(logInfo.fileName());
+                                    continue;
+                                }
+                                lines=QString::fromLocal8Bit(decoded).split(QLatin1Char('\n'));
+                            } else {
+                                QFile file(canonical);
+                                if(!file.open(QIODevice::ReadOnly|QIODevice::Text)) {
+                                    skipped<<tr("No se pudo leer el log: %1",
+                                                "Could not read log: %1").arg(logInfo.fileName());
+                                    continue;
+                                }
+                                while(!file.atEnd()) {
+                                    lines.append(QString::fromLocal8Bit(file.readLine()));
+                                }
+                            }
+                            int lineNumber=0;
+                            for(const QString &line:lines) {
+                                ++lineNumber;
+                                const auto match=pkgEvent.match(line);
+                                if(!match.hasMatch()) continue;
+                                if(candidates.size()>=5000) break;
+                                QString event=match.captured(1).trimmed();
+                                if(event.isEmpty()) continue;
+                                if(event.size()>220) event=event.left(217)+QStringLiteral("...");
+                                candidates.append({canonical+
+                                    QStringLiteral(" : línea %1").arg(lineNumber),
+                                    tr("Evento pkg · %1","pkg event · %1").arg(event),
+                                    logInfo.lastModified(),QString()});
+                                ++pkgEvents;
+                            }
                         }
+                        if(pkgEvents==0)
+                            skipped<<tr("No se encontraron eventos del proceso pkg en los logs messages",
+                                        "No pkg process events were found in messages logs");
+                        else if(candidates.size()>=5000)
+                            skipped<<tr("Inventario limitado a 5.000 eventos",
+                                        "Inventory limited to 5,000 events");
                     }
                 }
                 if(selected.contains("logs_periodic")) {
