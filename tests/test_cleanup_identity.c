@@ -81,12 +81,12 @@ test_quarantine_move(void)
     if (airbotz_cleanup_quarantine_restore_at(quarantinefd, "verified",
             sourcefd, "candidate", &moved, &changed) != 0 ||
         !airbotz_cleanup_identity_matches_after_rename(&changed, &expected)) {
-        fprintf(stderr, "FAIL: verified quarantine file was not safely restored\\n");
+        fprintf(stderr, "FAIL: verified quarantine file was not safely restored\n");
         goto out;
     }
     if (fstatat(quarantinefd, "verified", &changed,
                 AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT) {
-        fprintf(stderr, "FAIL: quarantine entry remained after restore\\n");
+        fprintf(stderr, "FAIL: quarantine entry remained after restore\n");
         goto out;
     }
     rc = 0;
