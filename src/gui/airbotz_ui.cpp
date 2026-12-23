@@ -9171,8 +9171,25 @@ class AirBotzDashboard final : public QMainWindow {
                             const QString canonicalFile=fileInfo.canonicalFilePath();
                             if(canonicalFile.isEmpty() ||
                                 !canonicalFile.startsWith(canonicalDir+QDir::separator())) continue;
-                            candidates.append({fileInfo.absoluteFilePath(),
-                                tr("Archivo de recuperación","Recovery file"),fileInfo.lastModified(),QString()});
+                            struct stat recoverySnapshot;
+                            const QByteArray recoveryNativePath=QFile::encodeName(fileInfo.absoluteFilePath());
+                            if(lstat(recoveryNativePath.constData(),&recoverySnapshot)!=0 ||
+                                !S_ISREG(recoverySnapshot.st_mode) || S_ISLNK(recoverySnapshot.st_mode))
+                                continue;
+                            Candidate recoveryCandidate;
+                            recoveryCandidate.path=fileInfo.absoluteFilePath();
+                            recoveryCandidate.kind=tr("Archivo de recuperación","Recovery file");
+                            recoveryCandidate.modified=fileInfo.lastModified();
+                            recoveryCandidate.device=static_cast<quint64>(recoverySnapshot.st_dev);
+                            recoveryCandidate.inode=static_cast<quint64>(recoverySnapshot.st_ino);
+                            recoveryCandidate.size=static_cast<quint64>(recoverySnapshot.st_size);
+                            recoveryCandidate.ownerUid=static_cast<quint64>(recoverySnapshot.st_uid);
+                            recoveryCandidate.mtimeSec=static_cast<qint64>(recoverySnapshot.st_mtim.tv_sec);
+                            recoveryCandidate.mtimeNsec=static_cast<qint64>(recoverySnapshot.st_mtim.tv_nsec);
+                            recoveryCandidate.ctimeSec=static_cast<qint64>(recoverySnapshot.st_ctim.tv_sec);
+                            recoveryCandidate.ctimeNsec=static_cast<qint64>(recoverySnapshot.st_ctim.tv_nsec);
+                            recoveryCandidate.identityValid=true;
+                            candidates.append(recoveryCandidate);
                         }
                     }
                 }
