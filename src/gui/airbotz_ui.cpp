@@ -8046,7 +8046,7 @@ class AirBotzDashboard final : public QMainWindow {
                                 if(profileName.isEmpty() || profileName==QStringLiteral(".") ||
                                     profileName==QStringLiteral("..") ||
                                     profileName.contains(QLatin1Char('/')) ||
-                                    profileName.contains(QLatin1Char('\\\\'))) continue;
+                                    profileName.contains(QLatin1Char('\\'))) continue;
                                 const QString profile=QDir(profileRoot).filePath(profileName);
                                 const QFileInfo profileInfo(profile);
                                 if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
