@@ -8036,15 +8036,24 @@ class AirBotzDashboard final : public QMainWindow {
                             if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
                             const QJsonObject infoCache=doc.object().value("profile").toObject()
                                 .value("info_cache").toObject();
+                            const QString canonicalProfileRoot=profileRootInfo.canonicalFilePath();
+                            if(canonicalProfileRoot.isEmpty()) continue;
                             const QString cacheBase=user.path+QStringLiteral("/")+
                                 QString::fromLatin1(browser.cacheBase);
                             const QString canonicalCacheBase=QFileInfo(cacheBase).canonicalFilePath();
                             for(auto it=infoCache.begin();it!=infoCache.end();++it) {
                                 const QString profileName=it.key();
+                                if(profileName.isEmpty() || profileName==QStringLiteral(".") ||
+                                    profileName==QStringLiteral("..") ||
+                                    profileName.contains(QLatin1Char('/')) ||
+                                    profileName.contains(QLatin1Char('\\\\'))) continue;
                                 const QString profile=QDir(profileRoot).filePath(profileName);
                                 const QFileInfo profileInfo(profile);
                                 if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
                                 const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                if(canonicalProfile.isEmpty() ||
+                                    !canonicalProfile.startsWith(canonicalProfileRoot+QDir::separator()))
+                                    continue;
                                 const QStringList imageRoots={
                                     QDir(profile).filePath(QStringLiteral("Image Cache")),
                                     QDir(cacheBase).filePath(profileName+QStringLiteral("/Image Cache"))
