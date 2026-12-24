@@ -7809,6 +7809,13 @@ class AirBotzDashboard final : public QMainWindow {
                     skipped<<tr("No se propone una limpieza genérica de temporales de aplicaciones: no existe una ubicación común fiable en FreeBSD y las rutas específicas pueden contener datos activos. No se propone ningún archivo para borrar.",
                                 "No generic application-temporary cleanup is proposed: FreeBSD has no reliable common location, and application-specific paths may contain active data. No files are proposed for deletion.");
                 }
+                if(selected.contains("unreferenced_files")) {
+                    // There is no system-wide reference index on FreeBSD. File names,
+                    // age, ownership or absence from package manifests cannot prove
+                    // that arbitrary user/system files are unused.
+                    skipped<<tr("No se clasifican archivos como no referenciados: FreeBSD no mantiene un índice global fiable de referencias. La antigüedad o ausencia en el inventario de paquetes no demuestra que un archivo sea prescindible. No se propone ningún archivo para borrar.",
+                                "Files are not classified as unreferenced: FreeBSD has no reliable system-wide reference index. Age or absence from package manifests does not prove a file is disposable. No files are proposed for deletion.");
+                }
                 if(selected.contains("session_temp")) {
                     // Session runtime directories contain live sockets, locks and state.
                     // Do not infer stale session data or remove anything from them.
