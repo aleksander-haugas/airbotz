@@ -5865,23 +5865,27 @@ class AirBotzDashboard final : public QMainWindow {
                             const QString output=QString::fromLocal8Bit(pkgOrphans.readAllStandardOutput());
                             const QStringList packageLines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
                             int foundOrphans=0;
+                            bool inventoryLimited=false;
                             for(const QString &line:packageLines) {
                                 const QString package=line.trimmed();
                                 if(package.isEmpty() || package.size()>256 ||
                                     package.contains(QChar::Null)) continue;
-                                if(candidates.size()>=5000) break;
+                                if(candidates.size()>=5000) {
+                                    inventoryLimited=true;
+                                    break;
+                                }
                                 candidates.append({package,
                                     tr("Dependencia huérfana de pkg (solo información)",
                                        "Orphaned pkg dependency (information only)"),
                                     QDateTime(),QString()});
                                 ++foundOrphans;
                             }
-                            if(foundOrphans==0)
-                                skipped<<tr("pkg autoremove -n no encontró dependencias huérfanas",
-                                            "pkg autoremove -n found no orphaned dependencies");
-                            else if(candidates.size()>=5000)
+                            if(inventoryLimited)
                                 skipped<<tr("Inventario limitado a 5.000 elementos",
                                             "Inventory limited to 5,000 items");
+                            else if(foundOrphans==0)
+                                skipped<<tr("pkg autoremove -n no encontró dependencias huérfanas",
+                                            "pkg autoremove -n found no orphaned dependencies");
                         } else {
                             pkgOrphans.kill();
                             pkgOrphans.waitForFinished(300);
