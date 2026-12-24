@@ -5848,6 +5848,51 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("pkg_orphans")) {
+                    // pkg autoremove in quiet dry-run mode is the authoritative
+                    // read-only inventory of orphaned automatic dependencies.
+                    // Keep results informational: package removal is not exposed here.
+                    const QString pkgExecutable=QStandardPaths::findExecutable(
+                        QStringLiteral("pkg"),
+                        {QStringLiteral("/usr/sbin"),QStringLiteral("/usr/local/sbin"),
+                         QStringLiteral("/usr/bin"),QStringLiteral("/usr/local/bin")});
+                    if(!pkgExecutable.isEmpty()) {
+                        QProcess pkgOrphans;
+                        pkgOrphans.start(pkgExecutable,{QStringLiteral("autoremove"),
+                            QStringLiteral("-n"),QStringLiteral("-q")});
+                        if(pkgOrphans.waitForStarted(2000) && pkgOrphans.waitForFinished(10000) &&
+                            pkgOrphans.exitStatus()==QProcess::NormalExit && pkgOrphans.exitCode()==0) {
+                            const QString output=QString::fromLocal8Bit(pkgOrphans.readAllStandardOutput());
+                            const QStringList packageLines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                            int foundOrphans=0;
+                            for(const QString &line:packageLines) {
+                                const QString package=line.trimmed();
+                                if(package.isEmpty() || package.size()>256 ||
+                                    package.contains(QChar::Null)) continue;
+                                if(candidates.size()>=5000) break;
+                                candidates.append({package,
+                                    tr("Dependencia huérfana de pkg (solo información)",
+                                       "Orphaned pkg dependency (information only)"),
+                                    QDateTime(),QString()});
+                                ++foundOrphans;
+                            }
+                            if(foundOrphans==0)
+                                skipped<<tr("pkg autoremove -n no encontró dependencias huérfanas",
+                                            "pkg autoremove -n found no orphaned dependencies");
+                            else if(candidates.size()>=5000)
+                                skipped<<tr("Inventario limitado a 5.000 elementos",
+                                            "Inventory limited to 5,000 items");
+                        } else {
+                            pkgOrphans.kill();
+                            pkgOrphans.waitForFinished(300);
+                            skipped<<tr("No se pudo completar pkg autoremove -n -q",
+                                        "Could not complete pkg autoremove -n -q");
+                        }
+                    } else {
+                        skipped<<tr("No se encontró el ejecutable pkg",
+                                    "The pkg executable was not found");
+                    }
+                }
                 if(selected.contains("pkg_stale_cache") || selected.contains("pkg_full_cache")) {
                     // Ask pkg itself which cached archives are stale. This is a dry-run
                     // inventory only; never infer staleness from age or file names.
