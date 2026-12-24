@@ -5863,7 +5863,7 @@ class AirBotzDashboard final : public QMainWindow {
                         if(pkgOrphans.waitForStarted(2000) && pkgOrphans.waitForFinished(10000) &&
                             pkgOrphans.exitStatus()==QProcess::NormalExit && pkgOrphans.exitCode()==0) {
                             const QString output=QString::fromLocal8Bit(pkgOrphans.readAllStandardOutput());
-                            const QStringList packageLines=output.split(QLatin1Char('\\n'),Qt::SkipEmptyParts);
+                            const QStringList packageLines=output.split(QLatin1Char('\n'),Qt::SkipEmptyParts);
                             int foundOrphans=0;
                             for(const QString &line:packageLines) {
                                 const QString package=line.trimmed();
