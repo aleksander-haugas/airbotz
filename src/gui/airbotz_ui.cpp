@@ -7815,6 +7815,14 @@ class AirBotzDashboard final : public QMainWindow {
                     skipped<<tr("No se limpian temporales de sesión: los directorios de ejecución pueden contener sockets, bloqueos y estado activo. No se propone ningún archivo para borrar.",
                                 "Session temporary files are not cleaned: runtime directories may contain active sockets, locks and state. No files are proposed for deletion.");
                 }
+                if(selected.contains("update_temp")) {
+                    // FreeBSD update/package staging and rollback data is managed by
+                    // the relevant updater; age alone cannot prove it is disposable.
+                    // Keep this category informational until an authoritative cleanup
+                    // interface can distinguish completed, unused transaction data.
+                    skipped<<tr("No se eliminan temporales de actualización: los gestores pueden conservar archivos de transacción, recuperación o reversión. La antigüedad no demuestra que sean prescindibles y no se propone ningún archivo para borrar.",
+                                "Update temporary files are not removed: package and system updaters may retain transaction, recovery or rollback data. Age does not prove it is disposable, and no files are proposed for deletion.");
+                }
                 if(selected.contains("logs_app_history")) {
                     // Read-only inventory of conventional per-application log folders.
                     struct LogUserHome { QString path; };
