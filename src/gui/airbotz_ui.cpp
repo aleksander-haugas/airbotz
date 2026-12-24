@@ -7802,6 +7802,13 @@ class AirBotzDashboard final : public QMainWindow {
                     skipped<<tr("No se atribuyen logs a servicios desinstalados: FreeBSD no proporciona una relación fiable entre logs históricos y servicios de origen. No se propone ningún archivo para borrar.",
                                 "Logs are not attributed to uninstalled services: FreeBSD provides no reliable mapping between historical logs and their originating services. No files are proposed for deletion.");
                 }
+                if(selected.contains("app_temp")) {
+                    // FreeBSD applications do not share a standard, authoritative
+                    // per-user temporary-file location. Avoid guessing inside data,
+                    // cache, runtime or recovery directories already handled elsewhere.
+                    skipped<<tr("No se propone una limpieza genérica de temporales de aplicaciones: no existe una ubicación común fiable en FreeBSD y las rutas específicas pueden contener datos activos. No se propone ningún archivo para borrar.",
+                                "No generic application-temporary cleanup is proposed: FreeBSD has no reliable common location, and application-specific paths may contain active data. No files are proposed for deletion.");
+                }
                 if(selected.contains("logs_app_history")) {
                     // Read-only inventory of conventional per-application log folders.
                     struct LogUserHome { QString path; };
