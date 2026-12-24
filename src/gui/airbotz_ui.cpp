@@ -7809,6 +7809,12 @@ class AirBotzDashboard final : public QMainWindow {
                     skipped<<tr("No se propone una limpieza genérica de temporales de aplicaciones: no existe una ubicación común fiable en FreeBSD y las rutas específicas pueden contener datos activos. No se propone ningún archivo para borrar.",
                                 "No generic application-temporary cleanup is proposed: FreeBSD has no reliable common location, and application-specific paths may contain active data. No files are proposed for deletion.");
                 }
+                if(selected.contains("session_temp")) {
+                    // Session runtime directories contain live sockets, locks and state.
+                    // Do not infer stale session data or remove anything from them.
+                    skipped<<tr("No se limpian temporales de sesión: los directorios de ejecución pueden contener sockets, bloqueos y estado activo. No se propone ningún archivo para borrar.",
+                                "Session temporary files are not cleaned: runtime directories may contain active sockets, locks and state. No files are proposed for deletion.");
+                }
                 if(selected.contains("logs_app_history")) {
                     // Read-only inventory of conventional per-application log folders.
                     struct LogUserHome { QString path; };
