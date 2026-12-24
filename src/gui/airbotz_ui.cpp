@@ -7795,6 +7795,13 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("logs_removed_services")) {
+                    // FreeBSD does not provide authoritative ownership metadata
+                    // linking historical log files to the service that created them.
+                    // Avoid guessing from filenames or current rc.d presence.
+                    skipped<<tr("No se atribuyen logs a servicios desinstalados: FreeBSD no proporciona una relación fiable entre logs históricos y servicios de origen. No se propone ningún archivo para borrar.",
+                                "Logs are not attributed to uninstalled services: FreeBSD provides no reliable mapping between historical logs and their originating services. No files are proposed for deletion.");
+                }
                 if(selected.contains("logs_app_history")) {
                     // Read-only inventory of conventional per-application log folders.
                     struct LogUserHome { QString path; };
