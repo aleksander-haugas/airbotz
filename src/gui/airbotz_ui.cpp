@@ -9481,7 +9481,14 @@ class AirBotzDashboard final : public QMainWindow {
                         candidate.kind==QStringLiteral("Caché de compilación");
                     selection->setFlags(selectable ?
                         (Qt::ItemIsEnabled|Qt::ItemIsSelectable|Qt::ItemIsUserCheckable) : Qt::NoItemFlags);
-                    selection->setCheckState(Qt::Unchecked);
+                    const bool automaticSafeCandidate=state->currentMode=="automatic" &&
+                        (candidate.kind==QStringLiteral("Regenerable thumbnails") ||
+                         candidate.kind==QStringLiteral("Miniaturas regenerables") ||
+                         candidate.kind==QStringLiteral("Temporary") ||
+                         candidate.kind==QStringLiteral("Temporal") ||
+                         candidate.kind==QStringLiteral("Empty directory") ||
+                         candidate.kind==QStringLiteral("Directorio vacío"));
+                    selection->setCheckState(automaticSafeCandidate?Qt::Checked:Qt::Unchecked);
                     table->setItem(row,0,selection);
                     table->setItem(row,1,new QTableWidgetItem(candidate.path));
                     table->setItem(row,2,new QTableWidgetItem(candidate.kind));
