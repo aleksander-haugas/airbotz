@@ -7996,6 +7996,82 @@ class AirBotzDashboard final : public QMainWindow {
                         }
                     }
                 }
+                if(selected.contains("browser_images")) {
+                    // Chromium-family browsers keep image objects in a distinct
+                    // Image Cache directory. Firefox image entries share cache2
+                    // with HTTP data, so they are already covered by browser_http.
+                    static const struct ImageBrowserRoot {
+                        const char *root;
+                        const char *cacheBase;
+                    } imageBrowsers[]={
+                        {".config/chromium",".cache/chromium"},
+                        {".config/google-chrome",".cache/google-chrome"}
+                    };
+                    struct ImageUserHome { QString path; };
+                    QList<ImageUserHome> imageHomes;
+                    setpwent();
+                    while(struct passwd *entry=getpwent()) {
+                        if(!entry->pw_dir || !*entry->pw_dir) continue;
+                        const QString home=QDir::cleanPath(QString::fromLocal8Bit(entry->pw_dir));
+                        if(!home.startsWith(QStringLiteral("/")) || home==QStringLiteral("/") ||
+                            home.startsWith(QStringLiteral("/nonexistent")) || !QFileInfo(home).isDir())
+                            continue;
+                        bool duplicate=false;
+                        for(const ImageUserHome &known:imageHomes)
+                            if(known.path==home) { duplicate=true; break; }
+                        if(!duplicate) imageHomes.append({home});
+                    }
+                    endpwent();
+                    QSet<QString> scannedImageRoots;
+                    for(const ImageUserHome &user:imageHomes) {
+                        for(const auto &browser:imageBrowsers) {
+                            const QString profileRoot=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.root);
+                            const QFileInfo profileRootInfo(profileRoot);
+                            if(!profileRootInfo.isDir() || profileRootInfo.isSymLink()) continue;
+                            QFile stateFile(profileRoot+QStringLiteral("/Local State"));
+                            if(!stateFile.open(QIODevice::ReadOnly)) continue;
+                            QJsonParseError parseError;
+                            const QJsonDocument doc=QJsonDocument::fromJson(stateFile.readAll(),&parseError);
+                            if(parseError.error!=QJsonParseError::NoError || !doc.isObject()) continue;
+                            const QJsonObject infoCache=doc.object().value("profile").toObject()
+                                .value("info_cache").toObject();
+                            const QString cacheBase=user.path+QStringLiteral("/")+
+                                QString::fromLatin1(browser.cacheBase);
+                            const QString canonicalCacheBase=QFileInfo(cacheBase).canonicalFilePath();
+                            for(auto it=infoCache.begin();it!=infoCache.end();++it) {
+                                const QString profileName=it.key();
+                                const QString profile=QDir(profileRoot).filePath(profileName);
+                                const QFileInfo profileInfo(profile);
+                                if(!profileInfo.isDir() || profileInfo.isSymLink()) continue;
+                                const QString canonicalProfile=profileInfo.canonicalFilePath();
+                                const QStringList imageRoots={
+                                    QDir(profile).filePath(QStringLiteral("Image Cache")),
+                                    QDir(cacheBase).filePath(profileName+QStringLiteral("/Image Cache"))
+                                };
+                                for(const QString &imageRoot:imageRoots) {
+                                    const QFileInfo rootInfo(imageRoot);
+                                    if(!rootInfo.isDir() || rootInfo.isSymLink()) continue;
+                                    const QString canonical=rootInfo.canonicalFilePath();
+                                    const bool inProfile=!canonicalProfile.isEmpty() &&
+                                        canonical.startsWith(canonicalProfile+QDir::separator());
+                                    const bool inCache=!canonicalCacheBase.isEmpty() &&
+                                        canonical.startsWith(canonicalCacheBase+QDir::separator());
+                                    if(canonical.isEmpty() || (!inProfile && !inCache) ||
+                                        scannedImageRoots.contains(canonical)) continue;
+                                    scannedImageRoots.insert(canonical);
+                                    addTree(canonical,
+                                        tr("Caché de imágenes del navegador (solo inventario)",
+                                           "Browser image cache (inventory only)"),
+                                        false,user.path);
+                                }
+                            }
+                        }
+                    }
+                    if(scannedImageRoots.isEmpty())
+                        skipped<<tr("No se encontraron directorios Image Cache de Chromium o Chrome en los perfiles conocidos",
+                                    "No Chromium or Chrome Image Cache directories were found in known profiles");
+                }
                 if(selected.contains("browser_media")) {
                     // Chromium-family browsers keep media cache separate from HTTP Cache.
                     // Firefox media objects live inside cache2/entries and are already
