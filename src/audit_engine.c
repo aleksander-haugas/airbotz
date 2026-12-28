@@ -9185,6 +9185,183 @@ check_samba_config_metadata(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+static int
+samba_testparm_value(const char *parameter, char *value, size_t value_size)
+{
+    char output[1024];
+    char *argv[] = {(char *)"testparm", (char *)"-s",
+                    (char *)"--parameter-name", (char *)parameter,
+                    (char *)"/usr/local/etc/smb4.conf", NULL};
+    char *line, *save = NULL;
+    size_t length;
+    int rc;
+
+    if (!parameter || !value || value_size < 2)
+        return -1;
+    rc = service_inventory_capture("/usr/local/bin/testparm", argv,
+                                   output, sizeof(output));
+    if (rc <= 0)
+        return -1;
+    line = strtok_r(output, "\n", &save);
+    if (!line)
+        return -1;
+    while (*line == ' ' || *line == '\t' || *line == '\r')
+        line++;
+    length = strlen(line);
+    while (length > 0 && (line[length - 1] == ' ' ||
+           line[length - 1] == '\t' || line[length - 1] == '\r'))
+        line[--length] = '\0';
+    if (length == 0)
+        return -1;
+    if (strncmp(line, parameter, strlen(parameter)) == 0 &&
+        line[strlen(parameter)] == '=') {
+        line += strlen(parameter) + 1;
+        while (*line == ' ' || *line == '\t')
+            line++;
+        length = strlen(line);
+    }
+    if (length == 0 || length >= value_size || strtok_r(NULL, "\n", &save))
+        return -1;
+    memcpy(value, line, length + 1);
+    return 0;
+}
+
+static int
+check_samba_effective_policy(struct audit_check_result *result)
+{
+    static const char *const parameters[] = {
+        "server min protocol", "server smb encrypt", "ntlm auth",
+        "lanman auth", "map to guest", "restrict anonymous"
+    };
+    char values[sizeof(parameters) / sizeof(parameters[0])][128];
+    struct stat st;
+    size_t i, failures = 0, warnings = 0;
+
+    if (!result)
+        return -1;
+    if (lstat("/usr/local/sbin/smbd", &st) != 0) {
+        result->status = errno == ENOENT ? AUDIT_STATUS_SKIP : AUDIT_STATUS_ERROR;
+        result->severity = result->status == AUDIT_STATUS_SKIP ?
+                           AUDIT_SEVERITY_INFO : AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_local_server_executable_unavailable");
+        snprintf(result->source, sizeof(result->source), "lstat_testparm_fixed_paths");
+        return result->status == AUDIT_STATUS_SKIP ? 0 : -1;
+    }
+    if (!S_ISREG(st.st_mode) || (st.st_mode & 0111) == 0 ||
+        lstat("/usr/local/etc/smb4.conf", &st) != 0 || !S_ISREG(st.st_mode)) {
+        result->status = AUDIT_STATUS_SKIP;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_local_configuration_not_assessable");
+        snprintf(result->source, sizeof(result->source), "lstat_testparm_fixed_paths");
+        return 0;
+    }
+    if (lstat("/usr/local/bin/testparm", &st) != 0 ||
+        !S_ISREG(st.st_mode) || (st.st_mode & 0111) == 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_testparm_utility_unavailable");
+        snprintf(result->source, sizeof(result->source), "lstat_testparm_fixed_paths");
+        return -1;
+    }
+    for (i = 0; i < sizeof(parameters) / sizeof(parameters[0]); i++) {
+        if (samba_testparm_value(parameters[i], values[i],
+                                 sizeof(values[i])) != 0) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "samba_effective_configuration_query_failed");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "parameter_queries_completed=%lu;failed_parameter_index=%lu;"
+                     "configuration_contents_exposed=0",
+                     (unsigned long)i, (unsigned long)i);
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "verify_testparm_support_and_local_samba_configuration_syntax");
+            snprintf(result->source, sizeof(result->source),
+                     "testparm_parameter_name_queries");
+            return -1;
+        }
+    }
+
+    if (strncmp(values[0], "SMB2", 4) != 0 &&
+        strncmp(values[0], "SMB3", 4) != 0)
+        failures++;
+    if (strcmp(values[1], "required") != 0) {
+        if (strcmp(values[1], "off") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[2], "ntlmv2-only") != 0 &&
+        strcmp(values[2], "mschapv2-and-ntlmv2-only") != 0) {
+        if (strcmp(values[2], "ntlmv1-permitted") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[3], "no") != 0) {
+        if (strcmp(values[3], "yes") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[4], "Never") != 0) {
+        if (strcmp(values[4], "Bad Password") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[5], "2") != 0) {
+        if (strcmp(values[5], "0") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+
+    result->status = failures ? AUDIT_STATUS_FAIL :
+                     (warnings ? AUDIT_STATUS_WARN : AUDIT_STATUS_PASS);
+    result->severity = failures ? AUDIT_SEVERITY_HIGH :
+                       (warnings ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
+    snprintf(result->summary, sizeof(result->summary),
+             failures ? "samba_effective_global_policy_has_unsafe_values" :
+             (warnings ? "samba_effective_global_policy_needs_review" :
+              "samba_effective_global_policy_hardened"));
+    snprintf(result->evidence, sizeof(result->evidence),
+             "server_min_protocol=%s;server_smb_encrypt=%s;ntlm_auth=%s;"
+             "lanman_auth=%s;map_to_guest=%s;restrict_anonymous=%s;"
+             "failed_policies=%lu;review_policies=%lu;configuration_contents_exposed=0",
+             values[0], values[1], values[2], values[3], values[4], values[5],
+             (unsigned long)failures, (unsigned long)warnings);
+    snprintf(result->expected, sizeof(result->expected),
+             "SMB2_or_newer;encryption_required;NTLMv2_only;LANMAN_disabled;"
+             "guest_mapping_never;restrict_anonymous_2");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             failures || warnings ?
+             "review_each_reported_effective_parameter_and_apply_changes_manually_then_rerun_audit" :
+             "no_change_required_for_assessed_global_authentication_and_protocol_policy");
+    snprintf(result->source, sizeof(result->source),
+             "testparm_selected_global_parameters");
+    return 0;
+}
+#else
+static int
+check_samba_effective_policy(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "samba_effective_policy_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -9624,6 +9801,13 @@ static const struct audit_check_descriptor checks[] = {
         "Local Samba listener process attribution",
         AUDIT_PRIVILEGE_ROOT,
         check_samba_runtime_attribution
+    },
+    {
+        "SVC-SAMBA-004",
+        "system",
+        "Local Samba effective global security policy",
+        AUDIT_PRIVILEGE_ROOT,
+        check_samba_effective_policy
     },
 };
 
