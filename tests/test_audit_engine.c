@@ -1488,6 +1488,32 @@ main(void)
         }
     }
 
+    check = audit_engine_check_at(audit_engine_check_count() - 1);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SVC-SAMBA-001") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 1,
+                                          "system", "SVC-SAMBA-001"));
+    {
+        int rc = audit_engine_run_check(audit_engine_check_count() - 1, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SVC-SAMBA-001") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_INFO ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_SKIP ||
+               result.status == AUDIT_STATUS_ERROR);
+        if (result.status == AUDIT_STATUS_INFO ||
+            result.status == AUDIT_STATUS_WARN) {
+            assert(strstr(result.evidence, "server_executable=") != NULL);
+            assert(strstr(result.evidence,
+                          "client_libraries_used_as_server_evidence=0") != NULL);
+            assert(strstr(result.evidence, "runtime_state=not_assessed") != NULL);
+            assert(strstr(result.evidence, "effective_policy=not_assessed") != NULL);
+        }
+    }
+
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
