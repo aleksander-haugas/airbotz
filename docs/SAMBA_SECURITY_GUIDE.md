@@ -1,0 +1,70 @@
+# Samba — host security assessment and hardening guide
+
+Status: planned read-only service adapter for the FreeBSD host. This guide defines the assessment contract; it does not claim that the adapter is implemented.
+
+## Scope
+
+- Inspect the local FreeBSD host only.
+- Do not enter, enumerate or execute commands inside jails.
+- Do not treat `libsmbclient`, KDE KIO, GVFS or other SMB client dependencies as evidence that an SMB server is installed or running.
+- Distinguish client libraries, server package/binaries, rc.d integration, configured startup state, runtime process and listening sockets.
+- Never start, stop, enable, disable, reload or restart Samba during an audit.
+- Never edit `smb4.conf`, share permissions, PF or account settings.
+- Do not expose passwords, password hashes, private material, share contents, usernames beyond what is necessary for a finding, or raw configuration secrets.
+
+## Audit workflow
+
+The adapter follows the normal AirBotz audit contract:
+
+1. Discover local server capability and available evidence.
+2. Read and validate effective Samba configuration where the server binary and configuration are present.
+3. Inspect configuration-file and share-path ownership, permissions and ACL metadata without traversing share contents.
+4. Correlate local server processes and listening sockets without invoking arbitrary rc.d status hooks.
+5. Evaluate each policy independently and return structured status, severity, evidence, expected state and a concrete recommendation.
+6. Mark unavailable or inapplicable evidence as SKIP/INFO/ERROR; never interpret missing evidence as PASS.
+7. Re-run the audit after operator-applied changes to verify the result.
+
+The audit is observational. Recommendations describe fixes for the operator; AirBotz does not apply them.
+
+## Evidence and detection boundaries
+
+- Package metadata and package-owned server executable paths identify installed server capability; client libraries alone do not.
+- rc.d script presence and startup configuration are separate from runtime state.
+- A matching local process and a local listening socket are runtime evidence; neither alone proves that the service is safely configured.
+- Do not call `service samba_server status` or arbitrary third-party status commands as root. Samba's status path can invoke daemon iteration through rc.subr and is not accepted as a generic read-only probe.
+- Use bounded, fixed-path, fixed-argument, timeout-limited commands and descriptor-based filesystem inspection consistent with the existing audit engine.
+- Do not infer a service is stopped solely because no listener was observed.
+- Do not inspect jail paths or jail process namespaces in this version.
+
+## Security policy areas
+
+When applicable and supported by the installed Samba version, assess:
+
+- Protocol floor: SMB1 must not be accepted; evaluate whether SMB2 can be disabled in favor of SMB3 without breaking declared clients.
+- Transport and exposure: TCP listener scope, interface binding, NetBIOS transports, IPv4/IPv6 exposure and independent PF policy evidence.
+- Authentication: standalone/domain mode, guest mapping, anonymous access, NTLM/LANMAN policy and account requirements. Do not recommend disabling NTLMv2 for a standalone server without a compatible authentication design.
+- Integrity and confidentiality: SMB encryption requirement and signing policy. Account for the protection already provided by mandatory SMB encryption to avoid redundant or misleading findings.
+- Share authorization: guest access, valid/invalid users, read-only/write lists and administrative users.
+- Filesystem boundary: share path existence, ownership, mode and ACLs; parent-directory traversal permissions; symbolic-link and wide-link behavior.
+- Unnecessary capabilities: printing, spoolss, usershares, WINS/NetBIOS and other features not required by the host role.
+- Configuration trust: configuration path type, owner, mode, symlink handling, parser success and effective values.
+
+A policy is evaluated only when the corresponding evidence is available and the directive is supported by the installed Samba version. Defaults must be obtained from the version-matched effective configuration tool, not guessed from a different release.
+
+## Result semantics
+
+- PASS: the inspected policy meets the documented criterion.
+- WARN/FAIL: evidence demonstrates a policy deviation or concrete exposure; the result includes the affected setting and a practical fix recommendation.
+- INFO: capability or state is discovered without a security verdict.
+- SKIP: Samba server capability/configuration is absent or the check is not applicable.
+- ERROR: required evidence could not be collected, parsed or trusted. An ERROR is never a clean bill of health.
+
+Severity reflects the assessed risk and host exposure, not merely whether a setting differs from a preferred value.
+
+## Validation requirements
+
+- Unit tests cover configuration parsing, missing directives, duplicate/unknown values, malformed output, path metadata and policy evaluation.
+- Tests use synthetic fixtures only; no production Samba configuration, credentials or logs are committed.
+- FreeBSD operator validation must confirm that a host with only SMB client libraries is not reported as running a server.
+- A host with an installed but disabled server, a running server, a missing configuration and an unsafe share path must each produce distinct, accurate findings.
+- Verify that every audit path is read-only and does not invoke Samba start/stop/reload or arbitrary rc.d status actions.
