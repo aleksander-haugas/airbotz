@@ -9226,6 +9226,7 @@ samba_testparm_value(const char *parameter, char *value, size_t value_size)
     memcpy(value, line, length + 1);
     return 0;
 }
+#endif
 
 static enum audit_status
 samba_effective_policy_status(const char *const values[6],
@@ -9292,6 +9293,7 @@ audit_engine_test_samba_effective_policy(const char *const values[6],
 }
 #endif
 
+#if defined(__FreeBSD__)
 static int
 check_samba_effective_policy(struct audit_check_result *result)
 {
