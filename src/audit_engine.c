@@ -9236,7 +9236,7 @@ samba_effective_policy_status(const char *const values[6],
     if (!values || !failures_out || !warnings_out)
         return AUDIT_STATUS_ERROR;
     for (size_t i = 0; i < 6; i++) {
-        if (!values[i] || values[i][0] == '\\0')
+        if (!values[i] || values[i][0] == '\0')
             return AUDIT_STATUS_ERROR;
     }
     if (strncmp(values[0], "SMB2", 4) != 0 &&
