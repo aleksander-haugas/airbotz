@@ -236,7 +236,7 @@ main(void)
     assert(audit_engine_test_authorized_key_options(
         "command=\"unterminated ssh-ed25519 AAAA") == -1);
 
-    assert(audit_engine_check_count() == 63);
+    assert(audit_engine_check_count() == 64);
     check = audit_engine_check_at(0);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SYS-PLATFORM-001") == 0);
@@ -1488,15 +1488,15 @@ main(void)
         }
     }
 
-    check = audit_engine_check_at(audit_engine_check_count() - 3);
+    check = audit_engine_check_at(audit_engine_check_count() - 4);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SVC-SAMBA-001") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(audit_engine_check_count() - 3,
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 4,
                                           "system", "SVC-SAMBA-001"));
     {
-        int rc = audit_engine_run_check(audit_engine_check_count() - 3, &result);
+        int rc = audit_engine_run_check(audit_engine_check_count() - 4, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
         assert(strcmp(result.check_id, "SVC-SAMBA-001") == 0);
         assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
@@ -1514,15 +1514,15 @@ main(void)
         }
     }
 
-    check = audit_engine_check_at(audit_engine_check_count() - 2);
+    check = audit_engine_check_at(audit_engine_check_count() - 3);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SVC-SAMBA-002") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(audit_engine_check_count() - 2,
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 3,
                                           "system", "SVC-SAMBA-002"));
     {
-        int rc = audit_engine_run_check(audit_engine_check_count() - 2, &result);
+        int rc = audit_engine_run_check(audit_engine_check_count() - 3, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
         assert(strcmp(result.check_id, "SVC-SAMBA-002") == 0);
         assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
@@ -1540,15 +1540,15 @@ main(void)
         }
     }
 
-    check = audit_engine_check_at(audit_engine_check_count() - 1);
+    check = audit_engine_check_at(audit_engine_check_count() - 2);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SVC-SAMBA-003") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(audit_engine_check_count() - 1,
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 2,
                                           "system", "SVC-SAMBA-003"));
     {
-        int rc = audit_engine_run_check(audit_engine_check_count() - 1, &result);
+        int rc = audit_engine_run_check(audit_engine_check_count() - 2, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
         assert(strcmp(result.check_id, "SVC-SAMBA-003") == 0);
         assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
@@ -1562,9 +1562,34 @@ main(void)
         }
     }
 
+    check = audit_engine_check_at(audit_engine_check_count() - 1);
+    assert(check != NULL);
+    assert(strcmp(check->check_id, "SVC-SAMBA-004") == 0);
+    assert(strcmp(check->category, "system") == 0);
+    assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 1,
+                                          "system", "SVC-SAMBA-004"));
+    {
+        int rc = audit_engine_run_check(audit_engine_check_count() - 1, &result);
+        assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
+        assert(strcmp(result.check_id, "SVC-SAMBA-004") == 0);
+        assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
+        assert(result.status == AUDIT_STATUS_PASS ||
+               result.status == AUDIT_STATUS_WARN ||
+               result.status == AUDIT_STATUS_FAIL ||
+               result.status == AUDIT_STATUS_SKIP ||
+               result.status == AUDIT_STATUS_ERROR);
+        if (result.status == AUDIT_STATUS_PASS ||
+            result.status == AUDIT_STATUS_WARN ||
+            result.status == AUDIT_STATUS_FAIL) {
+            assert(strstr(result.evidence, "server_min_protocol=") != NULL);
+            assert(strstr(result.evidence, "configuration_contents_exposed=0") != NULL);
+        }
+    }
+
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service, BSM audit configuration, PF control, Samba metadata and runtime attribution checks");
+    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service, BSM audit configuration, PF control, Samba metadata, runtime attribution and effective-policy checks");
     return 0;
 }
