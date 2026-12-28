@@ -8958,6 +8958,150 @@ check_samba_server_capability(struct audit_check_result *result)
 
 #if defined(__FreeBSD__)
 static int
+samba_count_listener_rows(char *output, long *pids, size_t capacity,
+                          size_t *count)
+{
+    char *line, *save = NULL;
+    size_t rows = 0;
+    int header_seen = 0;
+    if (!output || !pids || !count || capacity == 0)
+        return -1;
+    for (line = strtok_r(output, "\n", &save); line;
+         line = strtok_r(NULL, "\n", &save)) {
+        char *fields[8], *field_save = NULL, *field, *end = NULL;
+        size_t n = 0, i;
+        long pid;
+        while (*line == ' ' || *line == '\t' || *line == '\r') line++;
+        if (*line == '\0') continue;
+        for (field = strtok_r(line, " \t\r", &field_save);
+             field && n < 8; field = strtok_r(NULL, " \t\r", &field_save))
+            fields[n++] = field;
+        if (!header_seen && n >= 3 && strcmp(fields[0], "USER") == 0) {
+            header_seen = 1;
+            continue;
+        }
+        if (!header_seen || n != 7 || ++rows > SERVICE_INVENTORY_SCRIPT_MAX * 4U)
+            return -1;
+        if (strcmp(fields[1], "smbd") != 0 || strcmp(fields[2], "-") == 0)
+            continue;
+        errno = 0;
+        pid = strtol(fields[2], &end, 10);
+        if (errno || !end || *end || pid <= 0 || pid > INT_MAX)
+            return -1;
+        for (i = 0; i < *count; i++) if (pids[i] == pid) break;
+        if (i == *count) {
+            if (*count >= capacity) return -1;
+            pids[(*count)++] = pid;
+        }
+    }
+    return header_seen ? 0 : -1;
+}
+
+static int
+samba_count_matching_executables(char *output, const long *pids,
+                                 size_t pid_count, size_t *matched)
+{
+    char *line, *save = NULL;
+    unsigned char seen[SERVICE_INVENTORY_LISTENER_MAX] = {0};
+    size_t rows = 0;
+    int header_seen = 0;
+    if (!output || !pids || pid_count > SERVICE_INVENTORY_LISTENER_MAX ||
+        !matched) return -1;
+    for (line = strtok_r(output, "\n", &save); line;
+         line = strtok_r(NULL, "\n", &save)) {
+        char *cursor = line, *pid_text, *comm, *osrel, *path, *end = NULL;
+        long pid;
+        size_t i;
+        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r') cursor++;
+        if (!*cursor) continue;
+        pid_text = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t') cursor++;
+        if (!*cursor) return -1;
+        *cursor++ = '\0'; while (*cursor == ' ' || *cursor == '\t') cursor++;
+        comm = cursor; while (*cursor && *cursor != ' ' && *cursor != '\t') cursor++;
+        if (!*cursor) return -1;
+        *cursor++ = '\0'; while (*cursor == ' ' || *cursor == '\t') cursor++;
+        osrel = cursor; while (*cursor && *cursor != ' ' && *cursor != '\t') cursor++;
+        if (!*cursor) return -1;
+        *cursor++ = '\0'; while (*cursor == ' ' || *cursor == '\t') cursor++;
+        path = cursor;
+        if (!header_seen && strcmp(pid_text, "PID") == 0) {
+            if (strcmp(comm, "COMM") || strcmp(osrel, "OSREL") || strcmp(path, "PATH"))
+                return -1;
+            header_seen = 1; continue;
+        }
+        if (!header_seen || ++rows > SERVICE_INVENTORY_SCRIPT_MAX * 8U) return -1;
+        errno = 0; pid = strtol(pid_text, &end, 10);
+        if (errno || !end || *end || pid <= 0 || pid > INT_MAX) return -1;
+        for (i = 0; i < pid_count; i++) if (pids[i] == pid) break;
+        if (i < pid_count && !seen[i]) {
+            seen[i] = 1;
+            if (strcmp(path, "/usr/local/sbin/smbd") == 0) (*matched)++;
+        }
+    }
+    return header_seen ? 0 : -1;
+}
+
+static int
+check_samba_runtime_attribution(struct audit_check_result *result)
+{
+    static char *const sock_argv[] = {(char *)"sockstat",(char *)"-46l",NULL};
+    static char *const proc_argv[] = {(char *)"procstat",(char *)"-b",(char *)"-a",NULL};
+    char sockets[SERVICE_INVENTORY_OUTPUT_MAX], processes[SERVICE_INVENTORY_OUTPUT_MAX];
+    long pids[SERVICE_INVENTORY_LISTENER_MAX];
+    size_t pid_count = 0, matched = 0;
+    if (!result) return -1;
+    if (service_inventory_capture("/usr/bin/sockstat", sock_argv,
+                                  sockets, sizeof(sockets)) < 0 ||
+        service_inventory_capture("/usr/bin/procstat", proc_argv,
+                                  processes, sizeof(processes)) < 0 ||
+        samba_count_listener_rows(sockets, pids,
+                                  SERVICE_INVENTORY_LISTENER_MAX, &pid_count) != 0 ||
+        samba_count_matching_executables(processes, pids, pid_count, &matched) != 0) {
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary), "samba_runtime_attribution_incomplete");
+        snprintf(result->source, sizeof(result->source), "sockstat_-46l+procstat_-b_-a");
+        snprintf(result->recommendation, sizeof(result->recommendation),
+                 "review_local_runtime_inventory_permissions_and_command_output");
+        return -1;
+    }
+    result->status = pid_count == 0 ? AUDIT_STATUS_INFO :
+                     (matched == pid_count ? AUDIT_STATUS_INFO : AUDIT_STATUS_WARN);
+    result->severity = result->status == AUDIT_STATUS_WARN ?
+                       AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             pid_count == 0 ? "no_smbd_listener_process_attributed" :
+             (matched == pid_count ? "smbd_listener_executable_attributed" :
+              "smbd_listener_process_executable_mismatch_or_unresolved"));
+    snprintf(result->evidence, sizeof(result->evidence),
+             "smbd_listener_processes=%lu;exact_host_executable_matches=%lu;"
+             "jails_inspected=0;service_state_inferred=0",
+             (unsigned long)pid_count, (unsigned long)matched);
+    snprintf(result->expected, sizeof(result->expected),
+             "each_smbd_listener_pid_maps_to_usr_local_sbin_smbd");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             matched == pid_count ?
+             "continue_with_effective_configuration_and_exposure_assessment" :
+             "review_unattributed_or_unexpected_smbd_listener_processes");
+    snprintf(result->source, sizeof(result->source), "sockstat_-46l+procstat_-b_-a");
+    return 0;
+}
+#else
+static int
+check_samba_runtime_attribution(struct audit_check_result *result)
+{
+    if (!result) return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary), "samba_runtime_attribution_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+#if defined(__FreeBSD__)
+static int
 check_samba_config_metadata(struct audit_check_result *result)
 {
     struct stat st;
@@ -9473,6 +9617,13 @@ static const struct audit_check_descriptor checks[] = {
         "Local Samba configuration file metadata",
         AUDIT_PRIVILEGE_ROOT,
         check_samba_config_metadata
+    },
+    {
+        "SVC-SAMBA-003",
+        "system",
+        "Local Samba listener process attribution",
+        AUDIT_PRIVILEGE_ROOT,
+        check_samba_runtime_attribution
     },
 };
 
