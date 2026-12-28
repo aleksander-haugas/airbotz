@@ -1,6 +1,6 @@
 # Samba — host security assessment and hardening guide
 
-Status: read-only host capability discovery (`SVC-SAMBA-001`) and Samba configuration-file metadata assessment (`SVC-SAMBA-002`) implemented; runtime correlation and effective security-policy assessment remain planned.
+Status: read-only host capability discovery (`SVC-SAMBA-001`), configuration-file metadata assessment (`SVC-SAMBA-002`) and listener-process attribution (`SVC-SAMBA-003`) implemented; effective security-policy assessment remains planned.
 
 ## Scope
 
@@ -30,6 +30,7 @@ The audit is observational. Recommendations describe fixes for the operator; Air
 
 - `SVC-SAMBA-001` checks fixed conventional host paths for the server executable, rc.d script and configuration file. Package ownership and runtime state are not yet assessed. Client libraries alone are never server evidence.
 - `SVC-SAMBA-002` uses `lstat` on `/usr/local/etc/smb4.conf`; it does not follow a final-component symlink, open or parse the file, or expose its contents. It reports unexpected object types, non-root ownership, group/other write access and group/other read access separately.
+- `SVC-SAMBA-003` uses fixed-argument, bounded `sockstat -46l` and `procstat -b -a` captures. It correlates only listener rows whose command is `smbd` with the exact `/usr/local/sbin/smbd` executable path; it records counts, not PIDs, addresses or command lines. Missing attribution is a warning; capture/parse failures are errors. No service status hook is executed.
 - rc.d script presence and startup configuration are separate from runtime state.
 - A matching local process and a local listening socket are runtime evidence; neither alone proves that the service is safely configured.
 - Do not call `service samba_server status` or arbitrary third-party status commands as root. Samba's status path can invoke daemon iteration through rc.subr and is not accepted as a generic read-only probe.
@@ -64,7 +65,7 @@ Severity reflects the assessed risk and host exposure, not merely whether a sett
 
 ## Validation requirements
 
-- Unit tests cover Samba capability and configuration metadata control registration/execution; broader configuration parsing, missing directives, duplicate/unknown values, malformed output, share-path metadata and policy evaluation remain planned.
+- Unit tests cover Samba capability, configuration metadata and listener-attribution control registration/execution; broader configuration parsing, missing directives, duplicate/unknown values, malformed output, share-path metadata and policy evaluation remain planned.
 - Tests use synthetic fixtures only; no production Samba configuration, credentials or logs are committed.
 - FreeBSD operator validation must confirm that a host with only SMB client libraries is not reported as running a server.
 - A host with an installed but disabled server, a running server, a missing configuration and an unsafe share path must each produce distinct, accurate findings.
