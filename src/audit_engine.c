@@ -8956,6 +8956,87 @@ check_samba_server_capability(struct audit_check_result *result)
 }
 #endif
 
+#if defined(__FreeBSD__)
+static int
+check_samba_config_metadata(struct audit_check_result *result)
+{
+    struct stat st;
+
+    if (!result)
+        return -1;
+    if (lstat("/usr/local/etc/smb4.conf", &st) != 0) {
+        if (errno == ENOENT) {
+            result->status = AUDIT_STATUS_SKIP;
+            result->severity = AUDIT_SEVERITY_INFO;
+            snprintf(result->summary, sizeof(result->summary),
+                     "samba_configuration_file_not_present");
+            snprintf(result->evidence, sizeof(result->evidence),
+                     "configuration_file=absent");
+            snprintf(result->recommendation, sizeof(result->recommendation),
+                     "review_samba_configuration_only_if_a_local_server_is_intended");
+            snprintf(result->source, sizeof(result->source), "lstat_fixed_host_path");
+            return 0;
+        }
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_configuration_metadata_unavailable");
+        snprintf(result->source, sizeof(result->source), "lstat_fixed_host_path");
+        return -1;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        result->status = AUDIT_STATUS_FAIL;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_configuration_not_regular_file");
+    } else if (st.st_uid != 0 || (st.st_mode & 0022) != 0) {
+        result->status = AUDIT_STATUS_FAIL;
+        result->severity = AUDIT_SEVERITY_HIGH;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_configuration_owner_or_write_permissions_unsafe");
+    } else if ((st.st_mode & 0044) != 0) {
+        result->status = AUDIT_STATUS_WARN;
+        result->severity = AUDIT_SEVERITY_LOW;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_configuration_readable_by_non_owner");
+    } else {
+        result->status = AUDIT_STATUS_PASS;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "samba_configuration_metadata_hardened");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "object_type=regular_file;owner_uid=%lu;mode=%04lo;"
+             "group_or_other_writable=%d;group_or_other_readable=%d;"
+             "symlink_followed=0",
+             (unsigned long)st.st_uid, (unsigned long)(st.st_mode & 07777),
+             (st.st_mode & 0022) != 0, (st.st_mode & 0044) != 0);
+    snprintf(result->expected, sizeof(result->expected),
+             "root_owned_regular_file_not_writable_or_readable_by_group_or_other");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             result->status == AUDIT_STATUS_FAIL ?
+             "set_root_ownership_and_remove_group_or_other_write_access" :
+             (result->status == AUDIT_STATUS_WARN ?
+              "restrict_samba_configuration_read_access_to_root" :
+              "no_metadata_change_required"));
+    snprintf(result->source, sizeof(result->source), "lstat_fixed_host_path");
+    return 0;
+}
+#else
+static int
+check_samba_config_metadata(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "samba_configuration_metadata_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
 
 static const struct audit_check_descriptor checks[] = {
     {
@@ -9382,6 +9463,13 @@ static const struct audit_check_descriptor checks[] = {
         "Local Samba server capability discovery",
         AUDIT_PRIVILEGE_ROOT,
         check_samba_server_capability
+    },
+    {
+        "SVC-SAMBA-002",
+        "system",
+        "Local Samba configuration file metadata",
+        AUDIT_PRIVILEGE_ROOT,
+        check_samba_config_metadata
     },
 };
 
