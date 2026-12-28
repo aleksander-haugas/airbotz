@@ -36,6 +36,37 @@ main(void)
         assert(audit_engine_test_bsm_count_auditd_processes(NULL, &count) == -1);
     }
 
+    {
+        const char *const hardened[6] = {
+            "SMB3_11", "required", "ntlmv2-only", "No", "Never", "2"
+        };
+        const char *const legacy_ntlm[6] = {
+            "SMB3_11", "required", "ntlmv1-permitted", "Yes", "Never", "2"
+        };
+        const char *const mschap[6] = {
+            "SMB3_11", "required", "mschapv2-and-ntlmv2-only", "No", "Never", "2"
+        };
+        const char *const guest_mapping[6] = {
+            "SMB3_11", "required", "ntlmv2-only", "No", "Bad User", "2"
+        };
+        size_t failures = 99, warnings = 99;
+
+        assert(audit_engine_test_samba_effective_policy(
+            hardened, &failures, &warnings) == AUDIT_STATUS_PASS);
+        assert(failures == 0 && warnings == 0);
+        assert(audit_engine_test_samba_effective_policy(
+            legacy_ntlm, &failures, &warnings) == AUDIT_STATUS_FAIL);
+        assert(failures == 2 && warnings == 0);
+        assert(audit_engine_test_samba_effective_policy(
+            mschap, &failures, &warnings) == AUDIT_STATUS_WARN);
+        assert(failures == 0 && warnings == 1);
+        assert(audit_engine_test_samba_effective_policy(
+            guest_mapping, &failures, &warnings) == AUDIT_STATUS_FAIL);
+        assert(failures == 1 && warnings == 0);
+        assert(audit_engine_test_samba_effective_policy(
+            NULL, &failures, &warnings) == AUDIT_STATUS_ERROR);
+    }
+
     assert(audit_engine_test_authorized_key_noninteractive_shell("/sbin/nologin") == 1);
     assert(audit_engine_test_authorized_key_noninteractive_shell("/usr/sbin/nologin") == 1);
     assert(audit_engine_test_authorized_key_noninteractive_shell("/bin/false") == 1);
