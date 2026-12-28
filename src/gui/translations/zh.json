@@ -1095,5 +1095,6 @@
   "security.audit.recommendation.storage_capacity": "部分文件系统的可用空间不足。检查空间增长趋势、日志保留、快照和预留空间；清理或扩容前先找出原因，并避免删除审计所需的记录。",
   "security.audit.recommendation.swap": "调整容量或策略前，先检查交换空间使用趋势和内存压力。结合工作负载及可用内存分析使用情况；使用交换空间本身并不代表故障，调整应以实际测量到的影响为依据。",
   "services.dependencies.expand_all": "全部展开",
-  "services.dependencies.collapse_all": "全部折叠"
+  "services.dependencies.collapse_all": "全部折叠",
+  "security.audit.recommendation.samba_policy": "检查报告的每个 Samba 有效参数，手动应用必要更改，然后重新运行审计。AirBotz 不会修改配置。"
 }
