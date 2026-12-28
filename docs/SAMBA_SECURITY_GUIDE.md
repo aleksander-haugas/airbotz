@@ -1,6 +1,6 @@
 # Samba — host security assessment and hardening guide
 
-Status: planned read-only service adapter for the FreeBSD host. This guide defines the assessment contract; it does not claim that the adapter is implemented.
+Status: initial read-only host capability-discovery control implemented as `SVC-SAMBA-001`; runtime correlation and security-policy assessment remain planned.
 
 ## Scope
 
@@ -16,7 +16,7 @@ Status: planned read-only service adapter for the FreeBSD host. This guide defin
 
 The adapter follows the normal AirBotz audit contract:
 
-1. Discover local server capability and available evidence.
+1. Discover local server capability and available evidence (`SVC-SAMBA-001` currently checks only conventional host executable, rc.d script and configuration-file presence).
 2. Read and validate effective Samba configuration where the server binary and configuration are present.
 3. Inspect configuration-file and share-path ownership, permissions and ACL metadata without traversing share contents.
 4. Correlate local server processes and listening sockets without invoking arbitrary rc.d status hooks.
@@ -28,7 +28,7 @@ The audit is observational. Recommendations describe fixes for the operator; Air
 
 ## Evidence and detection boundaries
 
-- Package metadata and package-owned server executable paths identify installed server capability; client libraries alone do not.
+- The initial control checks fixed conventional host paths for the server executable, rc.d script and configuration file. Package ownership and runtime state are not yet assessed. Client libraries alone are never server evidence.
 - rc.d script presence and startup configuration are separate from runtime state.
 - A matching local process and a local listening socket are runtime evidence; neither alone proves that the service is safely configured.
 - Do not call `service samba_server status` or arbitrary third-party status commands as root. Samba's status path can invoke daemon iteration through rc.subr and is not accepted as a generic read-only probe.
