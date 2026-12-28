@@ -1095,5 +1095,6 @@
   "security.audit.recommendation.storage_capacity": "Some filesystems have limited free capacity. Review growth, log retention, snapshots, and reserved space; identify the cause before cleaning or expanding and avoid deleting records needed for audit.",
   "security.audit.recommendation.swap": "Review swap-usage trends and memory pressure before changing capacity or policy. Correlate activity, workload, and available memory; swap use alone is not a failure and tuning should be based on measured impact.",
   "services.dependencies.expand_all": "Expand all",
-  "services.dependencies.collapse_all": "Collapse all"
+  "services.dependencies.collapse_all": "Collapse all",
+  "security.audit.recommendation.samba_policy": "Review each reported effective Samba parameter, apply any necessary changes manually, and rerun the audit. AirBotz does not modify the configuration."
 }
