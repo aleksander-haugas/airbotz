@@ -9302,8 +9302,10 @@ check_samba_effective_policy(struct audit_check_result *result)
         else
             warnings++;
     }
-    if (strcmp(values[3], "no") != 0) {
-        if (strcmp(values[3], "yes") == 0)
+    if (strcmp(values[3], "no") != 0 &&
+        strcmp(values[3], "No") != 0) {
+        if (strcmp(values[3], "yes") == 0 ||
+            strcmp(values[3], "Yes") == 0)
             failures++;
         else
             warnings++;
