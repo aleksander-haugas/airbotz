@@ -9300,6 +9300,7 @@ check_samba_effective_policy(struct audit_check_result *result)
         "lanman auth", "map to guest", "restrict anonymous"
     };
     char values[sizeof(parameters) / sizeof(parameters[0])][128];
+    const char *policy_values[sizeof(parameters) / sizeof(parameters[0])];
     struct stat st;
     size_t i, failures = 0, warnings = 0;
 
@@ -9351,8 +9352,10 @@ check_samba_effective_policy(struct audit_check_result *result)
         }
     }
 
+    for (i = 0; i < sizeof(parameters) / sizeof(parameters[0]); i++)
+        policy_values[i] = values[i];
     result->status = samba_effective_policy_status(
-        (const char *const *)values, &failures, &warnings);
+        policy_values, &failures, &warnings);
     result->severity = failures ? AUDIT_SEVERITY_HIGH :
                        (warnings ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
     snprintf(result->summary, sizeof(result->summary),
