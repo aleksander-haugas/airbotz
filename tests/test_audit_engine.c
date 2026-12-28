@@ -1543,6 +1543,6 @@ main(void)
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_NONE), "none") == 0);
     assert(strcmp(audit_privilege_name(AUDIT_PRIVILEGE_ROOT), "root") == 0);
 
-    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service, BSM audit configuration and PF control checks");
+    puts("PASS: audit catalog, platform metadata, account, SSH, kernel, storage and filesystem, service, BSM audit configuration, PF control and Samba metadata checks");
     return 0;
 }
