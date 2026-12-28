@@ -220,6 +220,7 @@ static QString auditRecommendationText(const QString &code) {
         {"review_ssh_host_key_metadata_inventory_in_host_context","security.audit.recommendation.ssh_host_key_context"},
         {"review_sysctl_config_metadata_inventory_errors","security.audit.recommendation.sysctl_config_errors"},
         {"review_forced_command_and_environment_options","security.audit.recommendation.ssh_forced_command"}
+        {"review_each_reported_effective_parameter_and_apply_changes_manually_then_rerun_audit","security.audit.recommendation.samba_policy"}
     };
     if(code.isEmpty()||code=="none")
         return uiText("security.audit.value.no_recommendation");
