@@ -1,6 +1,6 @@
 # Samba — host security assessment and hardening guide
 
-Status: initial read-only host capability-discovery control implemented as `SVC-SAMBA-001`; runtime correlation and security-policy assessment remain planned.
+Status: read-only host capability discovery (`SVC-SAMBA-001`) and Samba configuration-file metadata assessment (`SVC-SAMBA-002`) implemented; runtime correlation and effective security-policy assessment remain planned.
 
 ## Scope
 
@@ -16,8 +16,8 @@ Status: initial read-only host capability-discovery control implemented as `SVC-
 
 The adapter follows the normal AirBotz audit contract:
 
-1. Discover local server capability and available evidence (`SVC-SAMBA-001` currently checks only conventional host executable, rc.d script and configuration-file presence).
-2. Read and validate effective Samba configuration where the server binary and configuration are present.
+1. Discover local server capability and available evidence (`SVC-SAMBA-001` checks only conventional host executable, rc.d script and configuration-file presence).
+2. Inspect the conventional host configuration file's object type, owner and permission bits without reading its contents (`SVC-SAMBA-002`). The file must be a regular file owned by root and not writable by group or other; group/other read access is reported as a low-severity warning.
 3. Inspect configuration-file and share-path ownership, permissions and ACL metadata without traversing share contents.
 4. Correlate local server processes and listening sockets without invoking arbitrary rc.d status hooks.
 5. Evaluate each policy independently and return structured status, severity, evidence, expected state and a concrete recommendation.
@@ -28,7 +28,8 @@ The audit is observational. Recommendations describe fixes for the operator; Air
 
 ## Evidence and detection boundaries
 
-- The initial control checks fixed conventional host paths for the server executable, rc.d script and configuration file. Package ownership and runtime state are not yet assessed. Client libraries alone are never server evidence.
+- `SVC-SAMBA-001` checks fixed conventional host paths for the server executable, rc.d script and configuration file. Package ownership and runtime state are not yet assessed. Client libraries alone are never server evidence.
+- `SVC-SAMBA-002` uses `lstat` on `/usr/local/etc/smb4.conf`; it does not follow a final-component symlink, open or parse the file, or expose its contents. It reports unexpected object types, non-root ownership, group/other write access and group/other read access separately.
 - rc.d script presence and startup configuration are separate from runtime state.
 - A matching local process and a local listening socket are runtime evidence; neither alone proves that the service is safely configured.
 - Do not call `service samba_server status` or arbitrary third-party status commands as root. Samba's status path can invoke daemon iteration through rc.subr and is not accepted as a generic read-only probe.
@@ -63,7 +64,7 @@ Severity reflects the assessed risk and host exposure, not merely whether a sett
 
 ## Validation requirements
 
-- Unit tests cover configuration parsing, missing directives, duplicate/unknown values, malformed output, path metadata and policy evaluation.
+- Unit tests cover Samba capability and configuration metadata control registration/execution; broader configuration parsing, missing directives, duplicate/unknown values, malformed output, share-path metadata and policy evaluation remain planned.
 - Tests use synthetic fixtures only; no production Samba configuration, credentials or logs are committed.
 - FreeBSD operator validation must confirm that a host with only SMB client libraries is not reported as running a server.
 - A host with an installed but disabled server, a running server, a missing configuration and an unsafe share path must each produce distinct, accurate findings.
