@@ -8876,6 +8876,87 @@ check_pf_ruleset(struct audit_check_result *result)
 #endif
 
 
+#if defined(__FreeBSD__)
+static int
+check_samba_server_capability(struct audit_check_result *result)
+{
+    static const char *const paths[] = {
+        "/usr/local/sbin/smbd",
+        "/usr/local/etc/rc.d/samba_server",
+        "/usr/local/etc/smb4.conf"
+    };
+    struct stat st[3];
+    int present[3] = {0, 0, 0};
+    size_t i;
+
+    if (!result)
+        return -1;
+    for (i = 0; i < 3; i++) {
+        if (lstat(paths[i], &st[i]) == 0) {
+            present[i] = 1;
+            if (!S_ISREG(st[i].st_mode) ||
+                (i == 0 && (st[i].st_mode & 0111) == 0)) {
+                result->status = AUDIT_STATUS_ERROR;
+                result->severity = AUDIT_SEVERITY_MEDIUM;
+                snprintf(result->summary, sizeof(result->summary),
+                         "samba_server_path_type_or_mode_unexpected");
+                snprintf(result->source, sizeof(result->source),
+                         "lstat_fixed_host_paths");
+                return -1;
+            }
+        } else if (errno != ENOENT) {
+            result->status = AUDIT_STATUS_ERROR;
+            result->severity = AUDIT_SEVERITY_MEDIUM;
+            snprintf(result->summary, sizeof(result->summary),
+                     "samba_server_capability_inspection_failed");
+            snprintf(result->source, sizeof(result->source),
+                     "lstat_fixed_host_paths");
+            return -1;
+        }
+    }
+    if (!present[0]) {
+        result->status = (present[1] || present[2]) ?
+            AUDIT_STATUS_WARN : AUDIT_STATUS_SKIP;
+        result->severity = (present[1] || present[2]) ?
+            AUDIT_SEVERITY_LOW : AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 (present[1] || present[2]) ?
+                 "samba_server_integration_without_server_executable" :
+                 "samba_server_capability_not_detected");
+    } else {
+        result->status = AUDIT_STATUS_INFO;
+        result->severity = AUDIT_SEVERITY_INFO;
+        snprintf(result->summary, sizeof(result->summary),
+                 "local_samba_server_executable_detected");
+    }
+    snprintf(result->evidence, sizeof(result->evidence),
+             "server_executable=%d;rc_script=%d;configuration_file=%d;"
+             "client_libraries_used_as_server_evidence=0;"
+             "runtime_state=not_assessed;effective_policy=not_assessed",
+             present[0], present[1], present[2]);
+    snprintf(result->expected, sizeof(result->expected),
+             "server_capability_identified_independently_of_smb_client_libraries");
+    snprintf(result->recommendation, sizeof(result->recommendation),
+             "continue_with_local_runtime_and_effective_configuration_assessment_when_server_is_present");
+    snprintf(result->source, sizeof(result->source), "lstat_fixed_host_paths");
+    return 0;
+}
+#else
+static int
+check_samba_server_capability(struct audit_check_result *result)
+{
+    if (!result)
+        return -1;
+    result->status = AUDIT_STATUS_SKIP;
+    result->severity = AUDIT_SEVERITY_INFO;
+    snprintf(result->summary, sizeof(result->summary),
+             "samba_server_capability_check_requires_freebsd");
+    snprintf(result->source, sizeof(result->source), "platform_guard");
+    return 0;
+}
+#endif
+
+
 static const struct audit_check_descriptor checks[] = {
     {
         "SYS-PLATFORM-001",
@@ -9294,6 +9375,13 @@ static const struct audit_check_descriptor checks[] = {
         "Installed package CVEs listed in CISA Known Exploited Vulnerabilities",
         AUDIT_PRIVILEGE_ROOT,
         check_cisa_kev
+    },
+    {
+        "SVC-SAMBA-001",
+        "system",
+        "Local Samba server capability discovery",
+        AUDIT_PRIVILEGE_ROOT,
+        check_samba_server_capability
     },
 };
 
