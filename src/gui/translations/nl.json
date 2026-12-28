@@ -1095,5 +1095,6 @@
   "security.audit.recommendation.storage_capacity": "Sommige bestandssystemen hebben weinig vrije ruimte. Bekijk groei, logbewaring, snapshots en gereserveerde ruimte; stel de oorzaak vast voordat u opruimt of uitbreidt en verwijder geen gegevens die nodig zijn voor audits.",
   "security.audit.recommendation.swap": "Bekijk trends in swapgebruik en geheugendruk voordat u capaciteit of beleid wijzigt. Vergelijk het gebruik met de werklast en het beschikbare geheugen; swapgebruik op zichzelf is geen storing en aanpassingen moeten op gemeten effecten berusten.",
   "services.dependencies.expand_all": "Alles uitklappen",
-  "services.dependencies.collapse_all": "Alles inklappen"
+  "services.dependencies.collapse_all": "Alles inklappen",
+  "security.audit.recommendation.samba_policy": "Controleer elke gemelde effectieve Samba-parameter, voer noodzakelijke wijzigingen handmatig uit en start de audit opnieuw. AirBotz wijzigt de configuratie niet."
 }
