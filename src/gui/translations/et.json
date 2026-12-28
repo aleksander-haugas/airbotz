@@ -1095,5 +1095,6 @@
   "security.audit.recommendation.storage_capacity": "Mõnel failisüsteemil on vaba ruumi vähe. Vaadake üle andmete kasv, logide säilitamine, hetktõmmised ja reserveeritud ruum; selgitage põhjus enne puhastamist või mahu suurendamist ning ärge kustutage auditi jaoks vajalikke kirjeid.",
   "security.audit.recommendation.swap": "Enne mahu või poliitika muutmist vaadake üle saaleala kasutuse trendid ja mälusurve. Võrrelge kasutust töökoormuse ja vaba mäluga; saaleala kasutamine üksi ei tähenda riket ning muudatused peavad põhinema mõõdetud mõjul.",
   "services.dependencies.expand_all": "Laienda kõik",
-  "services.dependencies.collapse_all": "Ahenda kõik"
+  "services.dependencies.collapse_all": "Ahenda kõik",
+  "security.audit.recommendation.samba_policy": "Vaata üle kõik teatatud Samba tõhusad parameetrid, rakenda vajalikud muudatused käsitsi ja käivita audit uuesti. AirBotz konfiguratsiooni ei muuda."
 }
