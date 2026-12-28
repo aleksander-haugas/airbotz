@@ -1095,5 +1095,6 @@
   "security.audit.recommendation.storage_capacity": "Certains systèmes de fichiers disposent de peu d’espace libre. Examinez la croissance, la conservation des journaux, les instantanés et l’espace réservé ; identifiez la cause avant tout nettoyage ou agrandissement et ne supprimez pas les éléments nécessaires aux audits.",
   "security.audit.recommendation.swap": "Examinez les tendances d’utilisation du swap et la pression mémoire avant de modifier la capacité ou la politique. Corrélez l’activité avec la charge de travail et la mémoire disponible ; l’utilisation du swap n’est pas à elle seule une défaillance et tout réglage doit reposer sur un impact mesuré.",
   "services.dependencies.expand_all": "Tout développer",
-  "services.dependencies.collapse_all": "Tout réduire"
+  "services.dependencies.collapse_all": "Tout réduire",
+  "security.audit.recommendation.samba_policy": "Examinez chaque paramètre Samba effectif signalé, appliquez manuellement les changements nécessaires, puis relancez l’audit. AirBotz ne modifie pas la configuration."
 }
