@@ -1488,15 +1488,15 @@ main(void)
         }
     }
 
-    check = audit_engine_check_at(audit_engine_check_count() - 2);
+    check = audit_engine_check_at(audit_engine_check_count() - 3);
     assert(check != NULL);
     assert(strcmp(check->check_id, "SVC-SAMBA-001") == 0);
     assert(strcmp(check->category, "system") == 0);
     assert(check->privilege == AUDIT_PRIVILEGE_ROOT);
-    assert(audit_engine_selection_matches(audit_engine_check_count() - 2,
+    assert(audit_engine_selection_matches(audit_engine_check_count() - 3,
                                           "system", "SVC-SAMBA-001"));
     {
-        int rc = audit_engine_run_check(audit_engine_check_count() - 2, &result);
+        int rc = audit_engine_run_check(audit_engine_check_count() - 3, &result);
         assert(rc == 0 || result.status == AUDIT_STATUS_ERROR);
         assert(strcmp(result.check_id, "SVC-SAMBA-001") == 0);
         assert(result.privilege == AUDIT_PRIVILEGE_ROOT);
