@@ -9227,6 +9227,71 @@ samba_testparm_value(const char *parameter, char *value, size_t value_size)
     return 0;
 }
 
+static enum audit_status
+samba_effective_policy_status(const char *const values[6],
+                              size_t *failures_out, size_t *warnings_out)
+{
+    size_t failures = 0, warnings = 0;
+
+    if (!values || !failures_out || !warnings_out)
+        return AUDIT_STATUS_ERROR;
+    for (size_t i = 0; i < 6; i++) {
+        if (!values[i] || values[i][0] == '\\0')
+            return AUDIT_STATUS_ERROR;
+    }
+    if (strncmp(values[0], "SMB2", 4) != 0 &&
+        strncmp(values[0], "SMB3", 4) != 0)
+        failures++;
+    if (strcmp(values[1], "required") != 0) {
+        if (strcmp(values[1], "off") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[2], "ntlmv2-only") != 0) {
+        if (strcmp(values[2], "ntlmv1-permitted") == 0 ||
+            strcmp(values[2], "yes") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[3], "no") != 0 &&
+        strcmp(values[3], "No") != 0) {
+        if (strcmp(values[3], "yes") == 0 ||
+            strcmp(values[3], "Yes") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[4], "Never") != 0) {
+        if (strcmp(values[4], "Bad Password") == 0 ||
+            strcmp(values[4], "Bad User") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    if (strcmp(values[5], "2") != 0) {
+        if (strcmp(values[5], "0") == 0)
+            failures++;
+        else
+            warnings++;
+    }
+    *failures_out = failures;
+    *warnings_out = warnings;
+    return failures ? AUDIT_STATUS_FAIL :
+           (warnings ? AUDIT_STATUS_WARN : AUDIT_STATUS_PASS);
+}
+
+#ifdef AUDIT_ENGINE_TESTING
+int
+audit_engine_test_samba_effective_policy(const char *const values[6],
+                                         size_t *failures,
+                                         size_t *warnings)
+{
+    return (int)samba_effective_policy_status(values, failures, warnings);
+}
+#endif
+
 static int
 check_samba_effective_policy(struct audit_check_result *result)
 {
@@ -9286,45 +9351,8 @@ check_samba_effective_policy(struct audit_check_result *result)
         }
     }
 
-    if (strncmp(values[0], "SMB2", 4) != 0 &&
-        strncmp(values[0], "SMB3", 4) != 0)
-        failures++;
-    if (strcmp(values[1], "required") != 0) {
-        if (strcmp(values[1], "off") == 0)
-            failures++;
-        else
-            warnings++;
-    }
-    if (strcmp(values[2], "ntlmv2-only") != 0 &&
-        strcmp(values[2], "mschapv2-and-ntlmv2-only") != 0) {
-        if (strcmp(values[2], "ntlmv1-permitted") == 0)
-            failures++;
-        else
-            warnings++;
-    }
-    if (strcmp(values[3], "no") != 0 &&
-        strcmp(values[3], "No") != 0) {
-        if (strcmp(values[3], "yes") == 0 ||
-            strcmp(values[3], "Yes") == 0)
-            failures++;
-        else
-            warnings++;
-    }
-    if (strcmp(values[4], "Never") != 0) {
-        if (strcmp(values[4], "Bad Password") == 0)
-            failures++;
-        else
-            warnings++;
-    }
-    if (strcmp(values[5], "2") != 0) {
-        if (strcmp(values[5], "0") == 0)
-            failures++;
-        else
-            warnings++;
-    }
-
-    result->status = failures ? AUDIT_STATUS_FAIL :
-                     (warnings ? AUDIT_STATUS_WARN : AUDIT_STATUS_PASS);
+    result->status = samba_effective_policy_status(
+        (const char *const *)values, &failures, &warnings);
     result->severity = failures ? AUDIT_SEVERITY_HIGH :
                        (warnings ? AUDIT_SEVERITY_MEDIUM : AUDIT_SEVERITY_INFO);
     snprintf(result->summary, sizeof(result->summary),
