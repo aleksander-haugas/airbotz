@@ -8184,11 +8184,6 @@ handle_audit_request(char *response, size_t response_size,
                      const char *category_filter, const char *check_filter,
                      const struct airbotz_audit_worker_snapshot *snapshot)
 {
-    (void)audit_engine_set_ipc_socket_path(cfg.socket_path);
-    (void)audit_engine_set_log_file_path(cfg.log_file);
-    (void)audit_engine_set_storage_dir_path(cfg.storage_dir);
-    (void)audit_engine_set_integrity_signature(cfg.integrity_signature_required,
-        cfg.integrity_signature_required ? cfg.integrity_public_key : NULL);
     struct stat st;
     size_t used = 0;
     int pf_enabled = 0;
@@ -8197,6 +8192,16 @@ handle_audit_request(char *response, size_t response_size,
     if (!response || response_size < 32 ||
         !airbotz_audit_worker_snapshot_valid(snapshot))
         return -1;
+    if (audit_engine_set_ipc_socket_path(cfg.socket_path) != 0 ||
+        audit_engine_set_log_file_path(cfg.log_file) != 0 ||
+        audit_engine_set_storage_dir_path(cfg.storage_dir) != 0 ||
+        audit_engine_set_integrity_signature(
+            cfg.integrity_signature_required,
+            cfg.integrity_signature_required ? cfg.integrity_public_key : NULL) != 0) {
+        (void)snprintf(response, response_size,
+                       "ERROR audit worker configuration rejected\\n");
+        return -1;
+    }
     if (category_filter || check_filter) {
         size_t check_index, matched = 0;
         for (check_index = 0; check_index < audit_engine_check_count();
