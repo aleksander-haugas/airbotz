@@ -103,10 +103,74 @@ done:
 }
 
 static int
+create_timeout_worker(char *worker_path, size_t worker_size,
+                      char *ready_path, size_t ready_size,
+                      char *marker_path, size_t marker_size)
+{
+    char script[PATH_MAX * 2 + 128];
+    int fd, ready_fd, marker_fd, n, rc = -1;
+    ssize_t written;
+    size_t offset = 0;
+
+    if (!worker_path || !ready_path || !marker_path ||
+        worker_size < sizeof("/tmp/airbotz-timeout-worker.XXXXXX") ||
+        ready_size < sizeof("/tmp/airbotz-worker-ready.XXXXXX") ||
+        marker_size < sizeof("/tmp/airbotz-worker-marker.XXXXXX"))
+        return -1;
+    (void)snprintf(worker_path, worker_size,
+                   "/tmp/airbotz-timeout-worker.XXXXXX");
+    (void)snprintf(ready_path, ready_size,
+                   "/tmp/airbotz-worker-ready.XXXXXX");
+    (void)snprintf(marker_path, marker_size,
+                   "/tmp/airbotz-worker-marker.XXXXXX");
+    fd = mkstemp(worker_path);
+    if (fd < 0)
+        return -1;
+    ready_fd = mkstemp(ready_path);
+    if (ready_fd < 0)
+        goto done;
+    marker_fd = mkstemp(marker_path);
+    if (marker_fd < 0) {
+        close(ready_fd);
+        goto done;
+    }
+    close(ready_fd);
+    close(marker_fd);
+    (void)unlink(ready_path);
+    (void)unlink(marker_path);
+
+    n = snprintf(script, sizeof(script),
+        "#!/bin/sh\\n(sleep 1; echo alive > %s) &\\necho ready > %s\\nwait\\n",
+        marker_path, ready_path);
+    if (n < 0 || (size_t)n >= sizeof(script))
+        goto done;
+    while (offset < (size_t)n) {
+        written = write(fd, script + offset, (size_t)n - offset);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            goto done;
+        offset += (size_t)written;
+    }
+    if (fchmod(fd, 0700) == 0)
+        rc = 0;
+done:
+    close(fd);
+    if (rc != 0) {
+        (void)unlink(worker_path);
+        (void)unlink(ready_path);
+        (void)unlink(marker_path);
+    }
+    return rc;
+}
+
+static int
 test_audit_worker_lifecycle(const char *self_path)
 {
     char response[65536];
     char abnormal_path[PATH_MAX];
+    char timeout_worker_path[PATH_MAX], ready_path[PATH_MAX];
+    char marker_path[PATH_MAX];
     struct timespec pause = { 0, 10000000L };
     int i, rc;
 
@@ -134,17 +198,55 @@ test_audit_worker_lifecycle(const char *self_path)
     if (rc != 0)
         return -1;
 
-    /* A zero-second test deadline exercises timeout, kill and reap handling. */
-    if (core_test_audit_worker_start() != 0)
+    /*
+     * Keep a descendant alive beyond the deadline. The marker must never be
+     * created, proving timeout kills the worker's entire process group.
+     */
+    if (create_timeout_worker(timeout_worker_path,
+            sizeof(timeout_worker_path), ready_path, sizeof(ready_path),
+            marker_path, sizeof(marker_path)) != 0)
         return -1;
+    core_set_worker_executable_path(timeout_worker_path);
+    if (core_test_audit_worker_start() != 0)
+        goto timeout_failed;
     core_test_audit_worker_set_timeout(0);
     core_test_audit_worker_launch();
-    rc = wait_for_worker_result(response, sizeof(response),
-                                "ERROR audit worker exceeded");
+    for (i = 0; i < 100 && access(ready_path, F_OK) != 0; i++)
+        (void)nanosleep(&pause, NULL);
+    if (access(ready_path, F_OK) != 0) {
+        rc = -1;
+    } else {
+        rc = wait_for_worker_result(response, sizeof(response),
+                                    "ERROR audit worker exceeded");
+    }
     core_test_audit_worker_set_timeout(15);
+    core_set_worker_executable_path(self_path);
+    (void)unlink(timeout_worker_path);
+    (void)unlink(ready_path);
     if (rc != 0)
-        return -1;
+        goto timeout_marker_cleanup;
+    {
+        struct timespec descendant_grace = { 1, 200000000L };
+        (void)nanosleep(&descendant_grace, NULL);
+    }
+    if (access(marker_path, F_OK) == 0)
+        goto timeout_marker_cleanup;
+    (void)unlink(marker_path);
+    goto timeout_test_complete;
 
+timeout_failed:
+    core_test_audit_worker_set_timeout(15);
+    core_set_worker_executable_path(self_path);
+    (void)unlink(timeout_worker_path);
+    (void)unlink(ready_path);
+    (void)unlink(marker_path);
+    return -1;
+
+timeout_marker_cleanup:
+    (void)unlink(marker_path);
+    return -1;
+
+timeout_test_complete:
     /* The same process must still launch and complete a normal exec worker. */
     if (core_test_audit_worker_start() != 0)
         return -1;
