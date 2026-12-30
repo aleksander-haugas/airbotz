@@ -48,6 +48,7 @@
 #include "cleanup_identity.h"
 #include "cleanup_quarantine.h"
 #include "cleanup_deadline.h"
+#include "audit_worker_snapshot.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -8176,7 +8177,8 @@ audit_append_result(char *response, size_t response_size, size_t *used,
 
 static int
 handle_audit_request(char *response, size_t response_size,
-                     const char *category_filter, const char *check_filter)
+                     const char *category_filter, const char *check_filter,
+                     const struct airbotz_audit_worker_snapshot *snapshot)
 {
     (void)audit_engine_set_ipc_socket_path(cfg.socket_path);
     (void)audit_engine_set_log_file_path(cfg.log_file);
@@ -8184,11 +8186,12 @@ handle_audit_request(char *response, size_t response_size,
     (void)audit_engine_set_integrity_signature(cfg.integrity_signature_required,
         cfg.integrity_signature_required ? cfg.integrity_public_key : NULL);
     struct stat st;
-    size_t used = 0, active = 0, i;
+    size_t used = 0, i;
     int pf_enabled = 0;
     int pf_rc = -1;
 
-    if (!response || response_size < 32)
+    if (!response || response_size < 32 ||
+        !airbotz_audit_worker_snapshot_valid(snapshot))
         return -1;
     if (category_filter || check_filter) {
         size_t check_index, matched = 0;
@@ -8293,7 +8296,7 @@ handle_audit_request(char *response, size_t response_size,
 
     if (audit_append_result(response, response_size, &used,
             "effective_configuration", "info", "info",
-            cfg.network_capture_enabled ?
+            snapshot->capture_enabled ?
                 "capture_enabled" : "capture_disabled",
             "none") != 0)
         return -1;
@@ -8317,16 +8320,14 @@ handle_audit_request(char *response, size_t response_size,
             return -1;
     }
 
-    for (i = 0; i < network_slot_count; i++)
-        if (network_slots[i].descriptor >= 0)
-            active++;
-    if (!cfg.network_capture_enabled) {
+    if (!snapshot->capture_enabled) {
         if (audit_append_result(response, response_size, &used,
                 "network_capture", "disabled", "info",
                 "disabled_in_effective_configuration", "none") != 0)
             return -1;
-    } else if (active == network_configured_count &&
-               network_configured_count > 0) {
+    } else if (snapshot->active_interfaces ==
+                   snapshot->configured_interfaces &&
+               snapshot->configured_interfaces > 0) {
         if (audit_append_result(response, response_size, &used,
                 "network_capture", "ok", "info",
                 "all_configured_interfaces_active", "none") != 0)
@@ -8334,8 +8335,9 @@ handle_audit_request(char *response, size_t response_size,
     } else {
         if (audit_append_result(response, response_size, &used,
                 "network_capture", "degraded", "warning",
-                active == 0 ? "no_configured_capture_interface_active" :
-                              "some_configured_capture_interfaces_inactive",
+                snapshot->active_interfaces == 0 ?
+                    "no_configured_capture_interface_active" :
+                    "some_configured_capture_interfaces_inactive",
                 "inspect_interface_state_and_bpf_availability") != 0)
             return -1;
     }
@@ -8434,9 +8436,19 @@ audit_worker_launch_pending(void)
 {
     int pipefd[2], flags;
     pid_t pid;
+    size_t active = 0, i;
+    struct airbotz_audit_worker_snapshot snapshot;
 
     if (!audit_worker_pending)
         return;
+    for (i = 0; i < network_slot_count; i++)
+        if (network_slots[i].descriptor >= 0)
+            active++;
+    airbotz_audit_worker_snapshot_init(&snapshot,
+        cfg.network_capture_enabled, (uint32_t)network_configured_count,
+        (uint32_t)active);
+    if (!airbotz_audit_worker_snapshot_valid(&snapshot))
+        goto failed;
     if (pipe(pipefd) != 0)
         goto failed;
     flags = fcntl(pipefd[0], F_GETFL, 0);
@@ -8473,7 +8485,7 @@ audit_worker_launch_pending(void)
 #endif
         rc = handle_audit_request(report, IPC_RESPONSE_SIZE,
             audit_worker_category[0] ? audit_worker_category : NULL,
-            audit_worker_check[0] ? audit_worker_check : NULL);
+            audit_worker_check[0] ? audit_worker_check : NULL, &snapshot);
         if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
             (void)snprintf(report, IPC_RESPONSE_SIZE,
                            "ERROR audit report incomplete or failed\n");
