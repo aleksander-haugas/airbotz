@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <poll.h>
+#include <pthread.h>
 
 #if defined(__FreeBSD__)
 int getpeereid(int, uid_t *, gid_t *);
@@ -78,6 +80,105 @@ static size_t ro_response_length;
 static size_t ro_response_sent;
 static int ro_response_ready;
 static struct timespec ro_client_deadline;
+
+static pthread_t ro_worker_thread;
+static pthread_mutex_t ro_worker_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ro_worker_cond = PTHREAD_COND_INITIALIZER;
+static int ro_worker_started;
+static int ro_worker_stopping;
+static int ro_worker_pending;
+static int ro_worker_busy;
+static int ro_worker_fd = -1;
+static char ro_worker_request[RO_REQUEST_MAX];
+static readonly_ipc_handler ro_worker_handler;
+static void *ro_worker_context;
+
+static int
+ro_request_is_cleanup(const char *request)
+{
+    return request && strncmp(request, "CLEANUP_", 8) == 0;
+}
+
+static void
+ro_worker_send_response(int fd, const char *response, size_t length)
+{
+    struct timespec deadline;
+
+    if (ro_set_deadline(&deadline) != 0)
+        return;
+    while (length > 0) {
+        struct pollfd pfd;
+        int remaining = ro_remaining_ms(&deadline);
+        int pr;
+        ssize_t n;
+
+        if (remaining <= 0)
+            return;
+        pfd.fd = fd;
+        pfd.events = POLLOUT;
+        pfd.revents = 0;
+        pr = poll(&pfd, 1, remaining);
+        if (pr < 0 && errno == EINTR)
+            continue;
+        if (pr <= 0 || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)))
+            return;
+        n = send(fd, response, length, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            continue;
+        if (n <= 0)
+            return;
+        response += (size_t)n;
+        length -= (size_t)n;
+    }
+}
+
+static void *
+ro_worker_main(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        char request[RO_REQUEST_MAX];
+        char response[RO_RESPONSE_MAX];
+        readonly_ipc_handler handler;
+        void *context;
+        int fd, handler_rc;
+        size_t response_length;
+
+        pthread_mutex_lock(&ro_worker_mutex);
+        while (!ro_worker_pending && !ro_worker_stopping)
+            pthread_cond_wait(&ro_worker_cond, &ro_worker_mutex);
+        if (ro_worker_stopping && !ro_worker_pending) {
+            pthread_mutex_unlock(&ro_worker_mutex);
+            break;
+        }
+        fd = ro_worker_fd;
+        ro_worker_fd = -1;
+        memcpy(request, ro_worker_request, sizeof(request));
+        handler = ro_worker_handler;
+        context = ro_worker_context;
+        ro_worker_pending = 0;
+        pthread_mutex_unlock(&ro_worker_mutex);
+
+        memset(response, 0, sizeof(response));
+        handler_rc = handler(request, response, sizeof(response), context);
+        if (handler_rc != 0 && response[0] == '\0')
+            (void)snprintf(response, sizeof(response),
+                           "ERROR request unavailable\n");
+        response_length = strnlen(response, sizeof(response));
+        if (response_length == sizeof(response))
+            response_length--;
+        ro_worker_send_response(fd, response, response_length);
+        close(fd);
+
+        pthread_mutex_lock(&ro_worker_mutex);
+        ro_worker_busy = 0;
+        pthread_cond_broadcast(&ro_worker_cond);
+        pthread_mutex_unlock(&ro_worker_mutex);
+    }
+    return NULL;
+}
 
 static void
 ro_client_reset(void)
@@ -189,6 +290,20 @@ readonly_ipc_init(const char *path, uid_t allowed_uid,
     (void)snprintf(ro_path, sizeof(ro_path), "%s", path);
     ro_handler = handler;
     ro_context = context;
+    ro_worker_stopping = 0;
+    ro_worker_pending = 0;
+    ro_worker_busy = 0;
+    ro_worker_handler = handler;
+    ro_worker_context = context;
+    {
+        int thread_rc = pthread_create(&ro_worker_thread, NULL,
+                                       ro_worker_main, NULL);
+        if (thread_rc != 0) {
+            errno = thread_rc;
+            goto fail;
+        }
+    }
+    ro_worker_started = 1;
     return 0;
 
 fail:
@@ -205,6 +320,10 @@ fail:
             close(ro_lock);
             ro_lock = -1;
         }
+        ro_handler = NULL;
+        ro_context = NULL;
+        ro_worker_handler = NULL;
+        ro_worker_context = NULL;
         errno = saved;
         return -1;
     }
@@ -311,15 +430,46 @@ readonly_ipc_process(void)
             return 0;
         }
         ro_request[ro_request_used] = '\0';
-        memset(ro_response, 0, sizeof(ro_response));
-        if (ro_handler(ro_request, ro_response, sizeof(ro_response),
-                       ro_context) != 0 && ro_response[0] == '\0')
-            (void)snprintf(ro_response, sizeof(ro_response),
-                           "ERROR request unavailable\n");
-        ro_response_length = strnlen(ro_response, sizeof(ro_response));
-        if (ro_response_length == sizeof(ro_response))
-            ro_response_length--;
-        ro_response_ready = 1;
+        if (ro_request_is_cleanup(ro_request)) {
+            int queue_rc = pthread_mutex_lock(&ro_worker_mutex);
+            if (queue_rc != 0) {
+                (void)snprintf(ro_response, sizeof(ro_response),
+                               "ERROR cleanup worker unavailable\n");
+                ro_response_length = strlen(ro_response);
+                ro_response_ready = 1;
+            } else if (ro_worker_busy || ro_worker_stopping) {
+                pthread_mutex_unlock(&ro_worker_mutex);
+                (void)snprintf(ro_response, sizeof(ro_response),
+                               "ERROR cleanup worker busy\n");
+                ro_response_length = strlen(ro_response);
+                ro_response_ready = 1;
+            } else {
+                ro_worker_busy = 1;
+                ro_worker_pending = 1;
+                ro_worker_fd = ro_client;
+                memcpy(ro_worker_request, ro_request, sizeof(ro_worker_request));
+                ro_client = -1;
+                ro_request_used = 0;
+                ro_response_length = 0;
+                ro_response_sent = 0;
+                ro_response_ready = 0;
+                memset(ro_request, 0, sizeof(ro_request));
+                memset(ro_response, 0, sizeof(ro_response));
+                pthread_cond_signal(&ro_worker_cond);
+                pthread_mutex_unlock(&ro_worker_mutex);
+                return 0;
+            }
+        } else {
+            memset(ro_response, 0, sizeof(ro_response));
+            if (ro_handler(ro_request, ro_response, sizeof(ro_response),
+                           ro_context) != 0 && ro_response[0] == '\0')
+                (void)snprintf(ro_response, sizeof(ro_response),
+                               "ERROR request unavailable\n");
+            ro_response_length = strnlen(ro_response, sizeof(ro_response));
+            if (ro_response_length == sizeof(ro_response))
+                ro_response_length--;
+            ro_response_ready = 1;
+        }
         if (ro_set_deadline(&ro_client_deadline) != 0) {
             ro_client_reset();
             return 0;
@@ -355,6 +505,14 @@ readonly_ipc_shutdown(void)
 {
     struct stat st;
     ro_client_reset();
+    if (ro_worker_started) {
+        pthread_mutex_lock(&ro_worker_mutex);
+        ro_worker_stopping = 1;
+        pthread_cond_broadcast(&ro_worker_cond);
+        pthread_mutex_unlock(&ro_worker_mutex);
+        (void)pthread_join(ro_worker_thread, NULL);
+        ro_worker_started = 0;
+    }
     if (ro_listener >= 0) {
         close(ro_listener);
         ro_listener = -1;
@@ -366,6 +524,13 @@ readonly_ipc_shutdown(void)
     ro_uid = (uid_t)-1;
     ro_handler = NULL;
     ro_context = NULL;
+    ro_worker_handler = NULL;
+    ro_worker_context = NULL;
+    ro_worker_stopping = 0;
+    ro_worker_pending = 0;
+    ro_worker_busy = 0;
+    ro_worker_fd = -1;
+    memset(ro_worker_request, 0, sizeof(ro_worker_request));
     if (ro_lock >= 0) {
         close(ro_lock);
         ro_lock = -1;
