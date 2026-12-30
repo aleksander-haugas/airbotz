@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "विफलताएँ और त्रुटियाँ।",
   "security.audit.metric.info": "INFO",
   "security.audit.metric.info_hint": "सूचनात्मक जाँचें।",
+  "security.audit.metric.skipped": "छोड़े गए",
+  "security.audit.metric.skipped_hint": "छोड़ी गई या लागू न होने वाली जाँचें।",
   "security.vuln.metric.packages": "प्रभावित पैकेज",
   "security.vuln.metric.packages_hint": "VuXML मिलान वाले इंस्टॉल किए गए पैकेज।",
   "security.vuln.metric.cves": "अद्वितीय CVE",
