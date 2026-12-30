@@ -324,6 +324,13 @@ fail:
         ro_context = NULL;
         ro_worker_handler = NULL;
         ro_worker_context = NULL;
+        ro_uid = (uid_t)-1;
+        ro_path[0] = '\0';
+        ro_worker_stopping = 0;
+        ro_worker_pending = 0;
+        ro_worker_busy = 0;
+        ro_worker_fd = -1;
+        memset(ro_worker_request, 0, sizeof(ro_worker_request));
         errno = saved;
         return -1;
     }
