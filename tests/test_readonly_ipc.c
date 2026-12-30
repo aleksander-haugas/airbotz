@@ -206,9 +206,9 @@ main(int argc, char **argv)
             readonly_ipc_shutdown();
             return 1;
         }
-        if (readonly_ipc_process() != 0 ||
+        if (clock_gettime(CLOCK_MONOTONIC, &start) != 0 ||
             readonly_ipc_process() != 0 ||
-            clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+            readonly_ipc_process() != 0) {
             (void)kill(status_child, SIGKILL);
             (void)kill(busy_child, SIGKILL);
             (void)kill(cleanup_child, SIGKILL);
