@@ -6718,6 +6718,7 @@ check_package_vulnerabilities(struct audit_check_result *result)
     int package_advisories_truncated = 0;
     int executable = -1, pipefd[2] = {-1, -1}, status = 0;
     int child_done = 0, eof = 0, timed_out = 0, io_error = 0;
+    int pipe_flags;
     int output_truncated = 0, package_samples_truncated = 0;
     int cve_samples_truncated = 0;
     pid_t child;
@@ -6798,7 +6799,21 @@ check_package_vulnerabilities(struct audit_check_result *result)
                  "package_vulnerability_output_pipe_failed");
         return -1;
     }
-    (void)fcntl(pipefd[0], F_SETFL, fcntl(pipefd[0], F_GETFL, 0) | O_NONBLOCK);
+    pipe_flags = fcntl(pipefd[0], F_GETFL, 0);
+    if (pipe_flags < 0 ||
+        fcntl(pipefd[0], F_SETFL, pipe_flags | O_NONBLOCK) != 0) {
+        close(executable);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        free(output);
+        free(package_advisories);
+        result->status = AUDIT_STATUS_ERROR;
+        result->severity = AUDIT_SEVERITY_MEDIUM;
+        snprintf(result->summary, sizeof(result->summary),
+                 "package_vulnerability_output_pipe_nonblocking_failed");
+        snprintf(result->source, sizeof(result->source), "fcntl:O_NONBLOCK");
+        return -1;
+    }
     child = fork();
     if (child < 0) {
         close(executable); close(pipefd[0]); close(pipefd[1]);
