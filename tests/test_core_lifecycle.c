@@ -55,12 +55,97 @@ test_failed_init_restores_signal_handlers(void)
 }
 
 static int
-test_audit_worker_lifecycle(void)
+wait_for_worker_result(char *response, size_t response_size,
+                       const char *expected_prefix)
+{
+    struct timespec pause = { 0, 10000000L };
+    int i, rc = -1;
+
+    for (i = 0; i < 300; i++) {
+        rc = core_test_audit_worker_status(response, response_size);
+        if (strncmp(response, "RUNNING", 7) != 0)
+            return strncmp(response, expected_prefix,
+                           strlen(expected_prefix)) == 0 ? 0 : -1;
+        (void)nanosleep(&pause, NULL);
+    }
+    return -1;
+}
+
+static int
+create_abnormal_worker(char *path, size_t path_size)
+{
+    static const char script[] = "#!/bin/sh\nsleep 1\nexit 7\n";
+    int fd, rc = -1;
+    ssize_t written;
+    size_t offset = 0;
+
+    if (!path || path_size < sizeof("/tmp/airbotz-worker-fail.XXXXXX"))
+        return -1;
+    (void)snprintf(path, path_size, "/tmp/airbotz-worker-fail.XXXXXX");
+    fd = mkstemp(path);
+    if (fd < 0)
+        return -1;
+    while (offset < sizeof(script) - 1) {
+        written = write(fd, script + offset, sizeof(script) - 1 - offset);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            goto done;
+        offset += (size_t)written;
+    }
+    if (fchmod(fd, 0700) == 0)
+        rc = 0;
+done:
+    close(fd);
+    if (rc != 0)
+        (void)unlink(path);
+    return rc;
+}
+
+static int
+test_audit_worker_lifecycle(const char *self_path)
 {
     char response[65536];
+    char abnormal_path[PATH_MAX];
     struct timespec pause = { 0, 10000000L };
     int i, rc;
 
+    /* A missing executable must fail cleanly and leave the slot reusable. */
+    core_set_worker_executable_path("/nonexistent/airbotz-audit-worker");
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_launch();
+    if (core_test_audit_worker_status(response, sizeof(response)) == 0 ||
+        strncmp(response, "ERROR could not launch", 22) != 0)
+        return -1;
+    core_set_worker_executable_path(self_path);
+
+    /* A worker that starts but exits non-zero must be collected and reported. */
+    if (create_abnormal_worker(abnormal_path, sizeof(abnormal_path)) != 0)
+        return -1;
+    core_set_worker_executable_path(abnormal_path);
+    if (core_test_audit_worker_start() != 0)
+        goto abnormal_failed;
+    core_test_audit_worker_launch();
+    rc = wait_for_worker_result(response, sizeof(response),
+                                "ERROR audit worker exited abnormally");
+    (void)unlink(abnormal_path);
+    core_set_worker_executable_path(self_path);
+    if (rc != 0)
+        return -1;
+
+    /* A zero-second test deadline exercises timeout, kill and reap handling. */
+    if (core_test_audit_worker_start() != 0)
+        return -1;
+    core_test_audit_worker_set_timeout(0);
+    core_test_audit_worker_launch();
+    rc = wait_for_worker_result(response, sizeof(response),
+                                "ERROR audit worker exceeded");
+    core_test_audit_worker_set_timeout(15);
+    if (rc != 0)
+        return -1;
+
+    /* The same process must still launch and complete a normal exec worker. */
     if (core_test_audit_worker_start() != 0)
         return -1;
     core_test_audit_worker_launch();
@@ -69,14 +154,9 @@ test_audit_worker_lifecycle(void)
     rc = core_test_audit_worker_status(response, sizeof(response));
     if (rc != 0 || strncmp(response, "RUNNING", 7) != 0)
         return -1;
-
-    for (i = 0; i < 200; i++) {
-        (void)nanosleep(&pause, NULL);
-        rc = core_test_audit_worker_status(response, sizeof(response));
-        if (strncmp(response, "RUNNING", 7) != 0)
-            break;
-    }
-    if (i == 200 || rc != 0 || strncmp(response, "OK audit selection completed", 28) != 0)
+    rc = wait_for_worker_result(response, sizeof(response),
+                                "OK audit selection completed");
+    if (rc != 0)
         return -1;
 
     if (core_test_audit_worker_start() != 0)
@@ -90,6 +170,11 @@ test_audit_worker_lifecycle(void)
         return -1;
 
     return 0;
+
+abnormal_failed:
+    (void)unlink(abnormal_path);
+    core_set_worker_executable_path(self_path);
+    return -1;
 }
 
 
@@ -182,10 +267,10 @@ main(int argc, char **argv)
     }
     puts("PASS: failed core_init restores prior SIGINT/SIGTERM dispositions");
 
-    if (test_audit_worker_lifecycle() != 0) {
-        fprintf(stderr, "FAIL: audit worker start, single-job guard, status, completion and cancel\n");
+    if (test_audit_worker_lifecycle(argv[0]) != 0) {
+        fprintf(stderr, "FAIL: audit worker spawn failure, abnormal exit, timeout, restart, completion and cancel\n");
         return 1;
     }
-    puts("PASS: audit worker start, single-job guard, status, completion and cancel");
+    puts("PASS: audit worker spawn failure, abnormal exit, timeout, restart, completion and cancel");
     return 0;
 }
