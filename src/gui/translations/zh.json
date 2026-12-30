@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "失败和错误。",
   "security.audit.metric.info": "信息",
   "security.audit.metric.info_hint": "信息性检查。",
+  "security.audit.metric.skipped": "已跳过",
+  "security.audit.metric.skipped_hint": "已跳过或不适用的检查。",
   "security.vuln.metric.packages": "受影响软件包",
   "security.vuln.metric.packages_hint": "与 VuXML 匹配的已安装软件包。",
   "security.vuln.metric.cves": "唯一 CVE",
