@@ -431,6 +431,8 @@ test: airbotz airbotz-integrity-sign test-cli-inventory-filters test-cli-config-
 	./tests/test_config
 	./tests/test_logger
 	./tests/test_core_lifecycle
+	./tests/test_audit_worker_snapshot
+	./tests/test_audit_worker_protocol
 	./tests/test_status
 	./tests/test_audit_engine
 	./tests/test_vulnerability_inventory
