@@ -12,17 +12,23 @@
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <time.h>
+#include <stdatomic.h>
 
 #define TEST_UID ((uid_t)65534)
 #define TEST_GID ((gid_t)65534)
 
-static unsigned handler_calls;
+static atomic_uint handler_calls;
 
 static int
 test_handler(const char *request, char *response, size_t size, void *context)
 {
     (void)context;
-    handler_calls++;
+    atomic_fetch_add_explicit(&handler_calls, 1, memory_order_relaxed);
+    if (strcmp(request, "CLEANUP_SLOW") == 0) {
+        (void)sleep(2);
+        return snprintf(response, size, "OK cleanup complete\n") < (int)size ? 0 : -1;
+    }
     if (strcmp(request, "STATUS") == 0)
         return snprintf(response, size, "OK schema=1\n") < (int)size ? 0 : -1;
     if (strcmp(request, "LAN_PAGE 0") == 0)
@@ -65,6 +71,47 @@ client_child(const char *path, int gate_fd, const char *request,
     }
     close(fd);
     _exit(status);
+}
+
+static pid_t
+spawn_child_request(const char *path, const char *request,
+                    const char *expected)
+{
+    int gate[2];
+    pid_t child;
+    char ready;
+
+    if (pipe(gate) != 0)
+        return -1;
+    child = fork();
+    if (child < 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+    if (child == 0) {
+        close(gate[0]);
+        client_child(path, gate[1], request, expected);
+    }
+    close(gate[1]);
+    if (read(gate[0], &ready, 1) != 1) {
+        close(gate[0]);
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+        return -1;
+    }
+    close(gate[0]);
+    return child;
+}
+
+static int
+wait_child_success(pid_t child)
+{
+    int status;
+    if (waitpid(child, &status, 0) < 0 ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    return 0;
 }
 
 static int
@@ -129,24 +176,78 @@ main(void)
         return 1;
     }
     if (run_child_request(path, "STATUS\n", "OK schema=1\n") != 0 ||
-        handler_calls != 1) {
+        atomic_load_explicit(&handler_calls, memory_order_relaxed) != 1) {
         readonly_ipc_shutdown();
         return 1;
     }
     if (run_child_request(path, "LAN_PAGE 0\n",
             "OK schema=1 lan_offset=0 lan_matched=0 lan_next=end lan_records=\n") != 0 ||
-        handler_calls != 2) {
+        atomic_load_explicit(&handler_calls, memory_order_relaxed) != 2) {
         readonly_ipc_shutdown();
         return 1;
     }
+    /*
+     * A slow cleanup request must not prevent the main IPC loop from serving
+     * an ordinary STATUS request on another connection.
+     */
+    {
+        pid_t cleanup_child, status_child;
+        int status, status_done = 0;
+        struct timespec start, now, pause = { 0, 10000000L };
+
+        cleanup_child = spawn_child_request(path, "CLEANUP_SLOW\n",
+                                            "OK cleanup complete\n");
+        if (cleanup_child < 0 || readonly_ipc_process() != 0) {
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        status_child = spawn_child_request(path, "STATUS\n", "OK schema=1\n");
+        if (status_child < 0 || clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+            (void)kill(cleanup_child, SIGKILL);
+            (void)waitpid(cleanup_child, NULL, 0);
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        while (!status_done) {
+            pid_t waited;
+            if (readonly_ipc_process() != 0) {
+                (void)kill(status_child, SIGKILL);
+                (void)kill(cleanup_child, SIGKILL);
+                (void)waitpid(status_child, NULL, 0);
+                (void)waitpid(cleanup_child, NULL, 0);
+                readonly_ipc_shutdown();
+                return 1;
+            }
+            waited = waitpid(status_child, &status, WNOHANG);
+            if (waited == status_child)
+                status_done = 1;
+            else if (waited < 0) {
+                (void)kill(cleanup_child, SIGKILL);
+                (void)waitpid(cleanup_child, NULL, 0);
+                readonly_ipc_shutdown();
+                return 1;
+            }
+            (void)nanosleep(&pause, NULL);
+        }
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+            clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
+            (now.tv_sec - start.tv_sec) * 1000L +
+                (now.tv_nsec - start.tv_nsec) / 1000000L >= 1500L ||
+            wait_child_success(cleanup_child) != 0 ||
+            atomic_load_explicit(&handler_calls, memory_order_relaxed) != 4) {
+            readonly_ipc_shutdown();
+            return 1;
+        }
+    }
+
     /* Trailing bytes after the newline must be rejected before dispatch. */
     if (run_child_request(path, "STATUS\nEXTRA\n", NULL) != 0 ||
-        handler_calls != 2) {
+        atomic_load_explicit(&handler_calls, memory_order_relaxed) != 4) {
         readonly_ipc_shutdown();
         return 1;
     }
     if (run_child_request(path, "ADMIN!\n", "ERROR request unavailable\n") != 0 ||
-        handler_calls != 3) {
+        atomic_load_explicit(&handler_calls, memory_order_relaxed) != 5) {
         readonly_ipc_shutdown();
         return 1;
     }
