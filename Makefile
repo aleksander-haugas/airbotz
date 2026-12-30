@@ -320,7 +320,7 @@ tests/test_config: tests/test_config.c src/config.c src/path_security.c include/
 tests/test_logger: tests/test_logger.c src/logger.c src/path_security.c include/logger.h include/path_security.h
 	$(CC) $(CFLAGS) -o $@ tests/test_logger.c src/logger.c src/path_security.c
 
-tests/test_core_lifecycle: tests/test_core_lifecycle.c $(CORE_TEST_SRC)
+tests/test_core_lifecycle: tests/test_core_lifecycle.c $(CORE_TEST_SRC) include/core.h include/audit_worker_protocol.h include/audit_worker_snapshot.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -DAIRBOTZ_AUDIT_WORKER_TESTING -DAIRBOTZ_NOTIFICATION_TESTING -o $@ tests/test_core_lifecycle.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm -pthread `pkg-config --libs libcurl`
 
 tests/test_integrity_db: tests/test_integrity_db.c src/integrity_db.c include/integrity_db.h
@@ -347,7 +347,7 @@ tests/test_vulnerability_inventory: tests/test_vulnerability_inventory.c src/vul
 tests/test_vulnerability_vuxml: tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c include/vulnerability_inventory.h
 	$(CC) $(CFLAGS) -o $@ tests/test_vulnerability_vuxml.c src/vulnerability_vuxml.c src/vulnerability_inventory.c
 
-tests/test_status: tests/test_status.c $(CORE_TEST_SRC)
+tests/test_status: tests/test_status.c $(CORE_TEST_SRC) include/core.h include/audit_worker_protocol.h include/audit_worker_snapshot.h
 	$(CC) $(CFLAGS) `pkg-config --cflags libcurl` -DAIRBOTZ_PF_TESTING -o $@ tests/test_status.c $(CORE_TEST_SRC) -lcrypto -lutil -lkvm -pthread `pkg-config --libs libcurl`
 
 # Optional Clang/libFuzzer target; never part of the production build.
