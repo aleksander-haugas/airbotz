@@ -140,7 +140,7 @@ create_timeout_worker(char *worker_path, size_t worker_size,
     (void)unlink(marker_path);
 
     n = snprintf(script, sizeof(script),
-        "#!/bin/sh\\n(sleep 1; echo alive > %s) &\\necho ready > %s\\nwait\\n",
+        "#!/bin/sh\n(sleep 1; echo alive > %s) &\necho ready > %s\nwait\n",
         marker_path, ready_path);
     if (n < 0 || (size_t)n >= sizeof(script))
         goto done;
