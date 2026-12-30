@@ -10,6 +10,7 @@ int core_run(void);
 void core_shutdown(void);
 #ifdef AIRBOTZ_AUDIT_WORKER_TESTING
 int core_test_audit_worker_start(void);
+void core_test_audit_worker_set_timeout(unsigned int seconds);
 void core_test_audit_worker_launch(void);
 int core_test_audit_worker_status(char *response, size_t response_size);
 int core_test_audit_worker_cancel(char *response, size_t response_size);
