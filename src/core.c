@@ -8824,6 +8824,12 @@ core_test_audit_worker_start(void)
 }
 
 void
+core_test_audit_worker_set_timeout(unsigned int seconds)
+{
+    audit_worker_timeout_seconds = seconds;
+}
+
+void
 core_test_audit_worker_launch(void)
 {
     audit_worker_launch_pending();
