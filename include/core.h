@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <sys/types.h>
 int core_init(const char *config_path);
+void core_set_worker_executable_path(const char *path);
+int core_audit_worker_run(int request_fd, int report_fd);
 int core_run(void);
 void core_shutdown(void);
 #ifdef AIRBOTZ_AUDIT_WORKER_TESTING
