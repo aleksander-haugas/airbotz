@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "الإخفاقات والأخطاء.",
   "security.audit.metric.info": "معلومات",
   "security.audit.metric.info_hint": "فحوصات معلوماتية.",
+  "security.audit.metric.skipped": "تم تخطيها",
+  "security.audit.metric.skipped_hint": "الفحوصات التي تم تخطيها أو لا تنطبق.",
   "security.vuln.metric.packages": "الحزم المتأثرة",
   "security.vuln.metric.packages_hint": "الحزم المثبتة التي تطابق VuXML.",
   "security.vuln.metric.cves": "معرّفات CVE فريدة",
