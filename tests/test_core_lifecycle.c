@@ -59,10 +59,10 @@ wait_for_worker_result(char *response, size_t response_size,
                        const char *expected_prefix)
 {
     struct timespec pause = { 0, 10000000L };
-    int i, rc = -1;
+    int i;
 
     for (i = 0; i < 300; i++) {
-        rc = core_test_audit_worker_status(response, response_size);
+        (void)core_test_audit_worker_status(response, response_size);
         if (strncmp(response, "RUNNING", 7) != 0)
             return strncmp(response, expected_prefix,
                            strlen(expected_prefix)) == 0 ? 0 : -1;
