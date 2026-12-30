@@ -8516,7 +8516,7 @@ static void
 audit_worker_launch_pending(void)
 {
     int pipefd[2] = { -1, -1 }, requestfd[2] = { -1, -1 };
-    int spawn_request_fd = -1, spawn_report_fd = -1;
+    int inherited_fds[4] = { -1, -1, -1, -1 };
     int flags, actions_ready = 0, spawn_error;
     posix_spawn_file_actions_t actions;
     pid_t pid = -1;
@@ -8560,26 +8560,37 @@ audit_worker_launch_pending(void)
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, requestfd) != 0 ||
         pipe(pipefd) != 0)
         goto failed;
+    /*
+     * Move all four endpoints above descriptor 4 before spawning. This keeps
+     * even parent-side endpoints out of stdin/stdout/stderr if any standard
+     * descriptor was closed when the daemon created its sockets and pipe.
+     */
+    inherited_fds[0] = fcntl(requestfd[0], F_DUPFD_CLOEXEC, 5);
+    inherited_fds[1] = fcntl(requestfd[1], F_DUPFD_CLOEXEC, 5);
+    inherited_fds[2] = fcntl(pipefd[0], F_DUPFD_CLOEXEC, 5);
+    inherited_fds[3] = fcntl(pipefd[1], F_DUPFD_CLOEXEC, 5);
+    if (inherited_fds[0] < 0 || inherited_fds[1] < 0 ||
+        inherited_fds[2] < 0 || inherited_fds[3] < 0)
+        goto failed;
+    close(requestfd[0]);
+    close(requestfd[1]);
+    close(pipefd[0]);
+    close(pipefd[1]);
+    requestfd[0] = inherited_fds[0]; inherited_fds[0] = -1;
+    requestfd[1] = inherited_fds[1]; inherited_fds[1] = -1;
+    pipefd[0] = inherited_fds[2]; inherited_fds[2] = -1;
+    pipefd[1] = inherited_fds[3]; inherited_fds[3] = -1;
+
     flags = fcntl(pipefd[0], F_GETFL, 0);
     if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0)
-        goto failed;
-
-    /*
-     * Duplicate the child endpoints above descriptor 4 first. This prevents
-     * dup2 target collisions when the daemon has closed standard descriptors
-     * or the socket/pipe happened to receive descriptors 3 and 4.
-     */
-    spawn_request_fd = fcntl(requestfd[1], F_DUPFD_CLOEXEC, 5);
-    spawn_report_fd = fcntl(pipefd[1], F_DUPFD_CLOEXEC, 5);
-    if (spawn_request_fd < 0 || spawn_report_fd < 0)
         goto failed;
 
     spawn_error = posix_spawn_file_actions_init(&actions);
     if (spawn_error != 0)
         goto failed;
     actions_ready = 1;
-    if (posix_spawn_file_actions_adddup2(&actions, spawn_request_fd, 3) != 0 ||
-        posix_spawn_file_actions_adddup2(&actions, spawn_report_fd, 4) != 0 ||
+    if (posix_spawn_file_actions_adddup2(&actions, requestfd[1], 3) != 0 ||
+        posix_spawn_file_actions_adddup2(&actions, pipefd[1], 4) != 0 ||
         posix_spawn_file_actions_addclosefrom_np(&actions, 5) != 0)
         goto failed;
 
@@ -8601,10 +8612,6 @@ audit_worker_launch_pending(void)
 
     posix_spawn_file_actions_destroy(&actions);
     actions_ready = 0;
-    close(spawn_request_fd);
-    spawn_request_fd = -1;
-    close(spawn_report_fd);
-    spawn_report_fd = -1;
     close(requestfd[1]);
     requestfd[1] = -1;
     close(pipefd[1]);
@@ -8640,8 +8647,10 @@ failed:
         while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
             ;
     }
-    if (spawn_request_fd >= 0) close(spawn_request_fd);
-    if (spawn_report_fd >= 0) close(spawn_report_fd);
+    if (inherited_fds[0] >= 0) close(inherited_fds[0]);
+    if (inherited_fds[1] >= 0) close(inherited_fds[1]);
+    if (inherited_fds[2] >= 0) close(inherited_fds[2]);
+    if (inherited_fds[3] >= 0) close(inherited_fds[3]);
     if (requestfd[0] >= 0) close(requestfd[0]);
     if (requestfd[1] >= 0) close(requestfd[1]);
     if (pipefd[0] >= 0) close(pipefd[0]);
