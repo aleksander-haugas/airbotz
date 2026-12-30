@@ -569,6 +569,14 @@ main(void)
     original.st_ctim.tv_sec = 1700000001;
     original.st_ctim.tv_nsec = 456;
 
+    if (!airbotz_cleanup_request_uid_matches(1001, 1001) ||
+        airbotz_cleanup_request_uid_matches(0, 1001) ||
+        airbotz_cleanup_request_uid_matches(1000, 1001) ||
+        airbotz_cleanup_request_uid_matches(1001, 0)) {
+        fprintf(stderr, "FAIL: cleanup request UID authorization mismatch\n");
+        return 1;
+    }
+
     if (!airbotz_cleanup_identity_matches(&original, &original)) {
         fprintf(stderr, "FAIL: identical identity was rejected\n");
         return 1;
