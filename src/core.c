@@ -12797,6 +12797,11 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
         (void)snprintf(response, response_size, "ERROR distfile path is not a canonical regular file\n");
         return -1;
     }
+    if (!airbotz_cleanup_request_uid_matches(uid, cfg.readonly_socket_uid)) {
+        (void)snprintf(response, response_size,
+                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+        return -1;
+    }
     expected.st_dev = (dev_t)dev;
     expected.st_ino = (ino_t)ino;
     expected.st_size = (off_t)size;
