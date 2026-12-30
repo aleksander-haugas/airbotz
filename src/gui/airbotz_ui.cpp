@@ -412,7 +412,7 @@ class AirBotzDashboard final : public QMainWindow {
     size_t networkLanOffset=0, networkLanTotal=0;
     size_t networkHistoryOffset=0, networkHistoryTotal=0;
     QTableWidget *auditTable{};
-    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{}, *auditInfoValue{};
+    QLabel *auditTotalValue{}, *auditPassValue{}, *auditWarnValue{}, *auditErrorValue{}, *auditInfoValue{}, *auditSkipValue{};
     QLabel *auditPageLabel{}, *auditStateLabel{};
     QLabel *auditDetailTitle{}, *auditDetailStatus{}, *auditDetailSummary{};
     QLabel *auditDetailEvidence{}, *auditDetailRecommendation{}, *auditDetailMeta{};
@@ -2946,6 +2946,7 @@ class AirBotzDashboard final : public QMainWindow {
         addAuditStat(uiText("security.audit.metric.review"),&auditWarnValue,uiText("security.audit.metric.review_hint"));
         addAuditStat(uiText("security.audit.metric.errors"),&auditErrorValue,uiText("security.audit.metric.errors_hint"));
         addAuditStat(uiText("security.audit.metric.info"),&auditInfoValue,uiText("security.audit.metric.info_hint"));
+        addAuditStat(uiText("security.audit.metric.skipped"),&auditSkipValue,uiText("security.audit.metric.skipped_hint"));
         v->addLayout(stats);
         auto *stateLine=new QHBoxLayout;
         auditStateLabel=label(uiText("security.audit.waiting"),"font-size:10px;font-weight:650;color:#64748b;");
@@ -3107,6 +3108,7 @@ class AirBotzDashboard final : public QMainWindow {
                 auditPassValue->setText(header.value("audit_pass","—"));
                 auditWarnValue->setText(header.value("audit_warn","—"));
                 auditInfoValue->setText(header.value("audit_info","0"));
+                auditSkipValue->setText(header.value("audit_skip","0"));
                 const qulonglong fail=header.value("audit_fail","0").toULongLong();
                 const qulonglong error=header.value("audit_error","0").toULongLong();
                 auditErrorValue->setText(QString::number(fail+error));
