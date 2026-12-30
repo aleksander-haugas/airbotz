@@ -294,13 +294,31 @@ main(int argc, char **argv)
             return 1;
         }
     }
-    readonly_ipc_shutdown();
+    /*
+     * Shutdown must join an active cleanup worker before releasing its
+     * handler context or removing the IPC endpoint.
+     */
+    {
+        pid_t shutdown_child = spawn_child_request(argv[0], path,
+            "CLEANUP_SLOW\\n", "OK cleanup complete\\n");
+        if (shutdown_child < 0 || readonly_ipc_process() != 0) {
+            if (shutdown_child > 0) {
+                (void)kill(shutdown_child, SIGKILL);
+                (void)waitpid(shutdown_child, NULL, 0);
+            }
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        readonly_ipc_shutdown();
+        if (wait_child_success(shutdown_child) != 0)
+            return 1;
+    }
     if (lstat(path, &st) == 0 || errno != ENOENT) {
         (void)unlink(path);
         (void)unlink(lock_path);
         return 1;
     }
     (void)unlink(lock_path);
-    puts("PASS: dashboard IPC enforces credentials, serves STATUS during slow cleanup, and bounds read-only requests");
+    puts("PASS: dashboard IPC enforces credentials, serves STATUS during slow cleanup, bounds cleanup concurrency and joins worker on shutdown");
     return 0;
 }
