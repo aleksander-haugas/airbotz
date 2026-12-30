@@ -12799,7 +12799,7 @@ readonly_cleanup_distfile_delete(const char *request, char *response,
     }
     if (!airbotz_cleanup_request_uid_matches(uid, cfg.readonly_socket_uid)) {
         (void)snprintf(response, response_size,
-                       "ERROR cleanup request UID does not match the dashboard owner\\n");
+                       "ERROR cleanup request UID does not match the dashboard owner\n");
         return -1;
     }
     expected.st_dev = (dev_t)dev;
