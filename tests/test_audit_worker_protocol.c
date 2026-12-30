@@ -130,7 +130,7 @@ main(void)
 {
     if (round_trip() != 0 || reject_invalid() != 0 ||
         reject_short_and_trailing() != 0) {
-        fprintf(stderr, "FAIL: audit worker request protocol validation\\n");
+        fprintf(stderr, "FAIL: audit worker request protocol validation\n");
         return 1;
     }
     puts("PASS: audit worker request protocol round-trip, version, size, fields and exact framing");
