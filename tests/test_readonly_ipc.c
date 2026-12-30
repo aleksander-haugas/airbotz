@@ -170,7 +170,7 @@ main(int argc, char **argv)
         readonly_ipc_shutdown();
         return 1;
     }
-    if (run_child_request(path, "LAN_PAGE 0\n",
+    if (run_child_request(argv[0], path, "LAN_PAGE 0\n",
             "OK schema=1 lan_offset=0 lan_matched=0 lan_next=end lan_records=\n") != 0 ||
         atomic_load_explicit(&handler_calls, memory_order_relaxed) != 2) {
         readonly_ipc_shutdown();
@@ -187,11 +187,24 @@ main(int argc, char **argv)
 
         cleanup_child = spawn_child_request(argv[0], path, "CLEANUP_SLOW\n",
                                             "OK cleanup complete\n");
-        status_child = spawn_child_request(path, "STATUS\n", "OK schema=1\n");
-        if (cleanup_child < 0 || status_child < 0 ||
-            readonly_ipc_process() != 0 ||
+        status_child = spawn_child_request(argv[0], path, "STATUS\n", "OK schema=1\n");
+        if (cleanup_child < 0 || status_child < 0) {
+            if (cleanup_child > 0) {
+                (void)kill(cleanup_child, SIGKILL);
+                (void)waitpid(cleanup_child, NULL, 0);
+            }
+            if (status_child > 0) {
+                (void)kill(status_child, SIGKILL);
+                (void)waitpid(status_child, NULL, 0);
+            }
+            readonly_ipc_shutdown();
+            return 1;
+        }
+        if (readonly_ipc_process() != 0 ||
             clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+            (void)kill(status_child, SIGKILL);
             (void)kill(cleanup_child, SIGKILL);
+            (void)waitpid(status_child, NULL, 0);
             (void)waitpid(cleanup_child, NULL, 0);
             readonly_ipc_shutdown();
             return 1;
@@ -229,12 +242,12 @@ main(int argc, char **argv)
     }
 
     /* Trailing bytes after the newline must be rejected before dispatch. */
-    if (run_child_request(path, "STATUS\nEXTRA\n", NULL) != 0 ||
+    if (run_child_request(argv[0], path, "STATUS\nEXTRA\n", NULL) != 0 ||
         atomic_load_explicit(&handler_calls, memory_order_relaxed) != 4) {
         readonly_ipc_shutdown();
         return 1;
     }
-    if (run_child_request(path, "ADMIN!\n", "ERROR request unavailable\n") != 0 ||
+    if (run_child_request(argv[0], path, "ADMIN!\n", "ERROR request unavailable\n") != 0 ||
         atomic_load_explicit(&handler_calls, memory_order_relaxed) != 5) {
         readonly_ipc_shutdown();
         return 1;
@@ -262,7 +275,7 @@ main(int argc, char **argv)
         }
         n = read(fd, reply, sizeof(reply));
         close(fd);
-        if (n != 0 || handler_calls != 3) {
+        if (n != 0 || atomic_load_explicit(&handler_calls, memory_order_relaxed) != 5) {
             readonly_ipc_shutdown();
             return 1;
         }
@@ -274,6 +287,6 @@ main(int argc, char **argv)
         return 1;
     }
     (void)unlink(lock_path);
-    puts("PASS: dashboard IPC enforces UID ownership, peer credentials and bounded STATUS/LAN_PAGE read-only requests");
+    puts("PASS: dashboard IPC enforces credentials, serves STATUS during slow cleanup, and bounds read-only requests");
     return 0;
 }
