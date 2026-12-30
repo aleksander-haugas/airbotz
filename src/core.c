@@ -8816,7 +8816,7 @@ audit_worker_shutdown(void)
 {
     audit_worker_pending = 0;
     if (audit_worker_pid > 0) {
-        (void)kill(audit_worker_pid, SIGKILL);
+        audit_worker_kill(audit_worker_pid);
         while (waitpid(audit_worker_pid, NULL, 0) < 0 && errno == EINTR)
             ;
         audit_worker_pid = -1;
