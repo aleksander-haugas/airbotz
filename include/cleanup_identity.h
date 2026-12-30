@@ -42,6 +42,17 @@ airbotz_cleanup_directory_identity_matches_after_move(
         current->st_mtim.tv_nsec == expected->st_mtim.tv_nsec;
 }
 
+/*
+ * A cleanup request may only act on behalf of the configured dashboard UID.
+ * The caller still verifies peer credentials at the IPC boundary.
+ */
+static inline int
+airbotz_cleanup_request_uid_matches(unsigned long long requested_uid,
+                                    unsigned configured_uid)
+{
+    return requested_uid == (unsigned long long)configured_uid;
+}
+
 /* Accept only strict descendants of an approved canonical directory. */
 static inline int
 airbotz_cleanup_path_beneath_root(const char *path, const char *root)
