@@ -8513,12 +8513,22 @@ audit_worker_start(const char *category_filter, const char *check_filter)
 }
 
 static void
+audit_worker_kill(pid_t pid)
+{
+    if (pid <= 0)
+        return;
+    if (kill(-pid, SIGKILL) != 0)
+        (void)kill(pid, SIGKILL);
+}
+
+static void
 audit_worker_launch_pending(void)
 {
     int pipefd[2] = { -1, -1 }, requestfd[2] = { -1, -1 };
     int inherited_fds[4] = { -1, -1, -1, -1 };
-    int flags, actions_ready = 0, spawn_error;
+    int flags, actions_ready = 0, attributes_ready = 0, spawn_error;
     posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attributes;
     pid_t pid = -1;
     size_t active = 0, i;
     struct airbotz_audit_worker_request request;
@@ -8585,6 +8595,17 @@ audit_worker_launch_pending(void)
     if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0)
         goto failed;
 
+    spawn_error = posix_spawnattr_init(&attributes);
+    if (spawn_error != 0)
+        goto failed;
+    attributes_ready = 1;
+    spawn_error = posix_spawnattr_setpgroup(&attributes, 0);
+    if (spawn_error != 0)
+        goto failed;
+    spawn_error = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+    if (spawn_error != 0)
+        goto failed;
+
     spawn_error = posix_spawn_file_actions_init(&actions);
     if (spawn_error != 0)
         goto failed;
@@ -8603,15 +8624,17 @@ audit_worker_launch_pending(void)
     spawn_argv[4] = NULL;
     if (strchr(audit_worker_executable, '/') != NULL)
         spawn_error = posix_spawn(&pid, audit_worker_executable, &actions,
-                                  NULL, spawn_argv, environ);
+                                  &attributes, spawn_argv, environ);
     else
         spawn_error = posix_spawnp(&pid, audit_worker_executable, &actions,
-                                   NULL, spawn_argv, environ);
+                                   &attributes, spawn_argv, environ);
     if (spawn_error != 0)
         goto failed;
 
     posix_spawn_file_actions_destroy(&actions);
     actions_ready = 0;
+    posix_spawnattr_destroy(&attributes);
+    attributes_ready = 0;
     close(requestfd[1]);
     requestfd[1] = -1;
     close(pipefd[1]);
@@ -8619,7 +8642,7 @@ audit_worker_launch_pending(void)
 
     if (airbotz_audit_worker_request_write(requestfd[0], &request) != 0 ||
         shutdown(requestfd[0], SHUT_WR) != 0) {
-        (void)kill(pid, SIGKILL);
+        audit_worker_kill(pid);
         while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
             ;
         pid = -1;
@@ -8642,8 +8665,10 @@ audit_worker_launch_pending(void)
 failed:
     if (actions_ready)
         posix_spawn_file_actions_destroy(&actions);
+    if (attributes_ready)
+        posix_spawnattr_destroy(&attributes);
     if (pid > 0) {
-        (void)kill(pid, SIGKILL);
+        audit_worker_kill(pid);
         while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
             ;
     }
@@ -8677,7 +8702,7 @@ audit_worker_poll(void)
              (now.tv_sec - audit_worker_started.tv_sec == audit_worker_timeout_seconds &&
               now.tv_nsec >= audit_worker_started.tv_nsec))) {
             audit_worker_timed_out = 1;
-            (void)kill(audit_worker_pid, SIGKILL);
+            audit_worker_kill(audit_worker_pid);
         }
     }
     if (audit_worker_fd >= 0) {
