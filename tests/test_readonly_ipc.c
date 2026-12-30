@@ -181,17 +181,23 @@ main(int argc, char **argv)
      * an ordinary STATUS request on another connection.
      */
     {
-        pid_t cleanup_child, status_child;
+        pid_t cleanup_child, busy_child, status_child;
         int status, status_done = 0;
         struct timespec start, now, pause = { 0, 10000000L };
 
         cleanup_child = spawn_child_request(argv[0], path, "CLEANUP_SLOW\n",
                                             "OK cleanup complete\n");
+        busy_child = spawn_child_request(argv[0], path, "CLEANUP_SLOW\n",
+                                         "ERROR cleanup worker busy\n");
         status_child = spawn_child_request(argv[0], path, "STATUS\n", "OK schema=1\n");
-        if (cleanup_child < 0 || status_child < 0) {
+        if (cleanup_child < 0 || busy_child < 0 || status_child < 0) {
             if (cleanup_child > 0) {
                 (void)kill(cleanup_child, SIGKILL);
                 (void)waitpid(cleanup_child, NULL, 0);
+            }
+            if (busy_child > 0) {
+                (void)kill(busy_child, SIGKILL);
+                (void)waitpid(busy_child, NULL, 0);
             }
             if (status_child > 0) {
                 (void)kill(status_child, SIGKILL);
@@ -201,10 +207,13 @@ main(int argc, char **argv)
             return 1;
         }
         if (readonly_ipc_process() != 0 ||
+            readonly_ipc_process() != 0 ||
             clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
             (void)kill(status_child, SIGKILL);
+            (void)kill(busy_child, SIGKILL);
             (void)kill(cleanup_child, SIGKILL);
             (void)waitpid(status_child, NULL, 0);
+            (void)waitpid(busy_child, NULL, 0);
             (void)waitpid(cleanup_child, NULL, 0);
             readonly_ipc_shutdown();
             return 1;
@@ -213,8 +222,10 @@ main(int argc, char **argv)
             pid_t waited;
             if (readonly_ipc_process() != 0) {
                 (void)kill(status_child, SIGKILL);
+                (void)kill(busy_child, SIGKILL);
                 (void)kill(cleanup_child, SIGKILL);
                 (void)waitpid(status_child, NULL, 0);
+                (void)waitpid(busy_child, NULL, 0);
                 (void)waitpid(cleanup_child, NULL, 0);
                 readonly_ipc_shutdown();
                 return 1;
@@ -223,7 +234,9 @@ main(int argc, char **argv)
             if (waited == status_child)
                 status_done = 1;
             else if (waited < 0) {
+                (void)kill(busy_child, SIGKILL);
                 (void)kill(cleanup_child, SIGKILL);
+                (void)waitpid(busy_child, NULL, 0);
                 (void)waitpid(cleanup_child, NULL, 0);
                 readonly_ipc_shutdown();
                 return 1;
@@ -234,6 +247,7 @@ main(int argc, char **argv)
             clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
             (now.tv_sec - start.tv_sec) * 1000L +
                 (now.tv_nsec - start.tv_nsec) / 1000000L >= 1500L ||
+            wait_child_success(busy_child) != 0 ||
             wait_child_success(cleanup_child) != 0 ||
             atomic_load_explicit(&handler_calls, memory_order_relaxed) != 4) {
             readonly_ipc_shutdown();
