@@ -15224,7 +15224,7 @@ handle_readonly_status(const char *request, char *response,
         unsigned long offset, page_limit = 1;
         const char *line;
         size_t total = 0, index = 0, pass_count = 0, warn_count = 0;
-        size_t fail_count = 0, error_count = 0, info_count = 0;
+        size_t fail_count = 0, error_count = 0, info_count = 0, skip_count = 0;
         size_t batch_count, emitted = 0, used = 0;
         int n;
 
@@ -15306,6 +15306,8 @@ handle_readonly_status(const char *request, char *response,
                             error_count++;
                         else if (strncasecmp(status, "INFO", 4) == 0 && (status[4] == ' ' || status[4] == '\0'))
                             info_count++;
+                        else if (strncasecmp(status, "SKIP", 4) == 0 && (status[4] == ' ' || status[4] == '\0'))
+                            skip_count++;
                     }
                 }
             }
@@ -15319,9 +15321,9 @@ handle_readonly_status(const char *request, char *response,
         }
 
         n = snprintf(response, response_size,
-            "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_count=%zu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu\n",
+            "OK schema=1 audit_state=complete audit_total=%zu audit_offset=%lu audit_count=%zu audit_pass=%zu audit_warn=%zu audit_fail=%zu audit_error=%zu audit_info=%zu audit_skip=%zu\n",
             total, offset, batch_count, pass_count, warn_count, fail_count,
-            error_count, info_count);
+            error_count, info_count, skip_count);
         if (n < 0 || (size_t)n >= response_size) return -1;
         used = (size_t)n;
 
