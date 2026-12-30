@@ -747,7 +747,7 @@ int config_load(const char *path, struct ab_config *c) {
             c->readonly_socket_uid = (unsigned)x;
         } else if (!strcmp(k, "feed_admin_uid")) {
             unsigned long x;
-            bit = UINT64_C(1) << 61;
+            bit = UINT64_C(1) << 63;
             if ((seen & bit) || parse_bounded_ulong(v, UINT_MAX, &x) != 0) {
                 fclose(f);
                 return -1;
