@@ -15,6 +15,7 @@ The project is designed for FreeBSD systems that need a local security and opera
 - [Architecture and interfaces](#architecture-and-interfaces)
 - [Host security auditing](#host-security-auditing)
 - [SSH monitoring and response](#ssh-monitoring-and-response)
+- [Port knocking / SPA design](docs/PORT_KNOCK.md)
 - [Network visibility and threat observations](#network-visibility-and-threat-observations)
 - [ARP, gateway and IPv6 trust](#arp-gateway-and-ipv6-trust)
 - [PF integration and address management](#pf-integration-and-address-management)
@@ -414,6 +415,7 @@ Review the sample and active configuration before starting the service. See [doc
 | [Desktop notifications](docs/DESKTOP_NOTIFICATIONS.md) | KDE FIFO notification channel and validation |
 | [PF security and operations guide](docs/PF_OPERATOR_CONTRACT.md) | Unified PF integration, managed tables, rule parser, audit indicators, drift, recovery and operational safeguards |
 | [SSH security guide](docs/SSH_SECURITY_GUIDE.md) | Unified SSH audit, effective policy, parser, log reader, behavioural detection, manual hardening, PF response safeguards and production gates |
+| [Port knocking / SPA design](docs/PORT_KNOCK.md) | Proposed AES-256-GCM UDP authorization daemon/client, replay protection, strategy engine and PF lease model; not implemented |
 | [Integrity and signature commands](docs/COMMANDS.md#12-utilidad-ed25519-para-manifiestos-exportados) | Baseline and detached signature workflow |
 | [Configuration upgrade/rollback](docs/CONFIG_UPGRADE_ROLLBACK.md) | Controlled binary/configuration upgrade and rollback |
 | [Normalized event contract](docs/NORMALIZED_EVENT_CONTRACT.md) | Future-facing event schema contract; not a claim of completed cross-source processing |
@@ -424,6 +426,7 @@ The following are **not represented as completed features**:
 
 - Service-specific pre-enable security assessment and guided hardening workflows for third-party services (including Samba), followed by explicit operator approval before enablement.
 - Automated SSH configuration remediation. Current SSH checks inspect effective policy and report evidence/recommendations; they do not edit sshd_config or restart SSH.
+- The AirBotz UDP SPA/port-knocking daemon and client described in [docs/PORT_KNOCK.md](docs/PORT_KNOCK.md); the document is a design proposal, not an implemented or enabled feature.
 - Broader process-to-service and listener attribution, including safe status probes for third-party rc scripts with custom status hooks.
 - Full BSM auditpipe collection, event-stream correlation and richer process/kernel telemetry.
 - More complete PF ownership/reconciliation that is safe against independent PF writers.
