@@ -8186,7 +8186,7 @@ handle_audit_request(char *response, size_t response_size,
     (void)audit_engine_set_integrity_signature(cfg.integrity_signature_required,
         cfg.integrity_signature_required ? cfg.integrity_public_key : NULL);
     struct stat st;
-    size_t used = 0, i;
+    size_t used = 0;
     int pf_enabled = 0;
     int pf_rc = -1;
 
