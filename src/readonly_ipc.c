@@ -14,7 +14,6 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <poll.h>
 #include <time.h>
 
 #if defined(__FreeBSD__)
@@ -58,24 +57,40 @@ ro_remaining_ms(const struct timespec *deadline)
 }
 
 static int
-ro_wait_until(int fd, short events, const struct timespec *deadline)
+ro_set_deadline(struct timespec *deadline)
 {
-    struct pollfd pfd;
-    int rc;
-
-    pfd.fd = fd;
-    pfd.events = events;
-    for (;;) {
-        int timeout = ro_remaining_ms(deadline);
-        if (timeout <= 0)
-            return timeout;
-        rc = poll(&pfd, 1, timeout);
-        if (rc < 0 && errno == EINTR)
-            continue;
-        if (rc == 0)
-            errno = ETIMEDOUT;
-        return rc;
+    if (clock_gettime(CLOCK_MONOTONIC, deadline) != 0)
+        return -1;
+    deadline->tv_sec += RO_TIMEOUT_MS / 1000;
+    deadline->tv_nsec += (RO_TIMEOUT_MS % 1000) * 1000000L;
+    if (deadline->tv_nsec >= 1000000000L) {
+        deadline->tv_sec++;
+        deadline->tv_nsec -= 1000000000L;
     }
+    return 0;
+}
+
+static int ro_client = -1;
+static char ro_request[RO_REQUEST_MAX];
+static char ro_response[RO_RESPONSE_MAX];
+static size_t ro_request_used;
+static size_t ro_response_length;
+static size_t ro_response_sent;
+static int ro_response_ready;
+static struct timespec ro_client_deadline;
+
+static void
+ro_client_reset(void)
+{
+    if (ro_client >= 0)
+        close(ro_client);
+    ro_client = -1;
+    ro_request_used = 0;
+    ro_response_length = 0;
+    ro_response_sent = 0;
+    ro_response_ready = 0;
+    memset(ro_request, 0, sizeof(ro_request));
+    memset(ro_response, 0, sizeof(ro_response));
 }
 
 int
@@ -198,80 +213,73 @@ fail:
 int
 readonly_ipc_process(void)
 {
-    int client;
     uid_t peer_uid;
     gid_t peer_gid;
-    char request[RO_REQUEST_MAX], response[RO_RESPONSE_MAX];
-    size_t used = 0, length;
-    ssize_t n;
-    struct timespec deadline;
 
-    if (ro_listener < 0) return -1;
-    client = accept(ro_listener, NULL, NULL);
-    if (client < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-            return 0;
+    if (ro_listener < 0)
         return -1;
-    }
-    if (fcntl(client, F_SETFD, FD_CLOEXEC) != 0) {
-        close(client);
-        return 0;
-    }
-#ifdef SO_NOSIGPIPE
-    {
-        int one = 1;
-        if (setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one,
-                       sizeof(one)) != 0) {
-            close(client);
-            return 0;
-        }
-    }
-#endif
-    if (getpeereid(client, &peer_uid, &peer_gid) != 0 || peer_uid != ro_uid) {
-        close(client);
-        return 0;
-    }
-    (void)peer_gid;
-    {
-        int flags = fcntl(client, F_GETFL, 0);
-        if (flags < 0 || fcntl(client, F_SETFL, flags | O_NONBLOCK) != 0) {
-            close(client);
-            return 0;
-        }
-    }
-    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
-        close(client);
-        return 0;
-    }
-    deadline.tv_sec += RO_TIMEOUT_MS / 1000;
-    deadline.tv_nsec += (RO_TIMEOUT_MS % 1000) * 1000000L;
-    if (deadline.tv_nsec >= 1000000000L) {
-        deadline.tv_sec++;
-        deadline.tv_nsec -= 1000000000L;
-    }
-    {
-        int newline_seen = 0;
-        char input[RO_REQUEST_MAX];
 
-        /*
-         * The dashboard sends one newline-terminated frame and then waits
-         * for the reply on the same connection. Do not wait for EOF: Qt's
-         * QLocalSocket keeps its write side open while awaiting readyRead.
-         */
+    if (ro_client < 0) {
+        struct sockaddr_un peer_address;
+        socklen_t peer_length = sizeof(peer_address);
+        ro_client = accept(ro_listener, (struct sockaddr *)&peer_address,
+                           &peer_length);
+        if (ro_client < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+                return 0;
+            return -1;
+        }
+        if (fcntl(ro_client, F_SETFD, FD_CLOEXEC) != 0) {
+            ro_client_reset();
+            return 0;
+        }
+#ifdef SO_NOSIGPIPE
+        {
+            int one = 1;
+            if (setsockopt(ro_client, SOL_SOCKET, SO_NOSIGPIPE, &one,
+                           sizeof(one)) != 0) {
+                ro_client_reset();
+                return 0;
+            }
+        }
+#endif
+        if (getpeereid(ro_client, &peer_uid, &peer_gid) != 0 ||
+            peer_uid != ro_uid) {
+            ro_client_reset();
+            return 0;
+        }
+        (void)peer_gid;
+        {
+            int flags = fcntl(ro_client, F_GETFL, 0);
+            if (flags < 0 ||
+                fcntl(ro_client, F_SETFL, flags | O_NONBLOCK) != 0 ||
+                ro_set_deadline(&ro_client_deadline) != 0) {
+                ro_client_reset();
+                return 0;
+            }
+        }
+    }
+
+    if (ro_remaining_ms(&ro_client_deadline) <= 0) {
+        ro_client_reset();
+        return 0;
+    }
+
+    if (!ro_response_ready) {
+        char input[RO_REQUEST_MAX];
+        int newline_seen = 0;
+
         while (!newline_seen) {
             char *newline;
             size_t chunk_length, payload_length;
+            ssize_t n = recv(ro_client, input, sizeof(input), 0);
 
-            if (ro_wait_until(client, POLLIN, &deadline) <= 0) {
-                close(client);
-                return 0;
-            }
-            n = recv(client, input, sizeof(input), 0);
-            if (n < 0 && (errno == EINTR || errno == EAGAIN ||
-                          errno == EWOULDBLOCK))
+            if (n < 0 && errno == EINTR)
                 continue;
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                return 0;
             if (n <= 0) {
-                close(client);
+                ro_client_reset();
                 return 0;
             }
             chunk_length = (size_t)n;
@@ -279,53 +287,66 @@ readonly_ipc_process(void)
             if (memchr(input, '\0', chunk_length) != NULL ||
                 memchr(input, '\r', chunk_length) != NULL ||
                 (newline && newline != input + chunk_length - 1U)) {
-                close(client);
+                ro_client_reset();
                 return 0;
             }
             payload_length = newline ?
                 (size_t)(newline - input) : chunk_length;
-            if (payload_length > sizeof(request) - 1U - used) {
-                close(client);
+            if (payload_length > sizeof(ro_request) - 1U -
+                                 ro_request_used) {
+                ro_client_reset();
                 return 0;
             }
-            memcpy(request + used, input, payload_length);
-            used += payload_length;
+            memcpy(ro_request + ro_request_used, input, payload_length);
+            ro_request_used += payload_length;
             newline_seen = newline != NULL;
+            if (ro_remaining_ms(&ro_client_deadline) <= 0) {
+                ro_client_reset();
+                return 0;
+            }
         }
 
-        if (used == 0) {
-            close(client);
+        if (ro_request_used == 0) {
+            ro_client_reset();
             return 0;
         }
-        request[used] = '\0';
-    }
-    memset(response, 0, sizeof(response));
-    if (ro_handler(request, response, sizeof(response), ro_context) != 0 &&
-        response[0] == '\0')
-        (void)snprintf(response, sizeof(response), "ERROR request unavailable\n");
-    length = strnlen(response, sizeof(response));
-    if (length == sizeof(response)) length--;
-    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
-        size_t sent = 0;
-        deadline.tv_sec += RO_TIMEOUT_MS / 1000;
-        deadline.tv_nsec += (RO_TIMEOUT_MS % 1000) * 1000000L;
-        if (deadline.tv_nsec >= 1000000000L) {
-            deadline.tv_sec++;
-            deadline.tv_nsec -= 1000000000L;
-        }
-        while (sent < length) {
-            if (ro_wait_until(client, POLLOUT, &deadline) <= 0)
-                break;
-            n = send(client, response + sent, length - sent, 0);
-            if (n < 0 && (errno == EINTR || errno == EAGAIN ||
-                          errno == EWOULDBLOCK))
-                continue;
-            if (n <= 0)
-                break;
-            sent += (size_t)n;
+        ro_request[ro_request_used] = '\0';
+        memset(ro_response, 0, sizeof(ro_response));
+        if (ro_handler(ro_request, ro_response, sizeof(ro_response),
+                       ro_context) != 0 && ro_response[0] == '\0')
+            (void)snprintf(ro_response, sizeof(ro_response),
+                           "ERROR request unavailable\n");
+        ro_response_length = strnlen(ro_response, sizeof(ro_response));
+        if (ro_response_length == sizeof(ro_response))
+            ro_response_length--;
+        ro_response_ready = 1;
+        if (ro_set_deadline(&ro_client_deadline) != 0) {
+            ro_client_reset();
+            return 0;
         }
     }
-    close(client);
+
+    while (ro_response_sent < ro_response_length) {
+        ssize_t n;
+
+        if (ro_remaining_ms(&ro_client_deadline) <= 0) {
+            ro_client_reset();
+            return 0;
+        }
+        n = send(ro_client, ro_response + ro_response_sent,
+                 ro_response_length - ro_response_sent, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return 0;
+        if (n <= 0) {
+            ro_client_reset();
+            return 0;
+        }
+        ro_response_sent += (size_t)n;
+    }
+
+    ro_client_reset();
     return 0;
 }
 
@@ -333,6 +354,7 @@ void
 readonly_ipc_shutdown(void)
 {
     struct stat st;
+    ro_client_reset();
     if (ro_listener >= 0) {
         close(ro_listener);
         ro_listener = -1;
