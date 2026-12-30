@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "Fallos y errores.",
   "security.audit.metric.info": "INFO",
   "security.audit.metric.info_hint": "Controles informativos.",
+  "security.audit.metric.skipped": "OMITIDOS",
+  "security.audit.metric.skipped_hint": "Controles omitidos o no aplicables.",
   "security.vuln.metric.packages": "PAQUETES AFECTADOS",
   "security.vuln.metric.packages_hint": "Paquetes instalados con coincidencias VuXML.",
   "security.vuln.metric.cves": "CVEs ÚNICAS",
