@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "Tõrked ja vead.",
   "security.audit.metric.info": "INFO",
   "security.audit.metric.info_hint": "Teavitavad kontrollid.",
+  "security.audit.metric.skipped": "VAHELE JÄETUD",
+  "security.audit.metric.skipped_hint": "Vahele jäetud või mittekohaldatavad kontrollid.",
   "security.vuln.metric.packages": "MÕJUTATUD PAKETID",
   "security.vuln.metric.packages_hint": "Paigaldatud paketid, millele vastab VuXML-i kirje.",
   "security.vuln.metric.cves": "UNIKAALSED CVE-D",
