@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "Échecs et erreurs.",
   "security.audit.metric.info": "INFO",
   "security.audit.metric.info_hint": "Contrôles informatifs.",
+  "security.audit.metric.skipped": "IGNORÉS",
+  "security.audit.metric.skipped_hint": "Contrôles ignorés ou non applicables.",
   "security.vuln.metric.packages": "PAQUETS AFFECTÉS",
   "security.vuln.metric.packages_hint": "Paquets installés correspondant à VuXML.",
   "security.vuln.metric.cves": "CVE UNIQUES",
