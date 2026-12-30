@@ -9,8 +9,9 @@ typedef int (*readonly_ipc_handler)(const char *request, char *response,
 
 /*
  * Dedicated dashboard socket. The socket is owned by allowed_uid with mode
- * 0600; peer credentials are checked again after accept(2). Only one bounded
- * request is serviced per process call.
+ * 0600; peer credentials are checked again after accept(2). One bounded
+ * request is read per process call. CLEANUP_* requests run on one dedicated
+ * worker; a second cleanup request while it is active receives a busy error.
  */
 int readonly_ipc_init(const char *path, uid_t allowed_uid,
                       readonly_ipc_handler handler, void *context);
