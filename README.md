@@ -15,6 +15,7 @@ The project is designed for FreeBSD systems that need a local security and opera
 - [Architecture and interfaces](#architecture-and-interfaces)
 - [Host security auditing](#host-security-auditing)
 - [SSH monitoring and response](#ssh-monitoring-and-response)
+- [Port knocking SPA design](docs/PORT_KNOCK.md) (proposed; not implemented)
 - [Network visibility and threat observations](#network-visibility-and-threat-observations)
 - [ARP, gateway and IPv6 trust](#arp-gateway-and-ipv6-trust)
 - [PF integration and address management](#pf-integration-and-address-management)
