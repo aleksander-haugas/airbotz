@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #define AIRBOTZ_AUDIT_WORKER_PROTOCOL_VERSION 1U
@@ -89,8 +90,8 @@ airbotz_audit_worker_request_write(int fd,
     if (fd < 0 || !airbotz_audit_worker_request_valid(request))
         return -1;
     while (offset < sizeof(*request)) {
-        ssize_t written = write(fd, data + offset,
-                                sizeof(*request) - offset);
+        ssize_t written = send(fd, data + offset,
+                               sizeof(*request) - offset, MSG_NOSIGNAL);
         if (written < 0 && errno == EINTR)
             continue;
         if (written <= 0)
