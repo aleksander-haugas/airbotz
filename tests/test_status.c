@@ -408,6 +408,22 @@ main(void)
     }
 
     /*
+     * Exercise the real CLEANUP_DISTFILE_DELETE dispatch over the dashboard
+     * socket. A forged payload UID must be rejected before path resolution;
+     * the configured UID reaches canonical-path validation. Both requests
+     * use a nonexistent path, so this test never deletes or moves a file.
+     */
+    if (rc == 0) failure_stage = "distfile cleanup payload UID authorization";
+    if (rc == 0 &&
+        (readonly_child_request(readonly_path,
+             "CLEANUP_DISTFILE_DELETE 0 0 0 0 0 0 0 0 /airbotz-test-no-such-distfile\n",
+             "ERROR cleanup request UID does not match the dashboard owner\n") != 0 ||
+         readonly_child_request(readonly_path,
+             "CLEANUP_DISTFILE_DELETE 0 0 0 0 0 0 0 65534 /airbotz-test-no-such-distfile\n",
+             "ERROR distfile path is not a canonical regular file\n") != 0))
+        rc = 1;
+
+    /*
      * Tor directory status is a read-only local lookup. Public IPv4 and IPv6
      * requests must reach the handler even when no cached directory is ready;
      * malformed and non-public addresses must be rejected.
