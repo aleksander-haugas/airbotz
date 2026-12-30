@@ -8422,6 +8422,13 @@ core_audit_worker_run(int request_fd, int report_fd)
         return 2;
     if (airbotz_audit_worker_request_read(request_fd, &request) != 0)
         return 1;
+    (void)close(request_fd);
+    {
+        int descriptor_flags = fcntl(report_fd, F_GETFD);
+        if (descriptor_flags < 0 ||
+            fcntl(report_fd, F_SETFD, descriptor_flags | FD_CLOEXEC) != 0)
+            return 1;
+    }
 
     memset(&cfg, 0, sizeof(cfg));
     memcpy(cfg.socket_path, request.socket_path, sizeof(cfg.socket_path));
@@ -8463,7 +8470,8 @@ core_audit_worker_run(int request_fd, int report_fd)
             break;
         offset += (size_t)written;
     }
-    exit_status = (rc == 0 || strncmp(report, "ERROR", 5) == 0) ? 0 : 1;
+    exit_status = (offset == used &&
+        (rc == 0 || strncmp(report, "ERROR", 5) == 0)) ? 0 : 1;
     free(report);
     return exit_status;
 }
