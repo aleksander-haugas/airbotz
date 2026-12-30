@@ -2170,10 +2170,35 @@ out:
     return rc;
 }
 
+static int
+parse_audit_worker_fd(const char *text, int *fd)
+{
+    char *end = NULL;
+    long value;
+
+    if (!text || !text[0] || !fd)
+        return -1;
+    errno = 0;
+    value = strtol(text, &end, 10);
+    if (errno != 0 || !end || *end != '\0' || value < 3 || value > INT_MAX)
+        return -1;
+    *fd = (int)value;
+    return 0;
+}
+
 int
 main(int argc, char **argv)
 {
     const char *config = "/usr/local/etc/airbotz/airbotz.conf";
+    if (argc == 4 && strcmp(argv[1], "--audit-worker") == 0) {
+        int request_fd, report_fd;
+        if (parse_audit_worker_fd(argv[2], &request_fd) != 0 ||
+            parse_audit_worker_fd(argv[3], &report_fd) != 0 ||
+            request_fd == report_fd)
+            return 2;
+        return core_audit_worker_run(request_fd, report_fd);
+    }
+    core_set_worker_executable_path(argv[0]);
     if (argc == 3 && strcmp(argv[1], "vulnerability") == 0 &&
         strcmp(argv[2], "correlate") == 0)
         return run_vulnerability_correlate(config);
