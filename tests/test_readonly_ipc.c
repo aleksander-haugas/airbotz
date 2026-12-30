@@ -300,7 +300,7 @@ main(int argc, char **argv)
      */
     {
         pid_t shutdown_child = spawn_child_request(argv[0], path,
-            "CLEANUP_SLOW\\n", "OK cleanup complete\\n");
+            "CLEANUP_SLOW\n", "OK cleanup complete\n");
         if (shutdown_child < 0 || readonly_ipc_process() != 0) {
             if (shutdown_child > 0) {
                 (void)kill(shutdown_child, SIGKILL);
