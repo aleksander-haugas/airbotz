@@ -295,7 +295,7 @@ tests/test_abuseipdb_worker: tests/test_abuseipdb_worker.c src/abuseipdb_worker.
 
 
 tests/test_readonly_ipc: tests/test_readonly_ipc.c src/readonly_ipc.c include/readonly_ipc.h
-	$(CC) $(CFLAGS) -o $@ tests/test_readonly_ipc.c src/readonly_ipc.c
+	$(CC) $(CFLAGS) -pthread -o $@ tests/test_readonly_ipc.c src/readonly_ipc.c
 
 test-readonly-ipc: tests/test_readonly_ipc
 	./tests/test_readonly_ipc
