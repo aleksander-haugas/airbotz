@@ -16116,6 +16116,8 @@ core_init(const char *path)
 
     {
         int manager_rc = address_manager_init(&addresses, &pf_ops, pf_ready);
+        if (manager_rc == 0)
+            manager_rc = address_manager_restore(&addresses);
         if (manager_rc == 0 || manager_rc == -3) {
             int history_rc = ssh_blocking_restore(time(NULL));
             if (history_rc != 0)
