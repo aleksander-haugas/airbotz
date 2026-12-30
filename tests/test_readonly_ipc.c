@@ -14,9 +14,12 @@
 #include <errno.h>
 #include <time.h>
 #include <stdatomic.h>
+#include <spawn.h>
 
 #define TEST_UID ((uid_t)65534)
 #define TEST_GID ((gid_t)65534)
+
+extern char **environ;
 
 static atomic_uint handler_calls;
 
@@ -74,26 +77,31 @@ client_child(const char *path, int gate_fd, const char *request,
 }
 
 static pid_t
-spawn_child_request(const char *path, const char *request,
-                    const char *expected)
+spawn_child_request(const char *program, const char *path,
+                    const char *request, const char *expected)
 {
-    int gate[2];
+    int gate[2], spawn_rc;
     pid_t child;
-    char ready;
+    char ready, gate_text[24];
+    char *child_argv[7];
 
     if (pipe(gate) != 0)
         return -1;
-    child = fork();
-    if (child < 0) {
+    (void)snprintf(gate_text, sizeof(gate_text), "%d", gate[1]);
+    child_argv[0] = (char *)program;
+    child_argv[1] = (char *)"--client";
+    child_argv[2] = gate_text;
+    child_argv[3] = (char *)path;
+    child_argv[4] = (char *)request;
+    child_argv[5] = (char *)(expected ? expected : "-");
+    child_argv[6] = NULL;
+    spawn_rc = posix_spawn(&child, program, NULL, NULL, child_argv, environ);
+    close(gate[1]);
+    if (spawn_rc != 0) {
         close(gate[0]);
-        close(gate[1]);
+        errno = spawn_rc;
         return -1;
     }
-    if (child == 0) {
-        close(gate[0]);
-        client_child(path, gate[1], request, expected);
-    }
-    close(gate[1]);
     if (read(gate[0], &ready, 1) != 1) {
         close(gate[0]);
         (void)kill(child, SIGKILL);
@@ -115,43 +123,25 @@ wait_child_success(pid_t child)
 }
 
 static int
-run_child_request(const char *path, const char *request,
-                  const char *expected)
+run_child_request(const char *program, const char *path,
+                  const char *request, const char *expected)
 {
-    int gate[2], status;
-    pid_t child;
-    char ready;
-
-    if (pipe(gate) != 0)
+    pid_t child = spawn_child_request(program, path, request, expected);
+    if (child < 0)
         return -1;
-    child = fork();
-    if (child < 0) {
-        close(gate[0]);
-        close(gate[1]);
-        return -1;
-    }
-    if (child == 0) {
-        close(gate[0]);
-        client_child(path, gate[1], request, expected);
-    }
-    close(gate[1]);
-    if (read(gate[0], &ready, 1) != 1) {
-        close(gate[0]);
-        (void)kill(child, SIGKILL);
-        (void)waitpid(child, NULL, 0);
-        return -1;
-    }
-    close(gate[0]);
-    if (readonly_ipc_process() != 0 ||
-        waitpid(child, &status, 0) < 0 ||
-        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+    if (readonly_ipc_process() != 0 || wait_child_success(child) != 0)
         return -1;
     return 0;
 }
 
 int
-main(void)
+main(int argc, char **argv)
 {
+    if (argc == 6 && strcmp(argv[1], "--client") == 0) {
+        int gate_fd = atoi(argv[2]);
+        client_child(argv[3], gate_fd, argv[4],
+                     strcmp(argv[5], "-") == 0 ? NULL : argv[5]);
+    }
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char lock_path[sizeof(((struct sockaddr_un *)0)->sun_path) + 8];
     struct stat st;
@@ -175,7 +165,7 @@ main(void)
         readonly_ipc_shutdown();
         return 1;
     }
-    if (run_child_request(path, "STATUS\n", "OK schema=1\n") != 0 ||
+    if (run_child_request(argv[0], path, "STATUS\n", "OK schema=1\n") != 0 ||
         atomic_load_explicit(&handler_calls, memory_order_relaxed) != 1) {
         readonly_ipc_shutdown();
         return 1;
@@ -195,7 +185,7 @@ main(void)
         int status, status_done = 0;
         struct timespec start, now, pause = { 0, 10000000L };
 
-        cleanup_child = spawn_child_request(path, "CLEANUP_SLOW\n",
+        cleanup_child = spawn_child_request(argv[0], path, "CLEANUP_SLOW\n",
                                             "OK cleanup complete\n");
         status_child = spawn_child_request(path, "STATUS\n", "OK schema=1\n");
         if (cleanup_child < 0 || status_child < 0 ||
