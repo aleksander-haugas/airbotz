@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static void
@@ -36,9 +37,10 @@ round_trip(void)
     int pipefd[2], rc;
 
     valid_request(&sent);
-    if (pipe(pipefd) != 0)
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipefd) != 0)
         return -1;
     rc = airbotz_audit_worker_request_write(pipefd[1], &sent);
+    (void)shutdown(pipefd[1], SHUT_WR);
     close(pipefd[1]);
     if (rc == 0)
         rc = airbotz_audit_worker_request_read(pipefd[0], &received);
@@ -92,7 +94,7 @@ reject_short_and_trailing(void)
     int pipefd[2], rc;
 
     valid_request(&request);
-    if (pipe(pipefd) != 0)
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipefd) != 0)
         return -1;
     if (write(pipefd[1], &request, sizeof(request) - 1) !=
         (ssize_t)(sizeof(request) - 1)) {
@@ -100,13 +102,14 @@ reject_short_and_trailing(void)
         close(pipefd[1]);
         return -1;
     }
+    (void)shutdown(pipefd[1], SHUT_WR);
     close(pipefd[1]);
     rc = airbotz_audit_worker_request_read(pipefd[0], &received);
     close(pipefd[0]);
     if (rc == 0)
         return -1;
 
-    if (pipe(pipefd) != 0)
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipefd) != 0)
         return -1;
     if (write(pipefd[1], &request, sizeof(request)) !=
         (ssize_t)sizeof(request) ||
@@ -115,6 +118,7 @@ reject_short_and_trailing(void)
         close(pipefd[1]);
         return -1;
     }
+    (void)shutdown(pipefd[1], SHUT_WR);
     close(pipefd[1]);
     rc = airbotz_audit_worker_request_read(pipefd[0], &received);
     close(pipefd[0]);
@@ -126,8 +130,7 @@ main(void)
 {
     if (round_trip() != 0 || reject_invalid() != 0 ||
         reject_short_and_trailing() != 0) {
-        fprintf(stderr, "FAIL: audit worker request protocol validation
-");
+        fprintf(stderr, "FAIL: audit worker request protocol validation\\n");
         return 1;
     }
     puts("PASS: audit worker request protocol round-trip, version, size, fields and exact framing");
