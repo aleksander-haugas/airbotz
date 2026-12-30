@@ -12765,6 +12765,45 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
                               char *response, size_t response_size);
 
 static int
+readonly_cleanup_home_for_uid(uid_t uid, char *home, size_t home_size)
+{
+    struct passwd entry, *result = NULL;
+    long configured_size;
+    size_t buffer_size;
+    char *buffer;
+    int lookup_rc;
+
+    if (!home || home_size == 0)
+        return -1;
+    configured_size = sysconf(_SC_GETPW_R_SIZE_MAX);
+    buffer_size = configured_size > 0 && configured_size <= 65536 ?
+        (size_t)configured_size : 16384U;
+    if (buffer_size < 1024U)
+        buffer_size = 1024U;
+
+    for (;;) {
+        buffer = malloc(buffer_size);
+        if (!buffer)
+            return -1;
+        lookup_rc = getpwuid_r(uid, &entry, buffer, buffer_size, &result);
+        if (lookup_rc == ERANGE && buffer_size < 1048576U) {
+            free(buffer);
+            buffer_size *= 2U;
+            continue;
+        }
+        if (lookup_rc != 0 || !result || !entry.pw_dir ||
+            entry.pw_dir[0] == '\0' ||
+            strlen(entry.pw_dir) >= home_size) {
+            free(buffer);
+            return -1;
+        }
+        memcpy(home, entry.pw_dir, strlen(entry.pw_dir) + 1U);
+        free(buffer);
+        return 0;
+    }
+}
+
+static int
 readonly_cleanup_distfile_delete(const char *request, char *response,
                                  size_t response_size)
 {
@@ -13730,9 +13769,8 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX], parent[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], passwd_home[PATH_MAX], cache1[PATH_MAX], cache2[PATH_MAX], parent[PATH_MAX];
     char canonical[PATH_MAX], qname[96], base[PATH_MAX];
-    struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
@@ -13750,9 +13788,9 @@ readonly_cleanup_build_cache_delete(const char *request, char *response,
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
-        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
-        strlen(pw->pw_dir) >= sizeof(home) ||
-        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        readonly_cleanup_home_for_uid((uid_t)uid, passwd_home,
+            sizeof(passwd_home)) != 0 ||
+        !realpath(passwd_home, home) || home[0] != '/' || strcmp(home, "/") == 0) {
         (void)snprintf(response, response_size, "ERROR cannot resolve build-cache owner home\n");
         return -1;
     }
@@ -13902,11 +13940,10 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], passwd_home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { "fontconfig", "mesa_shader_cache", "mesa_shader_cache_db", "gstreamer-1.0", "qtshadercache" };
     size_t cache_index;
     char canonical[PATH_MAX], qname[96], base[PATH_MAX];
-    struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
@@ -13924,9 +13961,9 @@ readonly_cleanup_application_cache_delete(const char *request, char *response,
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
-        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
-        strlen(pw->pw_dir) >= sizeof(home) ||
-        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        readonly_cleanup_home_for_uid((uid_t)uid, passwd_home,
+            sizeof(passwd_home)) != 0 ||
+        !realpath(passwd_home, home) || home[0] != '/' || strcmp(home, "/") == 0) {
         (void)snprintf(response, response_size, "ERROR cannot resolve application-cache owner home\n");
         return -1;
     }
@@ -14080,11 +14117,10 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], passwd_home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { ".cache/google-chrome", ".cache/chromium", ".cache/mozilla/firefox", ".cache/librewolf" };
     size_t cache_index;
     char canonical[PATH_MAX], qname[96], base[PATH_MAX];
-    struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
@@ -14102,9 +14138,9 @@ readonly_cleanup_browser_cache_delete(const char *request, char *response,
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
-        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
-        strlen(pw->pw_dir) >= sizeof(home) ||
-        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        readonly_cleanup_home_for_uid((uid_t)uid, passwd_home,
+            sizeof(passwd_home)) != 0 ||
+        !realpath(passwd_home, home) || home[0] != '/' || strcmp(home, "/") == 0) {
         (void)snprintf(response, response_size, "ERROR cannot resolve browser-cache owner home\n");
         return -1;
     }
@@ -14267,11 +14303,10 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
     unsigned long long dev, ino, size, uid;
     long long msec, mnsec, csec, cnsec;
     int consumed = 0, parentfd = -1, tmpfd = -1, qfd = -1, moved = 0, rc = -1;
-    char path[PATH_MAX], home[PATH_MAX], cache_root[PATH_MAX];
+    char path[PATH_MAX], home[PATH_MAX], passwd_home[PATH_MAX], cache_root[PATH_MAX];
     static const char *const cache_names[] = { "thumbnails" };
     size_t cache_index;
     char canonical[PATH_MAX], qname[96], base[PATH_MAX];
-    struct passwd *pw;
     struct stat expected, st, parentst, tmpst, qst, rootst, cacheparentst;
 
     if (!request || sscanf(request, "%llu %llu %llu %lld %lld %lld %lld %llu %n",
@@ -14289,9 +14324,9 @@ readonly_cleanup_thumbnail_delete(const char *request, char *response,
         return -1;
     }
     if (uid > (unsigned long long)(uid_t)-1 ||
-        !(pw = getpwuid((uid_t)uid)) || !pw->pw_dir || !*pw->pw_dir ||
-        strlen(pw->pw_dir) >= sizeof(home) ||
-        !realpath(pw->pw_dir, home) || home[0] != '/' || strcmp(home, "/") == 0) {
+        readonly_cleanup_home_for_uid((uid_t)uid, passwd_home,
+            sizeof(passwd_home)) != 0 ||
+        !realpath(passwd_home, home) || home[0] != '/' || strcmp(home, "/") == 0) {
         (void)snprintf(response, response_size, "ERROR cannot resolve thumbnail-cache owner home\n");
         return -1;
     }
