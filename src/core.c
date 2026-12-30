@@ -49,11 +49,13 @@
 #include "cleanup_quarantine.h"
 #include "cleanup_deadline.h"
 #include "audit_worker_snapshot.h"
+#include "audit_worker_protocol.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
+#include <spawn.h>
 #include <poll.h>
 #include <fts.h>
 #include <pwd.h>
@@ -85,6 +87,8 @@
 #include <openssl/x509v3.h>
 
 static struct ab_config cfg;
+static char audit_worker_executable[PATH_MAX];
+extern char **environ;
 static struct address_manager addresses;
 static volatile sig_atomic_t stopping;
 #ifdef AIRBOTZ_NOTIFICATION_TESTING
@@ -8379,10 +8383,9 @@ handle_audit_request(char *response, size_t response_size,
 }
 
 /*
- * Audit runs in a forked worker. The main loop captures daemon-owned network
- * state in a versioned immutable snapshot before fork, so the report does not
- * inspect live capture slots from the child. Only one worker is permitted;
- * its bounded report is streamed through a pipe.
+ * Audit runs in a fresh exec'd worker. The main loop captures daemon-owned
+ * network state in a versioned immutable request before spawn. Only one
+ * worker is permitted; its bounded report is streamed through a pipe.
  */
 static pid_t audit_worker_pid = -1;
 static int audit_worker_fd = -1;
@@ -8395,6 +8398,75 @@ static char audit_worker_check[128];
 static unsigned int audit_worker_timeout_seconds = 15;
 static size_t audit_worker_used;
 static char audit_worker_report[IPC_RESPONSE_SIZE];
+
+void
+core_set_worker_executable_path(const char *path)
+{
+    if (!path || !path[0] || strlen(path) >= sizeof(audit_worker_executable)) {
+        audit_worker_executable[0] = '\0';
+        return;
+    }
+    memcpy(audit_worker_executable, path, strlen(path) + 1);
+}
+
+int
+core_audit_worker_run(int request_fd, int report_fd)
+{
+    struct airbotz_audit_worker_request request;
+    char *report;
+    size_t used, offset = 0;
+    ssize_t written;
+    int rc, exit_status;
+
+    if (request_fd < 0 || report_fd < 0 || request_fd == report_fd)
+        return 2;
+    if (airbotz_audit_worker_request_read(request_fd, &request) != 0)
+        return 1;
+
+    memset(&cfg, 0, sizeof(cfg));
+    memcpy(cfg.socket_path, request.socket_path, sizeof(cfg.socket_path));
+    memcpy(cfg.log_file, request.log_file, sizeof(cfg.log_file));
+    memcpy(cfg.storage_dir, request.storage_dir, sizeof(cfg.storage_dir));
+    memcpy(cfg.integrity_public_key, request.integrity_public_key,
+           sizeof(cfg.integrity_public_key));
+    memcpy(cfg.ssh_log, request.ssh_log, sizeof(cfg.ssh_log));
+    cfg.enable_pf = (int)request.enable_pf;
+    cfg.integrity_signature_required =
+        (int)request.integrity_signature_required;
+
+    report = calloc(1, IPC_RESPONSE_SIZE);
+    if (!report)
+        return 1;
+#ifdef AIRBOTZ_AUDIT_WORKER_TESTING
+    {
+        struct timespec test_delay = { 0, 400000000L };
+        while (nanosleep(&test_delay, &test_delay) != 0 && errno == EINTR)
+            ;
+    }
+#endif
+    rc = handle_audit_request(report, IPC_RESPONSE_SIZE,
+        request.category_filter[0] ? request.category_filter : NULL,
+        request.check_filter[0] ? request.check_filter : NULL,
+        &request.snapshot);
+    if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
+        (void)snprintf(report, IPC_RESPONSE_SIZE,
+                       "ERROR audit report incomplete or failed\n");
+    else if (report[0] == '\0')
+        (void)snprintf(report, IPC_RESPONSE_SIZE,
+                       "ERROR audit worker could not produce a report\n");
+    used = strnlen(report, IPC_RESPONSE_SIZE);
+    while (offset < used) {
+        written = write(report_fd, report + offset, used - offset);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            break;
+        offset += (size_t)written;
+    }
+    exit_status = (rc == 0 || strncmp(report, "ERROR", 5) == 0) ? 0 : 1;
+    free(report);
+    return exit_status;
+}
 
 static int
 audit_worker_start(const char *category_filter, const char *check_filter)
@@ -8435,13 +8507,20 @@ audit_worker_start(const char *category_filter, const char *check_filter)
 static void
 audit_worker_launch_pending(void)
 {
-    int pipefd[2], flags;
-    pid_t pid;
+    int pipefd[2] = { -1, -1 }, requestfd[2] = { -1, -1 };
+    int flags, actions_ready = 0, spawn_error;
+    posix_spawn_file_actions_t actions;
+    pid_t pid = -1;
     size_t active = 0, i;
+    struct airbotz_audit_worker_request request;
+    char request_fd_text[16], report_fd_text[16];
+    char *spawn_argv[5];
     struct airbotz_audit_worker_snapshot snapshot;
 
     if (!audit_worker_pending)
         return;
+    if (!audit_worker_executable[0])
+        goto failed;
     for (i = 0; i < network_slot_count; i++)
         if (network_slots[i].descriptor >= 0)
             active++;
@@ -8450,69 +8529,78 @@ audit_worker_launch_pending(void)
         (uint32_t)active);
     if (!airbotz_audit_worker_snapshot_valid(&snapshot))
         goto failed;
-    if (pipe(pipefd) != 0)
+
+    airbotz_audit_worker_request_init(&request);
+    request.snapshot = snapshot;
+    request.enable_pf = cfg.enable_pf ? 1U : 0U;
+    request.integrity_signature_required =
+        cfg.integrity_signature_required ? 1U : 0U;
+    memcpy(request.socket_path, cfg.socket_path, sizeof(request.socket_path));
+    memcpy(request.log_file, cfg.log_file, sizeof(request.log_file));
+    memcpy(request.storage_dir, cfg.storage_dir, sizeof(request.storage_dir));
+    memcpy(request.integrity_public_key, cfg.integrity_public_key,
+           sizeof(request.integrity_public_key));
+    memcpy(request.ssh_log, cfg.ssh_log, sizeof(request.ssh_log));
+    memcpy(request.category_filter, audit_worker_category,
+           sizeof(request.category_filter));
+    memcpy(request.check_filter, audit_worker_check,
+           sizeof(request.check_filter));
+    if (!airbotz_audit_worker_request_valid(&request))
+        goto failed;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, requestfd) != 0 ||
+        pipe(pipefd) != 0)
         goto failed;
     flags = fcntl(pipefd[0], F_GETFL, 0);
-    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0) {
-        close(pipefd[0]);
-        close(pipefd[1]);
+    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) != 0)
         goto failed;
-    }
-    pid = fork();
-    if (pid < 0) {
-        close(pipefd[0]);
-        close(pipefd[1]);
+
+    spawn_error = posix_spawn_file_actions_init(&actions);
+    if (spawn_error != 0)
         goto failed;
-    }
-    if (pid == 0) {
-        char *report;
-        size_t offset = 0, used;
-        ssize_t written;
-        int rc;
+    actions_ready = 1;
+    if (posix_spawn_file_actions_adddup2(&actions, requestfd[1], 3) != 0 ||
+        posix_spawn_file_actions_adddup2(&actions, pipefd[1], 4) != 0 ||
+        posix_spawn_file_actions_addclosefrom_np(&actions, 5) != 0)
+        goto failed;
 
-        close(pipefd[0]);
-        report = calloc(1, IPC_RESPONSE_SIZE);
-        if (!report) {
-            close(pipefd[1]);
-            _exit(1);
-        }
-#ifdef AIRBOTZ_AUDIT_WORKER_TESTING
-        {
-            struct timespec test_delay = { 0, 400000000L };
-            while (nanosleep(&test_delay, &test_delay) != 0 &&
-                   errno == EINTR)
-                ;
-        }
-#endif
-        rc = handle_audit_request(report, IPC_RESPONSE_SIZE,
-            audit_worker_category[0] ? audit_worker_category : NULL,
-            audit_worker_check[0] ? audit_worker_check : NULL, &snapshot);
-        if (rc != 0 && strncmp(report, "ERROR", 5) != 0)
-            (void)snprintf(report, IPC_RESPONSE_SIZE,
-                           "ERROR audit report incomplete or failed\n");
-        else if (report[0] == '\0')
-            (void)snprintf(report, IPC_RESPONSE_SIZE,
-                           "ERROR audit worker could not produce a report\n");
-        used = strnlen(report, IPC_RESPONSE_SIZE);
-        while (offset < used) {
-            written = write(pipefd[1], report + offset, used - offset);
-            if (written < 0 && errno == EINTR)
-                continue;
-            if (written <= 0)
-                break;
-            offset += (size_t)written;
-        }
-        {
-            int exit_status = (rc == 0 || strncmp(report, "ERROR", 5) == 0) ? 0 : 1;
-            close(pipefd[1]);
-            free(report);
-            _exit(exit_status);
-        }
-    }
+    (void)snprintf(request_fd_text, sizeof(request_fd_text), "%d", 3);
+    (void)snprintf(report_fd_text, sizeof(report_fd_text), "%d", 4);
+    spawn_argv[0] = audit_worker_executable;
+    spawn_argv[1] = (char *)"--audit-worker";
+    spawn_argv[2] = request_fd_text;
+    spawn_argv[3] = report_fd_text;
+    spawn_argv[4] = NULL;
+    if (strchr(audit_worker_executable, '/') != NULL)
+        spawn_error = posix_spawn(&pid, audit_worker_executable, &actions,
+                                  NULL, spawn_argv, environ);
+    else
+        spawn_error = posix_spawnp(&pid, audit_worker_executable, &actions,
+                                   NULL, spawn_argv, environ);
+    if (spawn_error != 0)
+        goto failed;
 
+    posix_spawn_file_actions_destroy(&actions);
+    actions_ready = 0;
+    close(requestfd[1]);
+    requestfd[1] = -1;
     close(pipefd[1]);
+    pipefd[1] = -1;
+
+    if (airbotz_audit_worker_request_write(requestfd[0], &request) != 0 ||
+        shutdown(requestfd[0], SHUT_WR) != 0) {
+        (void)kill(pid, SIGKILL);
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+            ;
+        pid = -1;
+        goto failed;
+    }
+    close(requestfd[0]);
+    requestfd[0] = -1;
+
     audit_worker_pid = pid;
     audit_worker_fd = pipefd[0];
+    pipefd[0] = -1;
     audit_worker_done = 0;
     audit_worker_timed_out = 0;
     (void)clock_gettime(CLOCK_MONOTONIC, &audit_worker_started);
@@ -8522,6 +8610,17 @@ audit_worker_launch_pending(void)
     return;
 
 failed:
+    if (actions_ready)
+        posix_spawn_file_actions_destroy(&actions);
+    if (pid > 0) {
+        (void)kill(pid, SIGKILL);
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+            ;
+    }
+    if (requestfd[0] >= 0) close(requestfd[0]);
+    if (requestfd[1] >= 0) close(requestfd[1]);
+    if (pipefd[0] >= 0) close(pipefd[0]);
+    if (pipefd[1] >= 0) close(pipefd[1]);
     audit_worker_pending = 0;
     audit_worker_done = 1;
     (void)snprintf(audit_worker_report, sizeof(audit_worker_report),
