@@ -8379,9 +8379,10 @@ handle_audit_request(char *response, size_t response_size,
 }
 
 /*
- * Audit runs in a forked worker. The child receives a copy-on-write snapshot
- * of daemon state, so it cannot race with the live SSH/PF/capture event loop.
- * Only one worker is permitted; its bounded report is streamed through a pipe.
+ * Audit runs in a forked worker. The main loop captures daemon-owned network
+ * state in a versioned immutable snapshot before fork, so the report does not
+ * inspect live capture slots from the child. Only one worker is permitted;
+ * its bounded report is streamed through a pipe.
  */
 static pid_t audit_worker_pid = -1;
 static int audit_worker_fd = -1;
