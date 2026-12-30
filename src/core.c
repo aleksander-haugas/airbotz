@@ -8776,6 +8776,15 @@ audit_worker_shutdown(void)
 int
 core_test_audit_worker_start(void)
 {
+    /* The test worker receives the same minimal, self-contained config. */
+    (void)snprintf(cfg.socket_path, sizeof(cfg.socket_path),
+                   "/tmp/airbotz-test.sock");
+    (void)snprintf(cfg.log_file, sizeof(cfg.log_file),
+                   "/tmp/airbotz-test.log");
+    (void)snprintf(cfg.storage_dir, sizeof(cfg.storage_dir), "/tmp");
+    (void)snprintf(cfg.ssh_log, sizeof(cfg.ssh_log), "/dev/null");
+    cfg.enable_pf = 0;
+    cfg.integrity_signature_required = 0;
     /* Keep the lifecycle test deterministic under root and unprivileged runs. */
     return audit_worker_start(NULL, "SYS-PLATFORM-001");
 }
