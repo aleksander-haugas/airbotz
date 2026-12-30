@@ -902,6 +902,8 @@
   "security.audit.metric.errors_hint": "Сбои и ошибки.",
   "security.audit.metric.info": "ИНФО",
   "security.audit.metric.info_hint": "Информационные проверки.",
+  "security.audit.metric.skipped": "ПРОПУЩЕНО",
+  "security.audit.metric.skipped_hint": "Пропущенные или неприменимые проверки.",
   "security.vuln.metric.packages": "ЗАТРОНУТЫЕ ПАКЕТЫ",
   "security.vuln.metric.packages_hint": "Установленные пакеты с совпадениями VuXML.",
   "security.vuln.metric.cves": "УНИКАЛЬНЫЕ CVE",
