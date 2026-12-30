@@ -15,7 +15,7 @@
 
 /*
  * Fixed-size, same-host exec protocol. The sender writes exactly one request
- * and closes the pipe; the receiver rejects short or trailing data.
+ * and shuts down its write side; the receiver rejects short or trailing data.
  */
 struct airbotz_audit_worker_request {
     uint32_t version;
