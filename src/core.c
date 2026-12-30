@@ -47,6 +47,7 @@
 #include "rc_dependencies_scan.h"
 #include "cleanup_identity.h"
 #include "cleanup_quarantine.h"
+#include "cleanup_deadline.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -13021,23 +13022,21 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
         pfd.fd = pipefd[0];
         pfd.events = POLLIN | POLLHUP;
         while (!finished) {
-            long long remaining_ns, remaining_ms;
-            int pr;
+            int remaining_ms, deadline_rc, pr;
 
             if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
                 (void)snprintf(response, response_size, "ERROR cannot monitor active-file check deadline\n");
                 goto out;
             }
-            remaining_ns =
-                ((long long)deadline.tv_sec - (long long)now.tv_sec) *
-                    1000000000LL +
-                (long long)deadline.tv_nsec - (long long)now.tv_nsec;
-            if (remaining_ns <= 0) {
-                (void)snprintf(response, response_size, "ERROR active-file check timed out\n");
+            deadline_rc = airbotz_cleanup_deadline_remaining_ms(
+                &deadline, &now, &remaining_ms);
+            if (deadline_rc <= 0) {
+                (void)snprintf(response, response_size,
+                    deadline_rc == 0 ? "ERROR active-file check timed out\n" :
+                    "ERROR invalid active-file check deadline\n");
                 goto out;
             }
-            remaining_ms = (remaining_ns + 999999LL) / 1000000LL;
-            pr = poll(&pfd, 1, (int)remaining_ms);
+            pr = poll(&pfd, 1, remaining_ms);
             if (pr < 0 && errno == EINTR)
                 continue;
             if (pr <= 0) {
