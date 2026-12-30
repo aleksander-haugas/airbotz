@@ -205,6 +205,21 @@ main(void)
     assert(load_text("feed_admin_uid=0\n",
                      sizeof("feed_admin_uid=0\n") - 1, &cfg) == 0);
     assert(cfg.feed_admin_uid == 0);
+
+    /* These independent options previously shared seen bit 61. */
+    assert(load_text("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\n"
+                     "feed_admin_uid=1001\n",
+                     sizeof("ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\n"
+                            "feed_admin_uid=1001\n") - 1, &cfg) == 0);
+    assert(cfg.ipv6_send_trusted_key_count == 1 &&
+           cfg.feed_admin_uid == 1001);
+    assert(load_text("feed_admin_uid=1001\n"
+                     "ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\n",
+                     sizeof("feed_admin_uid=1001\n"
+                            "ipv6_send_trusted_keys=em0@fe80::1=00112233445566778899aabbccddeeff\n") - 1,
+                     &cfg) == 0);
+    assert(cfg.feed_admin_uid == 1001 &&
+           cfg.ipv6_send_trusted_key_count == 1);
     assert(load_text("feed_admin_uid=4294967296\n",
                      sizeof("feed_admin_uid=4294967296\n") - 1,
                      &cfg) == -1);
