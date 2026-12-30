@@ -197,12 +197,10 @@ main(void)
 
         cleanup_child = spawn_child_request(path, "CLEANUP_SLOW\n",
                                             "OK cleanup complete\n");
-        if (cleanup_child < 0 || readonly_ipc_process() != 0) {
-            readonly_ipc_shutdown();
-            return 1;
-        }
         status_child = spawn_child_request(path, "STATUS\n", "OK schema=1\n");
-        if (status_child < 0 || clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+        if (cleanup_child < 0 || status_child < 0 ||
+            readonly_ipc_process() != 0 ||
+            clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
             (void)kill(cleanup_child, SIGKILL);
             (void)waitpid(cleanup_child, NULL, 0);
             readonly_ipc_shutdown();
