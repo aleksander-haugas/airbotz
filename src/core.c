@@ -8199,7 +8199,7 @@ handle_audit_request(char *response, size_t response_size,
             cfg.integrity_signature_required,
             cfg.integrity_signature_required ? cfg.integrity_public_key : NULL) != 0) {
         (void)snprintf(response, response_size,
-                       "ERROR audit worker configuration rejected\\n");
+                       "ERROR audit worker configuration rejected\n");
         return -1;
     }
     if (category_filter || check_filter) {
