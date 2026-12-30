@@ -12976,6 +12976,7 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
     char output[8192];
     size_t used = 0;
     struct stat after;
+    struct timespec deadline, now;
 
     if (!path || !expected || strlen(path) >= PATH_MAX ||
         strchr(path, '\n') || strchr(path, '\r')) {
@@ -12986,6 +12987,11 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
         (void)snprintf(response, response_size, "ERROR cannot start active-file check\n");
         return -1;
     }
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+        (void)snprintf(response, response_size, "ERROR cannot establish active-file check deadline\n");
+        goto out;
+    }
+    deadline.tv_sec += 5;
     child = fork();
     if (child < 0) {
         (void)snprintf(response, response_size, "ERROR cannot start active-file check\n");
@@ -13015,11 +13021,31 @@ readonly_cleanup_path_is_free(const char *path, const struct stat *expected,
         pfd.fd = pipefd[0];
         pfd.events = POLLIN | POLLHUP;
         while (!finished) {
-            int pr = poll(&pfd, 1, 5000);
+            long long remaining_ns, remaining_ms;
+            int pr;
+
+            if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+                (void)snprintf(response, response_size, "ERROR cannot monitor active-file check deadline\n");
+                goto out;
+            }
+            remaining_ns =
+                ((long long)deadline.tv_sec - (long long)now.tv_sec) *
+                    1000000000LL +
+                (long long)deadline.tv_nsec - (long long)now.tv_nsec;
+            if (remaining_ns <= 0) {
+                (void)snprintf(response, response_size, "ERROR active-file check timed out\n");
+                goto out;
+            }
+            remaining_ms = (remaining_ns + 999999LL) / 1000000LL;
+            pr = poll(&pfd, 1, (int)remaining_ms);
             if (pr < 0 && errno == EINTR)
                 continue;
             if (pr <= 0) {
                 (void)snprintf(response, response_size, "ERROR active-file check timed out\n");
+                goto out;
+            }
+            if (pfd.revents & (POLLERR | POLLNVAL)) {
+                (void)snprintf(response, response_size, "ERROR active-file check pipe failed\n");
                 goto out;
             }
             for (;;) {
