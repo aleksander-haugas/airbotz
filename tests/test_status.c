@@ -102,6 +102,61 @@ readonly_child_request(const char *path, const char *request,
 }
 
 static int
+readonly_partial_client_start(const char *path, pid_t *client_pid)
+{
+    int ready_pipe[2];
+    pid_t pid;
+    char ready;
+    ssize_t n;
+
+    if (!path || !client_pid || pipe(ready_pipe) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(ready_pipe[0]);
+        close(ready_pipe[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        struct sockaddr_un address;
+        struct timespec hold = {2, 0};
+        int fd;
+
+        close(ready_pipe[0]);
+        if (setgid((gid_t)65534) != 0 ||
+            setuid(TEST_READONLY_UID) != 0)
+            _exit(20);
+        fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0)
+            _exit(21);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s", path) >=
+                (int)sizeof(address.sun_path) ||
+            connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+            write(fd, "STATUS", 6) != 6 ||
+            write(ready_pipe[1], "R", 1) != 1) {
+            close(fd);
+            _exit(22);
+        }
+        close(ready_pipe[1]);
+        (void)nanosleep(&hold, NULL);
+        close(fd);
+        _exit(0);
+    }
+
+    close(ready_pipe[1]);
+    n = read(ready_pipe[0], &ready, 1);
+    close(ready_pipe[0]);
+    if (n != 1 || ready != 'R') {
+        (void)waitpid(pid, NULL, 0);
+        return -1;
+    }
+    *client_pid = pid;
+    return 0;
+}
+
+static int
 write_text_file(const char *path, const char *contents)
 {
     FILE *file = fopen(path, "w");
@@ -235,7 +290,7 @@ main(void)
     time_t test_now;
     struct stat readonly_stat;
     int readonly_paths_reserved = 0;
-    pid_t child = -1;
+    pid_t child = -1, partial_client = -1;
     struct timespec pause = {0, 20000000L};
     int status, attempt, rc = 1, child_started = 0;
     const char *failure_stage = "setup";
@@ -592,11 +647,59 @@ main(void)
             rc = 1;
     }
 
-    (void)kill(child, SIGTERM);
-    if (waitpid(child, &status, 0) != child ||
-        !WIFEXITED(status) || WEXITSTATUS(status) != 0)
-        rc = 1;
-    child_started = 0;
+    /*
+     * A dashboard client that sends an incomplete frame must not hold the
+     * daemon's main loop inside IPC. SIGTERM should still reach shutdown
+     * promptly while that client remains connected.
+     */
+    if (rc == 0) {
+        struct timespec start, finish, settle = {0, 250000000L};
+        int elapsed_ms = 0;
+        int exited = 0;
+
+        failure_stage = "nonblocking incomplete dashboard IPC client";
+        if (readonly_partial_client_start(readonly_path, &partial_client) != 0) {
+            rc = 1;
+        } else {
+            (void)nanosleep(&settle, NULL);
+            if (clock_gettime(CLOCK_MONOTONIC, &start) != 0 ||
+                kill(child, SIGTERM) != 0) {
+                rc = 1;
+            } else {
+                for (attempt = 0; attempt < 100; attempt++) {
+                    pid_t waited = waitpid(child, &status, WNOHANG);
+                    if (waited == child) {
+                        exited = 1;
+                        break;
+                    }
+                    if (waited < 0 && errno != EINTR)
+                        break;
+                    (void)nanosleep(&pause, NULL);
+                }
+                if (!exited) {
+                    (void)waitpid(child, &status, 0);
+                    rc = 1;
+                }
+                child_started = 0;
+                if (clock_gettime(CLOCK_MONOTONIC, &finish) == 0) {
+                    elapsed_ms = (int)((finish.tv_sec - start.tv_sec) * 1000L +
+                        (finish.tv_nsec - start.tv_nsec) / 1000000L);
+                    if (elapsed_ms < 0 || elapsed_ms >= 500)
+                        rc = 1;
+                } else {
+                    rc = 1;
+                }
+                if (exited && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+                    rc = 1;
+            }
+        }
+    }
+
+    if (partial_client > 0) {
+        (void)kill(partial_client, SIGTERM);
+        (void)waitpid(partial_client, NULL, 0);
+        partial_client = -1;
+    }
 
     /*
      * SIGTERM must reach the normal shutdown path: the listener is removed
@@ -611,9 +714,13 @@ main(void)
     }
 
     if (rc == 0)
-        puts("PASS: isolated STATUS, LAN grouping/pagination, distfile cleanup UID authorization over read-only IPC, Tor directory IPv4/IPv6 read-only IPC, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
+        puts("PASS: isolated STATUS, LAN grouping/pagination, distfile cleanup UID authorization and nonblocking partial-client handling over read-only IPC, Tor directory IPv4/IPv6 read-only IPC, active PF rules snapshot IPC, read-only vulnerability report/inventory IPC, SIGTERM shutdown and IPC/logger cleanup");
 
 cleanup:
+    if (partial_client > 0) {
+        (void)kill(partial_client, SIGTERM);
+        (void)waitpid(partial_client, NULL, 0);
+    }
     if (child_started) {
         (void)kill(child, SIGTERM);
         (void)waitpid(child, NULL, 0);
