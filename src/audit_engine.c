@@ -3549,7 +3549,7 @@ check_ssh_pam_configuration(struct audit_check_result *result)
     snprintf(result->expected, sizeof(result->expected),
              "sshd_pam_service_file_is_root_owned_regular_and_not_group_or_other_writable");
     snprintf(result->recommendation, sizeof(result->recommendation),
-             result->status == AUDIT_STATUS_PASS ?
+             result->status == AUDIT_STATUS_INFO ?
              "review_pam_stack_modules_against_host_authentication_policy" :
              "review_and_correct_sshd_pam_service_file_manually");
     snprintf(result->source, sizeof(result->source),
