@@ -3343,9 +3343,17 @@ read_sshd_effective_config(char *output, size_t output_size)
     return 0;
 
 terminate:
-    (void)kill(child, SIGKILL);
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
-        ;
+    /*
+     * waitpid(WNOHANG) may already have reaped the child while a
+     * descendant or inherited descriptor keeps the output pipe open.
+     * Never signal a PID after its child has been reaped: it may have
+     * been reused by an unrelated process.
+     */
+    if (!child_done && child > 0) {
+        (void)kill(child, SIGKILL);
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+            ;
+    }
 fail:
     if (pipefd[0] >= 0)
         close(pipefd[0]);
