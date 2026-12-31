@@ -3330,8 +3330,11 @@ read_sshd_effective_config(char *output, size_t output_size)
         waited = waitpid(child, &status, WNOHANG);
         if (waited == child)
             child_done = 1;
-        else if (waited < 0 && errno != EINTR)
+        else if (waited < 0 && errno != EINTR) {
+            if (errno == ECHILD)
+                child_done = 1;
             goto terminate;
+        }
         if (child_done && eof)
             break;
     }
