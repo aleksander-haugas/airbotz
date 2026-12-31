@@ -229,8 +229,11 @@ read_securelevel_boot_config(int *enabled, int *configured)
         waited = waitpid(child, &status, WNOHANG);
         if (waited == child)
             done = 1;
-        else if (waited < 0 && errno != EINTR)
+        else if (waited < 0 && errno != EINTR) {
+            if (errno == ECHILD)
+                done = 1;
             goto terminate;
+        }
     }
     close(pipefd[0]);
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
@@ -279,13 +282,7 @@ read_securelevel_boot_config(int *enabled, int *configured)
         return (seen_enable && seen_level) ? 0 : 1;
     }
 terminate:
-    /*
-     * waitpid(WNOHANG) may already have reaped the child while a
-     * descendant or inherited descriptor keeps the output pipe open.
-     * Never signal a PID after its child has been reaped: it may have
-     * been reused by an unrelated process.
-     */
-    if (!child_done && child > 0) {
+    if (!done && child > 0) {
         (void)kill(child, SIGKILL);
         while (waitpid(child, &status, 0) < 0 && errno == EINTR)
             ;
