@@ -3536,14 +3536,14 @@ check_ssh_pam_configuration(struct audit_check_result *result)
         snprintf(result->summary, sizeof(result->summary),
                  "openssh_pam_service_file_empty");
     } else {
-        result->status = AUDIT_STATUS_PASS;
+        result->status = AUDIT_STATUS_INFO;
         result->severity = AUDIT_SEVERITY_INFO;
         snprintf(result->summary, sizeof(result->summary),
                  "openssh_pam_service_file_metadata_trusted");
     }
     snprintf(result->evidence, sizeof(result->evidence),
-             "use_pam=1;pam_service_file_present=1;regular_file=%d;"
-             "owner_root=%d;group_or_other_writable=%d;empty=%d",
+             "use_pam=1;pam_service_file_present=1;stack_content_evaluated=0;"
+             "regular_file=%d;owner_root=%d;group_or_other_writable=%d;empty=%d",
              S_ISREG(st.st_mode) ? 1 : 0, st.st_uid == 0 ? 1 : 0,
              (st.st_mode & 0022) != 0 ? 1 : 0, st.st_size == 0 ? 1 : 0);
     snprintf(result->expected, sizeof(result->expected),
