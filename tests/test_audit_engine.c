@@ -77,6 +77,8 @@ main(void)
     assert(audit_engine_test_ssh_weak_algorithms("aes128-cbc,aes256-gcm@openssh.com", 0) == 1);
     assert(audit_engine_test_ssh_weak_algorithms("aes256-gcm@openssh.com,chacha20-poly1305@openssh.com", 0) == 0);
     assert(audit_engine_test_ssh_weak_algorithms("hmac-sha1,hmac-sha2-256", 1) == 1);
+    assert(audit_engine_test_ssh_weak_algorithms("hmac-sha1-etm@openssh.com", 1) == 1);
+    assert(audit_engine_test_ssh_weak_algorithms("hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com", 1) == 0);
     assert(audit_engine_test_ssh_weak_algorithms("diffie-hellman-group1-sha1,curve25519-sha256", 2) == 1);
     assert(audit_engine_test_ssh_weak_algorithms("not-aes128-cbc", 0) == 0);
     assert(audit_engine_test_ssh_weak_algorithms("", 0) == -1);
