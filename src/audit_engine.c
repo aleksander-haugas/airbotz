@@ -3647,6 +3647,7 @@ ssh_weak_algorithm_count(const char *list, int kind)
     };
     static const char *const weak_macs[] = {
         "hmac-md5", "hmac-md5-96", "hmac-sha1", "hmac-sha1-96",
+        "hmac-sha1-etm@openssh.com",
         "umac-64@openssh.com", "umac-64-etm@openssh.com", NULL
     };
     static const char *const weak_kex[] = {
